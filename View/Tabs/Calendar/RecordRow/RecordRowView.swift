@@ -5,7 +5,7 @@
 //  Created by Andrei on 08.05.2025.
 //
 
-import SwiftUICore
+import SwiftUI
 import SwiftUI
 
 struct RecordRowView: View {

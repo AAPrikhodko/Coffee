@@ -768,7 +768,7 @@ struct ChartsTabView2: View {
 
         let startYear = calendar.component(.year, from: startDate)
         let endYear = calendar.component(.year, from: end)
-
+            
         let isStartOfCurrentMonth = calendar.isDate(startDate, inSameDayAs: startOfMonth(for: today))
         let isEndToday = calendar.isDate(end, inSameDayAs: today)
         let isStartOfCurrentYear = calendar.isDate(startDate, inSameDayAs: startOfYear(for: today))
@@ -857,7 +857,7 @@ struct ChartsTabView2: View {
 }
 
 // MARK: - ItemModel для списка
-struct GroupedItem: Identifiable {
+struct GroupedItem: Identifiable, Equatable {
     var id: String { label }
     let label: String
     let value: Double

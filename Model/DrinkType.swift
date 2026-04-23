@@ -5,7 +5,7 @@
 //  Created by Andrei on 29.04.2025.
 //
 
-import SwiftUICore
+import SwiftUI
 
 enum DrinkType: String, Codable, Identifiable, CaseIterable, Hashable {
     case americano
@@ -75,5 +75,11 @@ extension Color {
         let b = Double(rgb & 0xFF) / 255
 
         self.init(red: r, green: g, blue: b)
+    }
+}
+
+extension DrinkType {
+    static func fromDisplayName(_ name: String) -> DrinkType {
+        allCases.first { $0.displayName == name } ?? .espresso // fallback на любой тип
     }
 }
