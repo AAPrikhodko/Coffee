@@ -6,13 +6,29 @@ import SwiftUI
 /// lower-emphasis "Continue as guest" path for friction-averse users, a
 /// "Sign in" link for returning users, and a compact legal disclosure.
 ///
-/// The third-party buttons are wired to `AuthFlowViewModel` with **mock**
-/// credentials for now; C11.5 replaces those handlers with real
-/// `ASAuthorizationController` / `GIDSignIn` integration.
+/// The third-party buttons are wired to injected coordinators when provided.
+/// When `appleCoordinator` / `googleCoordinator` are `nil` (previews, mock
+/// flows), the handlers fall back to a stub credential so the view model
+/// still exercises the success path against `AuthServiceMock` without
+/// requiring a real provider sheet.
 struct AuthEntryView: View {
 
     @Bindable var viewModel: AuthFlowViewModel
+    let appleCoordinator: SignInWithAppleCoordinator?
+    let googleCoordinator: SignInWithGoogleCoordinator?
     let navigate: (AuthRoute) -> Void
+
+    init(
+        viewModel: AuthFlowViewModel,
+        appleCoordinator: SignInWithAppleCoordinator? = nil,
+        googleCoordinator: SignInWithGoogleCoordinator? = nil,
+        navigate: @escaping (AuthRoute) -> Void
+    ) {
+        self.viewModel = viewModel
+        self.appleCoordinator = appleCoordinator
+        self.googleCoordinator = googleCoordinator
+        self.navigate = navigate
+    }
 
     var body: some View {
         ScrollView {
@@ -156,23 +172,37 @@ struct AuthEntryView: View {
         )
     }
 
-    // MARK: - Provider action stubs (real impl lands in C11.5)
+    // MARK: - Provider actions
 
     private func handleAppleTapped() {
-        let mockCredential = ExternalCredential.apple(
-            idToken: "mock.apple.idToken",
-            rawNonce: "mock.apple.nonce",
-            fullName: nil
-        )
-        Task { await viewModel.continueWithApple(credential: mockCredential) }
+        let coordinator = appleCoordinator
+        Task {
+            await viewModel.continueWithApple {
+                if let coordinator {
+                    return try await coordinator.requestCredential()
+                }
+                return ExternalCredential.apple(
+                    idToken: "mock.apple.idToken",
+                    rawNonce: "mock.apple.nonce",
+                    fullName: nil
+                )
+            }
+        }
     }
 
     private func handleGoogleTapped() {
-        let mockCredential = ExternalCredential.google(
-            idToken: "mock.google.idToken",
-            accessToken: "mock.google.accessToken"
-        )
-        Task { await viewModel.continueWithGoogle(credential: mockCredential) }
+        let coordinator = googleCoordinator
+        Task {
+            await viewModel.continueWithGoogle {
+                if let coordinator {
+                    return try await coordinator.requestCredential()
+                }
+                return ExternalCredential.google(
+                    idToken: "mock.google.idToken",
+                    accessToken: "mock.google.accessToken"
+                )
+            }
+        }
     }
 }
 

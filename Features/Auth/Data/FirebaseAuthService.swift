@@ -11,10 +11,11 @@ import FirebaseAuth
 ///   that every consumer (currently `AuthFlowViewModel`, later `AppRouter`)
 ///   can iterate with structured concurrency.
 ///
-/// Third-party providers (Apple, Google) are recognised on the linking side,
-/// but the sign-in entry points throw `.providerNotConfigured` for now —
-/// C11.5 wires the real `ASAuthorizationController` / `GIDSignIn` flows and
-/// reuses the credential exchange helpers below.
+/// Third-party providers (Apple, Google) plug into `signIn(with:)` and
+/// `link(with:)` via the `ExternalCredential` enum — the platform-side
+/// coordinators (`SignInWithAppleCoordinator`, `SignInWithGoogleCoordinator`)
+/// produce the credential, and this service translates it into a Firebase
+/// `AuthCredential` to exchange for a session.
 ///
 /// `FirebaseApp.configure()` **must** have run before the first instance is
 /// created — we rely on `Auth.auth()` being ready.
@@ -113,10 +114,25 @@ public final class FirebaseAuthService: AuthService {
     // MARK: Third-party providers
 
     public func signIn(with credential: ExternalCredential) async throws -> AuthUser {
-        // C11.5 replaces this stub with real provider integration.
-        // Left throwing instead of a silent fallback so misconfiguration
-        // shows up immediately rather than during a user report.
-        throw AuthError.providerNotConfigured
+        let firebaseCredential = Self.firebaseCredential(from: credential)
+        do {
+            let result = try await auth.signIn(with: firebaseCredential)
+            if case let .apple(_, _, fullName) = credential,
+               let fullName,
+               let composed = Self.composeDisplayName(from: fullName),
+               result.user.displayName?.isEmpty ?? true {
+                // Apple sends the user's name exactly once — on the very first
+                // sign-in. Persist it on the Firebase profile immediately,
+                // otherwise it is lost forever on subsequent sessions.
+                let change = result.user.createProfileChangeRequest()
+                change.displayName = composed
+                try? await change.commitChanges()
+                try? await result.user.reload()
+            }
+            return AuthUser(firebaseUser: result.user)
+        } catch {
+            throw Self.map(error)
+        }
     }
 
     // MARK: Account linking
@@ -136,8 +152,16 @@ public final class FirebaseAuthService: AuthService {
     }
 
     public func link(with credential: ExternalCredential) async throws -> AuthUser {
-        // Same deferral as `signIn(with:)` — enabled alongside provider wiring in C11.5.
-        throw AuthError.providerNotConfigured
+        guard let current = auth.currentUser else {
+            throw AuthError.missingCredential
+        }
+        let firebaseCredential = Self.firebaseCredential(from: credential)
+        do {
+            let result = try await current.link(with: firebaseCredential)
+            return AuthUser(firebaseUser: result.user)
+        } catch {
+            throw Self.map(error)
+        }
     }
 
     // MARK: Session management
@@ -201,6 +225,40 @@ public final class FirebaseAuthService: AuthService {
 
     private func detach(id: UUID) {
         continuations[id] = nil
+    }
+
+    // MARK: - Credential bridging
+
+    /// Translates a platform-agnostic `ExternalCredential` into a Firebase
+    /// `AuthCredential` usable with `Auth.signIn(with:)` / `User.link(with:)`.
+    ///
+    /// Apple uses the dedicated `OAuthProvider.appleCredential(withIDToken:rawNonce:fullName:)`
+    /// factory so Firebase can propagate the user's display name on the very
+    /// first sign-in. Google uses `GoogleAuthProvider.credential(withIDToken:accessToken:)`.
+    static func firebaseCredential(from credential: ExternalCredential) -> AuthCredential {
+        switch credential {
+        case let .apple(idToken, rawNonce, fullName):
+            return OAuthProvider.appleCredential(
+                withIDToken: idToken,
+                rawNonce: rawNonce,
+                fullName: fullName
+            )
+        case let .google(idToken, accessToken):
+            return GoogleAuthProvider.credential(
+                withIDToken: idToken,
+                accessToken: accessToken ?? ""
+            )
+        }
+    }
+
+    /// Formats Apple-provided name components as a single display-name string.
+    /// Returns `nil` when there is nothing usable so we do not overwrite an
+    /// existing profile with an empty value.
+    static func composeDisplayName(from components: PersonNameComponents) -> String? {
+        let formatter = PersonNameComponentsFormatter()
+        formatter.style = .default
+        let formatted = formatter.string(from: components).trimmingCharacters(in: .whitespacesAndNewlines)
+        return formatted.isEmpty ? nil : formatted
     }
 
     // MARK: - Error mapping

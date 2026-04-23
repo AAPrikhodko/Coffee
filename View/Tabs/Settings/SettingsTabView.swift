@@ -65,8 +65,14 @@ struct SettingsTabView: View {
                     }
 
                     NavigationLink {
+                        // Apple/Google coordinators are created lazily here;
+                        // `SignInWithGoogleCoordinator` throws if the plist
+                        // lacks a CLIENT_ID, in which case we silently fall
+                        // back to `nil` and the button uses the mock credential.
                         AuthFlowView(
-                            viewModel: AuthFlowViewModel(authService: FirebaseAuthService())
+                            viewModel: AuthFlowViewModel(authService: FirebaseAuthService()),
+                            appleCoordinator: SignInWithAppleCoordinator(),
+                            googleCoordinator: try? SignInWithGoogleCoordinator()
                         )
                     } label: {
                         Label("Auth Flow — Firebase (live)", app: .globe)

@@ -15,18 +15,28 @@ public struct AuthFlowView: View {
 
     @State private var viewModel: AuthFlowViewModel
     @State private var path: [AuthRoute]
+    private let appleCoordinator: SignInWithAppleCoordinator?
+    private let googleCoordinator: SignInWithGoogleCoordinator?
 
     public init(
         viewModel: AuthFlowViewModel,
-        initialRoute: AuthRoute? = nil
+        initialRoute: AuthRoute? = nil,
+        appleCoordinator: SignInWithAppleCoordinator? = nil,
+        googleCoordinator: SignInWithGoogleCoordinator? = nil
     ) {
         self._viewModel = State(initialValue: viewModel)
         self._path = State(initialValue: initialRoute.map { [$0] } ?? [])
+        self.appleCoordinator = appleCoordinator
+        self.googleCoordinator = googleCoordinator
     }
 
     public var body: some View {
         NavigationStack(path: $path) {
-            AuthEntryView(viewModel: viewModel) { route in
+            AuthEntryView(
+                viewModel: viewModel,
+                appleCoordinator: appleCoordinator,
+                googleCoordinator: googleCoordinator
+            ) { route in
                 path.append(route)
             }
             .navigationDestination(for: AuthRoute.self) { route in

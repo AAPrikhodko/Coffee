@@ -134,14 +134,24 @@ public final class AuthFlowViewModel {
         }
     }
 
-    public func continueWithApple(credential: ExternalCredential) async {
-        await perform(.apple) {
+    /// Acquires an Apple credential via the supplied closure and exchanges it
+    /// for a Firebase session. The closure indirection lets us inject the real
+    /// `SignInWithAppleCoordinator` in production and a stub in previews/tests.
+    public func continueWithApple(
+        obtainCredential: @MainActor @escaping () async throws -> ExternalCredential
+    ) async {
+        await performProvider(.apple) {
+            let credential = try await obtainCredential()
             _ = try await self.authService.signIn(with: credential)
         }
     }
 
-    public func continueWithGoogle(credential: ExternalCredential) async {
-        await perform(.google) {
+    /// Google variant — shape matches `continueWithApple(obtainCredential:)`.
+    public func continueWithGoogle(
+        obtainCredential: @MainActor @escaping () async throws -> ExternalCredential
+    ) async {
+        await performProvider(.google) {
+            let credential = try await obtainCredential()
             _ = try await self.authService.signIn(with: credential)
         }
     }
@@ -167,6 +177,27 @@ public final class AuthFlowViewModel {
         defer { activeProviderSubmission = nil }
         do {
             try await op()
+        } catch let error as AuthError {
+            topLevelError = error
+        } catch {
+            topLevelError = .unknown(String(describing: error))
+        }
+    }
+
+    /// Main-actor variant of `perform` used by provider flows whose operation
+    /// has to run on the main actor (e.g. Apple / Google coordinators present
+    /// UIKit sheets). `userCancelled` is swallowed silently so dismissing the
+    /// provider sheet does not flash a banner.
+    private func performProvider(
+        _ provider: AuthProvider,
+        _ op: @MainActor @escaping () async throws -> Void
+    ) async {
+        activeProviderSubmission = provider
+        defer { activeProviderSubmission = nil }
+        do {
+            try await op()
+        } catch AuthError.userCancelled {
+            return
         } catch let error as AuthError {
             topLevelError = error
         } catch {

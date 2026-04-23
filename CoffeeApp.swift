@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Firebase
+import GoogleSignIn
 
 @main
 struct CoffeeApp: App {
@@ -35,6 +36,11 @@ struct CoffeeApp: App {
             AuthView()
                 .environment(authViewModel)
                 .environment(recordsViewModel)
+                .onOpenURL { url in
+                    // Route OAuth callbacks (Google) back into the SDK so the
+                    // pending sign-in continuation resolves. No-op for other URLs.
+                    _ = GIDSignIn.sharedInstance.handle(url)
+                }
         }
     }
 }
