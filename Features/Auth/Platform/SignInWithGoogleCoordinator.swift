@@ -65,13 +65,29 @@ public final class SignInWithGoogleCoordinator {
         } catch let error as AuthError {
             throw error
         } catch {
+            #if DEBUG
             let nsError = error as NSError
-            if nsError.domain == kGIDSignInErrorDomain,
-               nsError.code == GIDSignInError.canceled.rawValue {
+            print("[SignInWithGoogle] signIn failed: domain=\(nsError.domain) code=\(nsError.code) desc=\(error.localizedDescription)")
+            #endif
+
+            if Self.isCancellation(error) {
                 throw AuthError.userCancelled
             }
             throw AuthError.unknown(error.localizedDescription)
         }
+    }
+
+    /// Returns `true` if the error signals that the user dismissed the sheet.
+    ///
+    /// Defensive against Swift bridging quirks: neither `kGIDSignInErrorDomain`
+    /// as a string constant nor `GIDSignInError.canceled` are reliably
+    /// imported across SDK versions, so we match by domain substring +
+    /// raw code (`-5`, declared in `GIDSignIn.h`). That is stable across
+    /// Obj-C / Swift bridging paths.
+    private static func isCancellation(_ error: Error) -> Bool {
+        let ns = error as NSError
+        guard ns.domain.contains("GIDSignIn") else { return false }
+        return ns.code == -5  // GIDSignInErrorCodeCanceled
     }
 
     // MARK: - Helpers

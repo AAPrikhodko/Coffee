@@ -127,10 +127,20 @@ extension SignInWithAppleCoordinator: ASAuthorizationControllerDelegate {
         didCompleteWithError error: Error
     ) {
         Task { @MainActor in
+            #if DEBUG
+            let nsError = error as NSError
+            print("[SignInWithApple] authorizationController failed: domain=\(nsError.domain) code=\(nsError.code) desc=\(error.localizedDescription)")
+            #endif
+
             if let authError = error as? ASAuthorizationError {
-                if authError.code == .canceled {
+                // Codes below all mean "no credential was produced, and nothing
+                // was done on the server side" — treat them as user cancellation
+                // so we do not flash a banner for benign outcomes (sheet
+                // dismissal, missing iCloud sign-in, simulator limitation, etc.).
+                switch authError.code {
+                case .canceled, .notHandled, .notInteractive, .unknown:
                     self.fail(AuthError.userCancelled)
-                } else {
+                default:
                     self.fail(AuthError.unknown("ASAuthorizationError.\(authError.code.rawValue)"))
                 }
             } else {
