@@ -37,6 +37,32 @@ struct SettingsTabView: View {
                     } label: {
                         Label("Welcome Flow Preview", app: .tabHome)
                     }
+
+                    NavigationLink {
+                        AuthFlowView(
+                            viewModel: AuthFlowViewModel(authService: AuthServiceMock())
+                        )
+                    } label: {
+                        Label("Auth Flow — Entry", app: .personCircle)
+                    }
+
+                    NavigationLink {
+                        AuthFlowView(
+                            viewModel: AuthFlowViewModel(authService: AuthServiceMock()),
+                            initialRoute: .signIn
+                        )
+                    } label: {
+                        Label("Auth Flow — Sign In", app: .signOut)
+                    }
+
+                    NavigationLink {
+                        AuthFlowView(
+                            viewModel: AuthFlowViewModel(authService: AuthServiceMock()),
+                            initialRoute: .signUp
+                        )
+                    } label: {
+                        Label("Auth Flow — Sign Up", app: .add)
+                    }
                 }
                 #endif
             }
