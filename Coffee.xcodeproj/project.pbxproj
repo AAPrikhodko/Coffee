@@ -8,6 +8,12 @@
 
 /* Begin PBXBuildFile section */
 		75688C232DC3A82400275524 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 75D360942DC27AF6007843D3 /* GoogleService-Info.plist */; };
+		756A5EAD2F9A42F800F5E3FF /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = 756A5EAC2F9A42F800F5E3FF /* FirebaseCrashlytics */; };
+		756A5EAF2F9A430600F5E3FF /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = 756A5EAE2F9A430600F5E3FF /* FirebaseRemoteConfig */; };
+		756A5EB22F9A43B000F5E3FF /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = 756A5EB12F9A43B000F5E3FF /* GoogleSignIn */; };
+		756A5EB42F9A43B000F5E3FF /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 756A5EB32F9A43B000F5E3FF /* GoogleSignInSwift */; };
+		756A5EB92F9A476A00F5E3FF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 756A5EB82F9A476A00F5E3FF /* PrivacyInfo.xcprivacy */; };
+		756A5EC92F9A489300F5E3FF /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 756A5EC82F9A489300F5E3FF /* SnapshotTesting */; };
 		759E99D02DD35C2E002B117E /* countries.json in Resources */ = {isa = PBXBuildFile; fileRef = 759E99CF2DD35C2E002B117E /* countries.json */; };
 		75D35F9F2DB27D92007843D3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 75D35F9B2DB27D92007843D3 /* Assets.xcassets */; };
 		75D35FCC2DB27D92007843D3 /* CoffeeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75D35F9C2DB27D92007843D3 /* CoffeeApp.swift */; };
@@ -18,7 +24,21 @@
 		75D3609F2DC27CA7007843D3 /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = 75D3609E2DC27CA7007843D3 /* FirebaseStorage */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		756A5EC22F9A481F00F5E3FF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 75DA51A82D44FB5F00840578 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 75DA51AF2D44FB5F00840578;
+			remoteInfo = Coffee;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		756A5EB62F9A45D500F5E3FF /* Coffee.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Coffee.entitlements; sourceTree = "<group>"; };
+		756A5EB72F9A465600F5E3FF /* Coffee-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Coffee-Info.plist"; sourceTree = "<group>"; };
+		756A5EB82F9A476A00F5E3FF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		756A5EBE2F9A481F00F5E3FF /* CoffeeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CoffeeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		759E99CF2DD35C2E002B117E /* countries.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = countries.json; sourceTree = "<group>"; };
 		75D35F9B2DB27D92007843D3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		75D35F9C2DB27D92007843D3 /* CoffeeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoffeeApp.swift; sourceTree = "<group>"; };
@@ -145,6 +165,11 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		756A5EBF2F9A481F00F5E3FF /* CoffeeTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CoffeeTests;
+			sourceTree = "<group>";
+		};
 		75D3600B2DC27ABF007843D3 /* Data */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -201,13 +226,25 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		756A5EBB2F9A481F00F5E3FF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				756A5EC92F9A489300F5E3FF /* SnapshotTesting in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		75DA51AD2D44FB5F00840578 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				756A5EB42F9A43B000F5E3FF /* GoogleSignInSwift in Frameworks */,
 				75D360972DC27CA7007843D3 /* FirebaseAnalytics in Frameworks */,
+				756A5EB22F9A43B000F5E3FF /* GoogleSignIn in Frameworks */,
 				75D3609D2DC27CA7007843D3 /* FirebaseFirestore in Frameworks */,
 				75D3609B2DC27CA7007843D3 /* FirebaseCore in Frameworks */,
+				756A5EAF2F9A430600F5E3FF /* FirebaseRemoteConfig in Frameworks */,
+				756A5EAD2F9A42F800F5E3FF /* FirebaseCrashlytics in Frameworks */,
 				75D3609F2DC27CA7007843D3 /* FirebaseStorage in Frameworks */,
 				75D360992DC27CA7007843D3 /* FirebaseAuth in Frameworks */,
 			);
@@ -226,8 +263,12 @@
 		75DA51A72D44FB5F00840578 = {
 			isa = PBXGroup;
 			children = (
+				756A5EB82F9A476A00F5E3FF /* PrivacyInfo.xcprivacy */,
+				756A5EB72F9A465600F5E3FF /* Coffee-Info.plist */,
+				756A5EB62F9A45D500F5E3FF /* Coffee.entitlements */,
 				759E99CF2DD35C2E002B117E /* countries.json */,
 				75688C2E2DCAA12100275524 /* Shared */,
+				756A5EBF2F9A481F00F5E3FF /* CoffeeTests */,
 				75DA51B12D44FB5F00840578 /* Products */,
 				75D3600B2DC27ABF007843D3 /* Data */,
 				75D3600C2DC27ABF007843D3 /* Extentions */,
@@ -247,6 +288,7 @@
 			isa = PBXGroup;
 			children = (
 				75DA51B02D44FB5F00840578 /* Coffee.app */,
+				756A5EBE2F9A481F00F5E3FF /* CoffeeTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -254,6 +296,30 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		756A5EBD2F9A481F00F5E3FF /* CoffeeTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 756A5EC42F9A481F00F5E3FF /* Build configuration list for PBXNativeTarget "CoffeeTests" */;
+			buildPhases = (
+				756A5EBA2F9A481F00F5E3FF /* Sources */,
+				756A5EBB2F9A481F00F5E3FF /* Frameworks */,
+				756A5EBC2F9A481F00F5E3FF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				756A5EC32F9A481F00F5E3FF /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				756A5EBF2F9A481F00F5E3FF /* CoffeeTests */,
+			);
+			name = CoffeeTests;
+			packageProductDependencies = (
+				756A5EC82F9A489300F5E3FF /* SnapshotTesting */,
+			);
+			productName = CoffeeTests;
+			productReference = 756A5EBE2F9A481F00F5E3FF /* CoffeeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		75DA51AF2D44FB5F00840578 /* Coffee */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 75DA51BE2D44FB6100840578 /* Build configuration list for PBXNativeTarget "Coffee" */;
@@ -261,6 +327,7 @@
 				75DA51AC2D44FB5F00840578 /* Sources */,
 				75DA51AD2D44FB5F00840578 /* Frameworks */,
 				75DA51AE2D44FB5F00840578 /* Resources */,
+				756A5EB52F9A43F700F5E3FF /* Crashlytics */,
 			);
 			buildRules = (
 			);
@@ -277,6 +344,10 @@
 				75D3609A2DC27CA7007843D3 /* FirebaseCore */,
 				75D3609C2DC27CA7007843D3 /* FirebaseFirestore */,
 				75D3609E2DC27CA7007843D3 /* FirebaseStorage */,
+				756A5EAC2F9A42F800F5E3FF /* FirebaseCrashlytics */,
+				756A5EAE2F9A430600F5E3FF /* FirebaseRemoteConfig */,
+				756A5EB12F9A43B000F5E3FF /* GoogleSignIn */,
+				756A5EB32F9A43B000F5E3FF /* GoogleSignInSwift */,
 			);
 			productName = Coffee;
 			productReference = 75DA51B02D44FB5F00840578 /* Coffee.app */;
@@ -289,9 +360,13 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1620;
+				LastSwiftUpdateCheck = 2610;
 				LastUpgradeCheck = 1620;
 				TargetAttributes = {
+					756A5EBD2F9A481F00F5E3FF = {
+						CreatedOnToolsVersion = 26.1.1;
+						TestTargetID = 75DA51AF2D44FB5F00840578;
+					};
 					75DA51AF2D44FB5F00840578 = {
 						CreatedOnToolsVersion = 16.2;
 					};
@@ -309,6 +384,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				75D360952DC27CA7007843D3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				756A5EB02F9A43B000F5E3FF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
+				756A5EC72F9A489300F5E3FF /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 75DA51B12D44FB5F00840578 /* Products */;
@@ -316,15 +393,24 @@
 			projectRoot = "";
 			targets = (
 				75DA51AF2D44FB5F00840578 /* Coffee */,
+				756A5EBD2F9A481F00F5E3FF /* CoffeeTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		756A5EBC2F9A481F00F5E3FF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		75DA51AE2D44FB5F00840578 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				756A5EB92F9A476A00F5E3FF /* PrivacyInfo.xcprivacy in Resources */,
 				75D35F9F2DB27D92007843D3 /* Assets.xcassets in Resources */,
 				759E99D02DD35C2E002B117E /* countries.json in Resources */,
 				75688C232DC3A82400275524 /* GoogleService-Info.plist in Resources */,
@@ -333,7 +419,39 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		756A5EB52F9A43F700F5E3FF /* Crashlytics */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}",
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist",
+			);
+			name = Crashlytics;
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = " \"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
+		756A5EBA2F9A481F00F5E3FF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		75DA51AC2D44FB5F00840578 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -344,7 +462,57 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		756A5EC32F9A481F00F5E3FF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
+			targetProxy = 756A5EC22F9A481F00F5E3FF /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		756A5EC52F9A481F00F5E3FF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.andreidev.CoffeeTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Coffee.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Coffee";
+			};
+			name = Debug;
+		};
+		756A5EC62F9A481F00F5E3FF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.andreidev.CoffeeTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Coffee.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Coffee";
+			};
+			name = Release;
+		};
 		75DA51BC2D44FB6100840578 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -469,11 +637,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Coffee.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Coffee-Info.plist";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Please allow us to access your location to use map features";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -498,11 +668,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Coffee.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Coffee-Info.plist";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Please allow us to access your location to use map features";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -525,6 +697,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		756A5EC42F9A481F00F5E3FF /* Build configuration list for PBXNativeTarget "CoffeeTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				756A5EC52F9A481F00F5E3FF /* Debug */,
+				756A5EC62F9A481F00F5E3FF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		75DA51AB2D44FB5F00840578 /* Build configuration list for PBXProject "Coffee" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -546,6 +727,22 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		756A5EB02F9A43B000F5E3FF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 8.0.0;
+			};
+		};
+		756A5EC72F9A489300F5E3FF /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.17.0;
+			};
+		};
 		75D360952DC27CA7007843D3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
@@ -557,6 +754,31 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		756A5EAC2F9A42F800F5E3FF /* FirebaseCrashlytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 75D360952DC27CA7007843D3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCrashlytics;
+		};
+		756A5EAE2F9A430600F5E3FF /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 75D360952DC27CA7007843D3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
+		};
+		756A5EB12F9A43B000F5E3FF /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 756A5EB02F9A43B000F5E3FF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+		756A5EB32F9A43B000F5E3FF /* GoogleSignInSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 756A5EB02F9A43B000F5E3FF /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignInSwift;
+		};
+		756A5EC82F9A489300F5E3FF /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 756A5EC72F9A489300F5E3FF /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
+		};
 		75D360962DC27CA7007843D3 /* FirebaseAnalytics */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 75D360952DC27CA7007843D3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;

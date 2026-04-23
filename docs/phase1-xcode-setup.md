@@ -43,15 +43,29 @@ Crashlytics требует отдельную build phase, которая авт
 1. Target **Coffee** → вкладка **Build Phases**.
 2. Нажми **+** в левом верхнем углу списка фаз → **New Run Script Phase**.
 3. Переименуй новую фазу в **Crashlytics** (двойной клик на заголовке).
-4. Раскрой её и в текстовое поле со скриптом вставь:
+4. Раскрой её и в текстовое поле со скриптом вставь **одну строку**:
    ```bash
    "${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run"
    ```
-5. Раскрой секцию **Input Files** и добавь через **+** две строки:
+5. Раскрой секцию **Input Files**. Нужно добавить **ровно три отдельные записи** — каждый раз нажимай **+** и вставляй **одну строку**:
+
+   Запись 1:
    ```
    ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}
-   $(SRCROOT)/$(BUILT_PRODUCTS_DIR)/$(INFOPLIST_PATH)
    ```
+
+   Запись 2:
+   ```
+   $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+   ```
+
+   Запись 3:
+   ```
+   $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist
+   ```
+
+   > ⚠️ Частая ошибка: вставить все три пути одним блоком в одну строку. Должно быть именно **три раздельные записи** в таблице Input Files. Третья запись нужна, чтобы Crashlytics-скрипт корректно читал `GOOGLE_APP_ID` из бандла — без неё сборка упадёт с `error: Could not get GOOGLE_APP_ID in Google Services file from build environment`.
+
 6. Перетащи новую фазу **в самый низ** списка Build Phases (она должна идти последней, после "Embed Foundation Extensions").
 7. Сними галочку с **Based on dependency analysis**, чтобы фаза всегда выполнялась на release-сборках.
 
