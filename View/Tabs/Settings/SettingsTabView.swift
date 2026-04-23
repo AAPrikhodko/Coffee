@@ -77,6 +77,12 @@ struct SettingsTabView: View {
                     } label: {
                         Label("Auth Flow — Firebase (live)", app: .globe)
                     }
+
+                    NavigationLink {
+                        AppRouterDebugView()
+                    } label: {
+                        Label("App Router — Debug", app: .sparkle)
+                    }
                 }
                 #endif
             }
