@@ -170,6 +170,11 @@
 			path = CoffeeTests;
 			sourceTree = "<group>";
 		};
+		756A5F002FA0C00000F5E3FF /* Features */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Features;
+			sourceTree = "<group>";
+		};
 		75D3600B2DC27ABF007843D3 /* Data */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -268,6 +273,7 @@
 				756A5EB62F9A45D500F5E3FF /* Coffee.entitlements */,
 				759E99CF2DD35C2E002B117E /* countries.json */,
 				75688C2E2DCAA12100275524 /* Shared */,
+				756A5F002FA0C00000F5E3FF /* Features */,
 				756A5EBF2F9A481F00F5E3FF /* CoffeeTests */,
 				75DA51B12D44FB5F00840578 /* Products */,
 				75D3600B2DC27ABF007843D3 /* Data */,
@@ -335,6 +341,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				75688C2E2DCAA12100275524 /* Shared */,
+				756A5F002FA0C00000F5E3FF /* Features */,
 				75D3601A2DC27ABF007843D3 /* Preview Content */,
 			);
 			name = Coffee;

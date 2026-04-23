@@ -1,0 +1,206 @@
+import Foundation
+import Observation
+import SwiftUI
+
+/// UI-facing authentication coordinator.
+///
+/// Owns transient form state (email, password, etc.), validation feedback,
+/// in-flight indicators, and the surfaced error banner. Delegates every
+/// network operation to an injected `AuthService`.
+///
+/// The view model intentionally exposes *SwiftUI-shaped* types: plain
+/// `String` bindings, `LocalizedStringKey` messages, and booleans that are
+/// straightforward to bind into `TextField` / `Button` / `ProgressView`.
+@MainActor
+@Observable
+public final class AuthFlowViewModel {
+    // MARK: - Flow mode
+
+    public enum Mode: Equatable {
+        case signIn
+        case signUp
+    }
+
+    // MARK: - Dependencies
+
+    private let authService: AuthService
+
+    // MARK: - Public, observable state
+
+    public private(set) var sessionState: AuthState = .initializing
+
+    public var mode: Mode = .signIn {
+        didSet { if oldValue != mode { resetFormErrors() } }
+    }
+
+    public var email: String = "" {
+        didSet { if email != oldValue { emailError = nil } }
+    }
+
+    public var password: String = "" {
+        didSet { if password != oldValue { passwordError = nil } }
+    }
+
+    public var passwordConfirmation: String = "" {
+        didSet { if passwordConfirmation != oldValue { confirmationError = nil } }
+    }
+
+    public private(set) var emailError: ValidationReason?
+    public private(set) var passwordError: ValidationReason?
+    public private(set) var confirmationError: ValidationReason?
+
+    public private(set) var isSubmitting: Bool = false
+    public private(set) var activeProviderSubmission: AuthProvider?
+    public private(set) var topLevelError: AuthError?
+
+    // MARK: - Init
+
+    public init(authService: AuthService) {
+        self.authService = authService
+    }
+
+    // MARK: - Lifecycle
+
+    /// Starts observing the underlying auth state. Call once from the root view's
+    /// `.task { await vm.start() }` modifier — it never returns under normal use.
+    public func start() async {
+        for await state in authService.stateStream {
+            sessionState = state
+        }
+    }
+
+    // MARK: - Derived state
+
+    public var submitTitle: LocalizedStringKey {
+        mode == .signIn ? "auth.action.signIn" : "auth.action.signUp"
+    }
+
+    public var canSubmit: Bool {
+        guard !isSubmitting else { return false }
+        guard EmailValidator.validate(email).isValid else { return false }
+        guard PasswordValidator.validate(password).isValid else { return false }
+        if mode == .signUp, password != passwordConfirmation { return false }
+        return true
+    }
+
+    public var passwordStrength: PasswordStrength {
+        PasswordValidator.strength(password)
+    }
+
+    // MARK: - Actions — email/password
+
+    public func submit() async {
+        guard validateForm() else { return }
+        isSubmitting = true
+        defer { isSubmitting = false }
+
+        do {
+            let normalizedEmail = EmailValidator.normalize(email)
+            switch mode {
+            case .signIn:
+                _ = try await authService.signInWithEmail(normalizedEmail, password: password)
+            case .signUp:
+                _ = try await authService.signUpWithEmail(normalizedEmail, password: password)
+            }
+            clearCredentials()
+        } catch let error as AuthError {
+            topLevelError = error
+        } catch {
+            topLevelError = .unknown(String(describing: error))
+        }
+    }
+
+    public func sendPasswordReset() async {
+        guard EmailValidator.validate(email).isValid else {
+            emailError = .emailMalformed
+            return
+        }
+        isSubmitting = true
+        defer { isSubmitting = false }
+        do {
+            try await authService.sendPasswordResetEmail(EmailValidator.normalize(email))
+        } catch let error as AuthError {
+            topLevelError = error
+        } catch {
+            topLevelError = .unknown(String(describing: error))
+        }
+    }
+
+    // MARK: - Actions — providers
+
+    public func continueAsGuest() async {
+        await perform(.anonymous) {
+            _ = try await self.authService.signInAnonymously()
+        }
+    }
+
+    public func continueWithApple(credential: ExternalCredential) async {
+        await perform(.apple) {
+            _ = try await self.authService.signIn(with: credential)
+        }
+    }
+
+    public func continueWithGoogle(credential: ExternalCredential) async {
+        await perform(.google) {
+            _ = try await self.authService.signIn(with: credential)
+        }
+    }
+
+    public func signOut() async {
+        do {
+            try await authService.signOut()
+        } catch let error as AuthError {
+            topLevelError = error
+        } catch {
+            topLevelError = .unknown(String(describing: error))
+        }
+    }
+
+    public func dismissTopLevelError() {
+        topLevelError = nil
+    }
+
+    // MARK: - Private
+
+    private func perform(_ provider: AuthProvider, _ op: @Sendable @escaping () async throws -> Void) async {
+        activeProviderSubmission = provider
+        defer { activeProviderSubmission = nil }
+        do {
+            try await op()
+        } catch let error as AuthError {
+            topLevelError = error
+        } catch {
+            topLevelError = .unknown(String(describing: error))
+        }
+    }
+
+    @discardableResult
+    private func validateForm() -> Bool {
+        let emailResult = EmailValidator.validate(email)
+        emailError = emailResult.reason
+
+        let passwordResult = PasswordValidator.validate(password)
+        passwordError = passwordResult.reason
+
+        if mode == .signUp {
+            let match = PasswordValidator.matches(password, confirmation: passwordConfirmation)
+            confirmationError = match.reason
+        } else {
+            confirmationError = nil
+        }
+
+        return emailError == nil && passwordError == nil && confirmationError == nil
+    }
+
+    private func resetFormErrors() {
+        emailError = nil
+        passwordError = nil
+        confirmationError = nil
+        topLevelError = nil
+    }
+
+    private func clearCredentials() {
+        password = ""
+        passwordConfirmation = ""
+    }
+}
