@@ -63,6 +63,14 @@ struct SettingsTabView: View {
                     } label: {
                         Label("Auth Flow — Sign Up", app: .add)
                     }
+
+                    NavigationLink {
+                        AuthFlowView(
+                            viewModel: AuthFlowViewModel(authService: FirebaseAuthService())
+                        )
+                    } label: {
+                        Label("Auth Flow — Firebase (live)", app: .globe)
+                    }
                 }
                 #endif
             }
