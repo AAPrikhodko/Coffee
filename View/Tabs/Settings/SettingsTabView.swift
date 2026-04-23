@@ -28,6 +28,15 @@ struct SettingsTabView: View {
                     } label: {
                         Label("Design System Showcase", app: .sparkle)
                     }
+
+                    NavigationLink {
+                        WelcomeView { outcome in
+                            print("[DEBUG] Welcome preview outcome: \(outcome)")
+                        }
+                        .navigationBarBackButtonHidden(false)
+                    } label: {
+                        Label("Welcome Flow Preview", app: .tabHome)
+                    }
                 }
                 #endif
             }
