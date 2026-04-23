@@ -1,74 +1,80 @@
-# Phase 1 — Manual Xcode Setup
+# Phase 1 — Ручная настройка Xcode
 
-This doc lists everything that can only be configured inside the Xcode GUI for Phase 1 (Welcome → Auth → App entry → Tests). Everything else is automated via `project.pbxproj` and source changes.
+Этот документ — чек-лист всего, что нужно сделать руками в GUI (Xcode и Firebase Console) перед тем, как писать код для Phase 1 (Welcome → Auth → App entry → Tests). Всё остальное агент сделает сам через правки `project.pbxproj` и исходников.
 
-Do these steps **in order**, top to bottom. You only need to do them once per machine / one time for the repo.
+Шаги выполняются **по порядку, сверху вниз**. Делаются один раз на машину / один раз в репозиторий.
 
 > **Deployment target:** iOS 18.2 (Xcode 16+). Swift 5.9+.
-> **Bundle ID:** `com.andreidev.Coffee` (already set).
-> **Firebase project:** `geolocoffee` (GoogleService-Info.plist already committed).
+> **Bundle ID:** `com.andreidev.Coffee` (уже установлен).
+> **Firebase project:** `geolocoffee` (`GoogleService-Info.plist` уже в репозитории).
+
+> **Правило для UI-терминов:** названия кнопок, меню, полей ввода и других элементов интерфейса Xcode и Firebase Console оставлены на английском, как они видны на экране. Пояснения — на русском.
 
 ---
 
-## 1. Swift Package Manager dependencies
+## 1. Swift Package Manager — зависимости
 
-Firebase iOS SDK is already integrated. We need to:
+Firebase iOS SDK уже подключён к проекту. Нужно:
 
-- add **two new product dependencies** from the existing `firebase-ios-sdk` package,
-- add **Google Sign-In** as a new package,
-- add **SnapshotTesting** to the test target (created in step 5).
+- добавить **два новых продукта** из уже подключённого пакета `firebase-ios-sdk`,
+- добавить **Google Sign-In** как новый пакет,
+- добавить **SnapshotTesting** в test target (его создадим в шаге 5).
 
-### 1.1 Add products from existing firebase-ios-sdk
+### 1.1 Добавить продукты из существующего firebase-ios-sdk
 
-1. Open `Coffee.xcodeproj` in Xcode.
-2. Select the **Coffee** project (blue icon) in the navigator.
-3. Select the **Coffee** app target.
-4. Open the **General** tab.
-5. Scroll to **Frameworks, Libraries, and Embedded Content**.
-6. Click **+** → **Add Other** → **Add Package Dependency…** is not needed (package already added). Instead click **+** directly under the existing frameworks, then in the "Choose frameworks and libraries to add" dialog filter by package name `firebase-ios-sdk` and pick:
+1. Открой `Coffee.xcodeproj` в Xcode.
+2. Слева в Project Navigator выбери синюю иконку проекта **Coffee**.
+3. В средней колонке выбери target **Coffee**.
+4. Открой вкладку **General**.
+5. Прокрути до секции **Frameworks, Libraries, and Embedded Content**.
+6. Нажми **+** прямо под списком уже добавленных фреймворков.
+7. В открывшемся диалоге **Choose frameworks and libraries to add** в поле поиска сверху введи `firebase-ios-sdk`. Появятся все продукты этого пакета.
+8. Отметь галочками:
    - `FirebaseCrashlytics`
    - `FirebaseRemoteConfig`
+9. Нажми **Add**.
 
-   Click **Add**.
+> Если по какой-то причине в списке этих продуктов нет, воспользуйся альтернативным путём: меню **File → Add Package Dependencies…**, найди уже добавленный `firebase-ios-sdk` (будет в разделе "existing packages"), поставь галочки на двух новых продуктах.
 
-> If the dialog does not list those, use **File → Add Package Dependencies…**, search for the already-added `firebase-ios-sdk`, and tick the two new products.
+### 1.2 Настроить run script для Crashlytics
 
-### 1.2 Configure Crashlytics run script
+Crashlytics требует отдельную build phase, которая автоматически загружает dSYM-символы на сервер Firebase при каждой сборке.
 
-Crashlytics requires a build phase to upload dSYMs.
-
-1. Still on the **Coffee** target, open **Build Phases**.
-2. Click **+** → **New Run Script Phase**.
-3. Rename the phase to **Crashlytics**.
-4. Paste the following script:
+1. Target **Coffee** → вкладка **Build Phases**.
+2. Нажми **+** в левом верхнем углу списка фаз → **New Run Script Phase**.
+3. Переименуй новую фазу в **Crashlytics** (двойной клик на заголовке).
+4. Раскрой её и в текстовое поле со скриптом вставь:
    ```bash
    "${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run"
    ```
-5. In **Input Files** add:
+5. Раскрой секцию **Input Files** и добавь через **+** две строки:
    ```
    ${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}
    $(SRCROOT)/$(BUILT_PRODUCTS_DIR)/$(INFOPLIST_PATH)
    ```
-6. Drag the new phase so it runs **after** "Embed Foundation Extensions" (i.e., last).
-7. Uncheck **Based on dependency analysis** so it always runs on release builds.
+6. Перетащи новую фазу **в самый низ** списка Build Phases (она должна идти последней, после "Embed Foundation Extensions").
+7. Сними галочку с **Based on dependency analysis**, чтобы фаза всегда выполнялась на release-сборках.
 
-### 1.3 Add Google Sign-In package
+### 1.3 Добавить пакет Google Sign-In
 
-1. **File → Add Package Dependencies…**
-2. URL: `https://github.com/google/GoogleSignIn-iOS`
-3. Dependency Rule: **Up to Next Major Version** → `8.0.0`.
-4. Add these products to the **Coffee** target:
+1. Меню **File → Add Package Dependencies…**
+2. В поле поиска вверху справа вставь URL: `https://github.com/google/GoogleSignIn-iOS`
+3. В **Dependency Rule** выбери **Up to Next Major Version** → `8.0.0`.
+4. Нажми **Add Package**.
+5. В появившемся диалоге **Choose Package Products for GoogleSignIn-iOS** отметь target **Coffee** для продуктов:
    - `GoogleSignIn`
    - `GoogleSignInSwift`
+6. Нажми **Add Package**.
 
-### 1.4 Add SnapshotTesting (test target only)
+### 1.4 Добавить SnapshotTesting (только для test target)
 
-This is done **after** the test target is created in step 5. Flow:
+Делается **после** того, как в шаге 5 будет создан test target. Порядок действий:
 
-1. **File → Add Package Dependencies…**
+1. Меню **File → Add Package Dependencies…**
 2. URL: `https://github.com/pointfreeco/swift-snapshot-testing`
-3. Dependency Rule: **Up to Next Major Version** → `1.17.0`.
-4. Add `SnapshotTesting` to the **CoffeeTests** target (not the app target).
+3. **Dependency Rule** → **Up to Next Major Version** → `1.17.0`.
+4. **Add Package**.
+5. В диалоге выбора продуктов добавь `SnapshotTesting` **только к target `CoffeeTests`** (не к основному app target!).
 
 ---
 
@@ -76,21 +82,21 @@ This is done **after** the test target is created in step 5. Flow:
 
 ### 2.1 Apple Developer team
 
-1. **Coffee** target → **Signing & Capabilities**.
-2. Pick your **Team**.
-3. Leave **Automatically manage signing** on.
+1. Target **Coffee** → вкладка **Signing & Capabilities**.
+2. В поле **Team** выбери свою команду Apple Developer.
+3. **Automatically manage signing** оставь включённым (галочка).
 
 ### 2.2 Sign in with Apple
 
-1. **Signing & Capabilities** → click **+ Capability**.
-2. Find **Sign in with Apple** and double-click it.
-3. Xcode creates `Coffee.entitlements` and adds `com.apple.developer.applesignin = Default`.
+1. Всё так же во вкладке **Signing & Capabilities** нажми **+ Capability** (кнопка слева вверху списка).
+2. В открывшемся окне найди **Sign in with Apple** и сделай двойной клик по строке.
+3. Xcode автоматически создаст файл `Coffee.entitlements` и добавит в него запись `com.apple.developer.applesignin = Default`.
 
-> This is the only capability required for Phase 1. Push Notifications, Background Modes, Associated Domains will be added in later phases.
+> Это единственная capability, которая нужна для Phase 1. Push Notifications, Background Modes, Associated Domains будем добавлять позже.
 
-### 2.3 Verify entitlements
+### 2.3 Проверка entitlements
 
-After step 2.2 the file `Coffee.entitlements` will appear in the project. It should contain:
+После шага 2.2 в Project Navigator слева появится новый файл `Coffee.entitlements`. Открой его — содержимое должно быть таким:
 
 ```xml
 <key>com.apple.developer.applesignin</key>
@@ -99,56 +105,61 @@ After step 2.2 the file `Coffee.entitlements` will appear in the project. It sho
 </array>
 ```
 
-Do **not** commit any provisioning profile data — only the `.entitlements` file.
+> **Важно:** не коммить никакие provisioning-профили. В репо должен попасть только файл `.entitlements`.
 
 ---
 
-## 3. GoogleService-Info.plist & URL scheme
+## 3. GoogleService-Info.plist и URL scheme
 
-Google Sign-In needs an **iOS OAuth client ID** registered in Firebase. The current `GoogleService-Info.plist` in the repo does **not** include a Google Sign-In client yet.
+Для Google Sign-In нужен **iOS OAuth client ID**, зарегистрированный в Firebase. Текущий `GoogleService-Info.plist` в репо **ещё не содержит** клиента для Sign-In — его нужно добавить.
 
-### 3.1 Enable Google Sign-In in Firebase
+### 3.1 Включить Google Sign-In в Firebase Console
 
-1. Open <https://console.firebase.google.com/project/geolocoffee/authentication/providers>.
-2. Click **Google** → **Enable**.
-3. Set a public-facing name (e.g., "GeoLoCoffee") and a support email.
-4. **Save**.
+1. Открой <https://console.firebase.google.com/project/geolocoffee/authentication/providers>.
+2. В списке провайдеров найди **Google**, нажми на строку.
+3. Переключи тумблер в положение **Enable**.
+4. Заполни:
+   - **Public-facing name for project**: например, `GeoLoCoffee`.
+   - **Support email**: свой email.
+5. Нажми **Save**.
 
-### 3.2 Download updated GoogleService-Info.plist
+### 3.2 Скачать обновлённый GoogleService-Info.plist
 
-1. Firebase Console → **Project Settings** (gear icon) → **Your apps** → iOS app.
-2. Click **GoogleService-Info.plist** to download.
-3. Replace the file at repo root: `/GoogleService-Info.plist`.
+1. Firebase Console → иконка шестерёнки слева вверху → **Project settings**.
+2. Прокрути до секции **Your apps** → выбери iOS-приложение.
+3. Нажми **GoogleService-Info.plist** — файл скачается.
+4. Замени файл в корне репо: `/GoogleService-Info.plist`.
 
-   The new file must include **both** `CLIENT_ID` and `REVERSED_CLIENT_ID`. Verify:
+   Новый файл обязан содержать ключи `CLIENT_ID` и `REVERSED_CLIENT_ID`. Проверь в терминале:
    ```bash
    grep -E "CLIENT_ID|REVERSED_CLIENT_ID" GoogleService-Info.plist
    ```
+   В выводе должны быть обе строки с непустыми значениями.
 
-### 3.3 Add the REVERSED_CLIENT_ID URL scheme
+### 3.3 Добавить URL scheme с REVERSED_CLIENT_ID
 
-1. **Coffee** target → **Info** tab → expand **URL Types**.
-2. Click **+** to add a new URL type.
-3. **Identifier:** `com.googleusercontent.apps` (optional, informational).
-4. **URL Schemes:** paste the value of `REVERSED_CLIENT_ID` from `GoogleService-Info.plist`.
-5. Leave **Role** = Editor and **Icon** empty.
+1. Target **Coffee** → вкладка **Info** → раскрой секцию **URL Types** (если её нет — нажми **+** внизу таблицы Custom iOS Target Properties и выбери URL Types).
+2. Нажми **+** внутри блока URL Types — появится новая строка.
+3. **Identifier**: оставь пустым или впиши `com.googleusercontent.apps` (необязательно, только для ориентировки).
+4. **URL Schemes**: вставь значение `REVERSED_CLIENT_ID` из `GoogleService-Info.plist` (оно выглядит как `com.googleusercontent.apps.40343758868-xxxxx`).
+5. **Role**: оставь **Editor**. **Icon**: оставь пустым.
 
 ---
 
 ## 4. Privacy Manifest (`PrivacyInfo.xcprivacy`)
 
-App Store now requires a privacy manifest. We create it now, and extend it as we add APIs in later phases.
+App Store требует privacy manifest при ревью. Создаём базовую версию сейчас, расширять будем по мере появления новых API (фото, локация, уведомления).
 
-### 4.1 Create the file
+### 4.1 Создать файл
 
-1. Right-click the root Coffee group → **New File from Template…**
-2. Filter **App Privacy**. Select **App Privacy File**.
-3. Name it `PrivacyInfo.xcprivacy`. Save to project root.
-4. Ensure **Target Membership** includes **Coffee**.
+1. Правый клик на корневую группу **Coffee** в Project Navigator → **New File from Template…**
+2. В поле поиска вверху справа введи **App Privacy**. Выбери **App Privacy File**.
+3. Нажми **Next**. Имя файла оставь `PrivacyInfo.xcprivacy`. Сохрани в корень проекта.
+4. В диалоге сохранения проверь, что внизу в **Targets** стоит галочка напротив **Coffee**.
 
-### 4.2 Baseline content (Phase 1)
+### 4.2 Базовое содержимое (Phase 1)
 
-Right-click the file → **Open As → Source Code** and paste:
+Правый клик на файле `PrivacyInfo.xcprivacy` → **Open As → Source Code**. Замени всё содержимое на:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -213,32 +224,32 @@ Right-click the file → **Open As → Source Code** and paste:
 </plist>
 ```
 
-This baseline will be extended in later phases as we add location (Phase 5), photos (Phase 8), notifications (Phase 1 for permission, declaration here later), etc.
+Этот baseline будем расширять в следующих фазах (location — Phase 5, фото — Phase 8, уведомления — позже).
 
 ---
 
 ## 5. Test target
 
-The repo does not have a test target yet. We need one for unit tests (`C17`) and SnapshotTesting.
+В репозитории пока нет test target. Он нужен для unit-тестов (`C17`) и SnapshotTesting.
 
-### 5.1 Create the target
+### 5.1 Создать target
 
-1. **File → New → Target…**
-2. iOS → **Unit Testing Bundle**.
-3. **Product Name:** `CoffeeTests`.
-4. **Target to be Tested:** `Coffee`.
-5. **Team:** same as app.
-6. **Language:** Swift.
-7. **Testing System:** **XCTest** (Swift Testing will be introduced later when we migrate).
-8. Click **Finish**.
+1. Меню **File → New → Target…**
+2. В верхней вкладке iOS выбери **Unit Testing Bundle**. Нажми **Next**.
+3. **Product Name**: `CoffeeTests`.
+4. **Target to be Tested**: `Coffee` (выбери из выпадающего списка).
+5. **Team**: та же, что у основного приложения.
+6. **Language**: **Swift**.
+7. **Testing System**: **XCTest** (позже, при миграции на Swift Testing, поменяем, пока остаёмся на XCTest).
+8. Нажми **Finish**.
 
-### 5.2 Attach SnapshotTesting
+### 5.2 Подключить SnapshotTesting
 
-Follow step **1.4** above now that the target exists.
+Теперь, когда target существует, вернись к шагу **1.4** и выполни его.
 
-### 5.3 Folder structure
+### 5.3 Структура папок
 
-Xcode will create a folder `CoffeeTests/` at repo root with a stub. We will organize tests under:
+Xcode создаст папку `CoffeeTests/` в корне репо с одним заглушечным файлом. Дальнейшую организацию агент сделает сам по мере наполнения:
 ```
 CoffeeTests/
 ├── Unit/
@@ -249,15 +260,15 @@ CoffeeTests/
     └── TestHelpers.swift
 ```
 
-Populated over Phase 1 commits.
-
 ---
 
-## 6. Firebase Emulator Suite (local development)
+## 6. Firebase Emulator Suite (локальная разработка)
 
-This is **optional for daily work** but recommended before C11 (FirebaseAuthService) so we do not touch production while iterating.
+Этот шаг **опционален для повседневной работы**, но рекомендуется выполнить **до C11** (FirebaseAuthService), чтобы не дёргать production-базу при итерациях.
 
-### 6.1 Install Firebase CLI
+### 6.1 Установить Firebase CLI
+
+В терминале, из любой папки:
 
 ```bash
 curl -sL https://firebase.tools | bash
@@ -265,57 +276,57 @@ firebase login
 firebase use geolocoffee
 ```
 
-### 6.2 Initialize emulator config
+### 6.2 Инициализировать конфиг эмулятора
 
-From repo root:
+Из корня репо:
 
 ```bash
 firebase init emulators
 ```
 
-Select:
-- **Auth Emulator** (default port 9099)
-- **Firestore Emulator** (default port 8080)
-- **Storage Emulator** (default port 9199)
-- **Emulator UI** on port 4000
+В интерактивном мастере выбери пробелом (галочкой):
+- **Auth Emulator** (порт по умолчанию 9099)
+- **Firestore Emulator** (порт 8080)
+- **Storage Emulator** (порт 9199)
+- **Emulator UI** на порту 4000
 
-Commit the generated `firebase.json` and `.firebaserc`.
+Всё остальное оставь по умолчанию. Сгенерированные `firebase.json` и `.firebaserc` закоммить в репо.
 
-### 6.3 Starting emulators
+### 6.3 Запуск эмуляторов
 
 ```bash
 firebase emulators:start
 ```
 
-Attaching the app to the emulators is done in code (C11, in a `#if DEBUG` branch inside `FirebaseConfigurator`).
+Подключение приложения к эмуляторам агент сделает в коде в C11, через `#if DEBUG` внутри `FirebaseConfigurator`.
 
 ---
 
-## 7. Verification checklist
+## 7. Чек-лист проверки
 
-Run this checklist after completing steps 1–5:
+После выполнения шагов 1–5 пройдись по списку:
 
-- [ ] `xcodebuild -scheme Coffee -destination 'generic/platform=iOS Simulator' build` succeeds.
-- [ ] Project navigator shows `Coffee.entitlements` with `com.apple.developer.applesignin = Default`.
-- [ ] **Coffee** target → **Frameworks, Libraries, and Embedded Content** lists `FirebaseCrashlytics`, `FirebaseRemoteConfig`, `GoogleSignIn`, `GoogleSignInSwift`.
-- [ ] `GoogleService-Info.plist` contains non-empty `CLIENT_ID` and `REVERSED_CLIENT_ID`.
-- [ ] URL schemes list includes the `REVERSED_CLIENT_ID` value.
-- [ ] `CoffeeTests` target exists and builds empty.
-- [ ] `CoffeeTests` links `SnapshotTesting`.
-- [ ] `PrivacyInfo.xcprivacy` is in the project with the content from step 4.2.
+- [ ] `xcodebuild -scheme Coffee -destination 'generic/platform=iOS Simulator' build` выполняется без ошибок.
+- [ ] В Project Navigator виден файл `Coffee.entitlements` с записью `com.apple.developer.applesignin = Default`.
+- [ ] Target **Coffee** → **Frameworks, Libraries, and Embedded Content** содержит `FirebaseCrashlytics`, `FirebaseRemoteConfig`, `GoogleSignIn`, `GoogleSignInSwift`.
+- [ ] Файл `GoogleService-Info.plist` содержит непустые `CLIENT_ID` и `REVERSED_CLIENT_ID`.
+- [ ] В **Info → URL Types** есть запись с URL scheme = значение `REVERSED_CLIENT_ID`.
+- [ ] Target **CoffeeTests** создан и собирается пустым.
+- [ ] Target **CoffeeTests** линкует `SnapshotTesting`.
+- [ ] В корне проекта лежит `PrivacyInfo.xcprivacy` с содержимым из шага 4.2.
 
-Once all boxes are checked, tell the agent "manual Xcode setup done" and we proceed with C8.
+Когда все пункты отмечены — напиши агенту «готово», и мы переходим к C8.
 
 ---
 
-## 8. What we are **not** doing yet
+## 8. Что **не** делаем в этой фазе
 
-For reference, so we do not forget — these come in later phases:
+Для памяти, чтобы не включать лишнего сейчас:
 
-- **Push Notifications** capability — C14 or Phase 3 (reminders).
-- **Background Modes** — Phase 5 (background location if we add geofences).
+- **Push Notifications** capability — C14 или Phase 3 (напоминания).
+- **Background Modes** — Phase 5 (фоновая локация, если будем делать геофенсы).
 - **Associated Domains** — Phase 10 (deep links / universal links).
-- **HealthKit** — no plans.
-- **App Groups** — Phase 12 (widgets).
-- **In-App Purchase** — Phase 9 (Premium / RevenueCat).
-- **Camera / Photo Library usage descriptions** — Phase 8 (photo attachments on records).
+- **HealthKit** — не планируется.
+- **App Groups** — Phase 12 (виджеты).
+- **In-App Purchase** — Phase 9 (Premium через RevenueCat).
+- **Camera / Photo Library usage descriptions** — Phase 8 (прикрепление фото к записям).
