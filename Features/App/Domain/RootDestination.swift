@@ -1,23 +1,25 @@
 import Foundation
 
-/// Top-level screen the app router selects based on session + welcome state.
+/// Top-level screen the app router selects based on session, welcome,
+/// profile, and permissions state.
 ///
-/// There are only four valid destinations. The router maps every combination
-/// of (`AuthState`, `hasCompletedWelcome`) onto exactly one of them:
+/// Resolution table:
 ///
-///     +------------------+-----------------------+-------------------+
-///     | AuthState        | hasCompletedWelcome   | RootDestination   |
-///     +------------------+-----------------------+-------------------+
-///     | .initializing    | —                     | .launching        |
-///     | .signedOut       | false                 | .welcome          |
-///     | .signedOut       | true                  | .authentication   |
-///     | .signedIn(user)  | —                     | .main(user)       |
-///     +------------------+-----------------------+-------------------+
+///     +------------------+-----+---------+---------+----------------------+
+///     | AuthState        | WC  | Profile | PermsWC | RootDestination      |
+///     +------------------+-----+---------+---------+----------------------+
+///     | .initializing    | —   | —       | —       | .launching           |
+///     | .signedOut       | N   | —       | —       | .welcome             |
+///     | .signedOut       | Y   | —       | —       | .authentication      |
+///     | .signedIn(u)     | —   | nil     | —       | .profileSetup(u)     |
+///     | .signedIn(u)     | —   | p       | N       | .permissionsFlow(u,p)|
+///     | .signedIn(u)     | —   | p       | Y       | .main(u, p)          |
+///     +------------------+-----+---------+---------+----------------------+
 ///
-/// Once the user is signed in we consider the welcome flow completed even
-/// if they never explicitly tapped through it — signing in is a stronger
-/// signal of "engaged user" than the pager, and re-showing it on the next
-/// sign-out would feel broken.
+/// `WC` = hasCompletedWelcome, `PermsWC` = hasCompletedPermissionsFlow.
+///
+/// Once the user is signed in we consider the welcome pager completed
+/// even if they never tapped through it (see `AppRouter.refreshDestination`).
 public enum RootDestination: Equatable, Sendable {
     /// Initial splash — awaiting the first `AuthState` event.
     case launching
@@ -28,37 +30,61 @@ public enum RootDestination: Equatable, Sendable {
     /// Provider picker / email forms.
     case authentication
 
-    /// The authenticated main app.
-    case main(AuthUser)
+    /// Signed-in user who has not finished the extended-registration wizard.
+    case profileSetup(AuthUser)
+
+    /// Signed-in user with a profile who has not finished the permissions
+    /// wizard yet. Carries the profile so the main tabs can be pre-rendered
+    /// during the transition animation.
+    case permissionsFlow(AuthUser, UserProfile)
+
+    /// Fully onboarded authenticated main app.
+    case main(AuthUser, UserProfile)
 
     // MARK: - Conveniences
 
     public var requiresAuthUI: Bool {
         switch self {
-        case .welcome, .authentication: return true
-        case .launching, .main:         return false
+        case .welcome, .authentication:                return true
+        case .launching, .profileSetup,
+             .permissionsFlow, .main:                  return false
         }
     }
 
     public var authenticatedUser: AuthUser? {
-        if case .main(let user) = self { return user }
-        return nil
+        switch self {
+        case .launching, .welcome, .authentication:    return nil
+        case .profileSetup(let user):                  return user
+        case .permissionsFlow(let user, _):            return user
+        case .main(let user, _):                       return user
+        }
     }
 
-    /// Pure mapping from the external inputs to a destination.
-    /// Extracted so tests can cover all four quadrants without spinning up
-    /// an actual `AppRouter`.
+    public var currentProfile: UserProfile? {
+        switch self {
+        case .launching, .welcome, .authentication, .profileSetup: return nil
+        case .permissionsFlow(_, let profile):                    return profile
+        case .main(_, let profile):                               return profile
+        }
+    }
+
+    /// Pure mapping from external inputs to a destination. Extracted so
+    /// tests can cover every quadrant without spinning up an `AppRouter`.
     public static func resolve(
         authState: AuthState,
-        hasCompletedWelcome: Bool
+        hasCompletedWelcome: Bool,
+        profile: UserProfile?,
+        hasCompletedPermissions: Bool
     ) -> RootDestination {
         switch authState {
         case .initializing:
             return .launching
-        case .signedIn(let user):
-            return .main(user)
         case .signedOut:
             return hasCompletedWelcome ? .authentication : .welcome
+        case .signedIn(let user):
+            guard let profile else { return .profileSetup(user) }
+            guard hasCompletedPermissions else { return .permissionsFlow(user, profile) }
+            return .main(user, profile)
         }
     }
 }

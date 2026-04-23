@@ -4,24 +4,23 @@ import Observation
 /// Top-level screen coordinator.
 ///
 /// `AppRouter` owns the single source of truth for "what does the user see
-/// right now at the root?" It subscribes to `AuthService.stateStream` and
-/// combines every state emission with the persisted "welcome seen" flag to
-/// produce a `RootDestination`. Views observe `destination` directly via
-/// `@Observable`; they never re-derive routing from auth state.
+/// right now at the root?" It subscribes to `AuthService.stateStream`, loads
+/// the user profile on sign-in, and combines every state change with the
+/// persisted welcome / permissions flags to produce a `RootDestination`.
+/// Views observe `destination` via `@Observable`; they never re-derive
+/// routing from auth state.
 ///
 /// Lifecycle:
 ///
-///     let router = AppRouter(authService: ..., welcomeStore: ...)
+///     let router = AppRouter(
+///         authService: ...,
+///         welcomeStore: ...,
+///         profileService: ...,
+///         permissionsStore: ...
+///     )
 ///     await router.start()   // in App.task — runs until cancellation
 ///
 /// `start()` returns only if the upstream stream finishes (normally never).
-/// Call sites that need a one-shot await can instead use `awaitFirstResolution()`
-/// which returns as soon as the router leaves `.launching`.
-///
-/// Session restore: Firebase Auth restores the last session from Keychain
-/// automatically; the first emission of `stateStream` tells us whether that
-/// succeeded. We keep `destination = .launching` until that first event so
-/// the app does not flash the welcome flow to a user who is already signed in.
 @Observable
 @MainActor
 public final class AppRouter {
@@ -30,6 +29,8 @@ public final class AppRouter {
 
     private let authService: AuthService
     private let welcomeStore: WelcomeCompletionStore
+    private let profileService: UserProfileService
+    private let permissionsStore: PermissionsFlowCompletionStore
 
     // MARK: - Observable state
 
@@ -40,50 +41,52 @@ public final class AppRouter {
     /// "is the user anonymous" beyond the routing decision.
     public private(set) var authState: AuthState = .initializing
 
+    /// Latest known profile for the signed-in user, if any.
+    public private(set) var currentProfile: UserProfile?
+
     // MARK: - Private state
 
     private var streamTask: Task<Void, Never>?
+    private var profileTask: Task<Void, Never>?
+    private var observedUserID: String?
     private var firstResolutionContinuations: [CheckedContinuation<RootDestination, Never>] = []
 
-    // MARK: - Init / deinit
+    // MARK: - Init
 
     public init(
         authService: AuthService,
-        welcomeStore: WelcomeCompletionStore
+        welcomeStore: WelcomeCompletionStore,
+        profileService: UserProfileService,
+        permissionsStore: PermissionsFlowCompletionStore
     ) {
         self.authService = authService
         self.welcomeStore = welcomeStore
+        self.profileService = profileService
+        self.permissionsStore = permissionsStore
     }
 
     // No explicit deinit: Swift 6 treats deinit as nonisolated, so we cannot
     // touch `streamTask` from there. In practice the router lives for the
-    // app's lifetime, and the observation task holds only a `weak self`, so
-    // it exits naturally when the stream producer (the auth service) finishes
-    // or when the Task is cancelled by its parent scope.
+    // app's lifetime; child tasks hold only a `weak self` and exit naturally
+    // when the stream producer finishes or the parent scope is cancelled.
 
     // MARK: - Lifecycle
 
-    /// Starts observing `authService.stateStream`. Idempotent: calling it
-    /// twice is a no-op (the second call returns immediately so `.task`
-    /// modifiers can be naive about re-runs).
-    ///
-    /// The task keeps running until cancellation — usually forever, since
-    /// this is wired up at the App level.
+    /// Starts observing `authService.stateStream`. Idempotent: the second
+    /// call short-circuits so `.task` modifiers can re-run without harm.
     public func start() async {
         if streamTask != nil { return }
 
         let stream = authService.stateStream
-        streamTask = Task { [weak self] in
+        streamTask = Task { @MainActor [weak self] in
             for await state in stream {
-                await self?.ingest(state: state)
+                self?.ingest(state: state)
             }
         }
         await streamTask?.value
     }
 
     /// Returns the first non-`.launching` destination the router resolves.
-    /// Useful for launch-screen timing tests or for features that need to
-    /// block on the initial resolution.
     public func awaitFirstResolution() async -> RootDestination {
         if destination != .launching { return destination }
         return await withCheckedContinuation { continuation in
@@ -94,33 +97,44 @@ public final class AppRouter {
     // MARK: - Intents
 
     /// Marks onboarding as completed and advances to the next destination.
-    /// Safe to call while still in `.launching` — the flag is persisted and
-    /// honoured by the next auth state resolution.
     public func markWelcomeCompleted() {
         welcomeStore.markCompleted()
         refreshDestination()
     }
 
+    /// Called by `ProfileSetupView.onCompleted`. Pushes the new profile into
+    /// router state synchronously so the next `refreshDestination()` lands
+    /// on `.permissionsFlow` without a round-trip through the store stream.
+    public func markProfileCompleted(_ profile: UserProfile) {
+        currentProfile = profile
+        refreshDestination()
+    }
+
+    /// Called by `PermissionsFlowView.onCompleted`.
+    public func markPermissionsCompleted() {
+        permissionsStore.markPermissionsFlowCompleted()
+        refreshDestination()
+    }
+
     /// Forces a sign-out. The state stream will fire and the router will
-    /// re-resolve to either `.authentication` (if welcome was seen) or
-    /// `.welcome`. In practice, after one sign-in the welcome flag will
-    /// always be `true`, so sign-out lands on `.authentication`.
+    /// re-resolve to `.authentication`.
     public func signOut() async {
         do {
             try await authService.signOut()
         } catch {
             // Sign-out failures are rare (invalid token, etc.) and we keep
             // the user in their current destination rather than hiding the
-            // error — surfacing it is the caller's responsibility.
-            // The stream will still emit the authoritative next state.
+            // error. The stream still emits the authoritative next state.
         }
     }
 
     #if DEBUG
-    /// Test / preview hook — resets the welcome flag and the destination.
-    /// Do *not* wire this up in production UI.
+    /// Test / preview hook — resets welcome + permissions flags and the
+    /// in-memory profile, then re-resolves destination. Does not sign out.
     public func resetForDebug() {
         welcomeStore.reset()
+        permissionsStore.resetForDebug()
+        currentProfile = nil
         refreshDestination()
     }
     #endif
@@ -129,13 +143,55 @@ public final class AppRouter {
 
     private func ingest(state: AuthState) {
         authState = state
+        switch state {
+        case .signedIn(let user):
+            observeProfile(for: user.id)
+        case .signedOut:
+            cancelProfileObservation()
+            currentProfile = nil
+        case .initializing:
+            break
+        }
+        refreshDestination()
+    }
+
+    private func observeProfile(for userID: String) {
+        guard observedUserID != userID else { return }
+        cancelProfileObservation()
+        observedUserID = userID
+
+        let service = profileService
+        profileTask = Task { @MainActor [weak self] in
+            // Prime state with a direct load — the stream below will keep
+            // it fresh afterwards.
+            if let initial = try? await service.loadProfile(for: userID) {
+                self?.handleProfileUpdate(initial, for: userID)
+            }
+            for await profile in service.profileStream(for: userID) {
+                self?.handleProfileUpdate(profile, for: userID)
+            }
+        }
+    }
+
+    private func cancelProfileObservation() {
+        profileTask?.cancel()
+        profileTask = nil
+        observedUserID = nil
+    }
+
+    private func handleProfileUpdate(_ profile: UserProfile?, for userID: String) {
+        // A delayed stream event may arrive after the user signed out or
+        // switched accounts. Drop anything that does not match the user
+        // the router currently observes.
+        guard observedUserID == userID else { return }
+        currentProfile = profile
         refreshDestination()
     }
 
     private func refreshDestination() {
         // If the user is signed in but the welcome flag is still false,
         // opportunistically flip it — they clearly bypassed the pager via
-        // a deep link / universal link / push, and we never want to show
+        // a deep link / push / universal link, and we never want to show
         // welcome between sign-out and sign-in for a returning user.
         if case .signedIn = authState, !welcomeStore.hasCompletedWelcome {
             welcomeStore.markCompleted()
@@ -143,7 +199,9 @@ public final class AppRouter {
 
         let next = RootDestination.resolve(
             authState: authState,
-            hasCompletedWelcome: welcomeStore.hasCompletedWelcome
+            hasCompletedWelcome: welcomeStore.hasCompletedWelcome,
+            profile: currentProfile,
+            hasCompletedPermissions: permissionsStore.hasCompletedPermissionsFlow
         )
         guard next != destination else { return }
 

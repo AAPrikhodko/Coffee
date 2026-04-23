@@ -83,6 +83,67 @@ struct SettingsTabView: View {
                     } label: {
                         Label("App Router — Debug", app: .sparkle)
                     }
+
+                    NavigationLink {
+                        ProfileSetupView(
+                            viewModel: ProfileSetupViewModel(
+                                userID: "debug-user",
+                                profileService: UserProfileServiceMock(),
+                                onCompleted: { profile in
+                                    print("[DEBUG] Profile completed: \(profile)")
+                                }
+                            )
+                        )
+                    } label: {
+                        Label("Profile Setup — Wizard", app: .personCircle)
+                    }
+
+                    NavigationLink {
+                        PermissionsFlowView(
+                            viewModel: PermissionsFlowViewModel(
+                                locationService: LiveLocationPermissionService(),
+                                notificationService: LiveNotificationPermissionService(),
+                                onCompleted: {
+                                    print("[DEBUG] Permissions flow finished")
+                                }
+                            )
+                        )
+                    } label: {
+                        Label("Permissions — Live", app: .locationOn)
+                    }
+
+                    NavigationLink {
+                        PermissionsFlowView(
+                            viewModel: PermissionsFlowViewModel(
+                                locationService: LocationPermissionServiceMock(),
+                                notificationService: NotificationPermissionServiceMock(),
+                                onCompleted: {
+                                    print("[DEBUG] Permissions flow finished (mock)")
+                                }
+                            )
+                        )
+                    } label: {
+                        Label("Permissions — Mock", app: .bell)
+                    }
+
+                    NavigationLink {
+                        let container = ServiceContainer.preview()
+                        let router = AppRouter(
+                            authService: container.authService,
+                            welcomeStore: container.welcomeStore,
+                            profileService: container.userProfileService,
+                            permissionsStore: container.permissionsStore
+                        )
+                        RootView(container: container, router: router)
+                    } label: {
+                        Label("Root Flow — Mock end-to-end", app: .sparkle)
+                    }
+
+                    NavigationLink {
+                        AuthView()
+                    } label: {
+                        Label("Legacy AuthView (Phase 2 replacement)", app: .back)
+                    }
                 }
                 #endif
             }
