@@ -72,6 +72,8 @@ public enum AppIcon: String {
     case clock      = "clock"
     case globe      = "globe"
     case currency   = "dollarsign.circle"
+    case flag       = "flag.fill"
+    case shield     = "checkmark.shield.fill"
 
     // MARK: Auth
 
