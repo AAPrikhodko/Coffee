@@ -267,6 +267,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				75688C2E2DCAA12100275524 /* Shared */,
 				75D3601A2DC27ABF007843D3 /* Preview Content */,
 			);
 			name = Coffee;

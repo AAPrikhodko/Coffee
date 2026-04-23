@@ -4,12 +4,35 @@
 //
 //  Created by Andrei on 25.01.2025.
 //
+//  Placeholder implementation. The production Settings screen will be
+//  built in Phase 7. For now this view only hosts debug-only entry points
+//  (Design System showcase) so they can be reached in a real build.
+//
 
 import SwiftUI
 
 struct SettingsTabView: View {
     var body: some View {
-        Text("Hello from settings tab!")
+        NavigationStack {
+            List {
+                Section {
+                    Text("The production Settings screen will be built in Phase 7.")
+                        .font(.app.subheadline)
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+
+                #if DEBUG
+                Section("Developer") {
+                    NavigationLink {
+                        DesignSystemShowcase()
+                    } label: {
+                        Label("Design System Showcase", app: .sparkle)
+                    }
+                }
+                #endif
+            }
+            .navigationTitle("Settings")
+        }
     }
 }
 
