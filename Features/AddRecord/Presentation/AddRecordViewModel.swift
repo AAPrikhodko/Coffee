@@ -381,6 +381,17 @@ public final class AddRecordViewModel {
             defer { isMutatingCustomDrinkTypes = false }
             do {
                 try await userDrinkTypeRepository.add(type, userID: userID)
+                // Optimistic insert: the live Firestore listener
+                // can take a beat to deliver the new doc, and the
+                // picker dismisses the moment this method returns.
+                // Without this, the form renders with an unresolved
+                // `selectedDrinkTypeChoice` until the next listener
+                // tick — which the user reads as "nothing happened".
+                // A later observation pass replaces the array with
+                // the same content, so this never produces a duplicate.
+                if !customDrinkTypes.contains(where: { $0.id == type.id }) {
+                    customDrinkTypes = Self.sortedRecencyDescendingTypes(customDrinkTypes + [type])
+                }
                 // Auto-select so the user sees their new drink
                 // chosen the moment the sheet dismisses.
                 draft.drinkTypeID = type.id.uuidString
@@ -404,6 +415,10 @@ public final class AddRecordViewModel {
         defer { isMutatingCustomDrinkTypes = false }
         do {
             try await userDrinkTypeRepository.delete(id: id, userID: userID)
+            // Optimistic remove — symmetric with the optimistic
+            // insert in `addCustomDrinkType`. The next observation
+            // tick replaces the array with the same content.
+            customDrinkTypes.removeAll { $0.id == id }
             if draft.drinkTypeID == id.uuidString {
                 draft.drinkTypeID = nil
             }
@@ -480,6 +495,14 @@ public final class AddRecordViewModel {
             defer { isMutatingCustomDrinkSizes = false }
             do {
                 try await userDrinkSizeRepository.add(size, userID: userID)
+                // Optimistic insert — see `addCustomDrinkType` for
+                // the full rationale. Without this, the size sheet
+                // dismisses faster than the Firestore listener can
+                // deliver the new doc and the form falls back to
+                // the placeholder picker label.
+                if !customDrinkSizes.contains(where: { $0.id == size.id }) {
+                    customDrinkSizes = Self.sortedRecencyDescendingSizes(customDrinkSizes + [size])
+                }
                 draft.drinkSizeID = size.id.uuidString
                 return true
             } catch let error as UserDrinkSizeRepositoryError {
@@ -500,6 +523,7 @@ public final class AddRecordViewModel {
         defer { isMutatingCustomDrinkSizes = false }
         do {
             try await userDrinkSizeRepository.delete(id: id, userID: userID)
+            customDrinkSizes.removeAll { $0.id == id }
             if draft.drinkSizeID == id.uuidString {
                 draft.drinkSizeID = nil
             }
@@ -554,6 +578,12 @@ public final class AddRecordViewModel {
             defer { isMutatingCustomPlaceTypes = false }
             do {
                 try await userPlaceTypeRepository.add(type, userID: userID)
+                // Optimistic insert — see `addCustomDrinkType` for
+                // the full rationale. The place-type sheet shares
+                // the same dismiss-then-render race.
+                if !customPlaceTypes.contains(where: { $0.id == type.id }) {
+                    customPlaceTypes = Self.sortedRecencyDescendingPlaceTypes(customPlaceTypes + [type])
+                }
                 draft.placeTypeID = type.id.uuidString
                 return true
             } catch let error as UserPlaceTypeRepositoryError {
@@ -575,6 +605,7 @@ public final class AddRecordViewModel {
         defer { isMutatingCustomPlaceTypes = false }
         do {
             try await userPlaceTypeRepository.delete(id: id, userID: userID)
+            customPlaceTypes.removeAll { $0.id == id }
             if draft.placeTypeID == id.uuidString {
                 draft.placeTypeID = nil
             }
