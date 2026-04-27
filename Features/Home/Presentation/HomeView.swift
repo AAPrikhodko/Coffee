@@ -123,7 +123,8 @@ public struct HomeView: View {
                         HomeRecordRow(
                             record: record,
                             drinkChoice: viewModel.drinkTypeChoice(for: record),
-                            sizeChoice: viewModel.drinkSizeChoice(for: record)
+                            sizeChoice: viewModel.drinkSizeChoice(for: record),
+                            placeChoice: viewModel.placeTypeChoice(for: record)
                         )
                         if idx < viewModel.recentRecords().count - 1 {
                             Divider().padding(.leading, 64)
@@ -469,6 +470,12 @@ private struct HomeRecordRow: View {
     /// row simply omits the size badge instead of rendering a
     /// confusing placeholder.
     let sizeChoice: DrinkSizeChoice?
+    /// `nil` when the record's `placeTypeID` no longer resolves to
+    /// either the system catalog or a user place (e.g. the user
+    /// deleted the custom place after creating the record). The row
+    /// then omits the place icon entirely — better than rendering an
+    /// "Unknown" badge that adds noise without information.
+    let placeChoice: PlaceTypeChoice?
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
@@ -481,6 +488,10 @@ private struct HomeRecordRow: View {
                     .foregroundStyle(Color.app.textPrimary)
 
                 HStack(spacing: AppSpacing.xs) {
+                    if let placeChoice {
+                        placeBadge(for: placeChoice)
+                        Text("·")
+                    }
                     if let sizeChoice {
                         Text(sizeChoice.displayName)
                         Text("·")
@@ -543,6 +554,25 @@ private struct HomeRecordRow: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Color.app.brandPrimary)
             }
+        }
+    }
+
+    // Compact place indicator next to the drink size. We render
+    // *only* the icon (SF Symbol for system catalog entries,
+    // emoji for custom user places) to keep the metadata row at a
+    // glanceable two-line height. The full place name still surfaces
+    // on the record detail screen.
+    @ViewBuilder
+    private func placeBadge(for choice: PlaceTypeChoice) -> some View {
+        switch choice {
+        case .system(let type):
+            Image(systemName: type.sfSymbolName)
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+                .accessibilityLabel(LocalizedStringKey(type.localizationKey))
+        case .custom(let type):
+            Text(type.emoji)
+                .accessibilityLabel(Text(verbatim: type.name))
         }
     }
 }
@@ -726,7 +756,8 @@ private enum HomePreviewFixtures {
             appCatalogs: container.appCatalogs,
             baseCurrencyCode: profile.baseCurrencyCode,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
-            userDrinkSizeRepository: container.userDrinkSizeRepository
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository
         ),
         user: user,
         profile: profile,
@@ -747,7 +778,8 @@ private enum HomePreviewFixtures {
             appCatalogs: container.appCatalogs,
             baseCurrencyCode: profile.baseCurrencyCode,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
-            userDrinkSizeRepository: container.userDrinkSizeRepository
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository
         ),
         user: user,
         profile: profile,

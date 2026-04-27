@@ -311,32 +311,38 @@ private extension AddCustomDrinkSizeError {
 
 // MARK: - Place type picker
 
+/// Pushed list view for selecting a `PlaceTypeChoice`. Custom user
+/// places live in their own "My places" section above the bundled
+/// catalog so the user's own additions feel first-class. A toolbar
+/// `+` opens the Add-sheet — symmetric with the drink-type and
+/// drink-size pickers.
+///
+/// Visual asymmetry is deliberate: system places render with their
+/// SF Symbol (matches the rest of the app's Apple-look), custom
+/// places render with the user's emoji — same approach as
+/// `HomeRecordRow.drinkAvatar`. Forcing the user to pick an SF
+/// Symbol from a 4000-icon library would tank UX.
 struct AddRecordPlaceTypePicker: View {
 
     @Bindable var viewModel: AddRecordViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var isAddSheetPresented: Bool = false
+
     var body: some View {
         List {
-            ForEach(viewModel.placeTypes) { type in
-                Button {
-                    viewModel.setPlaceType(id: type.id)
-                    dismiss()
-                } label: {
-                    HStack(spacing: AppSpacing.md) {
-                        Text(type.emoji)
-                            .frame(width: 28)
-                        Text(LocalizedStringKey(type.localizationKey))
-                            .foregroundStyle(Color.app.textPrimary)
-                        Spacer()
-                        if viewModel.selectedPlaceType?.id == type.id {
-                            Image(app: .checkmark)
-                                .foregroundStyle(Color.app.brandPrimary)
-                        }
+            if !viewModel.customPlaceTypes.isEmpty {
+                Section("addRecord.placeType.section.my") {
+                    ForEach(viewModel.customPlaceTypes) { type in
+                        customRow(type)
                     }
+                    .onDelete(perform: deleteCustom)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("addRecord.placeType.\(type.id)")
+            }
+            Section("addRecord.placeType.section.standard") {
+                ForEach(viewModel.systemPlaceTypes) { type in
+                    systemRow(type)
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -344,6 +350,118 @@ struct AddRecordPlaceTypePicker: View {
         .background(Color.app.background.ignoresSafeArea())
         .navigationTitle("addRecord.field.placeType")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isAddSheetPresented = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("addRecord.placeType.add")
+                .accessibilityIdentifier("addRecord.placeType.add")
+                .disabled(viewModel.isMutatingCustomPlaceTypes)
+            }
+        }
+        .sheet(isPresented: $isAddSheetPresented) {
+            AddCustomPlaceTypeSheet(viewModel: viewModel) { didSave in
+                isAddSheetPresented = false
+                if didSave { dismiss() }
+            }
+        }
+        .alert(
+            "addRecord.customPlace.errorTitle",
+            isPresented: errorAlertBinding,
+            presenting: viewModel.customPlaceTypeError
+        ) { _ in
+            Button("addRecord.customPlace.errorDismiss", role: .cancel) {
+                viewModel.dismissCustomPlaceTypeError()
+            }
+        } message: { error in
+            Text(error.localizedKey)
+        }
+    }
+
+    @ViewBuilder
+    private func systemRow(_ type: CatalogPlaceType) -> some View {
+        Button {
+            viewModel.setPlaceType(id: type.id)
+            dismiss()
+        } label: {
+            HStack(spacing: AppSpacing.md) {
+                Image(systemName: type.sfSymbolName)
+                    .frame(width: 28)
+                    .foregroundStyle(Color.app.brandPrimary)
+                Text(LocalizedStringKey(type.localizationKey))
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                if viewModel.draft.placeTypeID == type.id {
+                    Image(app: .checkmark)
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("addRecord.placeType.\(type.id)")
+    }
+
+    @ViewBuilder
+    private func customRow(_ type: UserPlaceType) -> some View {
+        Button {
+            viewModel.setPlaceType(id: type.id.uuidString)
+            dismiss()
+        } label: {
+            HStack(spacing: AppSpacing.md) {
+                Text(type.emoji)
+                    .font(.system(size: 22))
+                    .frame(width: 28)
+                Text(type.name)
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                if viewModel.draft.placeTypeID == type.id.uuidString {
+                    Image(app: .checkmark)
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("addRecord.placeType.custom.\(type.id.uuidString)")
+    }
+
+    private func deleteCustom(at offsets: IndexSet) {
+        let targets = offsets.compactMap { viewModel.customPlaceTypes[safe: $0] }
+        for target in targets {
+            Task { await viewModel.deleteCustomPlaceType(id: target.id) }
+        }
+    }
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.customPlaceTypeError != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissCustomPlaceTypeError() }
+            }
+        )
+    }
+}
+
+private extension AddCustomPlaceTypeError {
+    /// Localisation key the alert message binds to. Keeps the
+    /// picker view clean of switch-on-error.
+    var localizedKey: LocalizedStringKey {
+        switch self {
+        case .nameEmpty:
+            return "addRecord.customPlace.error.nameEmpty"
+        case .nameTooLong(let limit):
+            return "addRecord.customPlace.error.nameTooLong \(limit)"
+        case .emojiInvalid:
+            return "addRecord.customPlace.error.emojiInvalid"
+        case .permissionDenied:
+            return "addRecord.customPlace.error.permissionDenied"
+        case .offline:
+            return "addRecord.customPlace.error.offline"
+        case .underlying:
+            return "addRecord.customPlace.error.underlying"
+        }
     }
 }
 

@@ -95,20 +95,30 @@ extension UserDrinkType {
 // MARK: - Character helpers
 
 private extension Character {
-    /// True when this single grapheme is renderable as an emoji
-    /// (has at least one scalar with `isEmojiPresentation`). Named
-    /// `isCoffeeEmoji` to avoid colliding with future Foundation
-    /// extensions that may add a generic `isEmoji`.
+    /// True when this single grapheme is renderable as an emoji.
+    /// Named `isCoffeeEmoji` to avoid colliding with future
+    /// Foundation extensions that may add a generic `isEmoji`.
     ///
-    /// Examples:
-    /// - `☕` (U+2615) has `isEmojiPresentation = true` → `true`
-    /// - `☎️` (U+260E + VS16) → `true` (the VS16 scalar is
-    ///   presentation-on)
-    /// - `"A"` (U+0041) → `false`
-    /// - `"1"` (U+0031) — `isEmoji = true`, but
-    ///   `isEmojiPresentation = false`. Without the VS16 modifier
-    ///   it isn't actually rendered as emoji glyph, so we reject.
+    /// Two paths qualify:
+    /// 1. At least one scalar has `isEmojiPresentation = true` —
+    ///    the natural-emoji case like ☕ 🍵 🥛.
+    /// 2. The grapheme has a scalar with `isEmoji = true` plus
+    ///    U+FE0F (VARIATION SELECTOR-16) — the explicit emoji
+    ///    form of dual-purpose characters like ☕️ 🍽️ ☎️.
+    ///    The system place/drink catalogs ship glyphs of this
+    ///    shape, so users would be surprised if "the same" emoji
+    ///    got rejected when they typed it for a custom entry.
+    ///
+    /// We deliberately don't accept bare `isEmoji = true` (which
+    /// is `true` for ASCII digits and `#`, `*`) without VS16
+    /// because those render as plain text glyphs.
     var isCoffeeEmoji: Bool {
-        unicodeScalars.contains(where: { $0.properties.isEmojiPresentation })
+        let scalars = unicodeScalars
+        if scalars.contains(where: { $0.properties.isEmojiPresentation }) {
+            return true
+        }
+        let hasVS16 = scalars.contains(where: { $0.value == 0xFE0F })
+        let hasEmojiBase = scalars.contains(where: { $0.properties.isEmoji })
+        return hasVS16 && hasEmojiBase
     }
 }

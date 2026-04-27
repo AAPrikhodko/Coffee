@@ -97,6 +97,21 @@ service cloud.firestore {
           && incomingDrinkSizeIsWellFormed();
         allow delete: if isOwner(uid);
       }
+
+      // ----- User place types subcollection (C34) -----
+      //
+      // Path: /users/{uid}/placeTypes/{placeTypeID}
+      //
+      // Holds the user's custom place types ("Beach kiosk 🏖️", …).
+      // Owner-only access mirrors the drinkTypes pattern. Field
+      // shape is validated up-front so a compromised client can't
+      // poison the picker with non-emoji "icons" or 10 KB names.
+      match /placeTypes/{placeTypeID} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && incomingPlaceTypeIsWellFormed();
+        allow delete: if isOwner(uid);
+      }
     }
 
     // ----- FX snapshots -----
@@ -166,5 +181,28 @@ function incomingDrinkSizeIsWellFormed() {
     && data.volumeML is int
     && data.volumeML >= 1
     && data.volumeML <= 2000
+    && data.createdAt is timestamp;
+}
+
+// A place-type write is well-formed when:
+// - `name` is a non-empty string up to 30 chars (matches
+//   `UserPlaceType.maxNameCharacters`).
+// - `emoji` is a non-empty string up to 8 bytes — wide enough for
+//   any single grapheme (incl. ZWJ-joined sequences), narrow
+//   enough to bar pasted strings.
+// - `createdAt` is a server-style timestamp.
+//
+// Same client/rules duplication trade-off as drinkTypes — place
+// types are surfaced in pickers and stored alongside record
+// references, so stray fields would leak into the UI.
+function incomingPlaceTypeIsWellFormed() {
+  let data = request.resource.data;
+  return data.keys().hasOnly(['name', 'emoji', 'createdAt'])
+    && data.name is string
+    && data.name.size() > 0
+    && data.name.size() <= 30
+    && data.emoji is string
+    && data.emoji.size() > 0
+    && data.emoji.size() <= 8
     && data.createdAt is timestamp;
 }

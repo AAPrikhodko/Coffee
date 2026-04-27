@@ -27,6 +27,7 @@ public final class AddRecordViewModel {
     private let appCatalogs: AppCatalogs
     private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
+    private let userPlaceTypeRepository: UserPlaceTypeRepository
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
@@ -74,6 +75,20 @@ public final class AddRecordViewModel {
     /// picker binds an alert to this field.
     public var customDrinkSizeError: AddCustomDrinkSizeError?
 
+    /// User-created place types, refreshed live. Newest-first by
+    /// `createdAt` — same ordering rationale as `customDrinkTypes`.
+    public private(set) var customPlaceTypes: [UserPlaceType] = []
+
+    /// `true` while an `addCustomPlaceType` / `deleteCustomPlaceType`
+    /// call is in flight. Drives the spinner in the place-type
+    /// sheet's toolbar.
+    public private(set) var isMutatingCustomPlaceTypes: Bool = false
+
+    /// Last validation/persistence error from a custom-place-type
+    /// mutation. The place-type sheet binds an alert to this field;
+    /// dismissing the alert clears it.
+    public var customPlaceTypeError: AddCustomPlaceTypeError?
+
     // MARK: - Init
 
     /// - Parameters:
@@ -97,6 +112,7 @@ public final class AddRecordViewModel {
         defaultCurrencyCode: String,
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
+        userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
@@ -110,6 +126,7 @@ public final class AddRecordViewModel {
         self.appCatalogs = appCatalogs
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.userPlaceTypeRepository = userPlaceTypeRepository
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
@@ -151,16 +168,17 @@ public final class AddRecordViewModel {
     /// observation when the form is dropped.
     private var hasStarted = false
 
-    /// Subscribes to the user's custom drink-types and drink-sizes
-    /// streams. Holds the caller's task open for the lifetime of
-    /// the form. Both loops run in parallel — neither blocks the
-    /// other on slow Firestore emulators.
+    /// Subscribes to the user's custom drink-types, drink-sizes
+    /// and place-types streams. Holds the caller's task open for
+    /// the lifetime of the form. All loops run in parallel —
+    /// neither blocks the others on slow Firestore emulators.
     public func start() async {
         guard !hasStarted else { return }
         hasStarted = true
         async let typesLoop: Void = observeCustomDrinkTypes()
         async let sizesLoop: Void = observeCustomDrinkSizes()
-        _ = await (typesLoop, sizesLoop)
+        async let placesLoop: Void = observeCustomPlaceTypes()
+        _ = await (typesLoop, sizesLoop, placesLoop)
     }
 
     private func observeCustomDrinkTypes() async {
@@ -172,6 +190,12 @@ public final class AddRecordViewModel {
     private func observeCustomDrinkSizes() async {
         for await sizes in userDrinkSizeRepository.observe(userID: userID) {
             customDrinkSizes = Self.sortedRecencyDescendingSizes(sizes)
+        }
+    }
+
+    private func observeCustomPlaceTypes() async {
+        for await places in userPlaceTypeRepository.observe(userID: userID) {
+            customPlaceTypes = Self.sortedRecencyDescendingPlaceTypes(places)
         }
     }
 
@@ -192,6 +216,16 @@ public final class AddRecordViewModel {
     /// Same recency-first rationale as `sortedRecencyDescendingTypes`.
     private static func sortedRecencyDescendingSizes(_ sizes: [UserDrinkSize]) -> [UserDrinkSize] {
         sizes.sorted { lhs, rhs in
+            if lhs.createdAt == rhs.createdAt {
+                return lhs.id.uuidString > rhs.id.uuidString
+            }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    /// Same recency-first rationale as `sortedRecencyDescendingTypes`.
+    private static func sortedRecencyDescendingPlaceTypes(_ types: [UserPlaceType]) -> [UserPlaceType] {
+        types.sorted { lhs, rhs in
             if lhs.createdAt == rhs.createdAt {
                 return lhs.id.uuidString > rhs.id.uuidString
             }
@@ -229,6 +263,18 @@ public final class AddRecordViewModel {
 
     public var placeTypes: [CatalogPlaceType] { appCatalogs.placeTypes }
 
+    /// Bundled place types in catalog order. Symmetric with
+    /// `systemDrinkTypes` so the picker can render the "Standard"
+    /// section directly without filtering `placeTypeChoices`.
+    public var systemPlaceTypes: [CatalogPlaceType] { appCatalogs.placeTypes }
+
+    /// Unified place-type list shown in the picker. "My places"
+    /// first (recency desc), system catalogue last (catalog order).
+    public var placeTypeChoices: [PlaceTypeChoice] {
+        customPlaceTypes.map(PlaceTypeChoice.custom)
+            + appCatalogs.placeTypes.map(PlaceTypeChoice.system)
+    }
+
     /// Resolved choice for the currently-selected drink-type id.
     /// `nil` when nothing is selected, or when the selected id
     /// points at a deleted custom drink (orphan); the picker
@@ -261,6 +307,19 @@ public final class AddRecordViewModel {
 
     public var selectedPlaceType: CatalogPlaceType? {
         draft.placeTypeID.flatMap { appCatalogs.placeType(id: $0) }
+    }
+
+    /// Resolved choice for the currently-selected place-type id.
+    /// `nil` when nothing is selected, or when the selected id
+    /// points at a deleted custom place type (orphan); the form
+    /// renders both states as the placeholder picker label.
+    public var selectedPlaceTypeChoice: PlaceTypeChoice? {
+        guard let id = draft.placeTypeID else { return nil }
+        return PlaceTypeChoice.resolve(
+            id: id,
+            systemCatalog: appCatalogs,
+            customPlaceTypes: customPlaceTypes
+        )
     }
 
     public var selectedCurrency: CatalogCurrency? {
@@ -457,6 +516,77 @@ public final class AddRecordViewModel {
 
     public func setPlaceType(id: String) {
         draft.placeTypeID = id
+    }
+
+    /// Convenience over `setPlaceType(id:)` for the picker's
+    /// sectioned list — symmetric with `selectDrinkType(_:)`.
+    public func selectPlaceType(_ choice: PlaceTypeChoice) {
+        draft.placeTypeID = choice.stableID
+    }
+
+    /// Validates `name` / `emoji`, persists the place type via the
+    /// repository, then auto-selects it on the form. Surfaces
+    /// validation and Firestore failures through
+    /// `customPlaceTypeError`.
+    ///
+    /// Unlike `addCustomDrinkSize` we don't dedup here — place
+    /// labels are subjective ("Office" / "Coffee shop" / "My
+    /// favourite") and a name match isn't enough signal to silently
+    /// merge two entries.
+    ///
+    /// - Returns: `true` on success — the caller can dismiss the
+    ///   sheet. `false` means the value object never made it past
+    ///   validation or persistence.
+    @discardableResult
+    public func addCustomPlaceType(name: String, emoji: String) async -> Bool {
+        switch UserPlaceType.validate(name: name, emoji: emoji) {
+        case .failure(let error):
+            customPlaceTypeError = AddCustomPlaceTypeError(validationError: error)
+            return false
+        case .success(let cleaned):
+            let type = UserPlaceType(
+                id: UUID(),
+                name: cleaned.name,
+                emoji: cleaned.emoji,
+                createdAt: clock()
+            )
+            isMutatingCustomPlaceTypes = true
+            defer { isMutatingCustomPlaceTypes = false }
+            do {
+                try await userPlaceTypeRepository.add(type, userID: userID)
+                draft.placeTypeID = type.id.uuidString
+                return true
+            } catch let error as UserPlaceTypeRepositoryError {
+                customPlaceTypeError = AddCustomPlaceTypeError(repositoryError: error)
+                return false
+            } catch {
+                customPlaceTypeError = .underlying(String(describing: error))
+                return false
+            }
+        }
+    }
+
+    /// Removes a custom place type. If the form's current selection
+    /// references the removed id, we clear it so the user is forced
+    /// to pick again before submit. Existing records keep their id
+    /// — the resolver layer renders a neutral fallback.
+    public func deleteCustomPlaceType(id: UUID) async {
+        isMutatingCustomPlaceTypes = true
+        defer { isMutatingCustomPlaceTypes = false }
+        do {
+            try await userPlaceTypeRepository.delete(id: id, userID: userID)
+            if draft.placeTypeID == id.uuidString {
+                draft.placeTypeID = nil
+            }
+        } catch let error as UserPlaceTypeRepositoryError {
+            customPlaceTypeError = AddCustomPlaceTypeError(repositoryError: error)
+        } catch {
+            customPlaceTypeError = .underlying(String(describing: error))
+        }
+    }
+
+    public func dismissCustomPlaceTypeError() {
+        customPlaceTypeError = nil
     }
 
     public func setCurrency(code: String) {
@@ -669,6 +799,46 @@ public enum AddCustomDrinkSizeError: Error, Equatable, Sendable {
         switch self {
         case .duplicateSystem, .duplicateCustom: return true
         default: return false
+        }
+    }
+}
+
+// MARK: - AddCustomPlaceTypeError
+
+/// User-visible failure states for the "Add custom place type"
+/// sheet. Translation lives under `addRecord.customPlace.error.*`.
+///
+/// Mirrors `AddCustomDrinkTypeError` byte-for-byte, minus the
+/// dedup cases — place labels are too subjective to merge silently.
+public enum AddCustomPlaceTypeError: Error, Equatable, Sendable {
+    case nameEmpty
+    case nameTooLong(maxCharacters: Int)
+    case emojiInvalid
+    case permissionDenied
+    case offline
+    case underlying(String)
+
+    init(validationError: UserPlaceType.ValidationError) {
+        switch validationError {
+        case .nameEmpty:
+            self = .nameEmpty
+        case .nameTooLong(let limit):
+            self = .nameTooLong(maxCharacters: limit)
+        case .emojiEmpty, .emojiTooManyCharacters, .emojiNotAnEmoji:
+            self = .emojiInvalid
+        }
+    }
+
+    init(repositoryError: UserPlaceTypeRepositoryError) {
+        switch repositoryError {
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .invalid:
+            self = .underlying("invalid")
+        case .underlying(let message):
+            self = .underlying(message)
         }
     }
 }

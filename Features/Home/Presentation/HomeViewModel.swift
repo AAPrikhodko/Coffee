@@ -38,6 +38,7 @@ public final class HomeViewModel {
     private let appCatalogs: AppCatalogs
     private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
+    private let userPlaceTypeRepository: UserPlaceTypeRepository
     private let baseCurrencyCode: String
     private let clock: @Sendable () -> Date
     private let calendar: Calendar
@@ -91,6 +92,7 @@ public final class HomeViewModel {
         baseCurrencyCode: String,
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
+        userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current
     ) {
@@ -100,6 +102,7 @@ public final class HomeViewModel {
         self.appCatalogs = appCatalogs
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.userPlaceTypeRepository = userPlaceTypeRepository
         let normalised = baseCurrencyCode.uppercased()
         self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
         self.clock = clock
@@ -135,6 +138,12 @@ public final class HomeViewModel {
     /// referencing custom sizes.
     public private(set) var customDrinkSizes: [UserDrinkSize] = []
 
+    /// User-created place types, refreshed live. Same role as
+    /// `customDrinkTypes` — drives place-type resolution for any
+    /// surface that needs to render a record's place (calendar
+    /// row, charts breakdown, future "by place" filters).
+    public private(set) var customPlaceTypes: [UserPlaceType] = []
+
     /// Starts observing records and loads the FX snapshot. Holds the
     /// caller's task open for the lifetime of the screen.
     public func start() async {
@@ -147,13 +156,14 @@ public final class HomeViewModel {
         // the snapshot becomes available.
         await loadFXSnapshot(isInitial: true)
 
-        // Run records, drink-types and drink-sizes listeners in
-        // parallel so none blocks the others. All stream until the
-        // parent `.task` is cancelled.
+        // Run records, drink-types, drink-sizes and place-types
+        // listeners in parallel so none blocks the others. All
+        // stream until the parent `.task` is cancelled.
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
         async let drinkSizesLoop: Void = observeCustomDrinkSizes()
-        _ = await (recordsLoop, drinkTypesLoop, drinkSizesLoop)
+        async let placeTypesLoop: Void = observeCustomPlaceTypes()
+        _ = await (recordsLoop, drinkTypesLoop, drinkSizesLoop, placeTypesLoop)
     }
 
     private func observeRecords() async {
@@ -171,6 +181,12 @@ public final class HomeViewModel {
     private func observeCustomDrinkSizes() async {
         for await sizes in userDrinkSizeRepository.observe(userID: userID) {
             customDrinkSizes = sizes
+        }
+    }
+
+    private func observeCustomPlaceTypes() async {
+        for await places in userPlaceTypeRepository.observe(userID: userID) {
+            customPlaceTypes = places
         }
     }
 
@@ -289,6 +305,19 @@ public final class HomeViewModel {
         )
     }
 
+    /// Resolves the unified `PlaceTypeChoice` (system or custom)
+    /// for the given record. `nil` when the id points at a deleted
+    /// custom place type. Surfaces the same way as the drink/size
+    /// resolvers — the UI falls back to a neutral icon for orphan
+    /// ids.
+    public func placeTypeChoice(for record: Record) -> PlaceTypeChoice? {
+        PlaceTypeChoice.resolve(
+            id: record.place.placeTypeID,
+            systemCatalog: appCatalogs,
+            customPlaceTypes: customPlaceTypes
+        )
+    }
+
     // MARK: - AddRecord factory
 
     /// Builds a fresh `AddRecordViewModel` wired to the same services
@@ -305,6 +334,7 @@ public final class HomeViewModel {
             defaultCurrencyCode: baseCurrencyCode,
             userDrinkTypeRepository: userDrinkTypeRepository,
             userDrinkSizeRepository: userDrinkSizeRepository,
+            userPlaceTypeRepository: userPlaceTypeRepository,
             geocodingService: services.geocodingService,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,

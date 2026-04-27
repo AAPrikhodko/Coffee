@@ -304,7 +304,9 @@ struct AddCustomDrinkTypeSheet: View {
             recordRepository: container.recordRepository,
             appCatalogs: container.appCatalogs,
             defaultCurrencyCode: "USD",
-            userDrinkTypeRepository: container.userDrinkTypeRepository
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository
         ),
         onClose: { _ in }
     )

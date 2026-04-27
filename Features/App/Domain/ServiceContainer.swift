@@ -41,6 +41,13 @@ public final class ServiceContainer {
     /// `userDrinkTypeRepository` — single source of truth for the
     /// AddRecord size picker and Home record-row resolution.
     public let userDrinkSizeRepository: UserDrinkSizeRepository
+    /// User-created place types (Phase 3 / C34). Live snapshot
+    /// listener under `/users/{uid}/placeTypes/`. Same role as the
+    /// drink-type / drink-size repositories — single source of
+    /// truth for the AddRecord place-type picker and any future
+    /// surface that needs to render custom places (calendar row,
+    /// charts breakdown, etc.).
+    public let userPlaceTypeRepository: UserPlaceTypeRepository
 
     // MARK: - Init
 
@@ -59,7 +66,8 @@ public final class ServiceContainer {
         recordRepository: RecordRepository,
         fxService: FXService,
         userDrinkTypeRepository: UserDrinkTypeRepository,
-        userDrinkSizeRepository: UserDrinkSizeRepository
+        userDrinkSizeRepository: UserDrinkSizeRepository,
+        userPlaceTypeRepository: UserPlaceTypeRepository
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -76,6 +84,7 @@ public final class ServiceContainer {
         self.fxService = fxService
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.userPlaceTypeRepository = userPlaceTypeRepository
     }
 
     // MARK: - Factories
@@ -111,7 +120,8 @@ public final class ServiceContainer {
             recordRepository: FirestoreRecordRepository(),
             fxService: FirestoreFXService(),
             userDrinkTypeRepository: FirestoreUserDrinkTypeRepository(),
-            userDrinkSizeRepository: FirestoreUserDrinkSizeRepository()
+            userDrinkSizeRepository: FirestoreUserDrinkSizeRepository(),
+            userPlaceTypeRepository: FirestoreUserPlaceTypeRepository()
         )
     }
 
@@ -134,7 +144,8 @@ public final class ServiceContainer {
             recordRepository: RecordRepositoryMock(),
             fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()]),
             userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
-            userDrinkSizeRepository: InMemoryUserDrinkSizeRepository()
+            userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
+            userPlaceTypeRepository: InMemoryUserPlaceTypeRepository()
         )
     }
     #endif
