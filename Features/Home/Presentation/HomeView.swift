@@ -123,7 +123,7 @@ public struct HomeView: View {
                         HomeRecordRow(
                             record: record,
                             drinkChoice: viewModel.drinkTypeChoice(for: record),
-                            drinkSize: viewModel.drinkSize(for: record)
+                            sizeChoice: viewModel.drinkSizeChoice(for: record)
                         )
                         if idx < viewModel.recentRecords().count - 1 {
                             Divider().padding(.leading, 64)
@@ -465,7 +465,10 @@ private struct HomeRecordRow: View {
     /// in either catalog (orphan after a custom-drink delete) — the
     /// row falls back to a neutral avatar and "Unknown drink".
     let drinkChoice: DrinkTypeChoice?
-    let drinkSize: CatalogDrinkSize?
+    /// `nil` when the record references a deleted custom size — the
+    /// row simply omits the size badge instead of rendering a
+    /// confusing placeholder.
+    let sizeChoice: DrinkSizeChoice?
 
     var body: some View {
         HStack(spacing: AppSpacing.md) {
@@ -478,10 +481,8 @@ private struct HomeRecordRow: View {
                     .foregroundStyle(Color.app.textPrimary)
 
                 HStack(spacing: AppSpacing.xs) {
-                    if let drinkSize {
-                        Text(drinkSize.displayName)
-                    }
-                    if drinkSize != nil {
+                    if let sizeChoice {
+                        Text(sizeChoice.displayName)
                         Text("·")
                     }
                     Text(record.date, style: .date)
@@ -724,7 +725,8 @@ private enum HomePreviewFixtures {
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
             baseCurrencyCode: profile.baseCurrencyCode,
-            userDrinkTypeRepository: container.userDrinkTypeRepository
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository
         ),
         user: user,
         profile: profile,
@@ -744,7 +746,8 @@ private enum HomePreviewFixtures {
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
             baseCurrencyCode: profile.baseCurrencyCode,
-            userDrinkTypeRepository: container.userDrinkTypeRepository
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository
         ),
         user: user,
         profile: profile,

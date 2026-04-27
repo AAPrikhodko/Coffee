@@ -79,6 +79,24 @@ service cloud.firestore {
           && incomingDrinkTypeIsWellFormed();
         allow delete: if isOwner(uid);
       }
+
+      // ----- User drink sizes subcollection (C33) -----
+      //
+      // Path: /users/{uid}/drinkSizes/{drinkSizeID}
+      //
+      // Holds the user's custom drink sizes (volume buckets in
+      // millilitres). Owner-only access mirrors the drinkTypes
+      // pattern. We validate the field shape so a compromised
+      // client can't poison the picker with non-numeric volumes
+      // or out-of-range buckets — same client/rules duplication
+      // trade-off as drinkTypes (small, stable shape, low drift
+      // risk).
+      match /drinkSizes/{drinkSizeID} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && incomingDrinkSizeIsWellFormed();
+        allow delete: if isOwner(uid);
+      }
     }
 
     // ----- FX snapshots -----
@@ -131,5 +149,22 @@ function incomingDrinkTypeIsWellFormed() {
     && data.emoji is string
     && data.emoji.size() > 0
     && data.emoji.size() <= 8
+    && data.createdAt is timestamp;
+}
+
+// A drink-size write is well-formed when:
+// - `volumeML` is an integer in [1, 2000] — matches
+//   `UserDrinkSize.minVolumeML` / `maxVolumeML`.
+// - `createdAt` is a server-style timestamp.
+//
+// Same client/rules duplication trade-off as drinkTypes — sizes are
+// surfaced in pickers and stored alongside record references, so
+// stray fields would leak into the UI.
+function incomingDrinkSizeIsWellFormed() {
+  let data = request.resource.data;
+  return data.keys().hasOnly(['volumeML', 'createdAt'])
+    && data.volumeML is int
+    && data.volumeML >= 1
+    && data.volumeML <= 2000
     && data.createdAt is timestamp;
 }

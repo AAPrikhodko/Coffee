@@ -37,6 +37,7 @@ public final class HomeViewModel {
     private let fxService: FXService
     private let appCatalogs: AppCatalogs
     private let userDrinkTypeRepository: UserDrinkTypeRepository
+    private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let baseCurrencyCode: String
     private let clock: @Sendable () -> Date
     private let calendar: Calendar
@@ -89,6 +90,7 @@ public final class HomeViewModel {
         appCatalogs: AppCatalogs,
         baseCurrencyCode: String,
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
+        userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current
     ) {
@@ -97,6 +99,7 @@ public final class HomeViewModel {
         self.fxService = fxService
         self.appCatalogs = appCatalogs
         self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
         let normalised = baseCurrencyCode.uppercased()
         self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
         self.clock = clock
@@ -127,6 +130,11 @@ public final class HomeViewModel {
     /// not in the bundled catalog.
     public private(set) var customDrinkTypes: [UserDrinkType] = []
 
+    /// User-created drink sizes, refreshed live. Same role as
+    /// `customDrinkTypes` — drives row resolution for older records
+    /// referencing custom sizes.
+    public private(set) var customDrinkSizes: [UserDrinkSize] = []
+
     /// Starts observing records and loads the FX snapshot. Holds the
     /// caller's task open for the lifetime of the screen.
     public func start() async {
@@ -139,12 +147,13 @@ public final class HomeViewModel {
         // the snapshot becomes available.
         await loadFXSnapshot(isInitial: true)
 
-        // Run the records and drink-types listeners in parallel so
-        // neither blocks the other. Both stream until the parent
-        // `.task` is cancelled.
+        // Run records, drink-types and drink-sizes listeners in
+        // parallel so none blocks the others. All stream until the
+        // parent `.task` is cancelled.
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
-        _ = await (recordsLoop, drinkTypesLoop)
+        async let drinkSizesLoop: Void = observeCustomDrinkSizes()
+        _ = await (recordsLoop, drinkTypesLoop, drinkSizesLoop)
     }
 
     private func observeRecords() async {
@@ -156,6 +165,12 @@ public final class HomeViewModel {
     private func observeCustomDrinkTypes() async {
         for await types in userDrinkTypeRepository.observe(userID: userID) {
             customDrinkTypes = types
+        }
+    }
+
+    private func observeCustomDrinkSizes() async {
+        for await sizes in userDrinkSizeRepository.observe(userID: userID) {
+            customDrinkSizes = sizes
         }
     }
 
@@ -256,8 +271,22 @@ public final class HomeViewModel {
     }
 
     /// Resolves a record's drink size via the catalog snapshot.
+    /// Kept on the public API for callers that don't yet care about
+    /// custom sizes. New rendering code should prefer
+    /// `drinkSizeChoice(for:)`.
     public func drinkSize(for record: Record) -> CatalogDrinkSize? {
         record.drinkSize(in: appCatalogs)
+    }
+
+    /// Resolves the unified `DrinkSizeChoice` (system or custom)
+    /// for the given record. `nil` when the id points at a deleted
+    /// custom size — the row falls back to no size badge.
+    public func drinkSizeChoice(for record: Record) -> DrinkSizeChoice? {
+        DrinkSizeChoice.resolve(
+            id: record.drinkSizeID,
+            systemCatalog: appCatalogs,
+            customDrinkSizes: customDrinkSizes
+        )
     }
 
     // MARK: - AddRecord factory
@@ -275,6 +304,7 @@ public final class HomeViewModel {
             appCatalogs: appCatalogs,
             defaultCurrencyCode: baseCurrencyCode,
             userDrinkTypeRepository: userDrinkTypeRepository,
+            userDrinkSizeRepository: userDrinkSizeRepository,
             geocodingService: services.geocodingService,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,

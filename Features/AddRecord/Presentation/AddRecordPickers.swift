@@ -162,30 +162,31 @@ private extension AddCustomDrinkTypeError {
 
 // MARK: - Drink size picker
 
+/// Pushed list view for selecting a `DrinkSizeChoice`. Custom user
+/// sizes live in their own "My sizes" section above the bundled
+/// catalog so the user's own additions feel first-class. A toolbar
+/// `+` opens the Add-sheet — symmetric with the drink-type picker.
 struct AddRecordSizePicker: View {
 
     @Bindable var viewModel: AddRecordViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var isAddSheetPresented: Bool = false
+
     var body: some View {
         List {
-            ForEach(viewModel.drinkSizes) { size in
-                Button {
-                    viewModel.setDrinkSize(id: size.id)
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(size.displayName)
-                            .foregroundStyle(Color.app.textPrimary)
-                        Spacer()
-                        if viewModel.selectedDrinkSize?.id == size.id {
-                            Image(app: .checkmark)
-                                .foregroundStyle(Color.app.brandPrimary)
-                        }
+            if !viewModel.customDrinkSizes.isEmpty {
+                Section("addRecord.drinkSize.section.my") {
+                    ForEach(viewModel.customDrinkSizes) { size in
+                        customSizeRow(size)
                     }
+                    .onDelete(perform: deleteCustom)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("addRecord.drinkSize.\(size.id)")
+            }
+            Section("addRecord.drinkSize.section.standard") {
+                ForEach(viewModel.systemDrinkSizes) { size in
+                    systemSizeRow(size)
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -193,6 +194,118 @@ struct AddRecordSizePicker: View {
         .background(Color.app.background.ignoresSafeArea())
         .navigationTitle("addRecord.field.drinkSize")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isAddSheetPresented = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("addRecord.drinkSize.add")
+                .accessibilityIdentifier("addRecord.drinkSize.add")
+                .disabled(viewModel.isMutatingCustomDrinkSizes)
+            }
+        }
+        .sheet(isPresented: $isAddSheetPresented) {
+            AddCustomDrinkSizeSheet(viewModel: viewModel) { didSave in
+                isAddSheetPresented = false
+                if didSave { dismiss() }
+            }
+        }
+        // Non-duplicate failures (validation/permission/offline) get
+        // an alert. The duplicate cases are surfaced inline by the
+        // sheet itself before it dismisses, so they never reach here.
+        .alert(
+            "addRecord.customSize.errorTitle",
+            isPresented: errorAlertBinding,
+            presenting: viewModel.customDrinkSizeError
+        ) { _ in
+            Button("addRecord.customSize.errorDismiss", role: .cancel) {
+                viewModel.dismissCustomDrinkSizeError()
+            }
+        } message: { error in
+            Text(error.localizedKey)
+        }
+    }
+
+    @ViewBuilder
+    private func systemSizeRow(_ size: CatalogDrinkSize) -> some View {
+        Button {
+            viewModel.setDrinkSize(id: size.id)
+            dismiss()
+        } label: {
+            HStack {
+                Text(size.displayName)
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                if viewModel.draft.drinkSizeID == size.id {
+                    Image(app: .checkmark)
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("addRecord.drinkSize.\(size.id)")
+    }
+
+    @ViewBuilder
+    private func customSizeRow(_ size: UserDrinkSize) -> some View {
+        Button {
+            viewModel.setDrinkSize(id: size.id.uuidString)
+            dismiss()
+        } label: {
+            HStack {
+                Text(size.displayName)
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                if viewModel.draft.drinkSizeID == size.id.uuidString {
+                    Image(app: .checkmark)
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("addRecord.drinkSize.custom.\(size.id.uuidString)")
+    }
+
+    private func deleteCustom(at offsets: IndexSet) {
+        let targets = offsets.compactMap { viewModel.customDrinkSizes[safe: $0] }
+        for target in targets {
+            Task { await viewModel.deleteCustomDrinkSize(id: target.id) }
+        }
+    }
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(
+            get: {
+                guard let error = viewModel.customDrinkSizeError else { return false }
+                // Duplicates are inline-only — never alert on them.
+                return !error.isDuplicate
+            },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissCustomDrinkSizeError() }
+            }
+        )
+    }
+}
+
+private extension AddCustomDrinkSizeError {
+    /// Localisation key the alert message binds to. Keeps the
+    /// picker view clean of switch-on-error.
+    var localizedKey: LocalizedStringKey {
+        switch self {
+        case .volumeOutOfRange(let min, let max):
+            return "addRecord.customSize.error.volumeOutOfRange \(min) \(max)"
+        case .duplicateSystem, .duplicateCustom:
+            // These never reach the alert — sheet handles them inline.
+            return "addRecord.customSize.error.underlying"
+        case .permissionDenied:
+            return "addRecord.customSize.error.permissionDenied"
+        case .offline:
+            return "addRecord.customSize.error.offline"
+        case .underlying:
+            return "addRecord.customSize.error.underlying"
+        }
     }
 }
 

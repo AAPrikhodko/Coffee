@@ -108,7 +108,7 @@ public struct AddRecordView: View {
             } label: {
                 pickerRow(
                     label: "addRecord.field.drinkSize",
-                    value: viewModel.selectedDrinkSize?.displayName,
+                    value: viewModel.selectedDrinkSizeChoice?.displayName,
                     placeholder: "addRecord.placeholder.choose"
                 )
             }
@@ -329,7 +329,8 @@ private extension AddRecordError {
             recordRepository: container.recordRepository,
             appCatalogs: container.appCatalogs,
             defaultCurrencyCode: "USD",
-            userDrinkTypeRepository: container.userDrinkTypeRepository
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository
         )
     )
 }
@@ -343,6 +344,7 @@ private extension AddRecordError {
             appCatalogs: container.appCatalogs,
             defaultCurrencyCode: "EUR",
             userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
             initialDraft: AddRecordDraft(
                 drinkTypeID: "americano",
                 drinkSizeID: "ml250",

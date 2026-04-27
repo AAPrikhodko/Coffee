@@ -26,6 +26,7 @@ public final class AddRecordViewModel {
     private let recordRepository: RecordRepository
     private let appCatalogs: AppCatalogs
     private let userDrinkTypeRepository: UserDrinkTypeRepository
+    private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
@@ -59,6 +60,20 @@ public final class AddRecordViewModel {
     /// dismissing the alert clears it.
     public var customDrinkTypeError: AddCustomDrinkTypeError?
 
+    /// User-created drink sizes, refreshed live. Newest-first by
+    /// `createdAt` — same ordering rationale as `customDrinkTypes`.
+    public private(set) var customDrinkSizes: [UserDrinkSize] = []
+
+    /// `true` while an `addCustomDrinkSize` / `deleteCustomDrinkSize`
+    /// call is in flight. Drives the spinner in the size sheet's
+    /// toolbar.
+    public private(set) var isMutatingCustomDrinkSizes: Bool = false
+
+    /// Last validation/persistence/dedup error from a custom-drink-
+    /// size mutation. The size sheet binds an inline hint and the
+    /// picker binds an alert to this field.
+    public var customDrinkSizeError: AddCustomDrinkSizeError?
+
     // MARK: - Init
 
     /// - Parameters:
@@ -81,6 +96,7 @@ public final class AddRecordViewModel {
         appCatalogs: AppCatalogs,
         defaultCurrencyCode: String,
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
+        userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
@@ -93,6 +109,7 @@ public final class AddRecordViewModel {
         self.recordRepository = recordRepository
         self.appCatalogs = appCatalogs
         self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
@@ -134,24 +151,48 @@ public final class AddRecordViewModel {
     /// observation when the form is dropped.
     private var hasStarted = false
 
-    /// Subscribes to the user's custom drink-types stream. Holds
-    /// the caller's task open for the lifetime of the form.
+    /// Subscribes to the user's custom drink-types and drink-sizes
+    /// streams. Holds the caller's task open for the lifetime of
+    /// the form. Both loops run in parallel — neither blocks the
+    /// other on slow Firestore emulators.
     public func start() async {
         guard !hasStarted else { return }
         hasStarted = true
+        async let typesLoop: Void = observeCustomDrinkTypes()
+        async let sizesLoop: Void = observeCustomDrinkSizes()
+        _ = await (typesLoop, sizesLoop)
+    }
+
+    private func observeCustomDrinkTypes() async {
         for await types in userDrinkTypeRepository.observe(userID: userID) {
-            customDrinkTypes = Self.sortedRecencyDescending(types)
+            customDrinkTypes = Self.sortedRecencyDescendingTypes(types)
+        }
+    }
+
+    private func observeCustomDrinkSizes() async {
+        for await sizes in userDrinkSizeRepository.observe(userID: userID) {
+            customDrinkSizes = Self.sortedRecencyDescendingSizes(sizes)
         }
     }
 
     /// Recency-first ordering: "My drinks" feels alive when the
     /// freshly-added entry sits at the top.
-    private static func sortedRecencyDescending(_ types: [UserDrinkType]) -> [UserDrinkType] {
+    private static func sortedRecencyDescendingTypes(_ types: [UserDrinkType]) -> [UserDrinkType] {
         types.sorted { lhs, rhs in
             if lhs.createdAt == rhs.createdAt {
                 // Stable secondary sort to avoid jitter when two
                 // drinks are added in the same Firestore batch
                 // (rare, but possible during data-restore flows).
+                return lhs.id.uuidString > rhs.id.uuidString
+            }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    /// Same recency-first rationale as `sortedRecencyDescendingTypes`.
+    private static func sortedRecencyDescendingSizes(_ sizes: [UserDrinkSize]) -> [UserDrinkSize] {
+        sizes.sorted { lhs, rhs in
+            if lhs.createdAt == rhs.createdAt {
                 return lhs.id.uuidString > rhs.id.uuidString
             }
             return lhs.createdAt > rhs.createdAt
@@ -174,6 +215,18 @@ public final class AddRecordViewModel {
 
     public var drinkSizes: [CatalogDrinkSize] { appCatalogs.drinkSizes }
 
+    /// Bundled drink sizes in catalog order. Symmetric with
+    /// `systemDrinkTypes` so the picker can render the "Standard"
+    /// section without filtering `drinkSizeChoices`.
+    public var systemDrinkSizes: [CatalogDrinkSize] { appCatalogs.drinkSizes }
+
+    /// Unified drink-size list shown in the picker. "My sizes"
+    /// first (recency desc), system catalogue last (catalog order).
+    public var drinkSizeChoices: [DrinkSizeChoice] {
+        customDrinkSizes.map(DrinkSizeChoice.custom)
+            + appCatalogs.drinkSizes.map(DrinkSizeChoice.system)
+    }
+
     public var placeTypes: [CatalogPlaceType] { appCatalogs.placeTypes }
 
     /// Resolved choice for the currently-selected drink-type id.
@@ -191,6 +244,19 @@ public final class AddRecordViewModel {
 
     public var selectedDrinkSize: CatalogDrinkSize? {
         draft.drinkSizeID.flatMap { appCatalogs.drinkSize(id: $0) }
+    }
+
+    /// Resolved choice for the currently-selected drink-size id.
+    /// `nil` when nothing is selected, or when the selected id
+    /// points at a deleted custom size (orphan); the picker handles
+    /// both states the same way.
+    public var selectedDrinkSizeChoice: DrinkSizeChoice? {
+        guard let id = draft.drinkSizeID else { return nil }
+        return DrinkSizeChoice.resolve(
+            id: id,
+            systemCatalog: appCatalogs,
+            customDrinkSizes: customDrinkSizes
+        )
     }
 
     public var selectedPlaceType: CatalogPlaceType? {
@@ -295,6 +361,98 @@ public final class AddRecordViewModel {
 
     public func setDrinkSize(id: String) {
         draft.drinkSizeID = id
+    }
+
+    /// Convenience over `setDrinkSize(id:)` for the picker's
+    /// sectioned list — symmetric with `selectDrinkType(_:)`.
+    public func selectDrinkSize(_ choice: DrinkSizeChoice) {
+        draft.drinkSizeID = choice.stableID
+    }
+
+    /// Validates `volumeML`, runs dedup against system + existing
+    /// custom sizes, persists via the repository, then auto-selects
+    /// the resulting size on the form. Surfaces all failures
+    /// (validation, dedup, network) through `customDrinkSizeError`.
+    ///
+    /// Dedup behaviour
+    /// ---------------
+    ///
+    /// - If `volumeML` matches a **system** size, we don't create a
+    ///   custom record — we auto-select the existing system size and
+    ///   surface `.duplicateSystem` so the UI can show a friendly
+    ///   "you already have this size as standard" hint.
+    /// - If `volumeML` matches an **existing custom** size, we
+    ///   auto-select the existing one and surface `.duplicateCustom`.
+    /// - In both dedup cases the function returns `true` (the form
+    ///   ended up with a valid selection), but the sheet should still
+    ///   close to confirm the choice.
+    ///
+    /// - Returns: `true` when the form has a valid selection
+    ///   afterwards (whether a new size was created or an existing
+    ///   one was reused). `false` only on validation or persistence
+    ///   failure — check `customDrinkSizeError` for the reason.
+    @discardableResult
+    public func addCustomDrinkSize(volumeML: Int) async -> Bool {
+        switch UserDrinkSize.validate(volumeML: volumeML) {
+        case .failure(let error):
+            customDrinkSizeError = AddCustomDrinkSizeError(validationError: error)
+            return false
+        case .success(let cleaned):
+            // Smart dedup: never create a duplicate volume. The user
+            // experience is "you already have this" — both for the
+            // standard catalog and for their own custom sizes.
+            if let existingSystem = appCatalogs.drinkSizes.first(where: { $0.volumeML == cleaned }) {
+                draft.drinkSizeID = existingSystem.id
+                customDrinkSizeError = .duplicateSystem(volumeML: cleaned)
+                return true
+            }
+            if let existingCustom = customDrinkSizes.first(where: { $0.volumeML == cleaned }) {
+                draft.drinkSizeID = existingCustom.id.uuidString
+                customDrinkSizeError = .duplicateCustom(volumeML: cleaned)
+                return true
+            }
+
+            let size = UserDrinkSize(
+                id: UUID(),
+                volumeML: cleaned,
+                createdAt: clock()
+            )
+            isMutatingCustomDrinkSizes = true
+            defer { isMutatingCustomDrinkSizes = false }
+            do {
+                try await userDrinkSizeRepository.add(size, userID: userID)
+                draft.drinkSizeID = size.id.uuidString
+                return true
+            } catch let error as UserDrinkSizeRepositoryError {
+                customDrinkSizeError = AddCustomDrinkSizeError(repositoryError: error)
+                return false
+            } catch {
+                customDrinkSizeError = .underlying(String(describing: error))
+                return false
+            }
+        }
+    }
+
+    /// Removes a custom drink size. If the form's current selection
+    /// references the removed id, we clear it — the resolver layer
+    /// renders an "Unknown size" fallback for older records.
+    public func deleteCustomDrinkSize(id: UUID) async {
+        isMutatingCustomDrinkSizes = true
+        defer { isMutatingCustomDrinkSizes = false }
+        do {
+            try await userDrinkSizeRepository.delete(id: id, userID: userID)
+            if draft.drinkSizeID == id.uuidString {
+                draft.drinkSizeID = nil
+            }
+        } catch let error as UserDrinkSizeRepositoryError {
+            customDrinkSizeError = AddCustomDrinkSizeError(repositoryError: error)
+        } catch {
+            customDrinkSizeError = .underlying(String(describing: error))
+        }
+    }
+
+    public func dismissCustomDrinkSizeError() {
+        customDrinkSizeError = nil
     }
 
     public func setPlaceType(id: String) {
@@ -457,6 +615,60 @@ public enum AddCustomDrinkTypeError: Error, Equatable, Sendable {
             self = .underlying("invalid")
         case .underlying(let message):
             self = .underlying(message)
+        }
+    }
+}
+
+// MARK: - AddCustomDrinkSizeError
+
+/// User-visible failure (and dedup) states for the "Add custom drink
+/// size" sheet. Translation lives under `addRecord.customSize.error.*`.
+///
+/// Note that `.duplicateSystem` / `.duplicateCustom` aren't strictly
+/// errors — they're informational outcomes of the smart-dedup pass.
+/// Lumping them in with the rest of the failure surface keeps the
+/// View's alert/inline-hint binding shape uniform, and the sheet can
+/// branch on the case to choose between "show inline hint, then
+/// dismiss" and "show alert, stay open".
+public enum AddCustomDrinkSizeError: Error, Equatable, Sendable {
+    case volumeOutOfRange(min: Int, max: Int)
+    /// The entered volume already exists in the bundled catalog.
+    /// The form has been auto-pointed at the existing system size.
+    case duplicateSystem(volumeML: Int)
+    /// The entered volume already exists as a user-created size.
+    /// The form has been auto-pointed at the existing custom size.
+    case duplicateCustom(volumeML: Int)
+    case permissionDenied
+    case offline
+    case underlying(String)
+
+    init(validationError: UserDrinkSize.ValidationError) {
+        switch validationError {
+        case .volumeOutOfRange(let min, let max):
+            self = .volumeOutOfRange(min: min, max: max)
+        }
+    }
+
+    init(repositoryError: UserDrinkSizeRepositoryError) {
+        switch repositoryError {
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .invalid:
+            self = .underlying("invalid")
+        case .underlying(let message):
+            self = .underlying(message)
+        }
+    }
+
+    /// `true` for the dedup branches. The sheet uses this to decide
+    /// whether to show an inline hint (and still close on save) or
+    /// an alert (and stay open).
+    public var isDuplicate: Bool {
+        switch self {
+        case .duplicateSystem, .duplicateCustom: return true
+        default: return false
         }
     }
 }

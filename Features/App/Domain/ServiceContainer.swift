@@ -36,6 +36,11 @@ public final class ServiceContainer {
     /// source of truth for both the AddRecord picker and the Home
     /// recent-activity row's drink resolution.
     public let userDrinkTypeRepository: UserDrinkTypeRepository
+    /// User-created drink sizes (Phase 3 / C33). Live snapshot
+    /// listener under `/users/{uid}/drinkSizes/`. Same role as
+    /// `userDrinkTypeRepository` — single source of truth for the
+    /// AddRecord size picker and Home record-row resolution.
+    public let userDrinkSizeRepository: UserDrinkSizeRepository
 
     // MARK: - Init
 
@@ -53,7 +58,8 @@ public final class ServiceContainer {
         placeSearchService: Location.PlaceSearchService,
         recordRepository: RecordRepository,
         fxService: FXService,
-        userDrinkTypeRepository: UserDrinkTypeRepository
+        userDrinkTypeRepository: UserDrinkTypeRepository,
+        userDrinkSizeRepository: UserDrinkSizeRepository
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -69,6 +75,7 @@ public final class ServiceContainer {
         self.recordRepository = recordRepository
         self.fxService = fxService
         self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
     }
 
     // MARK: - Factories
@@ -103,7 +110,8 @@ public final class ServiceContainer {
             placeSearchService: Location.LivePlaceSearchService(),
             recordRepository: FirestoreRecordRepository(),
             fxService: FirestoreFXService(),
-            userDrinkTypeRepository: FirestoreUserDrinkTypeRepository()
+            userDrinkTypeRepository: FirestoreUserDrinkTypeRepository(),
+            userDrinkSizeRepository: FirestoreUserDrinkSizeRepository()
         )
     }
 
@@ -125,7 +133,8 @@ public final class ServiceContainer {
             placeSearchService: Location.PlaceSearchServiceMock(),
             recordRepository: RecordRepositoryMock(),
             fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()]),
-            userDrinkTypeRepository: InMemoryUserDrinkTypeRepository()
+            userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
+            userDrinkSizeRepository: InMemoryUserDrinkSizeRepository()
         )
     }
     #endif

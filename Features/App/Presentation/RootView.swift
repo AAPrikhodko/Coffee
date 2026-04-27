@@ -86,7 +86,8 @@ public struct RootView: View {
                     fxService: container.fxService,
                     appCatalogs: container.appCatalogs,
                     baseCurrencyCode: profile.baseCurrencyCode,
-                    userDrinkTypeRepository: container.userDrinkTypeRepository
+                    userDrinkTypeRepository: container.userDrinkTypeRepository,
+                    userDrinkSizeRepository: container.userDrinkSizeRepository
                 ),
                 user: user,
                 profile: profile,
