@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "items": [
+    { "id": "cafe",         "sfSymbolName": "cup.and.saucer.fill",   "emoji": "☕️", "isPremium": false },
+    { "id": "restaurant",   "sfSymbolName": "fork.knife",            "emoji": "🍽️", "isPremium": false },
+    { "id": "bar",          "sfSymbolName": "wineglass.fill",        "emoji": "🍸", "isPremium": false },
+    { "id": "hotel",        "sfSymbolName": "bed.double.fill",       "emoji": "🏨", "isPremium": false },
+    { "id": "airport",      "sfSymbolName": "airplane",              "emoji": "✈️", "isPremium": false },
+    { "id": "trainStation", "sfSymbolName": "tram.fill",             "emoji": "🚆", "isPremium": false },
+    { "id": "office",       "sfSymbolName": "building.2.fill",       "emoji": "🏢", "isPremium": false },
+    { "id": "home",         "sfSymbolName": "house.fill",            "emoji": "🏠", "isPremium": false },
+    { "id": "park",         "sfSymbolName": "tree.fill",             "emoji": "🌳", "isPremium": false },
+    { "id": "other",        "sfSymbolName": "mappin.and.ellipse",    "emoji": "📍", "isPremium": false }
+  ]
+}

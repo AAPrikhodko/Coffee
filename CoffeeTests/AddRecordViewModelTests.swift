@@ -1,0 +1,224 @@
+import XCTest
+@testable import Coffee
+
+@MainActor
+final class AddRecordViewModelTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private static let now: Date = Date(timeIntervalSince1970: 1_777_550_400)
+
+    private func makeContainer(
+        repository: RecordRepository = RecordRepositoryMock()
+    ) -> (vm: AddRecordViewModel, repo: RecordRepository) {
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: repository,
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            clock: { Self.now }
+        )
+        return (vm, repository)
+    }
+
+    private func fillValidDraft(_ vm: AddRecordViewModel) {
+        vm.setDrinkType(id: "americano")
+        vm.setDrinkSize(id: "ml250")
+        vm.setPlaceType(id: "cafe")
+        vm.draft.priceAmountText = "3.50"
+        vm.draft.date = Self.now.addingTimeInterval(-3600)
+        vm.setPlace(.fixture)
+    }
+
+    // MARK: - Init / seeding
+
+    func test_init_seedsDefaultCurrency() {
+        let (vm, _) = makeContainer()
+        XCTAssertEqual(vm.draft.currencyCode, "USD")
+    }
+
+    func test_init_initialDraftCurrencyWinsOverDefault() {
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: RecordRepositoryMock(),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            initialDraft: AddRecordDraft(currencyCode: "EUR"),
+            clock: { Self.now }
+        )
+        XCTAssertEqual(vm.draft.currencyCode, "EUR")
+    }
+
+    func test_init_invalidDefaultCurrencyFallsBackToUSD() {
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: RecordRepositoryMock(),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "ZZZZZZ",
+            clock: { Self.now }
+        )
+        XCTAssertEqual(vm.draft.currencyCode, "USD")
+    }
+
+    // MARK: - Field setters
+
+    func test_setDrinkType_storesID() {
+        let (vm, _) = makeContainer()
+        vm.setDrinkType(id: "espresso")
+        XCTAssertEqual(vm.draft.drinkTypeID, "espresso")
+        XCTAssertEqual(vm.selectedDrinkType?.id, "espresso")
+    }
+
+    func test_setCurrency_uppercases() {
+        let (vm, _) = makeContainer()
+        vm.setCurrency(code: "rub")
+        XCTAssertEqual(vm.draft.currencyCode, "RUB")
+    }
+
+    func test_setPlace_unblocksValidation() {
+        let (vm, _) = makeContainer()
+        fillValidDraft(vm)
+        XCTAssertTrue(vm.canSubmit)
+        // Clearing place via direct draft edit re-blocks.
+        vm.draft.place = nil
+        XCTAssertFalse(vm.canSubmit)
+        // Setting it again unblocks.
+        vm.setPlace(.fixture)
+        XCTAssertTrue(vm.canSubmit)
+    }
+
+    // MARK: - canSubmit / invalidFields
+
+    func test_canSubmit_falseWhenEmpty() {
+        let (vm, _) = makeContainer()
+        XCTAssertFalse(vm.canSubmit)
+        XCTAssertFalse(vm.invalidFields.isEmpty)
+    }
+
+    func test_canSubmit_trueWhenAllFieldsValid() {
+        let (vm, _) = makeContainer()
+        fillValidDraft(vm)
+        XCTAssertTrue(vm.canSubmit)
+        XCTAssertTrue(vm.invalidFields.isEmpty)
+    }
+
+    func test_maxAllowedDate_tracksClock() {
+        let (vm, _) = makeContainer()
+        XCTAssertEqual(vm.maxAllowedDate, Self.now)
+    }
+
+    // MARK: - submit success
+
+    func test_submit_persistsRecordAndInvokesCallback() async {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        var callbackRecord: Record?
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: repo,
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            onSubmitted: { callbackRecord = $0 },
+            clock: { Self.now }
+        )
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        XCTAssertNotNil(vm.savedRecord)
+        XCTAssertNil(vm.topLevelError)
+        XCTAssertFalse(vm.isSubmitting)
+        XCTAssertEqual(callbackRecord?.id, vm.savedRecord?.id)
+        XCTAssertEqual(callbackRecord?.drinkTypeID, "americano")
+        XCTAssertEqual(callbackRecord?.price.amount, Decimal(string: "3.50"))
+    }
+
+    func test_submit_persistsThroughRepository() async throws {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let (vm, _) = makeContainer(repository: repo)
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        guard let id = vm.savedRecord?.id else {
+            return XCTFail("Expected a saved record id")
+        }
+        let fetched = try await repo.fetch(id: id)
+        XCTAssertEqual(fetched.userID, "u1")
+        XCTAssertEqual(fetched.drinkTypeID, "americano")
+    }
+
+    // MARK: - submit failure paths
+
+    func test_submit_setsInvalidDraftErrorWhenIncomplete() async {
+        let (vm, _) = makeContainer()
+        await vm.submit()
+        XCTAssertEqual(vm.topLevelError, .invalidDraft)
+        XCTAssertNil(vm.savedRecord)
+    }
+
+    func test_submit_translatesPermissionDenied() async {
+        let throwing = ThrowingRecordRepository(error: .permissionDenied)
+        let (vm, _) = makeContainer(repository: throwing)
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        XCTAssertEqual(vm.topLevelError, .permissionDenied)
+        XCTAssertNil(vm.savedRecord)
+    }
+
+    func test_submit_translatesOffline() async {
+        let throwing = ThrowingRecordRepository(error: .offline)
+        let (vm, _) = makeContainer(repository: throwing)
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        XCTAssertEqual(vm.topLevelError, .offline)
+    }
+
+    func test_submit_translatesUnderlying() async {
+        let underlying = NSError(domain: "test", code: 42)
+        let throwing = ThrowingRecordRepository(error: .underlying(underlying))
+        let (vm, _) = makeContainer(repository: throwing)
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        guard case .underlying = vm.topLevelError else {
+            return XCTFail("Expected underlying error, got \(String(describing: vm.topLevelError))")
+        }
+    }
+
+    // MARK: - dismissTopLevelError
+
+    func test_dismissTopLevelError_clearsState() async {
+        let (vm, _) = makeContainer()
+        await vm.submit()  // produces .invalidDraft
+        XCTAssertEqual(vm.topLevelError, .invalidDraft)
+        vm.dismissTopLevelError()
+        XCTAssertNil(vm.topLevelError)
+    }
+}
+
+// MARK: - ThrowingRecordRepository
+
+/// Tiny test-local repo that always throws on `create`. Read APIs are
+/// unused by the AddRecord flow but we implement them with sensible
+/// defaults so the type satisfies the protocol.
+private final class ThrowingRecordRepository: RecordRepository, @unchecked Sendable {
+    private let error: RecordRepositoryError
+
+    init(error: RecordRepositoryError) {
+        self.error = error
+    }
+
+    func create(_ record: Record) async throws -> Record { throw error }
+    func update(_ record: Record) async throws -> Record { throw error }
+    func delete(id: UUID) async throws { throw error }
+    func fetch(id: UUID) async throws -> Record { throw error }
+    func fetchPage(limit: Int, cursor: String?) async throws -> RecordPage { throw error }
+    func observeAll() -> AsyncStream<[Record]> {
+        AsyncStream { continuation in continuation.finish() }
+    }
+}

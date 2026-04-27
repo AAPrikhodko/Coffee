@@ -46,119 +46,6 @@
 		75DA51B02D44FB5F00840578 /* Coffee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Coffee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
-/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		759E99C42DD0CB08002B117E /* Exceptions for "Extentions" folder in "Coffee" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Extentions.swift,
-			);
-			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
-		};
-		75D3608F2DC27ABF007843D3 /* Exceptions for "Data" folder in "Coffee" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Firebase/FirebaseRecordRepository.swift,
-				Firebase/FirebaseUserRepository.swift,
-				Protocols/RecordRepository.swift,
-				Protocols/UserRepository.swift,
-			);
-			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
-		};
-		75D360902DC27ABF007843D3 /* Exceptions for "Managers" folder in "Coffee" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				AuthManager.swift,
-				LocationManager.swift,
-			);
-			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
-		};
-		75D360912DC27ABF007843D3 /* Exceptions for "Model" folder in "Coffee" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				AchievementType.swift,
-				Currency.swift,
-				DrinkSize.swift,
-				DrinkType.swift,
-				EquatableCoordinateRegion.swift,
-				Filter.swift,
-				GeoMap.swift,
-				HomeTab.swift,
-				Place.swift,
-				PlaceType.swift,
-				Record.swift,
-				Shared/Coordinates.swift,
-				Stat.swift,
-				User.swift,
-			);
-			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
-		};
-		75D360922DC27ABF007843D3 /* Exceptions for "View" folder in "Coffee" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Shared/AddRecordView/AddRecordDetailsList/AddRecordDetailsListView.swift,
-				Shared/AddRecordView/AddRecordTitle/AddRecordTitleView.swift,
-				Shared/AddRecordView/AddRecordView.swift,
-				Shared/AddRecordView/CofeePriceInput/CoffeePriceInput.swift,
-				Shared/AddRecordView/CofeeTypeCarousel/CoffeeTypeCarousel.swift,
-				Shared/AddRecordView/CoffeeSizeSegment/CoffeeSizeSegment.swift,
-				Shared/AddRecordView/FullMapView/CancelButton/CancelButton.swift,
-				Shared/AddRecordView/FullMapView/LocationInfoView/LocationInfoView.swift,
-				Shared/AddRecordView/FullMapView/LocationSearchActivationButton/LocationSearchActivationButton.swift,
-				Shared/AddRecordView/FullMapView/LocationSearchView/LocationSearchResultCell/LocationSearchResultCell.swift,
-				Shared/AddRecordView/FullMapView/LocationSearchView/LocationSearchView.swift,
-				Shared/AddRecordView/FullMapView/SelectButton/SelectButton.swift,
-				Shared/AddRecordView/LocationPickerView/FullMapView2.swift,
-				Shared/AddRecordView/LocationPickerView/PreviewMapView.swift,
-				Shared/AddRecordView/LocationPickerView/SearchLocationsView.swift,
-				Shared/Auth/AuthView.swift,
-				Shared/Buttons/AddDrinkButton.swift,
-				Shared/Content/ContentView.swift,
-				Shared/DateIntervalPicker/DateIntervalPickerView.swift,
-				Shared/DateIntervalPicker/Month/MonthView.swift,
-				Shared/StatTag/StatTag.swift,
-				Tabs/Calendar/CalendarDay/CalendarDayView.swift,
-				Tabs/Calendar/CalendarMonthGrid/CalendarMonthGridView.swift,
-				Tabs/Calendar/CalendarTabView.swift,
-				Tabs/Calendar/RecordRow/RecordRowView.swift,
-				Tabs/Charts/ChartsTabView.swift,
-				Tabs/Charts/ChartsTabView2.swift,
-				Tabs/Charts/DonutChartView.swift,
-				Tabs/Charts/ProfilePreview/Profile/ProfileView.swift,
-				Tabs/Charts/ProfilePreview/ProfilePreviewView.swift,
-				Tabs/Charts/Stats/ByDrinkType/PreviewStatByDrinkTypeView.swift,
-				Tabs/Charts/Stats/ByDrinkType/StatByDrinkTypeBarChartView.swift,
-				Tabs/Charts/Stats/ByDrinkType/StatByDrinkTypePieChartView.swift,
-				Tabs/Charts/Stats/ByDrinkType/StatByDrinkTypeView.swift,
-				Tabs/Charts/Stats/ByExpenses/PreviewStatByExpensesView.swift,
-				Tabs/Charts/Stats/ByExpenses/StatByExpensesView.swift,
-				Tabs/Charts/Stats/ByQuantity/DailyRecordsChartView.swift,
-				Tabs/Charts/Stats/ByQuantity/MounthlyRecordsChartView.swift,
-				Tabs/Charts/Stats/ByQuantity/PreviewStatByQuantityView.swift,
-				Tabs/Charts/Stats/ByQuantity/StatByQuantityView.swift,
-				Tabs/Charts/Stats/ByQuantity/WeeklyRecordsChartView.swift,
-				Tabs/GeoMap/CountriesMap/CountriesMapView.swift,
-				Tabs/GeoMap/GeoMapTabView.swift,
-				Tabs/GeoMap/LocationsMapView/LocationsMapView.swift,
-				Tabs/GeoMap/Stats/GeoStatsView.swift,
-				Tabs/GeoMap/StatsOverlay/StatsOverlayView.swift,
-				Tabs/Settings/SettingsTabView.swift,
-			);
-			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
-		};
-		75D360932DC27ABF007843D3 /* Exceptions for "View Model" folder in "Coffee" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Auth/AuthViewModel.swift,
-				Location/LocationPickerViewModel.swift,
-				Location/LocationSearchViewModel.swift,
-				Location/LocationViewModel.swift,
-				Record/NewRecordViewModel.swift,
-				Record/RecordsViewModel.swift,
-			);
-			target = 75DA51AF2D44FB5F00840578 /* Coffee */;
-		};
-/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		75688C2E2DCAA12100275524 /* Shared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -175,57 +62,9 @@
 			path = Features;
 			sourceTree = "<group>";
 		};
-		75D3600B2DC27ABF007843D3 /* Data */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				75D3608F2DC27ABF007843D3 /* Exceptions for "Data" folder in "Coffee" target */,
-			);
-			path = Data;
-			sourceTree = "<group>";
-		};
-		75D3600C2DC27ABF007843D3 /* Extentions */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				759E99C42DD0CB08002B117E /* Exceptions for "Extentions" folder in "Coffee" target */,
-			);
-			path = Extentions;
-			sourceTree = "<group>";
-		};
-		75D3600E2DC27ABF007843D3 /* Managers */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				75D360902DC27ABF007843D3 /* Exceptions for "Managers" folder in "Coffee" target */,
-			);
-			path = Managers;
-			sourceTree = "<group>";
-		};
-		75D360182DC27ABF007843D3 /* Model */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				75D360912DC27ABF007843D3 /* Exceptions for "Model" folder in "Coffee" target */,
-			);
-			path = Model;
-			sourceTree = "<group>";
-		};
 		75D3601A2DC27ABF007843D3 /* Preview Content */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = "Preview Content";
-			sourceTree = "<group>";
-		};
-		75D360532DC27ABF007843D3 /* View */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				75D360922DC27ABF007843D3 /* Exceptions for "View" folder in "Coffee" target */,
-			);
-			path = View;
-			sourceTree = "<group>";
-		};
-		75D3605B2DC27ABF007843D3 /* View Model */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				75D360932DC27ABF007843D3 /* Exceptions for "View Model" folder in "Coffee" target */,
-			);
-			path = "View Model";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -276,13 +115,7 @@
 				756A5F002FA0C00000F5E3FF /* Features */,
 				756A5EBF2F9A481F00F5E3FF /* CoffeeTests */,
 				75DA51B12D44FB5F00840578 /* Products */,
-				75D3600B2DC27ABF007843D3 /* Data */,
-				75D3600C2DC27ABF007843D3 /* Extentions */,
-				75D3600E2DC27ABF007843D3 /* Managers */,
-				75D360182DC27ABF007843D3 /* Model */,
 				75D3601A2DC27ABF007843D3 /* Preview Content */,
-				75D360532DC27ABF007843D3 /* View */,
-				75D3605B2DC27ABF007843D3 /* View Model */,
 				75D35F9B2DB27D92007843D3 /* Assets.xcassets */,
 				75D35F9C2DB27D92007843D3 /* CoffeeApp.swift */,
 				75D360942DC27AF6007843D3 /* GoogleService-Info.plist */,

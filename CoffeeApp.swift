@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Firebase
+import FirebaseFirestore
 import GoogleSignIn
 
 @main
@@ -16,14 +17,9 @@ struct CoffeeApp: App {
     private let appleCoordinator: SignInWithAppleCoordinator
     private let googleCoordinator: SignInWithGoogleCoordinator?
 
-    // Legacy view models are kept alive for DEBUG access to the old
-    // tabbed experience until the data layer is rewritten in Phase 2.
-    // Production flows never touch them.
-    @State private var legacyAuthViewModel = AuthViewModel()
-    @State private var legacyRecordsViewModel: RecordsViewModel
-
     init() {
         FirebaseApp.configure()
+        Self.configureFirestore()
 
         let container = ServiceContainer.live()
         let router = AppRouter(
@@ -36,25 +32,30 @@ struct CoffeeApp: App {
         self._container = State(initialValue: container)
         self._router = State(initialValue: router)
         self.appleCoordinator = SignInWithAppleCoordinator()
-        // The Google coordinator throws when CLIENT_ID is missing from the
-        // plist. We degrade to `nil` in that case — the Google provider
-        // button will remain hidden until the plist is fixed.
+        // The Google coordinator throws when CLIENT_ID is missing from
+        // the plist. We degrade to `nil` in that case — the Google
+        // provider button stays hidden until the plist is fixed.
         self.googleCoordinator = try? SignInWithGoogleCoordinator()
+    }
 
-        // Seed legacy records VM with a placeholder — the legacy tabs are
-        // only reachable via the debug menu and re-wire themselves on
-        // real sign-in through their own observation of `AuthViewModel`.
-        let dummyUser = User(
-            id: UUID(),
-            firstName: "",
-            lastName: "",
-            avatarURL: nil,
-            country: "",
-            registrationDate: Date(),
-            favoriteDrink: nil,
-            achievements: []
+    /// Pins Firestore's cache to a known shape so the offline
+    /// behaviour the app relies on (records visible without network,
+    /// writes queued and replayed) is configuration rather than
+    /// an SDK default we hope stays the same.
+    ///
+    /// Must run after `FirebaseApp.configure()` and before any
+    /// `Firestore.firestore()` call elsewhere — the SDK locks its
+    /// settings on first use.
+    private static func configureFirestore() {
+        let firestore = Firestore.firestore()
+        let settings = firestore.settings
+        // 100 MiB. Coffee records are tiny (≈400 bytes each) so this
+        // is room for ~250k records in cache before eviction kicks in
+        // — far beyond what any one user generates.
+        settings.cacheSettings = PersistentCacheSettings(
+            sizeBytes: NSNumber(value: 100 * 1024 * 1024)
         )
-        self._legacyRecordsViewModel = State(initialValue: RecordsViewModel(user: dummyUser))
+        firestore.settings = settings
     }
 
     var body: some Scene {
@@ -66,11 +67,10 @@ struct CoffeeApp: App {
                 googleCoordinator: googleCoordinator
             )
             .environment(router)
-            .environment(legacyAuthViewModel)
-            .environment(legacyRecordsViewModel)
             .onOpenURL { url in
-                // Route OAuth callbacks (Google) back into the SDK so the
-                // pending sign-in continuation resolves. No-op for other URLs.
+                // Route OAuth callbacks (Google) back into the SDK so
+                // the pending sign-in continuation resolves. No-op for
+                // other URLs.
                 _ = GIDSignIn.sharedInstance.handle(url)
             }
         }

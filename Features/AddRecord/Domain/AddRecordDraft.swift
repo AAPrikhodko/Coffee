@@ -1,0 +1,280 @@
+import Foundation
+
+/// Mutable form state behind the AddRecord screen.
+///
+/// Lives entirely in the Domain layer so it can be unit-tested without
+/// pulling in SwiftUI. The View Model holds one of these and exposes
+/// it via `@Observable`; the View binds individual fields with
+/// `@Bindable`.
+///
+/// Two key design choices match how the rest of the app handles forms
+/// (`UserProfileDraft` is the precedent):
+///
+/// 1. **String price input.** The amount the user types lives as
+///    `priceAmountText` until validation. We *only* coerce to `Decimal`
+///    in `parsedPriceAmount` / `build(...)`, so leading zeroes,
+///    locale-specific separators and partially-typed values
+///    (`"3,"`, `"."`) round-trip through the field without losing the
+///    cursor or rejecting valid intermediate states.
+///
+/// 2. **`place` is `Location.Place?`.** C26 builds the form chrome
+///    only — the map / search flow that produces a `Place` lands in
+///    C27. The draft stores the field as optional from day one so the
+///    submission path is identical once C27 wires it in: validation
+///    just gates on `place != nil` plus the same field-level checks.
+///
+/// `placeTypeID` is part of `Location.Place`, but the picker for it is
+/// rendered next to the map preview in the form. We keep it on the
+/// draft alongside `place` so the user can pick it before / after
+/// dropping the pin; `build(...)` re-stamps the place's `placeTypeID`
+/// onto the final value so the two stay consistent.
+public struct AddRecordDraft: Equatable, Sendable {
+
+    // MARK: - Form fields
+
+    public var drinkTypeID: String?
+    public var drinkSizeID: String?
+
+    /// Raw text the user has typed into the amount field. Parsed
+    /// lazily by `parsedPriceAmount`. Keeping the string form
+    /// preserves the user's intent (e.g. trailing decimal separator
+    /// while typing) and avoids round-tripping through `Decimal`
+    /// formatters on every keystroke.
+    public var priceAmountText: String
+
+    /// ISO 4217 currency code. Defaults are seeded by the View Model
+    /// from the user's profile.
+    public var currencyCode: String
+
+    /// When the coffee was consumed. Must be `≤ now` at submit time —
+    /// the spec disallows logging future drinks.
+    public var date: Date
+
+    public var placeTypeID: String?
+
+    /// Pin / address selected on the map. C26 always leaves this `nil`
+    /// because the map flow lands in C27 — submit is gated on it
+    /// being non-nil so the form cannot produce an invalid `Record`.
+    public var place: Location.Place?
+
+    /// Optional 1–5 rating. Not exposed in the C26 UI; reserved here
+    /// so that C28+ can attach a rating control without re-shaping
+    /// the draft.
+    public var rating: Int?
+
+    /// Optional free-text note. Same status as `rating` — reserved
+    /// for a future UI surface.
+    public var notes: String
+
+    public init(
+        drinkTypeID: String? = nil,
+        drinkSizeID: String? = nil,
+        priceAmountText: String = "",
+        currencyCode: String = "",
+        date: Date = .now,
+        placeTypeID: String? = nil,
+        place: Location.Place? = nil,
+        rating: Int? = nil,
+        notes: String = ""
+    ) {
+        self.drinkTypeID = drinkTypeID
+        self.drinkSizeID = drinkSizeID
+        self.priceAmountText = priceAmountText
+        self.currencyCode = currencyCode.uppercased()
+        self.date = date
+        self.placeTypeID = placeTypeID
+        self.place = place
+        self.rating = rating
+        self.notes = notes
+    }
+}
+
+// MARK: - Validation
+
+extension AddRecordDraft {
+
+    public enum Field: Hashable, Sendable {
+        case drinkType
+        case drinkSize
+        case priceAmount
+        case currency
+        case date
+        case placeType
+        case place
+    }
+
+    /// Maximum length of the optional note. Mirrors the loose limit
+    /// described on `Record.notes` (1000 chars). Validation is at the
+    /// draft layer so the UI can show a counter and the domain stays
+    /// permissive on decode of legacy data.
+    public static let maxNotesLength: Int = 1000
+
+    /// Parses the typed amount into a `Decimal`, accepting both the
+    /// user's locale separator (e.g. `","` in `ru_RU`) and the `"."`
+    /// fallback so paste-from-clipboard always works. Returns `nil` if
+    /// the string is empty, contains non-numeric junk, or overflows
+    /// the `Decimal` parser.
+    public var parsedPriceAmount: Decimal? {
+        Self.parsePrice(priceAmountText)
+    }
+
+    /// Parses a user-typed price into a `Decimal`, tolerating both
+    /// dot- and comma-decimal locales as well as common thousands
+    /// separators.
+    ///
+    /// Strategy: normalise the string into the POSIX dotted form
+    /// (`"1234.56"`) ourselves and then parse with `en_US_POSIX`,
+    /// rather than relying on `Decimal(string:locale:)`. The latter
+    /// is surprisingly lenient — `"3.45"` parses as `3` in a Russian
+    /// locale because "." is treated as a group separator and the
+    /// trailing "45" is discarded silently. Owning the normalisation
+    /// gives us deterministic behaviour regardless of the user's
+    /// device locale.
+    ///
+    /// Recognised inputs (all → `3.45`):
+    /// - `"3.45"`, `"3,45"`
+    /// - `"  3.45  "`, `"\u{00A0}3,45"`
+    /// - `"1,234.56"` → `1234.56` (comma = thousands)
+    /// - `"1.234,56"` → `1234.56` (dot   = thousands)
+    /// - `"1 234,56"`, `"1\u{00A0}234.56"` → `1234.56`
+    static func parsePrice(_ raw: String) -> Decimal? {
+        var stripped = raw
+        for whitespace in [" ", "\u{00A0}", "\t", "\n", "\r", "'", "_"] {
+            stripped = stripped.replacingOccurrences(of: whitespace, with: "")
+        }
+        guard !stripped.isEmpty else { return nil }
+
+        let lastDot = stripped.lastIndex(of: ".")
+        let lastComma = stripped.lastIndex(of: ",")
+
+        let decimalSeparator: Character?
+        switch (lastDot, lastComma) {
+        case (nil, nil):
+            decimalSeparator = nil
+        case (.some, nil):
+            decimalSeparator = "."
+        case (nil, .some):
+            decimalSeparator = ","
+        case (.some(let dot), .some(let comma)):
+            // The rightmost separator wins; the other one is grouping.
+            decimalSeparator = dot > comma ? "." : ","
+        }
+
+        let normalized: String
+        if let decimalSeparator {
+            normalized = stripped.reduce(into: "") { acc, ch in
+                if ch == decimalSeparator {
+                    acc.append(".")
+                } else if ch != "." && ch != "," {
+                    acc.append(ch)
+                }
+                // Other comma/dot occurrences are grouping — drop them.
+            }
+        } else {
+            normalized = stripped
+        }
+
+        guard !normalized.isEmpty else { return nil }
+        guard let value = Decimal(string: normalized, locale: Locale(identifier: "en_US_POSIX")),
+              !value.isNaN else {
+            return nil
+        }
+        return value
+    }
+
+    /// Set of fields whose value is missing or unacceptable. Empty
+    /// means the draft can be submitted.
+    public func invalidFields(now: Date = .now) -> Set<Field> {
+        var invalid: Set<Field> = []
+
+        if (drinkTypeID ?? "").isEmpty {
+            invalid.insert(.drinkType)
+        }
+        if (drinkSizeID ?? "").isEmpty {
+            invalid.insert(.drinkSize)
+        }
+        if (placeTypeID ?? "").isEmpty {
+            invalid.insert(.placeType)
+        }
+        if currencyCode.count != 3 {
+            invalid.insert(.currency)
+        }
+
+        if let amount = parsedPriceAmount {
+            if amount <= 0 {
+                invalid.insert(.priceAmount)
+            }
+        } else {
+            invalid.insert(.priceAmount)
+        }
+
+        if date > now {
+            invalid.insert(.date)
+        }
+
+        if place == nil {
+            invalid.insert(.place)
+        }
+
+        return invalid
+    }
+
+    public func isValid(now: Date = .now) -> Bool {
+        invalidFields(now: now).isEmpty
+    }
+}
+
+// MARK: - Build
+
+extension AddRecordDraft {
+    /// Assembles a persistable `Record`, returning `nil` if the draft
+    /// is incomplete. Callers should check `isValid(now:)` first;
+    /// returning `nil` rather than throwing keeps the hot path
+    /// allocation-free and matches `UserProfileDraft.build(...)`.
+    ///
+    /// - Parameters:
+    ///   - userID: Owner of the record.
+    ///   - now: Clock seam — used for `createdAt` / `updatedAt` and
+    ///     to enforce the "no future records" rule. Defaults to
+    ///     `Date.now`.
+    public func build(userID: String, now: Date = .now) -> Record? {
+        guard isValid(now: now) else { return nil }
+        guard let drinkTypeID,
+              let drinkSizeID,
+              let placeTypeID,
+              let amount = parsedPriceAmount,
+              let basePlace = place else {
+            return nil
+        }
+
+        // Re-stamp `placeTypeID` onto the place so the form-level
+        // picker is the single source of truth. The map flow may
+        // hand us a place with an arbitrary placeTypeID; the user's
+        // explicit pick wins.
+        let stampedPlace = Location.Place(
+            id: basePlace.id,
+            name: basePlace.name,
+            coordinates: basePlace.coordinates,
+            address: basePlace.address,
+            cityName: basePlace.cityName,
+            countryCode: basePlace.countryCode,
+            placeTypeID: placeTypeID
+        )
+
+        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedNotes: String? = trimmedNotes.isEmpty ? nil : String(trimmedNotes.prefix(Self.maxNotesLength))
+
+        return Record(
+            userID: userID,
+            drinkTypeID: drinkTypeID,
+            drinkSizeID: drinkSizeID,
+            price: Money(amount: amount, currencyCode: currencyCode),
+            date: date,
+            place: stampedPlace,
+            rating: rating,
+            notes: normalizedNotes,
+            createdAt: now,
+            updatedAt: now
+        )
+    }
+}

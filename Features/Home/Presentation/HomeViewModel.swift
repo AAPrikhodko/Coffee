@@ -1,0 +1,309 @@
+import Foundation
+import Observation
+
+/// Drives the Home screen.
+///
+/// Responsibilities
+/// ----------------
+///
+/// 1. Observe `RecordRepository.observeAll()` so the screen reflects
+///    the truth of the user's collection — including deletes from
+///    other devices, edits in the calendar tab, and the very record
+///    that was just added by the AddRecord flow.
+/// 2. Load the latest FX snapshot once, lazily, so the lifetime
+///    "spent" total displays in the user's base currency rather than
+///    a confusing per-record mix. The snapshot is cached for the
+///    session; failures to load are non-fatal — totals just degrade
+///    to "same-currency sum + N unconverted".
+/// 3. Translate repository / FX errors into a single user-visible
+///    `HomeError` enum so the view renders one banner pattern.
+///
+/// Deliberately NOT here
+/// ---------------------
+///
+/// - Anything period-aware (10-day cups, year spending). The Home
+///   spec calls for that detailed UI, but it ships in a follow-up so
+///   C28 can keep the data wiring tight. Period support is added by
+///   layering filters on top of `records` without rewriting the load
+///   flow.
+@MainActor
+@Observable
+public final class HomeViewModel {
+
+    // MARK: - Dependencies
+
+    private let userID: String
+    private let recordRepository: RecordRepository
+    private let fxService: FXService
+    private let appCatalogs: AppCatalogs
+    private let baseCurrencyCode: String
+    private let clock: @Sendable () -> Date
+    private let calendar: Calendar
+
+    // MARK: - Public observable state
+
+    /// Most recent records, **already sorted newest-first**. The view
+    /// reads this directly to render the activity list and slices it
+    /// to the top N for the home preview.
+    public private(set) var records: [Record] = []
+
+    /// Aggregated lifetime metrics. Recomputed on every observation
+    /// tick so the hero stays accurate after deletes/edits, not just
+    /// inserts.
+    public private(set) var stats: HomeStats
+
+    /// The FX snapshot used by `stats`. Exposed so the view can show a
+    /// "rates as of …" disclosure if it ever wants to.
+    public private(set) var fxSnapshot: FXSnapshot?
+
+    /// `true` from `start()` until the first records observation
+    /// arrives. Used to render the skeleton state instead of an
+    /// "empty" message on cold launch.
+    public private(set) var isLoading: Bool = true
+
+    /// Top-level error banner state. Mutually exclusive with
+    /// `isLoading` — once we've heard from the repository at least
+    /// once, errors only come from explicit user actions (refresh
+    /// FX, etc.).
+    public private(set) var topLevelError: HomeError?
+
+    // MARK: - Init
+
+    /// - Parameters:
+    ///   - userID: Authenticated user. Used as the `userID` stamp
+    ///     for new records the AddRecord flow creates from this
+    ///     screen.
+    ///   - recordRepository: Source of records.
+    ///   - fxService: FX snapshot lookup. The view model loads the
+    ///     latest snapshot once when `start()` is first called.
+    ///   - appCatalogs: Catalog lookups for record-row rendering.
+    ///   - baseCurrencyCode: ISO 4217 code that the lifetime "spent"
+    ///     total is reported in. Comes from the user's profile;
+    ///     defaults to USD only as a hard fallback.
+    ///   - clock: Test seam. Defaults to wall clock.
+    public init(
+        userID: String,
+        recordRepository: RecordRepository,
+        fxService: FXService,
+        appCatalogs: AppCatalogs,
+        baseCurrencyCode: String,
+        clock: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
+    ) {
+        self.userID = userID
+        self.recordRepository = recordRepository
+        self.fxService = fxService
+        self.appCatalogs = appCatalogs
+        let normalised = baseCurrencyCode.uppercased()
+        self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
+        self.clock = clock
+        self.calendar = calendar
+        self.stats = HomeStats(
+            cupsCount: 0,
+            totalSpent: Money.zero(in: self.baseCurrencyCode),
+            unconvertedRecordsCount: 0,
+            cupsLast10Days: 0,
+            cupsLast10DaysChangePercent: nil,
+            cupsLast10DaysSeries: Array(repeating: 0, count: 10),
+            spentLast365Days: Money.zero(in: self.baseCurrencyCode)
+        )
+    }
+
+    // MARK: - Lifecycle
+
+    /// Idempotent entry point. The view calls it from `.task` —
+    /// re-entries (e.g. when the screen is re-shown) are a no-op
+    /// because the observation tasks live on `self` and SwiftUI
+    /// cancels the parent task when the view is dropped. The view
+    /// model survives the cancellation, so when the `.task` fires
+    /// again on re-entry we resume from where we left off.
+    private var hasStarted = false
+
+    /// Starts observing records and loads the FX snapshot. Holds the
+    /// caller's task open for the lifetime of the screen.
+    public func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+
+        // Snapshot first so the very first records emission already
+        // has FX context. If the snapshot fails we don't block the
+        // records flow — `stats` will recompute again the moment
+        // the snapshot becomes available.
+        await loadFXSnapshot(isInitial: true)
+
+        for await snapshot in recordRepository.observeAll() {
+            apply(records: snapshot)
+        }
+    }
+
+    /// Re-fetches the latest FX snapshot. Wired to the user-facing
+    /// "retry" button on the FX-error toast.
+    public func refreshFXSnapshot() async {
+        await loadFXSnapshot(isInitial: false)
+    }
+
+    public func dismissTopLevelError() {
+        topLevelError = nil
+    }
+
+    // MARK: - Mutations
+
+    /// Deletes a record by id. Surfaces failures through
+    /// `topLevelError`; the records observer will reflect the delete
+    /// automatically once the backend acknowledges it.
+    public func deleteRecord(id: UUID) async {
+        do {
+            try await recordRepository.delete(id: id)
+        } catch let error as RecordRepositoryError {
+            topLevelError = HomeError(repositoryError: error)
+        } catch {
+            topLevelError = .underlying(String(describing: error))
+        }
+    }
+
+    // MARK: - Private
+
+    private func loadFXSnapshot(isInitial: Bool) async {
+        do {
+            let snapshot = try await fxService.latestSnapshot()
+            fxSnapshot = snapshot
+            recompute()
+        } catch let error as FXServiceError {
+            // Record-level totals still render via same-currency sum.
+            // We only surface the error if the user explicitly asked
+            // for a refresh — silent failures on cold launch keep the
+            // screen calm.
+            if !isInitial, case .offline = error {
+                topLevelError = .fxOffline
+            } else {
+                fxSnapshot = nil
+                recompute()
+            }
+        } catch {
+            fxSnapshot = nil
+            recompute()
+        }
+    }
+
+    private func apply(records snapshot: [Record]) {
+        records = snapshot.sorted { lhs, rhs in
+            // Stable secondary sort: tied dates fall back to id so
+            // re-emissions don't reorder rows.
+            if lhs.date == rhs.date { return lhs.id.uuidString > rhs.id.uuidString }
+            return lhs.date > rhs.date
+        }
+        isLoading = false
+        recompute()
+    }
+
+    private func recompute() {
+        stats = HomeStats.compute(
+            records: records,
+            baseCurrencyCode: baseCurrencyCode,
+            snapshot: fxSnapshot,
+            now: clock(),
+            calendar: calendar
+        )
+    }
+
+    // MARK: - View helpers
+
+    /// Top N records for the hero "Recent activity" section.
+    public func recentRecords(limit: Int = 5) -> [Record] {
+        Array(records.prefix(limit))
+    }
+
+    /// Resolves a record's drink type via the catalog snapshot.
+    public func drinkType(for record: Record) -> CatalogDrinkType? {
+        record.drinkType(in: appCatalogs)
+    }
+
+    /// Resolves a record's drink size via the catalog snapshot.
+    public func drinkSize(for record: Record) -> CatalogDrinkSize? {
+        record.drinkSize(in: appCatalogs)
+    }
+
+    // MARK: - AddRecord factory
+
+    /// Builds a fresh `AddRecordViewModel` wired to the same services
+    /// the home screen owns. Called by the view when the user taps
+    /// "+ New record".
+    public func makeAddRecordViewModel(
+        services: HomeAddRecordServices,
+        onSubmitted: (@MainActor (Record) -> Void)? = nil
+    ) -> AddRecordViewModel {
+        AddRecordViewModel(
+            userID: userID,
+            recordRepository: recordRepository,
+            appCatalogs: appCatalogs,
+            defaultCurrencyCode: baseCurrencyCode,
+            geocodingService: services.geocodingService,
+            currentLocationProvider: services.currentLocationProvider,
+            placeSearchService: services.placeSearchService,
+            fallbackCoordinates: services.fallbackCoordinates,
+            onSubmitted: onSubmitted,
+            clock: clock
+        )
+    }
+}
+
+// MARK: - HomeError
+
+/// User-visible failures the Home screen may render.
+public enum HomeError: Error, Equatable, Sendable {
+    /// Repository can't be reached and offline cache is empty. Only
+    /// happens on first launch with no network.
+    case offline
+    /// Backend rejected the read. In Home v2 this should never fire
+    /// — security rules give the authenticated user full read access
+    /// to their own collection — but we map it explicitly so future
+    /// regressions don't fall through to `.underlying`.
+    case permissionDenied
+    /// FX snapshot couldn't be refreshed (typically on a manual
+    /// retry while offline). Stats keep rendering with the cached
+    /// snapshot or same-currency sum.
+    case fxOffline
+    /// Anything else (Firestore decode, transient errors). The
+    /// associated string is preserved for logs.
+    case underlying(String)
+
+    init(repositoryError: RecordRepositoryError) {
+        switch repositoryError {
+        case .notFound:
+            self = .underlying("notFound on observe")
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .underlying(let underlying):
+            self = .underlying(String(describing: underlying))
+        }
+    }
+}
+
+// MARK: - HomeAddRecordServices
+
+/// Bundles the location-related services that `AddRecordViewModel`
+/// needs but `HomeViewModel` doesn't directly own. Splitting them
+/// into a single struct keeps the `HomeViewModel` initialiser short
+/// (the home screen itself doesn't need geocoding/search) while
+/// still letting the view wire the AddRecord flow off a single
+/// `ServiceContainer`.
+public struct HomeAddRecordServices: Sendable {
+    public let geocodingService: Location.GeocodingService
+    public let currentLocationProvider: Location.CurrentLocationProvider
+    public let placeSearchService: Location.PlaceSearchService
+    public let fallbackCoordinates: Location.Coordinates
+
+    public init(
+        geocodingService: Location.GeocodingService,
+        currentLocationProvider: Location.CurrentLocationProvider,
+        placeSearchService: Location.PlaceSearchService,
+        fallbackCoordinates: Location.Coordinates
+    ) {
+        self.geocodingService = geocodingService
+        self.currentLocationProvider = currentLocationProvider
+        self.placeSearchService = placeSearchService
+        self.fallbackCoordinates = fallbackCoordinates
+    }
+}

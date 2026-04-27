@@ -1,0 +1,347 @@
+# Phase Plan — карта фаз 0–10
+
+Этот документ — стабильная карта фаз развития приложения Coffee. Он описывает **что должно быть сделано** в каждой фазе и какие ключевые развилки нужно решать. Документ меняется редко — только когда мы пересматриваем стратегию.
+
+## Как это читать
+
+- [coffee.md](../coffee.md) — это **product spec**: пожелания и описание UI/UX. Не roadmap.
+- [docs/phase-plan.md](phase-plan.md) (этот файл) — это **roadmap фаз**.
+- [docs/phase-status.md](phase-status.md) — это **живой статус**: что уже сделано, что в работе, что заблокировано. Обновляется в конце каждой сессии.
+- [docs/phase1-xcode-setup.md](phase1-xcode-setup.md) — чек-лист ручных шагов в Xcode/Firebase Console для Phase 1. Уже выполнен.
+- [docs/cloud-functions.md](cloud-functions.md) — оперативное руководство по Cloud Functions (deploy, эмулятор).
+
+## Принципы развития
+
+1. **Phase 0 = фундамент.** Все решения, которые в ней принимаются, влияют на множество последующих фаз. Изменить их позже стоит на порядок дороже.
+2. **Качество выше скорости.** Цель — приложение мирового уровня и публикация в App Store, а не быстрый прототип.
+3. **Каждая фаза — самодостаточный кусок.** Фаза не считается закрытой, пока: код покрыт тестами, локализация на месте, дизайн-токены применены везде, нет известных регрессий.
+4. **Кросс-фазные зависимости фиксируем явно** — см. отдельную секцию ниже.
+
+---
+
+## Phase 0 — Strategy & Foundation
+
+**Назначение:** определить стратегические решения, единые модели данных и инфраструктурный слой, на которых строится всё остальное.
+
+**Scope:**
+
+- Бэкенд (Firebase: Auth, Firestore, Functions, Crashlytics, Remote Config, FCM).
+- Идентификатор пользователя — Firebase UID.
+- Базовые модели: `Record`, `UserProfile`, `Money` (Decimal + ISO-4217), `Location.Place` (структурированный, ISO-alpha-2 `countryCode`), каталоги (`CatalogDrinkType`, `CatalogDrinkSize`, `CatalogPlaceType`).
+- Базовая валюта пользователя + конвертация через FX-снапшоты (`FXService`, `/fx/{date}` Firestore + Cloud Function `fxRefresh`).
+- Дизайн-система: `AppColors`, `AppSpacing`, `AppShape`, `AppShadow`, `AppIcon`, `AppButton`, `AppCard`, `AppDivider`, `EmptyState`, `ListRow`, `InfoBanner`.
+- DI через `ServiceContainer` + протокольные сервисы.
+- Локализация через String Catalog (`Localizable.xcstrings`).
+- Offline persistence — встроенный механизм Firestore SDK.
+- Privacy: `PrivacyInfo.xcprivacy`, явные разрешения на location/notifications.
+- Crashlytics + Analytics-схема событий (без самих событий — их вставляем по ходу).
+- Firestore Security Rules + integration tests против эмулятора.
+
+**Ключевые развилки и рекомендации:**
+
+- Бэкенд → **Firebase**. CloudKit отрезает Android, у Supabase слабее мобильный SDK.
+- Identity → **Firebase UID**. Никаких клиентских UUID для пользователя.
+- Place model → **структурированные поля** (`countryCode` ISO-alpha-2, `countryName`, `city`, `formattedAddress`).
+- Базовая валюта → **per user** (`UserProfile.baseCurrencyCode`); запись хранит цену в исходной валюте, агрегаты конвертируются через FX-снапшот.
+- Источник курсов → внешний API (Frankfurter), снапшот в `/fx/{date}` ежедневно через Cloud Function.
+- iOS таргет → **iOS 17.4+** (Swift Charts, Observation, MapContentBuilder).
+- Offline → **Firestore offline persistence**, без собственного outbox.
+- Аналитика → **TelemetryDeck** (privacy-friendly) + Firebase Crashlytics; Mixpanel не нужен.
+
+---
+
+## Phase 1 — Onboarding & Authentication
+
+**Назначение:** довести пользователя от первого запуска до готового профиля.
+
+**Scope:**
+
+- Welcome / feature tour: 3 экрана. Статика + лёгкие SF Symbols-анимации, без Lottie.
+- Auth: **Email + password**, **Sign in with Google**, **Sign in with Apple** (для App Store обязательно при наличии стороннего auth), **анонимная Firebase Auth** для "посмотреть без регистрации".
+- Password reset, email verification.
+- Согласие на Privacy Policy / Terms of Service на финальном шаге регистрации.
+- Создание `UserProfile`: имя, фамилия, страна (по умолчанию из `Locale.current.region`), базовая валюта.
+- Запросы разрешений на geolocation и push — паттерн "explain → ask".
+
+**Ключевые развилки и рекомендации:**
+
+- Можно ли использовать без аккаунта → **да, через анонимную Firebase Auth** + предложение upgrade. Снижает drop-off.
+- Локализация онбординга → **8 языков сразу**: en, ru, es, de, fr, it, pt-BR, ja.
+- Welcome-экранов → **3**, не больше.
+- Формат welcome → **статика + SF Symbols**, без Lottie.
+- Спрашивать страну → **да, один раз**, дефолт из `Locale.current.region`.
+
+---
+
+## Phase 2 — Home
+
+**Назначение:** главный экран. Идентичность пользователя, краткие статистики, быстрый ввод нового напитка.
+
+**Scope:**
+
+- Identity header: аватар (или инициалы), имя, страна, "member since {month year}".
+- Achievement badges (превью топ-3, тап → раздел "All achievements" в Phase 8).
+- Stats hero — lifetime cups + lifetime spent в базовой валюте, с disclosure про unconverted records.
+- Trends:
+  - Cups за последние 10 дней + %-change vs предыдущих 10 дней + sparkline.
+  - Favourite drink за 90 дней + pie chart топ-5 (без подписей секторов).
+  - Spent за последний год (rolling-365) + bar chart по месяцам.
+- Каждый блок trend по тапу открывает соответствующую детальную страницу (пересекается с Phase 4 Charts).
+- Recent activity — последние 5 записей.
+- Sticky CTA "Add coffee" → Phase 3 AddRecord.
+
+**Ключевые развилки и рекомендации:**
+
+- Глобальный диапазон trends (7d / 30d / 90d / all) → **глобальный селектор в шапке Home**, а не на каждой карточке.
+- Анимация unlock-достижения → **полноэкранная модалка с конфетти** + персист "показано" в `UserDefaults`.
+- Layout → **`ScrollView` + `LazyVStack`**, sticky identity header. Без `List`.
+
+---
+
+## Phase 3 — Add Record
+
+**Назначение:** добавление новой записи (напиток + место + цена + дата + место).
+
+**Scope:**
+
+- Drink type / drink size / place type — pickers с базы каталогов **и** возможностью добавить свой (custom). Custom-сущности живут в отдельных коллекциях с `ownerId: String?` (nil = системные, UID = пользовательские).
+- Поле цены: custom numpad-ввод (как Apple Wallet) с крупными цифрами и символом валюты. Валидация `> 0`.
+- Валюта: `Picker` с возможностью добавить/найти кастомную ISO-4217.
+- Дата: `DatePicker` с верхней границей `today`. Запись в будущем запрещена.
+- Карта: live `Map(position:)` (iOS 17+), preview → DetailMap + Search (Phase 0 Location module).
+- Опциональные поля: одно фото (`PhotosPicker`), 5-звёздочный rating, текстовая заметка.
+- Кнопка "Save" — сохранение в Firestore через `RecordRepository`. Offline → стандартная Firestore persistence + visible feedback "saved locally, will sync".
+
+**Ключевые развилки и рекомендации:**
+
+- Кастомные сущности → **отдельные Firestore коллекции** (`drinkTypes`, `drinkSizes`, `placeTypes`) с `ownerId`. Не вкладываем в `UserProfile`.
+- Сохранение оффлайн → **Firestore offline persistence**. Свой outbox — преждевременная оптимизация.
+- Карта в форме → **live SwiftUI Map** (iOS 17+).
+- Ввод цены → **custom numpad**.
+- Фото → **одно (Free)**, несколько (Premium).
+- Рейтинг → **5 звёзд опционально**.
+
+---
+
+## Phase 4 — Charts
+
+**Назначение:** аналитика по записям с фильтрами, графиками, каруселью периодов.
+
+**Scope:**
+
+- Фильтры: горизонтальный скролл тегов. Первый — Период (`DatePicker` sheet с правилами из `coffee.md`). Последующие — динамические (drinkType, country, city), удаляемые.
+- Measure-переключатель: Spent / Cups / Liters.
+- Group By: drinkType / country / city.
+- Графики: Donut + Bar, переключаемые. Карусель prev/current/next period с правилами синхронизации Period ↔ Week/Month/Year (`14`/`84` дня — точно по букве `coffee.md`).
+- Список под графиком — записи, сгруппированные по выбранному измерению.
+- Empty state для пустого периода.
+- Экспорт: CSV (Free), PDF-отчёт (Premium).
+
+**Ключевые развилки и рекомендации:**
+
+- Карусель → **`.scrollTargetBehavior(.paging)`** (iOS 17), "хвосты" соседних слайдов видны.
+- Нормализация валют → **конвертация в `baseCurrencyCode`** + плашка про источник курсов.
+- Bar/Donut → **общий контейнер** с `switch` по типу графика.
+- Экспорт → **CSV для Free**, **PDF с визуалом для Premium**.
+
+---
+
+## Phase 5 — Calendar
+
+**Назначение:** календарный обзор записей с навигацией, swipe-actions, добавлением через дату.
+
+**Scope:**
+
+- Кастомная сетка месяца, навигация стрелками + тап на заголовок месяца/года.
+- Тап на заголовок → modal с двумя wheel-pickerами (как Apple Calendar).
+- Ограничения навигации: нельзя в будущее (после текущего месяца), нельзя в прошлое до даты регистрации.
+- Heatmap-визуал ячеек: opacity по количеству чашек дня + dot цвета любимого типа дня.
+- Список записей выбранной даты, swipe → edit / delete (delete с подтверждением).
+- "Add coffee" с pre-filled датой выбранного дня.
+- Pull-to-refresh.
+
+**Ключевые развилки и рекомендации:**
+
+- Выбор месяца/года → **modal с двумя wheel-ами**.
+- Heatmap → **двойное кодирование**: интенсивность (количество) + точка (любимый тип).
+- Pull-to-refresh → **да**.
+
+---
+
+## Phase 6 — GeoMap
+
+**Назначение:** карта мира с двумя режимами (Locations / Countries) и блоком статистики.
+
+**Scope:**
+
+- Режим Locations: точки записей с корректной кластеризацией через `MKClusterAnnotation`. Тап на кластер с N>1 → zoom + раскидывание. Тап на одиночную точку → детали записи.
+- Режим Countries: подсветка стран, в которых пользователь пил кофе. Используем iOS 17 `Map { MapPolygon(...) }` вместо UIKit-моста с KVC. Тап на страну с записями → список напитков; на страну без записей → CTA "Add coffee" с pre-filled страной.
+- StatsOverlay: total cups, городов, стран, любимый город. Раскрытие/скрытие по тапу. Кнопка "See full stats" → детальный экран.
+- Кнопки +/- зума.
+- Геоданные стран: Natural Earth Simplified 110m (~500 КБ), lazy load.
+- ISO-lookup: статическая таблица в бандле (О(1), независима от локали).
+
+**Ключевые развилки и рекомендации:**
+
+- Кластеризация → **`MKClusterAnnotation`** (выкинуть rounding-кластеризатор).
+- Карта стран → **iOS 17 Map + `MapPolygon`** (без KVC-хаков на `MKPolygon.title`).
+- Геоданные → **Natural Earth 110m**, lazy.
+- ISO-lookup → **статическая таблица**, не runtime-перебор регионов.
+
+---
+
+## Phase 7 — Settings
+
+**Назначение:** настройки приложения, сгруппированные по смысловым блокам.
+
+**Перед стартом фазы — отдельная сессия согласования спеки.** В `coffee.md` пока только наброски. До согласования не кодим.
+
+**Scope (предварительно, нуждается в утверждении):**
+
+- **Account:** профиль (имя, фото, страна, базовая валюта), email, change password, delete account (Apple требует с iOS 14).
+- **Appearance:** theme (system/light/dark), accent color, app icon (1 в Free, 4 в Premium).
+- **Units & Currency:** ml/oz, базовая валюта, auto-convert toggle.
+- **Notifications:** daily reminder, achievement unlocked, weekly summary (Push + FCM).
+- **Shortcuts / Siri:** App Intents + AppShortcutsProvider — "Добавить кофе" одной командой.
+- **Data:** export CSV/JSON, import CSV, clear cache, sign out, delete account.
+- **Subscription:** Free vs Premium, restore purchases, manage subscription.
+- **About:** version, privacy policy, terms, licenses, rate on App Store, contact us, share.
+
+**Ключевые развилки и рекомендации:**
+
+- Структура → **grouped `Form` с `Section`**, как Apple Settings.
+- Siri → **App Intents (iOS 16+) + `AppShortcutsProvider`**. Из коробки появляется в Shortcuts.app, Siri, Spotlight.
+- App icons → **1 Free + 4 Premium**.
+
+---
+
+## Phase 8 — Achievements
+
+**Назначение:** движок достижений, нотификации unlock-событий, полный экран All Achievements с прогрессом.
+
+**Scope:**
+
+- Data-driven `Achievement` (struct, не enum) + отдельные evaluators. Позволяет добавлять новые достижения через Remote Config без релиза.
+- Правила из `coffee.md`: newcomer, любитель {drink}, экспериментатор, утренний кофе, постоянный кофеман (10 дней подряд), big spender, кофейный исследователь (10+ локаций), путешественник по кофе (3+ страны).
+- `AchievementEvaluator` — чистый, тестируемый, пересчёт при добавлении/удалении записи + при старте.
+- Нотификация unlock — полноэкранная модалка с конфетти, персист в `UserDefaults`.
+- Экран "All Achievements" — locked/unlocked + прогресс-бар + дата получения.
+- Локализация title через String Catalog (не русский хардкод).
+
+**Ключевые развилки и рекомендации:**
+
+- Где считать → **на клиенте** через `AchievementEvaluator`. Cloud Function — позже, под "сравнение с другими".
+- Тип данных → **`struct Achievement` + evaluators**, не enum.
+- Прогресс → **прогресс-бар** ("5 из 10 дней подряд"), не "получено / не получено".
+
+---
+
+## Phase 9 — Release Prep
+
+**Назначение:** подготовка к публикации на мировой рынок.
+
+**Scope:**
+
+- Локализация: en, ru, es, de, fr, it, pt-BR, ja (~80% App Store revenue).
+- RTL: проектирование с `leadingPadding` сразу, ar/he — позже.
+- App Store Connect: иконка, скриншоты (6 размеров × 8 языков), description, keywords (ASO).
+- Privacy Manifest: декларация собираемых данных (location, user ID, purchase). Уже частично есть.
+- Legal: Privacy Policy, Terms of Service на собственной странице (GitHub Pages + docs site).
+- Регуляторы: GDPR (EU), CCPA (CA), KVKK (TR), LGPD (BR), PIPL (CN). Явное согласие на location и data export/delete.
+- Analytics: TelemetryDeck + Crashlytics. События: `record_added`, `achievement_unlocked`, `paywall_shown`, `subscription_purchased`.
+- Remote Config: feature flags (A/B paywall).
+- Push: FCM для daily reminder + weekly summary.
+- iPad: адаптивный UI (`NavigationSplitView`, адаптивные `Grid`).
+- Widget: home-widget "Today's coffee".
+
+**Ключевые развилки и рекомендации:**
+
+- Analytics → **TelemetryDeck + Crashlytics**.
+- iPad → **адаптивный UI**, не отдельный layout.
+- Apple Watch → **отложить** в v1.2.
+- Widget → **home-widget** да, Live Activity — отложить.
+
+---
+
+## Phase 10 — Monetization
+
+**Назначение:** Free vs Premium split, paywall, подписочная модель, валидация покупок.
+
+**Scope:**
+
+- Freemium + subscription (не разовая покупка).
+- Paywall: дизайн, A/B тесты через Remote Config.
+- Trial: 7 дней.
+- Validation: **RevenueCat** для MVP (бесплатно до $10K MRR, экономит ~2 недели).
+- Региональное ценообразование (Apple Pricing Tiers).
+- Промо-коды, referral program.
+
+**Ключевые развилки и рекомендации:**
+
+- Модель → **freemium + subscription**.
+- Validation → **RevenueCat для MVP**.
+- Trial → **7 дней**.
+
+---
+
+## Кросс-фазные зависимости
+
+Эти решения принимаются один раз и затрагивают много фаз. Их нельзя откладывать "на потом" без серьёзной переделки.
+
+| Решение | Принято в | Затрагивает |
+|---|---|---|
+| ISO-коды для Place | Phase 0 | Phase 4 (фильтры), Phase 6 (GeoMap), Phase 8 (achievement "путешественник") |
+| Базовая валюта + конвертация | Phase 0 | Phase 2 (expenses), Phase 4 (Spent), Phase 6 (GeoStats), Phase 7 (export), Phase 8 (big spender) |
+| Дизайн-токены + DrinkType-цвета | Phase 0 | Phase 2, 3, 4, 5, 8 (везде, где рисуем чашку или сектор) |
+| Локализация | Phase 0/9 | Каждая строка в каждом View |
+| Firebase UID как identity | Phase 0 | Все запросы к Firestore + Security Rules |
+| Free/Premium split | Phase 0/10 | Бейджи и заглушки во всех экранах Phase 2–8 |
+| Analytics events схема | Phase 0 | Вставляются по ходу во все фазы, не в конце |
+
+## Free vs Premium предварительный split
+
+Не финальный — финализируется в Phase 0/10. Сейчас нужен только как ориентир для проектирования бейджей.
+
+| Feature | Free | Premium |
+|---|---|---|
+| Добавление записей | ∞ | ∞ |
+| Календарь | да | да |
+| Home + 3 базовые stat-карточки | да | да |
+| Charts (фильтры, donut, bar) | последние 90 дней | без ограничений |
+| GeoMap Locations | да | да |
+| GeoMap Countries | да | да |
+| Достижения | 5 базовых | все + эксклюзивные |
+| Кастомные drink types / sizes / places | 3 своих | ∞ |
+| Фото записей | 1 фото | несколько + заметки |
+| Экспорт | CSV (базовый) | PDF-отчёт брендированный |
+| Сравнение "раньше vs сейчас" | 1 период | любые два |
+| App icons | 1 | 5 |
+| iCloud sync / cross-device | да | да |
+| Siri Shortcuts | да | да |
+| Виджет | базовый | расширенный |
+
+Ценообразование (предварительно): $3.99/мес, $19.99/год (≈58% скидка), $59.99 lifetime. Trial 7 дней.
+
+## Финансовые ориентиры
+
+Предварительные, уточняются в Phase 0/10.
+
+**Расходы первого года:**
+
+- Apple Developer Program — $99/год.
+- Firebase Spark (free) → Blaze ~$25–50/мес при 5K MAU.
+- Домен + юридическое оформление — ~$200.
+- Иконка + маркетинговые креативы — ~$500–2000.
+- **Итого: ~$1000–3000.**
+
+**Доходы (модель):**
+
+- При 1% конверсии в Premium и 10K installs = 100 подписок × $20 average = **$2K revenue/год**.
+- Break-even — около 5K installs.
+- Реалистичный таймлайн до устойчивых доходов — год-полтора с активным маркетингом.
+
+---
+
+## История изменений
+
+- **2026-04-26** — документ создан. Карта зафиксирована из совместного обсуждения с пользователем (Этап A).

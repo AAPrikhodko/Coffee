@@ -1,0 +1,139 @@
+# Cloud Functions — operator guide
+
+This document covers the Cloud Functions side of Coffee: how to set
+up a dev environment, run the Firebase emulators locally, deploy to
+production, and reason about the production layout.
+
+The Swift app does not invoke Cloud Functions directly — they are
+Firestore triggers and scheduled workers that maintain server-side
+state (FX snapshots in C24, future server aggregations).
+
+---
+
+## TL;DR
+
+```bash
+# One-time setup
+cd functions
+npm install
+
+# Build + lint locally
+npm run build
+npm run lint
+
+# Run the full emulator suite (auth + firestore + functions)
+npm run serve
+# UI:        http://localhost:4000
+# Firestore: localhost:8080
+# Auth:      localhost:9099
+# Functions: localhost:5001
+
+# Deploy (requires `firebase login` first)
+npm run deploy
+```
+
+---
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `firebase.json` | Top-level Firebase project config (rules path, emulator ports, predeploy hooks). |
+| `.firebaserc` | Maps the `default` project alias to `geolocoffee`. |
+| `firestore.rules` | Firestore security rules (deployed via `firebase deploy --only firestore:rules`). |
+| `firestore.indexes.json` | Composite indexes. Empty today — Firestore auto-indexes single-field queries, and our current queries don't need composite ones. Add entries here as new filtered queries land. |
+| `functions/src/` | TypeScript source for every Cloud Function. |
+| `functions/lib/` | Build output (`tsc`). Gitignored. |
+| `functions/eslint.config.mjs` | Flat ESLint config — TypeScript-aware, strict by design (`--max-warnings 0`). |
+| `functions/tsconfig.json` | Strict TypeScript compiler config. Every `noUnused*` and `strict*` flag is on. |
+
+---
+
+## Why TypeScript, not JavaScript
+
+Cloud Functions run on production servers we can't easily roll back.
+The cost asymmetry between catching a bug at compile time vs. at run
+time (where it might charge real money to wrong currency rates,
+or break a daily cron) is huge. TypeScript with `strict` + the
+`noUnused*` set catches most "did you forget to await this Promise"
+classes of bug before they ship.
+
+Linting is also wired with `--max-warnings 0` so CI fails on any
+warning, not just errors.
+
+---
+
+## Tooling
+
+Firebase CLI is **not** installed globally. It's a `devDependency`
+of the `functions` package, so any contributor who runs
+`npm install` in `functions/` gets the right pinned version. Invoke
+it via npm scripts (`npm run serve`, `npm run deploy`) or directly:
+
+```bash
+./node_modules/.bin/firebase <command>
+```
+
+---
+
+## Local emulator workflow
+
+The full suite (`npm run serve`) starts:
+
+| Emulator | Port | Notes |
+|---|---|---|
+| Authentication | 9099 | Pre-populated with no users; sign in via the iOS app pointed at the emulator. |
+| Firestore | 8080 | Enforces `firestore.rules`. Run `firebase emulators:exec --only firestore "npm test"` for rule tests. |
+| Functions | 5001 | Hot-reloads on TypeScript changes when `npm run build:watch` runs in another terminal. |
+| UI | 4000 | Browse data, view function logs, replay events. |
+
+To point the iOS app at the emulator, add this snippet inside
+`CoffeeApp.configureFirestore` behind a `#if DEBUG` flag (we'll wire
+it in C29 when emulator-driven integration tests land):
+
+```swift
+#if DEBUG
+let settings = firestore.settings
+settings.host = "localhost:8080"
+settings.cacheSettings = MemoryCacheSettings()
+settings.isSSLEnabled = false
+firestore.settings = settings
+#endif
+```
+
+---
+
+## Deployment
+
+```bash
+firebase login                       # one-time, per machine
+firebase use default                 # selects geolocoffee
+npm run deploy                       # deploys all functions
+firebase deploy --only firestore     # rules + indexes only
+firebase deploy --only firestore:rules
+```
+
+The `predeploy` hook in `firebase.json` runs `npm run lint && npm
+run build` automatically before each deploy — broken code can't
+ship.
+
+---
+
+## Adding a new function
+
+1. Create `functions/src/<feature>/<name>.ts`.
+2. Export a function from there (HTTPS, scheduled, Firestore
+   trigger, …) using the **Firebase Functions v2** API.
+3. Re-export it from `functions/src/index.ts`.
+4. `npm run build` to verify.
+5. Add unit tests next to the implementation (suffix `.test.ts`)
+   — wired in C24 alongside the FX function.
+
+---
+
+## Environment variables / secrets
+
+Stored via `firebase functions:secrets:set <NAME>`, retrieved at
+runtime with `defineSecret`. Never commit secrets — `.env` files
+are gitignored, and Firebase's secret manager is the canonical
+home for production credentials.

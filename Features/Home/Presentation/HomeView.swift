@@ -1,0 +1,723 @@
+import Charts
+import SwiftUI
+
+/// Home screen — first cut for Phase 2.
+///
+/// Layout, top-down:
+///
+/// 1. Identity header — avatar, full name, "member since".
+/// 2. Stats hero — lifetime cup count + lifetime spent in base
+///    currency. The hero degrades gracefully when the FX snapshot
+///    is unavailable.
+/// 3. Recent activity — the last five records, with a chevron row
+///    that previews "see all" (lands in Phase 3 with the calendar).
+/// 4. Primary CTA — "Add coffee" pill that presents `AddRecordView`
+///    as a sheet. The sheet dismisses itself on success and the
+///    records observation reflects the new entry on the next tick.
+///
+/// Sign-out moves into the toolbar as a small icon for now; the full
+/// settings tab is deferred per the Phase 2 / Variant C plan.
+public struct HomeView: View {
+
+    @Bindable var viewModel: HomeViewModel
+    let user: AuthUser
+    let profile: UserProfile
+    let addRecordServices: HomeAddRecordServices
+    let onSignOut: () -> Void
+
+    @State private var presentingAddRecord = false
+    @State private var addRecordViewModel: AddRecordViewModel?
+
+    public init(
+        viewModel: HomeViewModel,
+        user: AuthUser,
+        profile: UserProfile,
+        addRecordServices: HomeAddRecordServices,
+        onSignOut: @escaping () -> Void
+    ) {
+        self.viewModel = viewModel
+        self.user = user
+        self.profile = profile
+        self.addRecordServices = addRecordServices
+        self.onSignOut = onSignOut
+    }
+
+    public var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: AppSpacing.xl) {
+                    HomeIdentityHeader(profile: profile, email: user.email)
+                    HomeStatsCard(
+                        stats: viewModel.stats,
+                        baseCurrencyCode: profile.baseCurrencyCode,
+                        isLoading: viewModel.isLoading
+                    )
+                    HomeTrendsCard(
+                        stats: viewModel.stats,
+                        isLoading: viewModel.isLoading
+                    )
+                    recentActivitySection
+                    Spacer(minLength: AppSpacing.xxl)
+                }
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.lg)
+                .padding(.bottom, AppSpacing.huge) // room for sticky CTA
+            }
+            .background(Color.app.background.ignoresSafeArea())
+            .navigationTitle("home.title")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbar }
+            .overlay(alignment: .bottom) {
+                addRecordCTA
+            }
+            .overlay(alignment: .top) { errorBanner }
+            .task { await viewModel.start() }
+            .sheet(isPresented: $presentingAddRecord) {
+                if let addRecordViewModel {
+                    AddRecordView(viewModel: addRecordViewModel)
+                }
+            }
+        }
+    }
+
+    // MARK: - Toolbar
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(action: onSignOut) {
+                Image(app: .signOut)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+            .accessibilityLabel("home.action.signOut")
+            .accessibilityIdentifier("home.signOut")
+        }
+    }
+
+    // MARK: - Sections
+
+    @ViewBuilder
+    private var recentActivitySection: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.md) {
+            HStack {
+                Text("home.recent.title")
+                    .font(.app.title3)
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                if !viewModel.records.isEmpty {
+                    Text(verbatim: "\(viewModel.records.count)")
+                        .font(.app.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.app.textTertiary)
+                }
+            }
+
+            if viewModel.isLoading {
+                HomeRecentSkeleton()
+            } else if viewModel.records.isEmpty {
+                HomeEmptyRecentCard {
+                    presentAddRecord()
+                }
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(viewModel.recentRecords().enumerated()), id: \.element.id) { idx, record in
+                        HomeRecordRow(
+                            record: record,
+                            drinkType: viewModel.drinkType(for: record),
+                            drinkSize: viewModel.drinkSize(for: record)
+                        )
+                        if idx < viewModel.recentRecords().count - 1 {
+                            Divider().padding(.leading, 64)
+                        }
+                    }
+                }
+                .appCard(padding: 0)
+            }
+        }
+    }
+
+    private var addRecordCTA: some View {
+        AppButton.primary("home.action.addCoffee", size: .large, leadingIcon: .add) {
+            presentAddRecord()
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.bottom, AppSpacing.lg)
+        .accessibilityIdentifier("home.addCoffee")
+    }
+
+    @ViewBuilder
+    private var errorBanner: some View {
+        if let error = viewModel.topLevelError {
+            HomeErrorBanner(
+                error: error,
+                onDismiss: { viewModel.dismissTopLevelError() },
+                onRetry: { Task { await viewModel.refreshFXSnapshot() } }
+            )
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.sm)
+            .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    // MARK: - Intents
+
+    private func presentAddRecord() {
+        // Build a fresh VM for every sheet presentation so the form
+        // never shows stale state from a previous attempt.
+        addRecordViewModel = viewModel.makeAddRecordViewModel(
+            services: addRecordServices,
+            onSubmitted: { _ in
+                presentingAddRecord = false
+            }
+        )
+        presentingAddRecord = true
+    }
+}
+
+// MARK: - Identity header
+
+private struct HomeIdentityHeader: View {
+    let profile: UserProfile
+    let email: String?
+
+    var body: some View {
+        VStack(spacing: AppSpacing.md) {
+            ZStack {
+                Circle()
+                    .fill(Color.app.brandPrimary.opacity(0.12))
+                    .frame(width: 96, height: 96)
+                Text(profile.initials.isEmpty ? "☕" : profile.initials)
+                    .font(.app.title1.weight(.bold))
+                    .foregroundStyle(Color.app.brandPrimary)
+            }
+
+            VStack(spacing: AppSpacing.xxs) {
+                Text(profile.displayName)
+                    .font(.app.title2.weight(.bold))
+                    .foregroundStyle(Color.app.textPrimary)
+
+                if let countryName = CountryCatalog.find(profile.countryCode)?.displayName {
+                    Text(countryName)
+                        .font(.app.subheadline)
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+
+                // "Member since {Month Year}" sits between the
+                // regional row (country) and auth row (email)
+                // because it's an identity fact, not a contact
+                // detail. Format auto-localises to the user's
+                // calendar — `.month(.wide).year()` produces
+                // "April 2026" / "апрель 2026 г." / "abril 2026"
+                // depending on locale, with no manual templating.
+                Text(
+                    "home.identity.memberSince \(HomeMemberSinceFormatter.format(profile.createdAt))"
+                )
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+
+                if let email, !email.isEmpty {
+                    Text(email)
+                        .font(.app.footnote)
+                        .foregroundStyle(Color.app.textTertiary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+}
+
+// MARK: - Stats card
+
+private struct HomeStatsCard: View {
+    let stats: HomeStats
+    let baseCurrencyCode: String
+    let isLoading: Bool
+
+    var body: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                Text("home.stats.title")
+                    .font(.app.headline)
+                    .foregroundStyle(Color.app.textPrimary)
+
+                if isLoading {
+                    HStack(spacing: AppSpacing.lg) {
+                        statTile(
+                            value: "—",
+                            label: "home.stats.cups",
+                            icon: .coffee
+                        )
+                        AppDivider().frame(width: 1, height: 56)
+                        statTile(
+                            value: "—",
+                            label: "home.stats.spent",
+                            icon: .currency
+                        )
+                    }
+                } else {
+                    HStack(spacing: AppSpacing.lg) {
+                        statTile(
+                            value: stats.cupsCount.formatted(),
+                            label: "home.stats.cups",
+                            icon: .coffee
+                        )
+                        AppDivider().frame(width: 1, height: 56)
+                        statTile(
+                            value: stats.totalSpent.formatted(),
+                            label: "home.stats.spent",
+                            icon: .currency
+                        )
+                    }
+
+                    if stats.unconvertedRecordsCount > 0 {
+                        HStack(spacing: AppSpacing.sm) {
+                            Image(app: .info)
+                                .foregroundStyle(Color.app.textTertiary)
+                            Text("home.stats.partialFXNote")
+                                .font(.app.footnote)
+                                .foregroundStyle(Color.app.textTertiary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func statTile(value: String, label: LocalizedStringKey, icon: AppIcon) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            HStack(spacing: AppSpacing.sm) {
+                Image(app: icon)
+                    .foregroundStyle(Color.app.brandPrimary)
+                Text(value)
+                    .font(.app.title2.weight(.bold))
+                    .foregroundStyle(Color.app.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Text(label)
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Trends card
+
+/// Period-scoped metrics that complement the lifetime hero. The
+/// 10-day row gets a sparkline + delta pill so the user sees the
+/// shape of recent activity at a glance — a flat number can't
+/// tell "8 cups bunched on Monday" apart from "8 cups spread
+/// evenly". The 365-day row keeps the simpler tile layout: a
+/// year is too far back to sparkline meaningfully on the home
+/// card.
+private struct HomeTrendsCard: View {
+    let stats: HomeStats
+    let isLoading: Bool
+
+    var body: some View {
+        AppCard {
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                Text("home.trends.title")
+                    .font(.app.headline)
+                    .foregroundStyle(Color.app.textPrimary)
+
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.md) {
+                        statTile(
+                            value: isLoading ? "—" : stats.cupsLast10Days.formatted(),
+                            label: "home.trends.last10Days",
+                            icon: .coffee
+                        )
+                        if !isLoading,
+                           let pct = stats.cupsLast10DaysChangePercent {
+                            HomeTrendsDeltaPill(percent: pct)
+                        }
+                    }
+
+                    if !isLoading {
+                        HomeTrendsSparkline(series: stats.cupsLast10DaysSeries)
+                            .frame(height: 36)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                AppDivider()
+
+                statTile(
+                    value: isLoading ? "—" : stats.spentLast365Days.formatted(),
+                    label: "home.trends.last365Days",
+                    icon: .currency
+                )
+            }
+        }
+    }
+
+    private func statTile(value: String, label: LocalizedStringKey, icon: AppIcon) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+            HStack(spacing: AppSpacing.sm) {
+                Image(app: icon)
+                    .foregroundStyle(Color.app.brandPrimary)
+                Text(value)
+                    .font(.app.title2.weight(.bold))
+                    .foregroundStyle(Color.app.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            Text(label)
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Delta pill
+
+private struct HomeTrendsDeltaPill: View {
+    let percent: Double
+
+    var body: some View {
+        let isPositive = percent >= 0
+        let tint: Color = isPositive ? Color.app.success : Color.app.error
+        let arrow: String = isPositive ? "arrow.up.right" : "arrow.down.right"
+        // Round to whole percent — the home card is a glance
+        // surface, not a finance dashboard. Sign is rendered
+        // explicitly so the user reads "+15%" / "−15%" rather
+        // than "15%" / "-15%" which is jarring when negative.
+        let magnitude = Int(abs(percent).rounded())
+        let formatted = "\(isPositive ? "+" : "−")\(magnitude)%"
+
+        return HStack(spacing: AppSpacing.xxs) {
+            Image(systemName: arrow)
+                .font(.app.caption1.weight(.semibold))
+            Text(verbatim: formatted)
+                .font(.app.caption1.weight(.semibold))
+                .monospacedDigit()
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, AppSpacing.sm)
+        .padding(.vertical, AppSpacing.xxs)
+        .background(tint.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            isPositive
+                ? Text("home.trends.last10Days.changeUp \(magnitude)")
+                : Text("home.trends.last10Days.changeDown \(magnitude)")
+        )
+    }
+}
+
+// MARK: - Sparkline
+
+/// Minimal Swift Charts line + area sparkline over the
+/// 10-day cup series. We deliberately hide axes/legend — this is a
+/// shape preview, not a chart. When all values are zero the chart
+/// renders a flat line at baseline, which is the right empty state
+/// (the surrounding pill + count still tell the user "0 cups").
+private struct HomeTrendsSparkline: View {
+    let series: [Int]
+
+    var body: some View {
+        // Axis labels are non-localized: the chart is
+        // `.accessibilityHidden(true)` and visually hides axes, so
+        // they only exist for Charts' internal plumbing.
+        Chart {
+            ForEach(Array(series.enumerated()), id: \.offset) { index, value in
+                AreaMark(
+                    x: .value("Day", index),
+                    y: .value("Cups", value)
+                )
+                .interpolationMethod(.monotone)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [
+                            Color.app.brandPrimary.opacity(0.25),
+                            Color.app.brandPrimary.opacity(0.00),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+                LineMark(
+                    x: .value("Day", index),
+                    y: .value("Cups", value)
+                )
+                .interpolationMethod(.monotone)
+                .foregroundStyle(Color.app.brandPrimary)
+                .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .chartLegend(.hidden)
+        .chartYScale(domain: 0...max(1, (series.max() ?? 0)))
+    }
+}
+
+// MARK: - Recent activity row
+
+private struct HomeRecordRow: View {
+    let record: Record
+    let drinkType: CatalogDrinkType?
+    let drinkSize: CatalogDrinkSize?
+
+    var body: some View {
+        HStack(spacing: AppSpacing.md) {
+            drinkAvatar
+                .frame(width: 44, height: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(drinkType?.displayName ?? record.drinkTypeID)
+                    .font(.app.body.weight(.semibold))
+                    .foregroundStyle(Color.app.textPrimary)
+
+                HStack(spacing: AppSpacing.xs) {
+                    if let drinkSize {
+                        Text(drinkSize.displayName)
+                    }
+                    if drinkSize != nil {
+                        Text("·")
+                    }
+                    Text(record.date, style: .date)
+                }
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+            }
+
+            Spacer(minLength: AppSpacing.sm)
+
+            Text(record.price.formatted())
+                .font(.app.body.weight(.medium))
+                .foregroundStyle(Color.app.textPrimary)
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 64)
+    }
+
+    @ViewBuilder
+    private var drinkAvatar: some View {
+        ZStack {
+            Circle()
+                .fill(Color.app.brandPrimary.opacity(0.10))
+            if let assetName = drinkType?.iconAssetName {
+                Image(assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(8)
+            } else {
+                Image(systemName: drinkType?.sfSymbolName ?? "cup.and.saucer.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Color.app.brandPrimary)
+            }
+        }
+    }
+}
+
+// MARK: - Skeleton + empty + error
+
+private struct HomeRecentSkeleton: View {
+    var body: some View {
+        VStack(spacing: AppSpacing.sm) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: AppSpacing.md) {
+                    Circle()
+                        .fill(Color.app.surfaceRaised)
+                        .frame(width: 44, height: 44)
+                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                        Capsule()
+                            .fill(Color.app.surfaceRaised)
+                            .frame(width: 140, height: 12)
+                        Capsule()
+                            .fill(Color.app.surfaceRaised)
+                            .frame(width: 80, height: 10)
+                    }
+                    Spacer()
+                    Capsule()
+                        .fill(Color.app.surfaceRaised)
+                        .frame(width: 60, height: 12)
+                }
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.vertical, AppSpacing.md)
+            }
+        }
+        .appCard(padding: 0)
+    }
+}
+
+private struct HomeEmptyRecentCard: View {
+    let onAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: AppSpacing.md) {
+            Image(app: .coffee)
+                .font(.system(size: 36))
+                .foregroundStyle(Color.app.textTertiary)
+            Text("home.recent.empty.title")
+                .font(.app.headline)
+                .foregroundStyle(Color.app.textPrimary)
+                .multilineTextAlignment(.center)
+            Text("home.recent.empty.description")
+                .font(.app.subheadline)
+                .foregroundStyle(Color.app.textSecondary)
+                .multilineTextAlignment(.center)
+            AppButton.secondary("home.action.addFirst", size: .medium, leadingIcon: .add) {
+                onAdd()
+            }
+            .padding(.top, AppSpacing.xs)
+            .frame(maxWidth: 240)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.xl)
+        .padding(.horizontal, AppSpacing.lg)
+        .appCard(padding: 0)
+    }
+}
+
+private struct HomeErrorBanner: View {
+    let error: HomeError
+    let onDismiss: () -> Void
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AppSpacing.md) {
+            Image(app: .warning)
+                .foregroundStyle(Color.app.warning)
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                Text(messageKey)
+                    .font(.app.subheadline.weight(.medium))
+                    .foregroundStyle(Color.app.textPrimary)
+                if showRetry {
+                    Button("home.action.retry") { onRetry() }
+                        .font(.app.footnote.weight(.semibold))
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            }
+            Spacer(minLength: AppSpacing.sm)
+            Button(action: onDismiss) {
+                Image(app: .close)
+                    .foregroundStyle(Color.app.textTertiary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(AppSpacing.md)
+        .background(AppShape.md.fill(Color.app.surfaceRaised))
+        .overlay(AppShape.md.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+        .appShadow(.soft)
+    }
+
+    private var messageKey: LocalizedStringKey {
+        switch error {
+        case .offline:           return "home.error.offline"
+        case .permissionDenied:  return "home.error.permissionDenied"
+        case .fxOffline:         return "home.error.fxOffline"
+        case .underlying:        return "home.error.unknown"
+        }
+    }
+
+    private var showRetry: Bool {
+        if case .fxOffline = error { return true }
+        return false
+    }
+}
+
+#if DEBUG
+private enum HomePreviewFixtures {
+    static let user = AuthUser(
+        id: "preview-user",
+        email: "andrei@example.com",
+        displayName: "Andrei K",
+        photoURL: nil,
+        isAnonymous: false,
+        isEmailVerified: true,
+        providers: [.email],
+        createdAt: .now
+    )
+
+    static let profile = UserProfile(
+        userID: "preview-user",
+        firstName: "Andrei",
+        lastName: "K",
+        countryCode: "RU",
+        baseCurrencyCode: "USD",
+        avatarURL: nil,
+        privacyAcceptedAt: .now,
+        createdAt: .now,
+        updatedAt: .now
+    )
+
+    static func services(_ container: ServiceContainer) -> HomeAddRecordServices {
+        HomeAddRecordServices(
+            geocodingService: container.geocodingService,
+            currentLocationProvider: container.currentLocationProvider,
+            placeSearchService: container.placeSearchService,
+            fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.124)
+        )
+    }
+}
+
+#Preview("Home — populated") {
+    let container = ServiceContainer.preview()
+    let user = HomePreviewFixtures.user
+    let profile = HomePreviewFixtures.profile
+    if let mock = container.recordRepository as? RecordRepositoryMock {
+        Task {
+            _ = try? await mock.create(.fixture(
+                userID: user.id,
+                drinkTypeID: "cappuccino",
+                drinkSizeID: "ml300",
+                price: Money(amount: 4.20, currencyCode: "USD"),
+                date: Date()
+            ))
+            _ = try? await mock.create(.fixture(
+                userID: user.id,
+                drinkTypeID: "espresso",
+                drinkSizeID: "ml100",
+                price: Money(amount: 2.50, currencyCode: "EUR"),
+                date: Date().addingTimeInterval(-86400)
+            ))
+            _ = try? await mock.create(.fixture(
+                userID: user.id,
+                drinkTypeID: "americano",
+                drinkSizeID: "ml250",
+                price: Money(amount: 380, currencyCode: "JPY"),
+                date: Date().addingTimeInterval(-172800)
+            ))
+        }
+    }
+    return HomeView(
+        viewModel: HomeViewModel(
+            userID: user.id,
+            recordRepository: container.recordRepository,
+            fxService: container.fxService,
+            appCatalogs: container.appCatalogs,
+            baseCurrencyCode: profile.baseCurrencyCode
+        ),
+        user: user,
+        profile: profile,
+        addRecordServices: HomePreviewFixtures.services(container),
+        onSignOut: {}
+    )
+}
+
+#Preview("Home — empty") {
+    let container = ServiceContainer.preview()
+    let user = HomePreviewFixtures.user
+    let profile = HomePreviewFixtures.profile
+    return HomeView(
+        viewModel: HomeViewModel(
+            userID: user.id,
+            recordRepository: container.recordRepository,
+            fxService: container.fxService,
+            appCatalogs: container.appCatalogs,
+            baseCurrencyCode: profile.baseCurrencyCode
+        ),
+        user: user,
+        profile: profile,
+        addRecordServices: HomePreviewFixtures.services(container),
+        onSignOut: {}
+    )
+}
+#endif

@@ -79,9 +79,22 @@ public struct RootView: View {
             .transition(.opacity)
 
         case .main(let user, let profile):
-            MainPlaceholderView(
+            HomeView(
+                viewModel: HomeViewModel(
+                    userID: user.id,
+                    recordRepository: container.recordRepository,
+                    fxService: container.fxService,
+                    appCatalogs: container.appCatalogs,
+                    baseCurrencyCode: profile.baseCurrencyCode
+                ),
                 user: user,
                 profile: profile,
+                addRecordServices: HomeAddRecordServices(
+                    geocodingService: container.geocodingService,
+                    currentLocationProvider: container.currentLocationProvider,
+                    placeSearchService: container.placeSearchService,
+                    fallbackCoordinates: HomeFallbackCoordinates.forCountry(profile.countryCode)
+                ),
                 onSignOut: {
                     Task { await router.signOut() }
                 }

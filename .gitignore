@@ -1,0 +1,39 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserdatad/
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+
+# macOS
+.DS_Store
+
+# Swift Package Manager
+.swiftpm/
+Packages/
+Package.resolved.bak
+
+# Cloud Functions (Node.js)
+functions/node_modules/
+functions/lib/
+functions/.env
+functions/.env.local
+functions/.env.*.local
+functions/.runtimeconfig.json
+
+# Firebase
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+ui-debug.log
+
+# IDEs
+.idea/
+.vscode/
+
+# Editor backups
+*.swp
+*.swo
+*~

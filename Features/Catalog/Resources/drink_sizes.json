@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "items": [
+    { "id": "ml50",  "volumeML": 50,  "isPremium": false },
+    { "id": "ml100", "volumeML": 100, "isPremium": false },
+    { "id": "ml150", "volumeML": 150, "isPremium": false },
+    { "id": "ml200", "volumeML": 200, "isPremium": false },
+    { "id": "ml250", "volumeML": 250, "isPremium": false },
+    { "id": "ml300", "volumeML": 300, "isPremium": false },
+    { "id": "ml350", "volumeML": 350, "isPremium": false },
+    { "id": "ml400", "volumeML": 400, "isPremium": false },
+    { "id": "ml450", "volumeML": 450, "isPremium": false },
+    { "id": "ml500", "volumeML": 500, "isPremium": false }
+  ]
+}

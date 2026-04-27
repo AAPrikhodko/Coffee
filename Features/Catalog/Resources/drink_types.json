@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "espresso",
+      "iconAssetName": "Espresso",
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "americano",
+      "iconAssetName": "americano",
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "cappuccino",
+      "iconAssetName": "Cappuccino",
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "latte",
+      "iconAssetName": "Latte",
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "macchiato",
+      "iconAssetName": "macchiato",
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "flatWhite",
+      "iconAssetName": "Flat White",
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "mocha",
+      "iconAssetName": null,
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    },
+    {
+      "id": "cortado",
+      "iconAssetName": null,
+      "sfSymbolName": "cup.and.saucer.fill",
+      "isPremium": false
+    }
+  ]
+}

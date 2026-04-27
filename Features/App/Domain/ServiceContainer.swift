@@ -20,6 +20,17 @@ public final class ServiceContainer {
     public let permissionsStore: PermissionsFlowCompletionStore
     public let locationPermissionService: LocationPermissionService
     public let notificationPermissionService: NotificationPermissionService
+    public let catalogService: CatalogService
+    /// Catalogs loaded once at container construction. Stored eagerly so
+    /// every screen sees the same instance and never has to handle a
+    /// `nil`/loading state — bundled JSON is fast and any failure means
+    /// a broken build that should crash on startup.
+    public let appCatalogs: AppCatalogs
+    public let geocodingService: Location.GeocodingService
+    public let currentLocationProvider: Location.CurrentLocationProvider
+    public let placeSearchService: Location.PlaceSearchService
+    public let recordRepository: RecordRepository
+    public let fxService: FXService
 
     // MARK: - Init
 
@@ -29,7 +40,14 @@ public final class ServiceContainer {
         welcomeStore: WelcomeCompletionStore,
         permissionsStore: PermissionsFlowCompletionStore,
         locationPermissionService: LocationPermissionService,
-        notificationPermissionService: NotificationPermissionService
+        notificationPermissionService: NotificationPermissionService,
+        catalogService: CatalogService,
+        appCatalogs: AppCatalogs,
+        geocodingService: Location.GeocodingService,
+        currentLocationProvider: Location.CurrentLocationProvider,
+        placeSearchService: Location.PlaceSearchService,
+        recordRepository: RecordRepository,
+        fxService: FXService
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -37,20 +55,47 @@ public final class ServiceContainer {
         self.permissionsStore = permissionsStore
         self.locationPermissionService = locationPermissionService
         self.notificationPermissionService = notificationPermissionService
+        self.catalogService = catalogService
+        self.appCatalogs = appCatalogs
+        self.geocodingService = geocodingService
+        self.currentLocationProvider = currentLocationProvider
+        self.placeSearchService = placeSearchService
+        self.recordRepository = recordRepository
+        self.fxService = fxService
     }
 
     // MARK: - Factories
 
     /// Production wiring. Called once from `CoffeeApp.init` after Firebase
-    /// has been configured.
+    /// has been configured. Loads bundled catalogs synchronously and
+    /// crashes the app if the JSON is missing or malformed — that is
+    /// a build-time error we want to surface immediately, not a runtime
+    /// state to recover from.
     public static func live() -> ServiceContainer {
-        ServiceContainer(
+        let catalogService = BundledCatalogService()
+        let appCatalogs: AppCatalogs
+        do {
+            appCatalogs = try catalogService.load()
+        } catch {
+            fatalError("Failed to load bundled catalogs: \(error)")
+        }
+        let locationPermissionService = LiveLocationPermissionService()
+        return ServiceContainer(
             authService: FirebaseAuthService(),
-            userProfileService: UserDefaultsUserProfileService(),
+            userProfileService: FirestoreUserProfileService(),
             welcomeStore: UserDefaultsWelcomeCompletionStore(),
             permissionsStore: UserDefaultsPermissionsFlowCompletionStore(),
-            locationPermissionService: LiveLocationPermissionService(),
-            notificationPermissionService: LiveNotificationPermissionService()
+            locationPermissionService: locationPermissionService,
+            notificationPermissionService: LiveNotificationPermissionService(),
+            catalogService: catalogService,
+            appCatalogs: appCatalogs,
+            geocodingService: Location.LiveGeocodingService(),
+            currentLocationProvider: Location.LiveCurrentLocationProvider(
+                permissionService: locationPermissionService
+            ),
+            placeSearchService: Location.LivePlaceSearchService(),
+            recordRepository: FirestoreRecordRepository(),
+            fxService: FirestoreFXService()
         )
     }
 
@@ -64,7 +109,14 @@ public final class ServiceContainer {
             welcomeStore: InMemoryWelcomeCompletionStore(),
             permissionsStore: InMemoryPermissionsFlowCompletionStore(),
             locationPermissionService: LocationPermissionServiceMock(),
-            notificationPermissionService: NotificationPermissionServiceMock()
+            notificationPermissionService: NotificationPermissionServiceMock(),
+            catalogService: CatalogServiceMock(),
+            appCatalogs: .preview,
+            geocodingService: Location.GeocodingServiceMock(),
+            currentLocationProvider: Location.CurrentLocationProviderMock(),
+            placeSearchService: Location.PlaceSearchServiceMock(),
+            recordRepository: RecordRepositoryMock(),
+            fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()])
         )
     }
     #endif

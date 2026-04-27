@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Cloud Firestore security rules for Coffee.
+//
+// Deploy:
+//   firebase deploy --only firestore:rules
+//
+// Local emulator (used by integration tests in C29):
+//   firebase emulators:start --only firestore
+//
+// Design principles
+// -----------------
+//
+// 1. Default-deny. Every path starts as inaccessible; access is
+//    granted only on the explicit `allow` lines below.
+// 2. User isolation. A user can only read or write documents under
+//    their own uid path. Cross-user access is structurally
+//    impossible — there are no multi-user collections in Phase 2.
+// 3. Owner field consistency. On record writes, `userID` in the
+//    payload must equal the parent path's uid. This catches
+//    client-side bugs ("save to someone else's collection") *and*
+//    is the single contract the backend (Cloud Functions, BigQuery
+//    exports) can rely on without traversing the path.
+// 4. FX is global, read-only. Cloud Function (admin SDK) is the
+//    sole writer; clients only read.
+//
+// We deliberately omit field-level validation (e.g. "rating must be
+// 1..5", "priceAmount must parse as Decimal") at the rules layer.
+// The client's `Record` initialiser already normalises these, and
+// duplicating the same logic here would just drift over time. Rules
+// stay focused on access control; data shape is the client's job.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ----- Per-user document -----
+    //
+    // Each user has a single profile document at /users/{uid}. The
+    // document itself only exists when `UserProfileService.create`
+    // succeeds — until then there's nothing to read, which is the
+    // intended state for first-launch users.
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      // ----- Records subcollection -----
+      //
+      // Path: /users/{uid}/records/{recordID}
+      //
+      // Reads: the owner can read their own subcollection. Listing
+      // is allowed because the snapshot listener that powers the
+      // home screen subscribes to the whole collection.
+      //
+      // Writes: in addition to ownership, the document body must
+      // assert it belongs to the same uid. Without this check, a
+      // compromised client could write a record under user A's
+      // subcollection that *claims* to belong to user B. With the
+      // check, the path and the payload must agree — there is no
+      // way to forge cross-user data.
+      match /records/{recordID} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && incomingRecordIsWellFormed(uid);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ----- FX snapshots -----
+    //
+    // Path: /fx/{date}
+    //
+    // Populated daily by a Cloud Function (C24). Clients only read
+    // — write attempts from clients are rejected so a client can't
+    // poison the FX cache.
+    match /fx/{date} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+  }
+}
+
+// MARK: - Helpers
+
+function isOwner(uid) {
+  return request.auth != null
+    && request.auth.uid == uid;
+}
+
+// A record write is well-formed when its `userID` field matches the
+// owner uid encoded in the path. We don't introspect the rest of
+// the record — the client's domain model is responsible for shape.
+function incomingRecordIsWellFormed(uid) {
+  return request.resource.data.userID == uid;
+}

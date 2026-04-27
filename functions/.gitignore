@@ -1,0 +1,13 @@
+node_modules/
+lib/
+
+*.log
+firebase-debug.log
+firebase-debug.*.log
+
+.runtimeconfig.json
+.env
+.env.local
+.env.*.local
+
+.DS_Store

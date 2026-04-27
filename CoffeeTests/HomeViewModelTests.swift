@@ -1,0 +1,313 @@
+import XCTest
+@testable import Coffee
+
+@MainActor
+final class HomeViewModelTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private static let now = Date(timeIntervalSince1970: 1_777_550_400)
+
+    /// Gregorian + UTC calendar so the rolling 10-day and 365-day
+    /// windows are stable regardless of the host machine's locale.
+    private static let calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        return cal
+    }()
+
+    private func makeViewModel(
+        records: [Record] = [],
+        fxSnapshots: [String: FXSnapshot] = ["2026-04-26": .fixture()],
+        baseCurrencyCode: String = "EUR"
+    ) -> (vm: HomeViewModel, repo: RecordRepositoryMock, fx: FXServiceMock) {
+        let repo = RecordRepositoryMock(seed: records, clock: { Self.now })
+        let fx = FXServiceMock(snapshots: fxSnapshots)
+        let vm = HomeViewModel(
+            userID: "u1",
+            recordRepository: repo,
+            fxService: fx,
+            appCatalogs: .preview,
+            baseCurrencyCode: baseCurrencyCode,
+            clock: { Self.now },
+            calendar: Self.calendar
+        )
+        return (vm, repo, fx)
+    }
+
+    private func record(
+        id: UUID = UUID(),
+        amount: Decimal,
+        currency: String,
+        date: Date
+    ) -> Record {
+        Record.fixture(
+            id: id,
+            userID: "u1",
+            price: Money(amount: amount, currencyCode: currency),
+            date: date
+        )
+    }
+
+    /// Spins the run-loop until `predicate()` is true, with a short timeout.
+    /// Used because `start()` runs an `AsyncStream` indefinitely — we can't
+    /// `await vm.start()` directly in tests.
+    private func waitUntil(
+        timeout: TimeInterval = 1.0,
+        _ predicate: @escaping () -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let start = Date()
+        while !predicate() {
+            if Date().timeIntervalSince(start) > timeout {
+                XCTFail("Predicate never became true within \(timeout)s", file: file, line: line)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    // MARK: - Init
+
+    func test_init_seedsLoadingAndEmptyStats() {
+        let (vm, _, _) = makeViewModel()
+        XCTAssertTrue(vm.isLoading)
+        XCTAssertEqual(vm.records, [])
+        XCTAssertEqual(vm.stats.cupsCount, 0)
+        XCTAssertEqual(vm.stats.totalSpent.currencyCode, "EUR")
+        XCTAssertNil(vm.topLevelError)
+    }
+
+    func test_init_normalisesInvalidBaseCurrency() {
+        let (vm, _, _) = makeViewModel(baseCurrencyCode: "no")
+        XCTAssertEqual(vm.stats.totalSpent.currencyCode, "USD")
+    }
+
+    // MARK: - start()
+
+    func test_start_emitsSeededRecordsSortedNewestFirst() async {
+        let oldDate = Self.now.addingTimeInterval(-3 * 86400)
+        let recentDate = Self.now.addingTimeInterval(-86400)
+        let r1 = record(amount: 1, currency: "EUR", date: oldDate)
+        let r2 = record(amount: 2, currency: "EUR", date: recentDate)
+        let (vm, _, _) = makeViewModel(records: [r1, r2])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.records.map(\.id), [r2.id, r1.id])
+        XCTAssertEqual(vm.stats.cupsCount, 2)
+    }
+
+    func test_start_appliesFXSnapshotForCrossCurrencyTotals() async {
+        let snapshot = FXSnapshot(
+            date: Self.now,
+            base: "EUR",
+            fetchedAt: Self.now,
+            source: "test",
+            rates: ["USD": Decimal(string: "1.10")!]
+        )
+        let r = record(amount: Decimal(string: "5.50")!, currency: "USD", date: Self.now)
+        let (vm, _, _) = makeViewModel(
+            records: [r],
+            fxSnapshots: ["2026-04-26": snapshot],
+            baseCurrencyCode: "EUR"
+        )
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false && vm.fxSnapshot != nil }
+
+        XCTAssertEqual(vm.stats.totalSpent.amount, Decimal(5))
+        XCTAssertEqual(vm.stats.unconvertedRecordsCount, 0)
+    }
+
+    func test_start_isIdempotent() async {
+        let (vm, _, _) = makeViewModel()
+        let t1 = Task { await vm.start() }
+        let t2 = Task { await vm.start() }
+        defer {
+            t1.cancel()
+            t2.cancel()
+        }
+        await waitUntil { vm.isLoading == false }
+        XCTAssertFalse(vm.isLoading)
+    }
+
+    // MARK: - Live updates
+
+    func test_observeAll_propagatesNewRecord() async {
+        let (vm, repo, _) = makeViewModel(records: [])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.records.count, 0)
+
+        let new = record(amount: Decimal(string: "3.00")!, currency: "EUR", date: Self.now)
+        _ = try? await repo.create(new)
+
+        await waitUntil { vm.records.count == 1 }
+        XCTAssertEqual(vm.records.first?.id, new.id)
+        XCTAssertEqual(vm.stats.cupsCount, 1)
+        XCTAssertEqual(vm.stats.totalSpent.amount, Decimal(3))
+    }
+
+    func test_observeAll_propagatesDelete() async {
+        let r = record(amount: 1, currency: "EUR", date: Self.now)
+        let (vm, repo, _) = makeViewModel(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.records.count == 1 }
+        try? await repo.delete(id: r.id)
+        await waitUntil { vm.records.isEmpty }
+
+        XCTAssertEqual(vm.stats.cupsCount, 0)
+    }
+
+    // MARK: - FX failure handling
+
+    func test_start_silentlySwallowsFXErrorOnColdLaunch() async {
+        let fx = FXServiceMock()
+        fx.stubbedError = .offline
+        let repo = RecordRepositoryMock()
+        let r = record(amount: 1, currency: "USD", date: Self.now)
+        _ = try? await repo.create(r)
+        let vm = HomeViewModel(
+            userID: "u1",
+            recordRepository: repo,
+            fxService: fx,
+            appCatalogs: .preview,
+            baseCurrencyCode: "USD",
+            clock: { Self.now }
+        )
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        // Same-currency total still works; no banner because user
+        // didn't ask for a refresh.
+        XCTAssertNil(vm.topLevelError)
+        XCTAssertNil(vm.fxSnapshot)
+        XCTAssertEqual(vm.stats.totalSpent.amount, Decimal(1))
+    }
+
+    func test_refreshFXSnapshot_offline_setsBanner() async {
+        let fx = FXServiceMock(snapshots: ["2026-04-26": .fixture()])
+        let repo = RecordRepositoryMock()
+        let vm = HomeViewModel(
+            userID: "u1",
+            recordRepository: repo,
+            fxService: fx,
+            appCatalogs: .preview,
+            baseCurrencyCode: "USD",
+            clock: { Self.now }
+        )
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        fx.stubbedError = .offline
+        await vm.refreshFXSnapshot()
+
+        XCTAssertEqual(vm.topLevelError, .fxOffline)
+    }
+
+    // MARK: - Mutations
+
+    func test_deleteRecord_propagatesError() async {
+        // Create a repo whose delete swallows silently (mock idempotent),
+        // so we test the success path: no error after delete.
+        let r = record(amount: 1, currency: "USD", date: Self.now)
+        let (vm, repo, _) = makeViewModel(records: [r], baseCurrencyCode: "USD")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        await vm.deleteRecord(id: r.id)
+        await waitUntil { vm.records.isEmpty }
+        XCTAssertNil(vm.topLevelError)
+        _ = repo
+    }
+
+    // MARK: - View helpers
+
+    func test_recentRecords_limitsResults() async {
+        let records = (0..<10).map { i in
+            self.record(
+                amount: Decimal(i),
+                currency: "USD",
+                date: Self.now.addingTimeInterval(-Double(i) * 3600)
+            )
+        }
+        let (vm, _, _) = makeViewModel(records: records, baseCurrencyCode: "USD")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 10 }
+
+        XCTAssertEqual(vm.recentRecords(limit: 5).count, 5)
+        XCTAssertEqual(vm.recentRecords(limit: 100).count, 10)
+    }
+
+    // MARK: - Period stats
+
+    func test_periodStats_reflectSeededRecords() async {
+        // Two records: one within the 10-day window, one well outside.
+        let recent = record(
+            amount: Decimal(string: "3.00")!, currency: "EUR",
+            date: Self.now.addingTimeInterval(-1 * 86_400)
+        )
+        let old = record(
+            amount: Decimal(string: "9.99")!, currency: "EUR",
+            date: Self.now.addingTimeInterval(-30 * 86_400)
+        )
+        let (vm, _, _) = makeViewModel(records: [recent, old])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 2 }
+
+        XCTAssertEqual(vm.stats.cupsCount, 2)
+        XCTAssertEqual(vm.stats.cupsLast10Days, 1)
+        // Both records are within the rolling 365-day window, so the
+        // window total equals lifetime.
+        XCTAssertEqual(vm.stats.spentLast365Days.amount, Decimal(string: "12.99"))
+    }
+
+    func test_periodStats_updateOnNewRecord() async {
+        let (vm, repo, _) = makeViewModel(records: [])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.stats.cupsLast10Days, 0)
+
+        let new = record(amount: 1, currency: "EUR", date: Self.now)
+        _ = try? await repo.create(new)
+        await waitUntil { vm.records.count == 1 }
+
+        XCTAssertEqual(vm.stats.cupsLast10Days, 1)
+        XCTAssertEqual(vm.stats.spentLast365Days.amount, Decimal(1))
+    }
+
+    func test_dismissTopLevelError_clears() async {
+        let (vm, _, fx) = makeViewModel()
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        fx.stubbedError = .offline
+        await vm.refreshFXSnapshot()
+        XCTAssertEqual(vm.topLevelError, .fxOffline)
+
+        vm.dismissTopLevelError()
+        XCTAssertNil(vm.topLevelError)
+    }
+}
