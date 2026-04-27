@@ -28,6 +28,11 @@ public final class AddRecordViewModel {
     private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let userPlaceTypeRepository: UserPlaceTypeRepository
+    /// Free/Premium gate (Phase 3 / C35). Consulted before any
+    /// `addCustomXxx` call and read by the picker for the section
+    /// header counter / lock-icon. Stateless today — see
+    /// `EntitlementsService` for the StoreKit transition plan.
+    private let entitlementsService: EntitlementsService
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
@@ -89,6 +94,17 @@ public final class AddRecordViewModel {
     /// dismissing the alert clears it.
     public var customPlaceTypeError: AddCustomPlaceTypeError?
 
+    /// Set when a Free user tries to add a 4th custom entity. Drives
+    /// the `PaywallSheet` presentation in the picker. Cleared when
+    /// the user dismisses the sheet (and reset implicitly the next
+    /// time `requestPresentAddCustomSheet(_:)` succeeds).
+    ///
+    /// We model this as a single field shared by all three pickers
+    /// instead of one-per-kind because only one paywall can be on
+    /// screen at a time — the picker the user is currently in is
+    /// the one that owns the sheet binding.
+    public var paywallBlock: BlockReason?
+
     // MARK: - Init
 
     /// - Parameters:
@@ -113,6 +129,7 @@ public final class AddRecordViewModel {
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
+        entitlementsService: EntitlementsService = FreeEntitlementsService(),
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
@@ -127,6 +144,7 @@ public final class AddRecordViewModel {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
+        self.entitlementsService = entitlementsService
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
@@ -231,6 +249,55 @@ public final class AddRecordViewModel {
             }
             return lhs.createdAt > rhs.createdAt
         }
+    }
+
+    // MARK: - Entitlements
+
+    /// `true` when the user has an active Premium subscription —
+    /// drives counter visibility in the picker section headers.
+    /// Surfaced through the VM so the picker doesn't need to
+    /// handle the entitlements service directly.
+    public var isPremium: Bool { entitlementsService.isPremium }
+
+    /// Cap for the given custom-entity kind. `nil` means unlimited
+    /// (Premium). The picker reads this to render the `n/3` counter.
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
+        entitlementsService.customEntityLimit(kind)
+    }
+
+    /// Current count of user-authored entities of `kind`. Drives
+    /// the numerator in the picker counter and the entitlement
+    /// gate's `currentCount` argument.
+    public func customEntityCount(_ kind: CustomEntityKind) -> Int {
+        switch kind {
+        case .drinkType: return customDrinkTypes.count
+        case .drinkSize: return customDrinkSizes.count
+        case .placeType: return customPlaceTypes.count
+        }
+    }
+
+    /// Picker `+` button hook. Consults the entitlements gate
+    /// before opening the "Add custom" sheet — at the limit, sets
+    /// `paywallBlock` so the picker presents the paywall instead
+    /// of the add sheet.
+    ///
+    /// - Returns: `true` when the picker should open its own
+    ///   `AddCustomXxxSheet`, `false` when it should let the
+    ///   paywall sheet take over.
+    @discardableResult
+    public func requestPresentAddCustomSheet(_ kind: CustomEntityKind) -> Bool {
+        let count = customEntityCount(kind)
+        switch entitlementsService.canAddCustomEntity(kind, currentCount: count) {
+        case .allowed:
+            return true
+        case .blocked(let reason):
+            paywallBlock = reason
+            return false
+        }
+    }
+
+    public func dismissPaywall() {
+        paywallBlock = nil
     }
 
     // MARK: - Catalog accessors
@@ -366,11 +433,23 @@ public final class AddRecordViewModel {
     ///   for the reason.
     @discardableResult
     public func addCustomDrinkType(name: String, emoji: String) async -> Bool {
+        // Defense-in-depth: the picker also gates the `+` button via
+        // `requestPresentAddCustomSheet(_:)`, but a future surface
+        // (Siri Shortcut, deep link, …) might call straight into
+        // the VM. Validation runs first so a Free user with bad
+        // input still sees the inline validation hint, not a paywall.
         switch UserDrinkType.validate(name: name, emoji: emoji) {
         case .failure(let error):
             customDrinkTypeError = AddCustomDrinkTypeError(validationError: error)
             return false
         case .success(let cleaned):
+            let gate = entitlementsService.canAddCustomEntity(
+                .drinkType, currentCount: customDrinkTypes.count
+            )
+            if case .blocked(let reason) = gate {
+                paywallBlock = reason
+                return false
+            }
             let type = UserDrinkType(
                 id: UUID(),
                 name: cleaned.name,
@@ -486,6 +565,18 @@ public final class AddRecordViewModel {
                 return true
             }
 
+            // Gate runs after dedup so Free users at the cap still
+            // get the silent dedup outcome (auto-select existing
+            // size) for "I tried to recreate something I already
+            // have" — only a brand-new volume hits the paywall.
+            let gate = entitlementsService.canAddCustomEntity(
+                .drinkSize, currentCount: customDrinkSizes.count
+            )
+            if case .blocked(let reason) = gate {
+                paywallBlock = reason
+                return false
+            }
+
             let size = UserDrinkSize(
                 id: UUID(),
                 volumeML: cleaned,
@@ -563,11 +654,20 @@ public final class AddRecordViewModel {
     ///   validation or persistence.
     @discardableResult
     public func addCustomPlaceType(name: String, emoji: String) async -> Bool {
+        // Defense-in-depth — see `addCustomDrinkType` for the
+        // rationale on why the gate fires after validation.
         switch UserPlaceType.validate(name: name, emoji: emoji) {
         case .failure(let error):
             customPlaceTypeError = AddCustomPlaceTypeError(validationError: error)
             return false
         case .success(let cleaned):
+            let gate = entitlementsService.canAddCustomEntity(
+                .placeType, currentCount: customPlaceTypes.count
+            )
+            if case .blocked(let reason) = gate {
+                paywallBlock = reason
+                return false
+            }
             let type = UserPlaceType(
                 id: UUID(),
                 name: cleaned.name,

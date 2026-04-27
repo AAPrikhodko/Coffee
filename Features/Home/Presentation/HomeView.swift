@@ -714,7 +714,8 @@ private enum HomePreviewFixtures {
             geocodingService: container.geocodingService,
             currentLocationProvider: container.currentLocationProvider,
             placeSearchService: container.placeSearchService,
-            fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.124)
+            fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.124),
+            entitlementsService: container.entitlementsService
         )
     }
 }

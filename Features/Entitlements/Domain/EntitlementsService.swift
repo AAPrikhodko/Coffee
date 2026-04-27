@@ -1,0 +1,130 @@
+import Foundation
+
+// MARK: - Block reason
+
+/// Why a Free-gated action was rejected. Carries enough context for
+/// the paywall to render a tailored message ("3/3 drinks reached")
+/// without round-tripping back to the service.
+///
+/// The enum is open-ended on purpose — Phase 3 only emits
+/// `.customLimitReached`, but Phase 5 (photos) and Phase 4 (extended
+/// charts history) will add their own cases here. Each new case is
+/// a new branch in `PaywallSheet` — keeping the data behind a single
+/// type means the paywall stays the only surface that knows how to
+/// translate a block into copy.
+public enum BlockReason: Equatable, Sendable {
+    /// User hit the per-kind cap on custom entities. `current >= limit`
+    /// when this case is emitted — `current` is included so analytics
+    /// can distinguish "exactly at limit" from "stale state retried".
+    case customLimitReached(kind: CustomEntityKind, limit: Int, current: Int)
+}
+
+// MARK: - Check result
+
+/// Outcome of a single entitlement check. Modeled as a sum type so
+/// the call site is forced to pattern-match — there's no "true/false"
+/// shorthand that loses the `BlockReason` payload.
+public enum EntitlementCheck: Equatable, Sendable {
+    case allowed
+    case blocked(BlockReason)
+}
+
+// MARK: - Service
+
+/// Single seam for "is the user allowed to do X?" decisions.
+///
+/// Implementations are stateless value types so the container can
+/// hold one and pass it freely across actor boundaries; `Sendable`
+/// is satisfied automatically by the empty struct conformance.
+///
+/// Why a protocol (instead of a concrete `EntitlementsService`
+/// struct that switches on `isPremium`)?
+///
+/// - StoreKit-driven entitlement state lands in C35.x, well after
+///   this checkpoint. When that lands, the live implementation will
+///   subscribe to `Transaction.currentEntitlements` and republish
+///   premium state — the call site won't change.
+/// - Tests want to drop in a deterministic `Free` or `Premium`
+///   variant without spinning up StoreKit Configuration files.
+///
+/// All members are pure — no async, no IO. The picker calls them
+/// inline from a `Button` action, so introducing latency here would
+/// regress UI responsiveness on the hot path.
+public protocol EntitlementsService: Sendable {
+    /// `true` if the user has an active Premium subscription. Drives
+    /// counter visibility in the picker section headers and the
+    /// presence of the lock-icon glyph.
+    var isPremium: Bool { get }
+
+    /// Cap on the given custom entity kind. `nil` means unlimited
+    /// (Premium). Free returns `3` for every kind today; the value
+    /// is centralised on the implementation, not hard-coded into
+    /// view models.
+    func customEntityLimit(_ kind: CustomEntityKind) -> Int?
+
+    /// Single seam used by `AddRecordViewModel` before persisting
+    /// a new custom entity, and by the picker before opening the
+    /// "Add custom" sheet. Implementations must be cheap (no IO)
+    /// because the picker's `+` button calls them on the main
+    /// actor in response to a tap.
+    func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck
+}
+
+// MARK: - Free
+
+/// Default implementation while the app is pre-StoreKit. Every user
+/// sits on the Free plan with a hard `3` cap on each custom entity
+/// kind — the agreed Phase 3 split (see `docs/phase-plan.md` →
+/// "Free vs Premium предварительный split").
+///
+/// We expose the limit as a static so both production code and
+/// tests reference a single number — no risk of "the test claims
+/// limit is 3 but the live code uses 5".
+public struct FreeEntitlementsService: EntitlementsService {
+
+    /// The Phase 3 cap. Centralised here so a future change is a
+    /// one-line edit; the picker counter, the paywall copy and the
+    /// VM gate all read it through `customEntityLimit(_:)`.
+    public static let customEntityLimit: Int = 3
+
+    public init() {}
+
+    public var isPremium: Bool { false }
+
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
+        Self.customEntityLimit
+    }
+
+    public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
+        let limit = Self.customEntityLimit
+        if currentCount >= limit {
+            return .blocked(
+                .customLimitReached(kind: kind, limit: limit, current: currentCount)
+            )
+        }
+        return .allowed
+    }
+}
+
+// MARK: - Premium
+
+/// Stand-in for the StoreKit-backed implementation that lands in
+/// C35.x. Useful right now for SwiftUI previews of the unlocked UI
+/// state ("no counter, no lock icon") and for unit tests that want
+/// to assert the gate is fully open.
+///
+/// Kept in the same file as `FreeEntitlementsService` so the two
+/// stay in lock-step — adding a new `EntitlementsService` member
+/// forces both implementations to update together.
+public struct PremiumEntitlementsService: EntitlementsService {
+
+    public init() {}
+
+    public var isPremium: Bool { true }
+
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { nil }
+
+    public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
+        .allowed
+    }
+}

@@ -335,6 +335,7 @@ public final class HomeViewModel {
             userDrinkTypeRepository: userDrinkTypeRepository,
             userDrinkSizeRepository: userDrinkSizeRepository,
             userPlaceTypeRepository: userPlaceTypeRepository,
+            entitlementsService: services.entitlementsService,
             geocodingService: services.geocodingService,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,
@@ -392,16 +393,24 @@ public struct HomeAddRecordServices: Sendable {
     public let currentLocationProvider: Location.CurrentLocationProvider
     public let placeSearchService: Location.PlaceSearchService
     public let fallbackCoordinates: Location.Coordinates
+    /// Free/Premium gate (Phase 3 / C35). Threaded through here so
+    /// the AddRecord factory stays a one-liner — adding it to the
+    /// `HomeViewModel` initialiser would force every preview /
+    /// test that builds the home VM to know about entitlements,
+    /// which they don't otherwise care about.
+    public let entitlementsService: EntitlementsService
 
     public init(
         geocodingService: Location.GeocodingService,
         currentLocationProvider: Location.CurrentLocationProvider,
         placeSearchService: Location.PlaceSearchService,
-        fallbackCoordinates: Location.Coordinates
+        fallbackCoordinates: Location.Coordinates,
+        entitlementsService: EntitlementsService
     ) {
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
         self.fallbackCoordinates = fallbackCoordinates
+        self.entitlementsService = entitlementsService
     }
 }

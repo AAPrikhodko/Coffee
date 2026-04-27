@@ -96,7 +96,8 @@ public struct RootView: View {
                     geocodingService: container.geocodingService,
                     currentLocationProvider: container.currentLocationProvider,
                     placeSearchService: container.placeSearchService,
-                    fallbackCoordinates: HomeFallbackCoordinates.forCountry(profile.countryCode)
+                    fallbackCoordinates: HomeFallbackCoordinates.forCountry(profile.countryCode),
+                    entitlementsService: container.entitlementsService
                 ),
                 onSignOut: {
                     Task { await router.signOut() }

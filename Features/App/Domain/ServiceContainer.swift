@@ -48,6 +48,12 @@ public final class ServiceContainer {
     /// surface that needs to render custom places (calendar row,
     /// charts breakdown, etc.).
     public let userPlaceTypeRepository: UserPlaceTypeRepository
+    /// Free/Premium decision seam (Phase 3 / C35). Stateless today —
+    /// hard-codes the `3/3/3` cap on custom entities. C35.x will
+    /// swap this for a StoreKit-backed implementation; the call
+    /// sites (picker counter, AddRecord gate, PaywallSheet) won't
+    /// have to change.
+    public let entitlementsService: EntitlementsService
 
     // MARK: - Init
 
@@ -67,7 +73,8 @@ public final class ServiceContainer {
         fxService: FXService,
         userDrinkTypeRepository: UserDrinkTypeRepository,
         userDrinkSizeRepository: UserDrinkSizeRepository,
-        userPlaceTypeRepository: UserPlaceTypeRepository
+        userPlaceTypeRepository: UserPlaceTypeRepository,
+        entitlementsService: EntitlementsService
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -85,6 +92,7 @@ public final class ServiceContainer {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
+        self.entitlementsService = entitlementsService
     }
 
     // MARK: - Factories
@@ -121,7 +129,13 @@ public final class ServiceContainer {
             fxService: FirestoreFXService(),
             userDrinkTypeRepository: FirestoreUserDrinkTypeRepository(),
             userDrinkSizeRepository: FirestoreUserDrinkSizeRepository(),
-            userPlaceTypeRepository: FirestoreUserPlaceTypeRepository()
+            userPlaceTypeRepository: FirestoreUserPlaceTypeRepository(),
+            // Free for everyone until StoreKit lands in C35.x. We
+            // ship the production behaviour from day one rather than
+            // a debug-only Premium override — keeps the App Store
+            // build bit-identical to what we test daily, and the
+            // paywall path always exercised.
+            entitlementsService: FreeEntitlementsService()
         )
     }
 
@@ -145,7 +159,8 @@ public final class ServiceContainer {
             fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()]),
             userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
             userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
-            userPlaceTypeRepository: InMemoryUserPlaceTypeRepository()
+            userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
+            entitlementsService: FreeEntitlementsService()
         )
     }
     #endif

@@ -1,5 +1,56 @@
 import SwiftUI
 
+// MARK: - Section-header counter helper
+
+/// Returns the trailing counter view for the "My …" section header
+/// of every picker. Centralises the visibility rules so the three
+/// picker bodies stay short and identical.
+///
+/// Visibility:
+/// - Hidden when `limit == nil` (Premium is unlimited — counter
+///   would be noise).
+/// - Hidden when `count == 0` (a `0/3` would imply "you've used 0
+///   out of 3", which reads as a quota message we'd rather not
+///   ship before the user has even tried the feature).
+/// - Visible from `1/3` upward; at `count >= limit` we add a small
+///   `lock.fill` glyph and switch to the brand colour so the user
+///   reads the counter as a CTA rather than a passive metric.
+@ViewBuilder
+private func customSectionCounter(count: Int, limit: Int?) -> some View {
+    if let limit, count >= 1 {
+        HStack(spacing: AppSpacing.xxs) {
+            Text(verbatim: "\(count)/\(limit)")
+                .monospacedDigit()
+            if count >= limit {
+                Image(systemName: "lock.fill")
+                    .imageScale(.small)
+            }
+        }
+        .font(.app.caption2.weight(.medium))
+        .foregroundStyle(
+            count >= limit ? Color.app.brandPrimary : Color.app.textTertiary
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            count >= limit
+                ? Text("addRecord.section.counter.locked \(count) \(limit)")
+                : Text("addRecord.section.counter \(count) \(limit)")
+        )
+    }
+}
+
+/// Binding that drives the paywall sheet from the view model's
+/// shared `paywallBlock` field. Identical wiring across all three
+/// pickers, so it's defined once at file scope.
+private func paywallSheetBinding(_ viewModel: AddRecordViewModel) -> Binding<Bool> {
+    Binding(
+        get: { viewModel.paywallBlock != nil },
+        set: { isPresented in
+            if !isPresented { viewModel.dismissPaywall() }
+        }
+    )
+}
+
 // MARK: - Drink type picker
 
 /// Pushed list view for selecting a `DrinkTypeChoice`. Custom user
@@ -17,11 +68,20 @@ struct AddRecordDrinkPicker: View {
     var body: some View {
         List {
             if !viewModel.customDrinkTypes.isEmpty {
-                Section("addRecord.drinkType.section.my") {
+                Section {
                     ForEach(viewModel.customDrinkTypes) { type in
                         customRow(type)
                     }
                     .onDelete(perform: deleteCustom)
+                } header: {
+                    HStack {
+                        Text("addRecord.drinkType.section.my")
+                        Spacer()
+                        customSectionCounter(
+                            count: viewModel.customDrinkTypes.count,
+                            limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkType)
+                        )
+                    }
                 }
             }
             Section("addRecord.drinkType.section.standard") {
@@ -38,7 +98,12 @@ struct AddRecordDrinkPicker: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    isAddSheetPresented = true
+                    // The `+` always tries to open the add sheet —
+                    // the VM's gate redirects to the paywall when
+                    // the Free cap is hit.
+                    if viewModel.requestPresentAddCustomSheet(.drinkType) {
+                        isAddSheetPresented = true
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -51,6 +116,11 @@ struct AddRecordDrinkPicker: View {
             AddCustomDrinkTypeSheet(viewModel: viewModel) { didSave in
                 isAddSheetPresented = false
                 if didSave { dismiss() }
+            }
+        }
+        .sheet(isPresented: paywallSheetBinding(viewModel)) {
+            PaywallSheet(block: viewModel.paywallBlock) {
+                viewModel.dismissPaywall()
             }
         }
         .alert(
@@ -176,11 +246,20 @@ struct AddRecordSizePicker: View {
     var body: some View {
         List {
             if !viewModel.customDrinkSizes.isEmpty {
-                Section("addRecord.drinkSize.section.my") {
+                Section {
                     ForEach(viewModel.customDrinkSizes) { size in
                         customSizeRow(size)
                     }
                     .onDelete(perform: deleteCustom)
+                } header: {
+                    HStack {
+                        Text("addRecord.drinkSize.section.my")
+                        Spacer()
+                        customSectionCounter(
+                            count: viewModel.customDrinkSizes.count,
+                            limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkSize)
+                        )
+                    }
                 }
             }
             Section("addRecord.drinkSize.section.standard") {
@@ -197,7 +276,9 @@ struct AddRecordSizePicker: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    isAddSheetPresented = true
+                    if viewModel.requestPresentAddCustomSheet(.drinkSize) {
+                        isAddSheetPresented = true
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -210,6 +291,11 @@ struct AddRecordSizePicker: View {
             AddCustomDrinkSizeSheet(viewModel: viewModel) { didSave in
                 isAddSheetPresented = false
                 if didSave { dismiss() }
+            }
+        }
+        .sheet(isPresented: paywallSheetBinding(viewModel)) {
+            PaywallSheet(block: viewModel.paywallBlock) {
+                viewModel.dismissPaywall()
             }
         }
         // Non-duplicate failures (validation/permission/offline) get
@@ -332,11 +418,20 @@ struct AddRecordPlaceTypePicker: View {
     var body: some View {
         List {
             if !viewModel.customPlaceTypes.isEmpty {
-                Section("addRecord.placeType.section.my") {
+                Section {
                     ForEach(viewModel.customPlaceTypes) { type in
                         customRow(type)
                     }
                     .onDelete(perform: deleteCustom)
+                } header: {
+                    HStack {
+                        Text("addRecord.placeType.section.my")
+                        Spacer()
+                        customSectionCounter(
+                            count: viewModel.customPlaceTypes.count,
+                            limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.placeType)
+                        )
+                    }
                 }
             }
             Section("addRecord.placeType.section.standard") {
@@ -353,7 +448,9 @@ struct AddRecordPlaceTypePicker: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    isAddSheetPresented = true
+                    if viewModel.requestPresentAddCustomSheet(.placeType) {
+                        isAddSheetPresented = true
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
@@ -366,6 +463,11 @@ struct AddRecordPlaceTypePicker: View {
             AddCustomPlaceTypeSheet(viewModel: viewModel) { didSave in
                 isAddSheetPresented = false
                 if didSave { dismiss() }
+            }
+        }
+        .sheet(isPresented: paywallSheetBinding(viewModel)) {
+            PaywallSheet(block: viewModel.paywallBlock) {
+                viewModel.dismissPaywall()
             }
         }
         .alert(
