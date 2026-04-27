@@ -127,40 +127,6 @@
         }
       }
     },
-    "addRecord.customDrink.emoji.label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icon"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Иконка"
-          }
-        }
-      }
-    },
-    "addRecord.customDrink.emoji.placeholder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "☕"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "☕"
-          }
-        }
-      }
-    },
     "addRecord.customDrink.error.emojiInvalid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -314,19 +280,19 @@
         }
       }
     },
-    "addRecord.customDrink.name.label" : {
+    "addRecord.customDrink.moreEmoji" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Name"
+            "value" : "More emoji"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Название"
+            "value" : "Другой эмодзи"
           }
         }
       }
@@ -361,6 +327,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не больше %lld символов."
+          }
+        }
+      }
+    },
+    "addRecord.customDrink.preview" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected icon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранная иконка"
           }
         }
       }
