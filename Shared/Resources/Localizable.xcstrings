@@ -263,6 +263,23 @@
         }
       }
     },
+    "addRecord.field.notes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка"
+          }
+        }
+      }
+    },
     "addRecord.field.placeType" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -276,6 +293,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тип места"
+          }
+        }
+      }
+    },
+    "addRecord.field.rating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка"
           }
         }
       }
@@ -365,6 +399,57 @@
         }
       }
     },
+    "addRecord.placeholder.notes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a note…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте заметку…"
+          }
+        }
+      }
+    },
+    "addRecord.rating.unrated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без оценки"
+          }
+        }
+      }
+    },
+    "addRecord.rating.value %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld out of 5 stars"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld из 5 звёзд"
+          }
+        }
+      }
+    },
     "addRecord.section.date" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -395,6 +480,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Какой напиток?"
+          }
+        }
+      }
+    },
+    "addRecord.section.optional" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional details"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительно"
           }
         }
       }

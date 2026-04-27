@@ -84,9 +84,10 @@ public enum AppIcon: String {
 
     // MARK: Premium / gamification
 
-    case crown   = "crown.fill"
-    case star    = "star.fill"
-    case trophy  = "trophy.fill"
+    case crown       = "crown.fill"
+    case star        = "star.fill"
+    case starOutline = "star"
+    case trophy      = "trophy.fill"
     case flame   = "flame.fill"
     case sparkle = "sparkles"
 

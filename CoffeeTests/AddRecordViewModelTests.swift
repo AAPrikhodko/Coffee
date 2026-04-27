@@ -199,6 +199,65 @@ final class AddRecordViewModelTests: XCTestCase {
         vm.dismissTopLevelError()
         XCTAssertNil(vm.topLevelError)
     }
+
+    // MARK: - Optional details (rating + note)
+
+    func test_submit_persistsRating() async {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let (vm, _) = makeContainer(repository: repo)
+        fillValidDraft(vm)
+        vm.draft.rating = 4
+
+        await vm.submit()
+
+        XCTAssertEqual(vm.savedRecord?.rating, 4)
+    }
+
+    func test_submit_persistsTrimmedNotes() async {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let (vm, _) = makeContainer(repository: repo)
+        fillValidDraft(vm)
+        vm.draft.notes = "   Best flat white in town!   "
+
+        await vm.submit()
+
+        XCTAssertEqual(vm.savedRecord?.notes, "Best flat white in town!")
+    }
+
+    func test_submit_dropsBlankNotes() async {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let (vm, _) = makeContainer(repository: repo)
+        fillValidDraft(vm)
+        // Pure whitespace must not survive — we don't want the
+        // record screen to show an empty bubble.
+        vm.draft.notes = "   \n  "
+
+        await vm.submit()
+
+        XCTAssertNil(vm.savedRecord?.notes)
+    }
+
+    func test_submit_truncatesOverlongNotes() async {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let (vm, _) = makeContainer(repository: repo)
+        fillValidDraft(vm)
+        let oversized = String(repeating: "a", count: AddRecordDraft.maxNotesLength + 100)
+        vm.draft.notes = oversized
+
+        await vm.submit()
+
+        XCTAssertEqual(vm.savedRecord?.notes?.count, AddRecordDraft.maxNotesLength)
+    }
+
+    func test_submit_keepsRatingNilWhenUnset() async {
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let (vm, _) = makeContainer(repository: repo)
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        XCTAssertNil(vm.savedRecord?.rating)
+    }
 }
 
 // MARK: - ThrowingRecordRepository

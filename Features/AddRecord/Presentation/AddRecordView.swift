@@ -20,6 +20,14 @@ public struct AddRecordView: View {
     @Bindable var viewModel: AddRecordViewModel
     @Environment(\.dismiss) private var dismiss
 
+    /// Disclosure state for the rating + note section. Collapsed by
+    /// default — the spec calls these fields "optional", so we
+    /// don't want them stealing the user's first-glance attention.
+    /// Local `@State` (not driven by the view model) because the
+    /// expansion is purely a presentation concern with no impact
+    /// on the saved record.
+    @State private var isOptionalExpanded: Bool = false
+
     public init(viewModel: AddRecordViewModel) {
         self.viewModel = viewModel
     }
@@ -31,6 +39,7 @@ public struct AddRecordView: View {
                 priceSection
                 dateSection
                 placeSection
+                optionalSection
                 if let topLevelError = viewModel.topLevelError {
                     errorSection(topLevelError)
                 }
@@ -165,6 +174,62 @@ public struct AddRecordView: View {
         } header: {
             Text("addRecord.section.place")
         }
+    }
+
+    private var optionalSection: some View {
+        Section {
+            DisclosureGroup(isExpanded: $isOptionalExpanded) {
+                ratingRow
+                noteEditor
+            } label: {
+                Text("addRecord.section.optional")
+                    .font(.app.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.app.textSecondary)
+                    .accessibilityIdentifier("addRecord.optionalDisclosure")
+            }
+        }
+    }
+
+    private var ratingRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            Text("addRecord.field.rating")
+                .foregroundStyle(Color.app.textPrimary)
+            Spacer()
+            AddRecordRatingPicker(rating: $viewModel.draft.rating)
+                .accessibilityIdentifier("addRecord.rating")
+        }
+    }
+
+    private var noteEditor: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            TextField(
+                "addRecord.placeholder.notes",
+                text: $viewModel.draft.notes,
+                axis: .vertical
+            )
+            .lineLimit(3...6)
+            .textInputAutocapitalization(.sentences)
+            .accessibilityIdentifier("addRecord.notes")
+
+            HStack {
+                Spacer()
+                Text(verbatim: "\(viewModel.draft.notes.count)/\(AddRecordDraft.maxNotesLength)")
+                    .font(.app.caption2)
+                    .foregroundStyle(noteCounterColor)
+                    .monospacedDigit()
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Counter goes warm-amber once the user is bumping into the
+    /// 1000-char limit. We don't actively block typing — the draft
+    /// truncates on `build(...)` — but the colour change makes it
+    /// obvious that further keystrokes won't survive the save.
+    private var noteCounterColor: Color {
+        viewModel.draft.notes.count >= AddRecordDraft.maxNotesLength
+            ? Color.app.warning
+            : Color.app.textTertiary
     }
 
     private func errorSection(_ error: AddRecordError) -> some View {
