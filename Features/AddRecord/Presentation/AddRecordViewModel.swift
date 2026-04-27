@@ -25,6 +25,7 @@ public final class AddRecordViewModel {
     private let userID: String
     private let recordRepository: RecordRepository
     private let appCatalogs: AppCatalogs
+    private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
@@ -42,6 +43,21 @@ public final class AddRecordViewModel {
     public private(set) var isSubmitting: Bool = false
     public private(set) var topLevelError: AddRecordError?
     public private(set) var savedRecord: Record?
+
+    /// User-created drink types, refreshed live from the repository.
+    /// Newest-first — see `FirestoreUserDrinkTypeRepository.observe`
+    /// for the ordering rationale.
+    public private(set) var customDrinkTypes: [UserDrinkType] = []
+
+    /// `true` when an `addCustomDrinkType` / `deleteCustomDrinkType`
+    /// call is in flight. Drives the spinner in the Add-sheet's
+    /// toolbar.
+    public private(set) var isMutatingCustomDrinkTypes: Bool = false
+
+    /// Last validation/persistence error from a custom-drink-type
+    /// mutation. The Add-sheet binds an alert to this field;
+    /// dismissing the alert clears it.
+    public var customDrinkTypeError: AddCustomDrinkTypeError?
 
     // MARK: - Init
 
@@ -64,6 +80,7 @@ public final class AddRecordViewModel {
         recordRepository: RecordRepository,
         appCatalogs: AppCatalogs,
         defaultCurrencyCode: String,
+        userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
@@ -75,6 +92,7 @@ public final class AddRecordViewModel {
         self.userID = userID
         self.recordRepository = recordRepository
         self.appCatalogs = appCatalogs
+        self.userDrinkTypeRepository = userDrinkTypeRepository
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
@@ -109,19 +127,66 @@ public final class AddRecordViewModel {
         return draft
     }
 
+    // MARK: - Lifecycle
+
+    /// Idempotent — see HomeViewModel for the same pattern. The
+    /// view calls it from `.task` so SwiftUI cancels the
+    /// observation when the form is dropped.
+    private var hasStarted = false
+
+    /// Subscribes to the user's custom drink-types stream. Holds
+    /// the caller's task open for the lifetime of the form.
+    public func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+        for await types in userDrinkTypeRepository.observe(userID: userID) {
+            customDrinkTypes = Self.sortedRecencyDescending(types)
+        }
+    }
+
+    /// Recency-first ordering: "My drinks" feels alive when the
+    /// freshly-added entry sits at the top.
+    private static func sortedRecencyDescending(_ types: [UserDrinkType]) -> [UserDrinkType] {
+        types.sorted { lhs, rhs in
+            if lhs.createdAt == rhs.createdAt {
+                // Stable secondary sort to avoid jitter when two
+                // drinks are added in the same Firestore batch
+                // (rare, but possible during data-restore flows).
+                return lhs.id.uuidString > rhs.id.uuidString
+            }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
     // MARK: - Catalog accessors
 
-    /// Drink types in catalog order. Phase 2 doesn't tier by
-    /// `isPremium` — the field is reserved for the freemium split
-    /// (Phase 0.1.5).
-    public var drinkTypes: [CatalogDrinkType] { appCatalogs.drinkTypes }
+    /// Unified drink-type list shown in the picker. "My drinks"
+    /// first (recency desc), system catalogue last (catalog order).
+    public var drinkTypeChoices: [DrinkTypeChoice] {
+        customDrinkTypes.map(DrinkTypeChoice.custom)
+            + appCatalogs.drinkTypes.map(DrinkTypeChoice.system)
+    }
+
+    /// Bundled drink types in catalog order. Exposed as a separate
+    /// accessor so the picker can render the "Standard" section
+    /// directly without filtering `drinkTypeChoices`.
+    public var systemDrinkTypes: [CatalogDrinkType] { appCatalogs.drinkTypes }
 
     public var drinkSizes: [CatalogDrinkSize] { appCatalogs.drinkSizes }
 
     public var placeTypes: [CatalogPlaceType] { appCatalogs.placeTypes }
 
-    public var selectedDrinkType: CatalogDrinkType? {
-        draft.drinkTypeID.flatMap { appCatalogs.drinkType(id: $0) }
+    /// Resolved choice for the currently-selected drink-type id.
+    /// `nil` when nothing is selected, or when the selected id
+    /// points at a deleted custom drink (orphan); the picker
+    /// handles both states the same way.
+    public var selectedDrinkTypeChoice: DrinkTypeChoice? {
+        guard let id = draft.drinkTypeID else { return nil }
+        return DrinkTypeChoice.resolve(
+            id: id,
+            systemCatalog: appCatalogs,
+            customDrinkTypes: customDrinkTypes
+        )
     }
 
     public var selectedDrinkSize: CatalogDrinkSize? {
@@ -155,6 +220,77 @@ public final class AddRecordViewModel {
 
     public func setDrinkType(id: String) {
         draft.drinkTypeID = id
+    }
+
+    /// Convenience over `setDrinkType(id:)` for the picker's
+    /// sectioned list — keeps call-sites symmetric whether the
+    /// user picked a system or custom entry.
+    public func selectDrinkType(_ choice: DrinkTypeChoice) {
+        draft.drinkTypeID = choice.stableID
+    }
+
+    /// Validates `name` / `emoji`, persists the drink type via the
+    /// repository, then auto-selects it on the form. Surfaces
+    /// validation and Firestore failures through
+    /// `customDrinkTypeError` so the Add-sheet can show an inline
+    /// alert without blocking subsequent attempts.
+    ///
+    /// - Returns: `true` on success — the caller can dismiss the
+    ///   sheet. `false` means the value object never made it past
+    ///   validation or persistence; check `customDrinkTypeError`
+    ///   for the reason.
+    @discardableResult
+    public func addCustomDrinkType(name: String, emoji: String) async -> Bool {
+        switch UserDrinkType.validate(name: name, emoji: emoji) {
+        case .failure(let error):
+            customDrinkTypeError = AddCustomDrinkTypeError(validationError: error)
+            return false
+        case .success(let cleaned):
+            let type = UserDrinkType(
+                id: UUID(),
+                name: cleaned.name,
+                emoji: cleaned.emoji,
+                createdAt: clock()
+            )
+            isMutatingCustomDrinkTypes = true
+            defer { isMutatingCustomDrinkTypes = false }
+            do {
+                try await userDrinkTypeRepository.add(type, userID: userID)
+                // Auto-select so the user sees their new drink
+                // chosen the moment the sheet dismisses.
+                draft.drinkTypeID = type.id.uuidString
+                return true
+            } catch let error as UserDrinkTypeRepositoryError {
+                customDrinkTypeError = AddCustomDrinkTypeError(repositoryError: error)
+                return false
+            } catch {
+                customDrinkTypeError = .underlying(String(describing: error))
+                return false
+            }
+        }
+    }
+
+    /// Removes a custom drink type. If the form's current selection
+    /// references the removed id, we clear it so the user is forced
+    /// to pick again before submit. Existing records keep their id
+    /// — the resolver layer renders an "Unknown drink" fallback.
+    public func deleteCustomDrinkType(id: UUID) async {
+        isMutatingCustomDrinkTypes = true
+        defer { isMutatingCustomDrinkTypes = false }
+        do {
+            try await userDrinkTypeRepository.delete(id: id, userID: userID)
+            if draft.drinkTypeID == id.uuidString {
+                draft.drinkTypeID = nil
+            }
+        } catch let error as UserDrinkTypeRepositoryError {
+            customDrinkTypeError = AddCustomDrinkTypeError(repositoryError: error)
+        } catch {
+            customDrinkTypeError = .underlying(String(describing: error))
+        }
+    }
+
+    public func dismissCustomDrinkTypeError() {
+        customDrinkTypeError = nil
     }
 
     public func setDrinkSize(id: String) {
@@ -284,6 +420,43 @@ public enum AddRecordError: Error, Equatable, Sendable {
             self = .offline
         case .underlying(let underlying):
             self = .underlying(String(describing: underlying))
+        }
+    }
+}
+
+// MARK: - AddCustomDrinkTypeError
+
+/// User-visible failure states for the "Add custom drink type"
+/// sheet. Translation lives under `addRecord.customDrink.error.*`.
+public enum AddCustomDrinkTypeError: Error, Equatable, Sendable {
+    case nameEmpty
+    case nameTooLong(maxCharacters: Int)
+    case emojiInvalid
+    case permissionDenied
+    case offline
+    case underlying(String)
+
+    init(validationError: UserDrinkType.ValidationError) {
+        switch validationError {
+        case .nameEmpty:
+            self = .nameEmpty
+        case .nameTooLong(let limit):
+            self = .nameTooLong(maxCharacters: limit)
+        case .emojiEmpty, .emojiTooManyCharacters, .emojiNotAnEmoji:
+            self = .emojiInvalid
+        }
+    }
+
+    init(repositoryError: UserDrinkTypeRepositoryError) {
+        switch repositoryError {
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .invalid:
+            self = .underlying("invalid")
+        case .underlying(let message):
+            self = .underlying(message)
         }
     }
 }

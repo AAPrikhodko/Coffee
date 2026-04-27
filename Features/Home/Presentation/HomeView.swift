@@ -122,7 +122,7 @@ public struct HomeView: View {
                     ForEach(Array(viewModel.recentRecords().enumerated()), id: \.element.id) { idx, record in
                         HomeRecordRow(
                             record: record,
-                            drinkType: viewModel.drinkType(for: record),
+                            drinkChoice: viewModel.drinkTypeChoice(for: record),
                             drinkSize: viewModel.drinkSize(for: record)
                         )
                         if idx < viewModel.recentRecords().count - 1 {
@@ -460,7 +460,11 @@ private struct HomeTrendsSparkline: View {
 
 private struct HomeRecordRow: View {
     let record: Record
-    let drinkType: CatalogDrinkType?
+    /// Either a system catalog entry or a user-created custom drink.
+    /// `nil` when the record points at an id that no longer exists
+    /// in either catalog (orphan after a custom-drink delete) — the
+    /// row falls back to a neutral avatar and "Unknown drink".
+    let drinkChoice: DrinkTypeChoice?
     let drinkSize: CatalogDrinkSize?
 
     var body: some View {
@@ -469,7 +473,7 @@ private struct HomeRecordRow: View {
                 .frame(width: 44, height: 44)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(drinkType?.displayName ?? record.drinkTypeID)
+                drinkLabel
                     .font(.app.body.weight(.semibold))
                     .foregroundStyle(Color.app.textPrimary)
 
@@ -498,17 +502,43 @@ private struct HomeRecordRow: View {
     }
 
     @ViewBuilder
+    private var drinkLabel: some View {
+        switch drinkChoice {
+        case .system(let type):
+            // System catalog drinks ship with a localisation key —
+            // routed through `Localizable.xcstrings`.
+            Text(LocalizedStringKey(type.localizationKey))
+        case .custom(let type):
+            // Custom names are user-typed; render verbatim so the
+            // catalog lookup doesn't accidentally rewrite them.
+            Text(verbatim: type.name)
+        case .none:
+            Text("home.recent.drink.unknown")
+        }
+    }
+
+    @ViewBuilder
     private var drinkAvatar: some View {
         ZStack {
             Circle()
                 .fill(Color.app.brandPrimary.opacity(0.10))
-            if let assetName = drinkType?.iconAssetName {
-                Image(assetName)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(8)
-            } else {
-                Image(systemName: drinkType?.sfSymbolName ?? "cup.and.saucer.fill")
+            switch drinkChoice {
+            case .system(let type):
+                if let assetName = type.iconAssetName {
+                    Image(assetName)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(8)
+                } else {
+                    Image(systemName: type.sfSymbolName)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            case .custom(let type):
+                Text(type.emoji)
+                    .font(.system(size: 24))
+            case .none:
+                Image(systemName: "cup.and.saucer.fill")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Color.app.brandPrimary)
             }
@@ -693,7 +723,8 @@ private enum HomePreviewFixtures {
             recordRepository: container.recordRepository,
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
-            baseCurrencyCode: profile.baseCurrencyCode
+            baseCurrencyCode: profile.baseCurrencyCode,
+            userDrinkTypeRepository: container.userDrinkTypeRepository
         ),
         user: user,
         profile: profile,
@@ -712,7 +743,8 @@ private enum HomePreviewFixtures {
             recordRepository: container.recordRepository,
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
-            baseCurrencyCode: profile.baseCurrencyCode
+            baseCurrencyCode: profile.baseCurrencyCode,
+            userDrinkTypeRepository: container.userDrinkTypeRepository
         ),
         user: user,
         profile: profile,

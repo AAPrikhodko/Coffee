@@ -31,6 +31,11 @@ public final class ServiceContainer {
     public let placeSearchService: Location.PlaceSearchService
     public let recordRepository: RecordRepository
     public let fxService: FXService
+    /// User-created drink types (Phase 3 / C32). Live snapshot
+    /// listener under `/users/{uid}/drinkTypes/`. Acts as the single
+    /// source of truth for both the AddRecord picker and the Home
+    /// recent-activity row's drink resolution.
+    public let userDrinkTypeRepository: UserDrinkTypeRepository
 
     // MARK: - Init
 
@@ -47,7 +52,8 @@ public final class ServiceContainer {
         currentLocationProvider: Location.CurrentLocationProvider,
         placeSearchService: Location.PlaceSearchService,
         recordRepository: RecordRepository,
-        fxService: FXService
+        fxService: FXService,
+        userDrinkTypeRepository: UserDrinkTypeRepository
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -62,6 +68,7 @@ public final class ServiceContainer {
         self.placeSearchService = placeSearchService
         self.recordRepository = recordRepository
         self.fxService = fxService
+        self.userDrinkTypeRepository = userDrinkTypeRepository
     }
 
     // MARK: - Factories
@@ -95,7 +102,8 @@ public final class ServiceContainer {
             ),
             placeSearchService: Location.LivePlaceSearchService(),
             recordRepository: FirestoreRecordRepository(),
-            fxService: FirestoreFXService()
+            fxService: FirestoreFXService(),
+            userDrinkTypeRepository: FirestoreUserDrinkTypeRepository()
         )
     }
 
@@ -116,7 +124,8 @@ public final class ServiceContainer {
             currentLocationProvider: Location.CurrentLocationProviderMock(),
             placeSearchService: Location.PlaceSearchServiceMock(),
             recordRepository: RecordRepositoryMock(),
-            fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()])
+            fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()]),
+            userDrinkTypeRepository: InMemoryUserDrinkTypeRepository()
         )
     }
     #endif

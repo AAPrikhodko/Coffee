@@ -36,6 +36,7 @@ public final class HomeViewModel {
     private let recordRepository: RecordRepository
     private let fxService: FXService
     private let appCatalogs: AppCatalogs
+    private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let baseCurrencyCode: String
     private let clock: @Sendable () -> Date
     private let calendar: Calendar
@@ -87,6 +88,7 @@ public final class HomeViewModel {
         fxService: FXService,
         appCatalogs: AppCatalogs,
         baseCurrencyCode: String,
+        userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current
     ) {
@@ -94,6 +96,7 @@ public final class HomeViewModel {
         self.recordRepository = recordRepository
         self.fxService = fxService
         self.appCatalogs = appCatalogs
+        self.userDrinkTypeRepository = userDrinkTypeRepository
         let normalised = baseCurrencyCode.uppercased()
         self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
         self.clock = clock
@@ -119,6 +122,11 @@ public final class HomeViewModel {
     /// again on re-entry we resume from where we left off.
     private var hasStarted = false
 
+    /// User-created drink types, refreshed live. Used by the recent
+    /// activity row to resolve a record's drink-type id when it's
+    /// not in the bundled catalog.
+    public private(set) var customDrinkTypes: [UserDrinkType] = []
+
     /// Starts observing records and loads the FX snapshot. Holds the
     /// caller's task open for the lifetime of the screen.
     public func start() async {
@@ -131,8 +139,23 @@ public final class HomeViewModel {
         // the snapshot becomes available.
         await loadFXSnapshot(isInitial: true)
 
+        // Run the records and drink-types listeners in parallel so
+        // neither blocks the other. Both stream until the parent
+        // `.task` is cancelled.
+        async let recordsLoop: Void = observeRecords()
+        async let drinkTypesLoop: Void = observeCustomDrinkTypes()
+        _ = await (recordsLoop, drinkTypesLoop)
+    }
+
+    private func observeRecords() async {
         for await snapshot in recordRepository.observeAll() {
             apply(records: snapshot)
+        }
+    }
+
+    private func observeCustomDrinkTypes() async {
+        for await types in userDrinkTypeRepository.observe(userID: userID) {
+            customDrinkTypes = types
         }
     }
 
@@ -214,8 +237,22 @@ public final class HomeViewModel {
     }
 
     /// Resolves a record's drink type via the catalog snapshot.
+    /// Kept on the public API for callers that don't yet care about
+    /// custom drinks (legacy decode/migration paths). New rendering
+    /// code should prefer `drinkTypeChoice(for:)`.
     public func drinkType(for record: Record) -> CatalogDrinkType? {
         record.drinkType(in: appCatalogs)
+    }
+
+    /// Resolves the unified `DrinkTypeChoice` (system or custom) for
+    /// the given record. `nil` when the id points at a deleted
+    /// custom drink — the row falls back to a neutral avatar.
+    public func drinkTypeChoice(for record: Record) -> DrinkTypeChoice? {
+        DrinkTypeChoice.resolve(
+            id: record.drinkTypeID,
+            systemCatalog: appCatalogs,
+            customDrinkTypes: customDrinkTypes
+        )
     }
 
     /// Resolves a record's drink size via the catalog snapshot.
@@ -237,6 +274,7 @@ public final class HomeViewModel {
             recordRepository: recordRepository,
             appCatalogs: appCatalogs,
             defaultCurrencyCode: baseCurrencyCode,
+            userDrinkTypeRepository: userDrinkTypeRepository,
             geocodingService: services.geocodingService,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,

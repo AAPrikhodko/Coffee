@@ -2,17 +2,32 @@ import SwiftUI
 
 // MARK: - Drink type picker
 
-/// Pushed list view for selecting a `CatalogDrinkType`. Tapping a row
-/// stamps the choice onto the draft and pops back to the form.
+/// Pushed list view for selecting a `DrinkTypeChoice`. Custom user
+/// drinks live in their own "My drinks" section above the bundled
+/// catalog so the user's own additions feel first-class. A toolbar
+/// `+` opens the Add-sheet — the most discoverable Apple-native
+/// placement, and it keeps the list itself uncluttered.
 struct AddRecordDrinkPicker: View {
 
     @Bindable var viewModel: AddRecordViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var isAddSheetPresented: Bool = false
+
     var body: some View {
         List {
-            ForEach(viewModel.drinkTypes) { type in
-                rowButton(for: type)
+            if !viewModel.customDrinkTypes.isEmpty {
+                Section("addRecord.drinkType.section.my") {
+                    ForEach(viewModel.customDrinkTypes) { type in
+                        customRow(type)
+                    }
+                    .onDelete(perform: deleteCustom)
+                }
+            }
+            Section("addRecord.drinkType.section.standard") {
+                ForEach(viewModel.systemDrinkTypes) { type in
+                    systemRow(type)
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -20,10 +35,39 @@ struct AddRecordDrinkPicker: View {
         .background(Color.app.background.ignoresSafeArea())
         .navigationTitle("addRecord.field.drinkType")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    isAddSheetPresented = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("addRecord.drinkType.add")
+                .accessibilityIdentifier("addRecord.drinkType.add")
+                .disabled(viewModel.isMutatingCustomDrinkTypes)
+            }
+        }
+        .sheet(isPresented: $isAddSheetPresented) {
+            AddCustomDrinkTypeSheet(viewModel: viewModel) { didSave in
+                isAddSheetPresented = false
+                if didSave { dismiss() }
+            }
+        }
+        .alert(
+            "addRecord.customDrink.errorTitle",
+            isPresented: errorAlertBinding,
+            presenting: viewModel.customDrinkTypeError
+        ) { _ in
+            Button("addRecord.customDrink.errorDismiss", role: .cancel) {
+                viewModel.dismissCustomDrinkTypeError()
+            }
+        } message: { error in
+            Text(error.localizedKey)
+        }
     }
 
     @ViewBuilder
-    private func rowButton(for type: CatalogDrinkType) -> some View {
+    private func systemRow(_ type: CatalogDrinkType) -> some View {
         Button {
             viewModel.setDrinkType(id: type.id)
             dismiss()
@@ -35,7 +79,7 @@ struct AddRecordDrinkPicker: View {
                 Text(LocalizedStringKey(type.localizationKey))
                     .foregroundStyle(Color.app.textPrimary)
                 Spacer()
-                if viewModel.selectedDrinkType?.id == type.id {
+                if viewModel.draft.drinkTypeID == type.id {
                     Image(app: .checkmark)
                         .foregroundStyle(Color.app.brandPrimary)
                 }
@@ -43,6 +87,76 @@ struct AddRecordDrinkPicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.drinkType.\(type.id)")
+    }
+
+    @ViewBuilder
+    private func customRow(_ type: UserDrinkType) -> some View {
+        Button {
+            viewModel.setDrinkType(id: type.id.uuidString)
+            dismiss()
+        } label: {
+            HStack(spacing: AppSpacing.md) {
+                Text(type.emoji)
+                    .font(.system(size: 22))
+                    .frame(width: 28)
+                Text(type.name)
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                if viewModel.draft.drinkTypeID == type.id.uuidString {
+                    Image(app: .checkmark)
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("addRecord.drinkType.custom.\(type.id.uuidString)")
+    }
+
+    private func deleteCustom(at offsets: IndexSet) {
+        let targets = offsets.compactMap { viewModel.customDrinkTypes[safe: $0] }
+        for target in targets {
+            Task { await viewModel.deleteCustomDrinkType(id: target.id) }
+        }
+    }
+
+    private var errorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.customDrinkTypeError != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissCustomDrinkTypeError() }
+            }
+        )
+    }
+}
+
+// MARK: - Convenience
+
+private extension Array {
+    /// Bounds-checked subscript so the swipe-to-delete handler
+    /// doesn't crash on a pathological IndexSet.
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}
+
+private extension AddCustomDrinkTypeError {
+    /// Localisation key that the alert message binds to. Keeps
+    /// the picker view clean of switch-on-error.
+    var localizedKey: LocalizedStringKey {
+        switch self {
+        case .nameEmpty:
+            return "addRecord.customDrink.error.nameEmpty"
+        case .nameTooLong(let limit):
+            return "addRecord.customDrink.error.nameTooLong \(limit)"
+        case .emojiInvalid:
+            return "addRecord.customDrink.error.emojiInvalid"
+        case .permissionDenied:
+            return "addRecord.customDrink.error.permissionDenied"
+        case .offline:
+            return "addRecord.customDrink.error.offline"
+        case .underlying:
+            return "addRecord.customDrink.error.underlying"
+        }
     }
 }
 

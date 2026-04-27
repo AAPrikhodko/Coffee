@@ -62,6 +62,23 @@ service cloud.firestore {
           && incomingRecordIsWellFormed(uid);
         allow delete: if isOwner(uid);
       }
+
+      // ----- User drink types subcollection (C32) -----
+      //
+      // Path: /users/{uid}/drinkTypes/{drinkTypeID}
+      //
+      // Holds the user's custom drink types ("Matcha Latte 🍵", …).
+      // Owner-only access mirrors the records pattern. Field
+      // shape is validated up-front so a compromised client can't
+      // poison the picker with non-emoji "icons" or 10 KB names —
+      // unlike records, the field set is small and stable, so the
+      // client-vs-rules duplication risk is low.
+      match /drinkTypes/{drinkTypeID} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && incomingDrinkTypeIsWellFormed();
+        allow delete: if isOwner(uid);
+      }
     }
 
     // ----- FX snapshots -----
@@ -90,4 +107,29 @@ function isOwner(uid) {
 // the record — the client's domain model is responsible for shape.
 function incomingRecordIsWellFormed(uid) {
   return request.resource.data.userID == uid;
+}
+
+// A drink-type write is well-formed when:
+// - `name` is a non-empty string up to 30 chars (matches
+//   `UserDrinkType.maxNameCharacters`).
+// - `emoji` is a non-empty string up to 8 bytes — wide enough for
+//   any single grapheme (incl. ZWJ-joined sequences like 👨‍👩‍👧),
+//   narrow enough to bar pasted strings.
+// - `createdAt` is a server-style timestamp.
+//
+// We deliberately keep the shape check tight: drink types are
+// surfaced in pickers and stored alongside record references, so
+// stray fields would leak into the UI. This duplicates a sliver of
+// `UserDrinkType.validate` but the backend is the only authority
+// once a write reaches the wire.
+function incomingDrinkTypeIsWellFormed() {
+  let data = request.resource.data;
+  return data.keys().hasOnly(['name', 'emoji', 'createdAt'])
+    && data.name is string
+    && data.name.size() > 0
+    && data.name.size() <= 30
+    && data.emoji is string
+    && data.emoji.size() > 0
+    && data.emoji.size() <= 8
+    && data.createdAt is timestamp;
 }

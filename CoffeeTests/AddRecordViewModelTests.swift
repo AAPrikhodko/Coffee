@@ -66,7 +66,11 @@ final class AddRecordViewModelTests: XCTestCase {
         let (vm, _) = makeContainer()
         vm.setDrinkType(id: "espresso")
         XCTAssertEqual(vm.draft.drinkTypeID, "espresso")
-        XCTAssertEqual(vm.selectedDrinkType?.id, "espresso")
+        if case .system(let type) = vm.selectedDrinkTypeChoice {
+            XCTAssertEqual(type.id, "espresso")
+        } else {
+            XCTFail("Expected .system DrinkTypeChoice for selected espresso")
+        }
     }
 
     func test_setCurrency_uppercases() {

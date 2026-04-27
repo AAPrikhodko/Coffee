@@ -60,6 +60,13 @@ public struct AddRecordView: View {
             .onChange(of: viewModel.savedRecord) { _, saved in
                 if saved != nil { dismiss() }
             }
+            .task {
+                // Holds the user-drink-types subscription open for
+                // the lifetime of the form. SwiftUI cancels the
+                // task on dismiss; the repository's `onTermination`
+                // unhooks the Firestore listener.
+                await viewModel.start()
+            }
         }
     }
 
@@ -90,7 +97,7 @@ public struct AddRecordView: View {
             } label: {
                 pickerRow(
                     label: "addRecord.field.drinkType",
-                    value: viewModel.selectedDrinkType?.displayName,
+                    value: viewModel.selectedDrinkTypeChoice?.displayName,
                     placeholder: "addRecord.placeholder.choose"
                 )
             }
@@ -321,7 +328,8 @@ private extension AddRecordError {
             userID: "preview-user",
             recordRepository: container.recordRepository,
             appCatalogs: container.appCatalogs,
-            defaultCurrencyCode: "USD"
+            defaultCurrencyCode: "USD",
+            userDrinkTypeRepository: container.userDrinkTypeRepository
         )
     )
 }
@@ -334,6 +342,7 @@ private extension AddRecordError {
             recordRepository: container.recordRepository,
             appCatalogs: container.appCatalogs,
             defaultCurrencyCode: "EUR",
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
             initialDraft: AddRecordDraft(
                 drinkTypeID: "americano",
                 drinkSizeID: "ml250",
