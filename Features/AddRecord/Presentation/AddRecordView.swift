@@ -28,6 +28,11 @@ public struct AddRecordView: View {
     /// on the saved record.
     @State private var isOptionalExpanded: Bool = false
 
+    /// Drives the custom-numpad price-input sheet. Local `@State`
+    /// for the same reason: the sheet edits the draft directly, the
+    /// view model doesn't need to know whether the sheet is up.
+    @State private var isPriceSheetPresented: Bool = false
+
     public init(viewModel: AddRecordViewModel) {
         self.viewModel = viewModel
     }
@@ -49,6 +54,9 @@ public struct AddRecordView: View {
             .navigationTitle("addRecord.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
+            .sheet(isPresented: $isPriceSheetPresented) {
+                AddRecordPriceInputSheet(viewModel: viewModel)
+            }
             .onChange(of: viewModel.savedRecord) { _, saved in
                 if saved != nil { dismiss() }
             }
@@ -105,29 +113,45 @@ public struct AddRecordView: View {
 
     private var priceSection: some View {
         Section {
-            HStack(spacing: AppSpacing.md) {
-                TextField(
-                    "addRecord.placeholder.amount",
-                    text: $viewModel.draft.priceAmountText
-                )
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .accessibilityIdentifier("addRecord.priceAmount")
-
-                NavigationLink {
-                    AddRecordCurrencyPicker(viewModel: viewModel)
-                } label: {
-                    Text(viewModel.selectedCurrency?.code ?? viewModel.draft.currencyCode)
-                        .font(.app.body.weight(.semibold))
-                        .foregroundStyle(Color.app.brandPrimary)
-                        .frame(minWidth: 56)
+            Button {
+                isPriceSheetPresented = true
+            } label: {
+                HStack(spacing: AppSpacing.md) {
+                    Text("addRecord.field.amount")
+                        .foregroundStyle(Color.app.textPrimary)
+                    Spacer()
+                    priceSummary
+                    Image(app: .chevronRight)
+                        .imageScale(.small)
+                        .foregroundStyle(Color.app.textTertiary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("addRecord.currency")
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("addRecord.priceRow")
         } header: {
             Text("addRecord.section.price")
         }
+    }
+
+    /// Trailing text on the price row: locale-formatted amount
+    /// (placeholder color when empty) followed by the currency code,
+    /// matching the iOS pattern for read-only summary rows.
+    @ViewBuilder
+    private var priceSummary: some View {
+        let isEmpty = viewModel.draft.priceAmountText.isEmpty
+        let amount = AddRecordNumpadEngine.displayString(
+            text: viewModel.draft.priceAmountText,
+            locale: .current
+        )
+        HStack(spacing: AppSpacing.xs) {
+            Text(amount)
+                .foregroundStyle(isEmpty ? Color.app.textTertiary : Color.app.textPrimary)
+            Text(viewModel.selectedCurrency?.code ?? viewModel.draft.currencyCode)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .font(.app.body)
+        .monospacedDigit()
     }
 
     private var dateSection: some View {

@@ -195,6 +195,23 @@
         }
       }
     },
+    "addRecord.field.amount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сумма"
+          }
+        }
+      }
+    },
     "addRecord.field.currency" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -314,6 +331,23 @@
         }
       }
     },
+    "addRecord.numpad.backspace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backspace"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стереть"
+          }
+        }
+      }
+    },
     "addRecord.place.placeholder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -412,6 +446,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавьте заметку…"
+          }
+        }
+      }
+    },
+    "addRecord.priceInput.done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
           }
         }
       }
