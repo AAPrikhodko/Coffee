@@ -40,6 +40,16 @@ public final class AddRecordViewModel {
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
+    /// Nearby points-of-interest service (Phase 3.5 / C38). Wired
+    /// through to `LocationDetailMapViewModel` so the map can
+    /// render coffee/bakery annotations around the current
+    /// viewport.
+    private let nearbyPOIService: Location.NearbyPOIService
+    /// Recent-places repository (Phase 3.5 / C38). Consulted on
+    /// successful `submit()` to upsert the chosen place into the
+    /// user's last-N list (best-effort — failures here don't
+    /// invalidate the saved record).
+    private let recentPlacesRepository: Location.RecentPlacesRepository
     /// Coordinates used when the form has no place yet — typically
     /// the user's profile country centre. Used by the detail map's
     /// initial camera and as the search-region bias.
@@ -98,6 +108,13 @@ public final class AddRecordViewModel {
     /// dismissing the alert clears it.
     public var customPlaceTypeError: AddCustomPlaceTypeError?
 
+    /// Live snapshot of the user's last `Location.recentPlacesCap`
+    /// places. Streamed in via `recentPlacesRepository.observe`;
+    /// seeded into `LocationSearchViewModel` when the user opens
+    /// the search sheet so the recents row stays in sync with
+    /// what the rest of the app sees.
+    public private(set) var recentPlaces: [Location.RecentPlace] = []
+
     /// Set when a Free user tries to add a 4th custom entity. Drives
     /// the `PaywallSheet` presentation in the picker. Cleared when
     /// the user dismisses the sheet (and reset implicitly the next
@@ -149,6 +166,8 @@ public final class AddRecordViewModel {
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
+        nearbyPOIService: Location.NearbyPOIService = Location.NearbyPOIServiceMock(),
+        recentPlacesRepository: Location.RecentPlacesRepository = Location.InMemoryRecentPlacesRepository(),
         fallbackCoordinates: Location.Coordinates = Location.Coordinates(latitude: 51.5125, longitude: -0.1240),
         initialDraft: AddRecordDraft = .init(),
         onSubmitted: (@MainActor (Record) -> Void)? = nil,
@@ -165,6 +184,8 @@ public final class AddRecordViewModel {
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
+        self.nearbyPOIService = nearbyPOIService
+        self.recentPlacesRepository = recentPlacesRepository
         self.fallbackCoordinates = fallbackCoordinates
         self.onSubmitted = onSubmitted
         self.clock = clock
@@ -213,7 +234,14 @@ public final class AddRecordViewModel {
         async let typesLoop: Void = observeCustomDrinkTypes()
         async let sizesLoop: Void = observeCustomDrinkSizes()
         async let placesLoop: Void = observeCustomPlaceTypes()
-        _ = await (typesLoop, sizesLoop, placesLoop)
+        async let recentsLoop: Void = observeRecentPlaces()
+        _ = await (typesLoop, sizesLoop, placesLoop, recentsLoop)
+    }
+
+    private func observeRecentPlaces() async {
+        for await places in recentPlacesRepository.observe(userID: userID) {
+            recentPlaces = places
+        }
     }
 
     private func observeCustomDrinkTypes() async {
@@ -818,18 +846,25 @@ public final class AddRecordViewModel {
             initialCoordinates: initial,
             placeTypeID: typeID,
             geocodingService: geocodingService,
-            currentLocationProvider: currentLocationProvider
+            currentLocationProvider: currentLocationProvider,
+            nearbyPOIService: nearbyPOIService
         )
     }
 
     /// Builds the search view model used by the magnifier button on
-    /// the detail map. Biases results around the form's current pin
-    /// when one exists.
-    public func makeSearchViewModel() -> LocationSearchViewModel {
-        let region = draft.place?.coordinates ?? fallbackCoordinates
+    /// the detail map. The caller passes the **current** map
+    /// coordinates so the completer biases by what the user is
+    /// actually looking at right now, not the form's draft state
+    /// from when AddRecord opened.
+    public func makeSearchViewModel(currentRegion: Location.Coordinates) -> LocationSearchViewModel {
+        // Snapshot region into the closure — the search sheet sits
+        // over the map, so the underlying camera doesn't move
+        // while the sheet is up; capturing once is enough.
+        let region: Location.Coordinates = currentRegion
         return LocationSearchViewModel(
             searchService: placeSearchService,
-            region: region
+            regionProvider: { region },
+            recentPlaces: recentPlaces
         )
     }
 
@@ -899,6 +934,16 @@ public final class AddRecordViewModel {
         do {
             let saved = try await recordRepository.create(finalRecord)
             savedRecord = saved
+            // Best-effort upsert into recent places. Runs after the
+            // record write succeeds so a transient Firestore hiccup
+            // here can never lose the user's coffee log; the worst
+            // case is an out-of-date recents list that catches up
+            // on the next successful submit.
+            try? await recentPlacesRepository.upsert(
+                saved.place,
+                userID: userID,
+                now: clock()
+            )
             onSubmitted?(saved)
         } catch let error as RecordRepositoryError {
             topLevelError = AddRecordError(repositoryError: error)
@@ -938,6 +983,19 @@ public final class AddRecordViewModel {
         }
         return uploaded.map(\.absoluteString)
     }
+}
+
+// MARK: - Identifiable
+
+extension AddRecordViewModel: Identifiable {
+    /// Stable per-instance identity used by SwiftUI's `.sheet(item:)`
+    /// presentation. Pointer identity is sufficient because we never
+    /// reuse view models across presentations — each `presentAddRecord`
+    /// builds a fresh one. Marked `nonisolated` so the conformance
+    /// doesn't cross actor boundaries (`ObjectIdentifier` only reads
+    /// the pointer, no isolated state). Same trick we use for
+    /// `LocationSearchViewModel: Identifiable`.
+    public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 }
 
 // MARK: - AddRecordError

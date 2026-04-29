@@ -340,6 +340,8 @@ public final class HomeViewModel {
             geocodingService: services.geocodingService,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,
+            nearbyPOIService: services.nearbyPOIService,
+            recentPlacesRepository: services.recentPlacesRepository,
             fallbackCoordinates: services.fallbackCoordinates,
             onSubmitted: onSubmitted,
             clock: clock
@@ -393,6 +395,13 @@ public struct HomeAddRecordServices: Sendable {
     public let geocodingService: Location.GeocodingService
     public let currentLocationProvider: Location.CurrentLocationProvider
     public let placeSearchService: Location.PlaceSearchService
+    /// Nearby POI lookup (Phase 3.5 / C38). Drives the
+    /// places-first annotation layer on the detail map.
+    public let nearbyPOIService: Location.NearbyPOIService
+    /// Recent-places repository (Phase 3.5 / C38). Both observed
+    /// (for the search sheet's "Recent" section) and written-to
+    /// (best-effort upsert from `submit()`).
+    public let recentPlacesRepository: Location.RecentPlacesRepository
     public let fallbackCoordinates: Location.Coordinates
     /// Free/Premium gate (Phase 3 / C35). Threaded through here so
     /// the AddRecord factory stays a one-liner — adding it to the
@@ -410,6 +419,8 @@ public struct HomeAddRecordServices: Sendable {
         geocodingService: Location.GeocodingService,
         currentLocationProvider: Location.CurrentLocationProvider,
         placeSearchService: Location.PlaceSearchService,
+        nearbyPOIService: Location.NearbyPOIService,
+        recentPlacesRepository: Location.RecentPlacesRepository,
         fallbackCoordinates: Location.Coordinates,
         entitlementsService: EntitlementsService,
         photoUploadService: PhotoUploadService
@@ -417,6 +428,8 @@ public struct HomeAddRecordServices: Sendable {
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
+        self.nearbyPOIService = nearbyPOIService
+        self.recentPlacesRepository = recentPlacesRepository
         self.fallbackCoordinates = fallbackCoordinates
         self.entitlementsService = entitlementsService
         self.photoUploadService = photoUploadService

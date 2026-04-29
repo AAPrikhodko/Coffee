@@ -12,6 +12,13 @@ extension Location {
         /// Locality / city. `nil` for places without one (parks,
         /// open ocean, deserts).
         public let cityName: String?
+        /// Sub-locality / neighbourhood / district — `"Тверской район"`,
+        /// `"Mission District"`, `"Shibuya"`. Comes from
+        /// `CLPlacemark.subLocality`. Drives the secondary line on
+        /// the address card so the user knows which corner of a
+        /// city they're looking at — unique to the C38 places-first
+        /// design.
+        public let district: String?
         /// ISO 3166-1 alpha-2 country code. `nil` for international
         /// waters or geocoder errors.
         public let countryCode: String?
@@ -26,12 +33,14 @@ extension Location {
         public init(
             formattedAddress: String,
             cityName: String? = nil,
+            district: String? = nil,
             countryCode: String? = nil,
             countryName: String? = nil,
             pointOfInterestName: String? = nil
         ) {
             self.formattedAddress = formattedAddress
             self.cityName = cityName
+            self.district = district
             self.countryCode = countryCode?.uppercased()
             self.countryName = countryName
             self.pointOfInterestName = pointOfInterestName

@@ -12,14 +12,17 @@ final class LocationDetailMapViewModelTests: XCTestCase {
     private func makeViewModel(
         initial: Location.Coordinates = london,
         geocoder: Location.GeocodingServiceMock = .init(),
-        provider: Location.CurrentLocationProviderMock = .init()
+        provider: Location.CurrentLocationProviderMock = .init(),
+        poi: Location.NearbyPOIServiceMock = .init(lookup: { _, _ in [] })
     ) -> LocationDetailMapViewModel {
         LocationDetailMapViewModel(
             initialCoordinates: initial,
             placeTypeID: "cafe",
             geocodingService: geocoder,
             currentLocationProvider: provider,
-            geocodeDebounce: .zero
+            nearbyPOIService: poi,
+            geocodeDebounce: .zero,
+            poiDebounce: .zero
         )
     }
 
@@ -179,6 +182,95 @@ final class LocationDetailMapViewModelTests: XCTestCase {
         XCTAssertNil(vm.selectedPlace)
     }
 
+    // MARK: - Nearby POIs / snap
+
+    private static func poi(at coords: Location.Coordinates, name: String = "Cafe Test") -> Location.NearbyPOI {
+        Location.NearbyPOI(
+            name: name,
+            category: .cafe,
+            coordinates: coords,
+            address: "\(name) address",
+            cityName: "Testville",
+            countryCode: "GB"
+        )
+    }
+
+    func test_start_loadsNearbyPOIs() async {
+        let poi = Self.poi(at: Self.london, name: "Around-London Cafe")
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in [poi] })
+        let vm = makeViewModel(poi: service)
+        vm.start()
+
+        await waitUntil { !vm.nearbyPOIs.isEmpty }
+        XCTAssertEqual(vm.nearbyPOIs.count, 1)
+        XCTAssertFalse(vm.isLoadingPOIs)
+    }
+
+    func test_setCoordinates_snapsToPOIWithinThreshold() async {
+        // POI 10m east of London centre — well inside the 30m
+        // snap radius. The pin should adopt the POI's address
+        // and skip the geocoder.
+        let nearbyCoords = Location.Coordinates(
+            latitude: Self.london.latitude,
+            longitude: Self.london.longitude + 0.000130
+        )
+        let poi = Self.poi(at: nearbyCoords, name: "Snap Cafe")
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in [poi] })
+        let geocoder = Location.GeocodingServiceMock()
+        let vm = makeViewModel(geocoder: geocoder, poi: service)
+
+        vm.start()
+        await waitUntil { !vm.nearbyPOIs.isEmpty }
+        let geocoderCallsBaseline = geocoder.recorder.calls.count
+
+        // Pan a tiny bit (1m or so to trigger setCoordinates) — the
+        // pin still lies inside the 30m snap radius of `poi`.
+        vm.setCoordinates(nearbyCoords)
+        await waitUntil { vm.address?.pointOfInterestName == "Snap Cafe" }
+
+        XCTAssertEqual(vm.address?.pointOfInterestName, "Snap Cafe")
+        XCTAssertEqual(vm.selectedPOIID, poi.id)
+        XCTAssertEqual(
+            geocoder.recorder.calls.count, geocoderCallsBaseline,
+            "Snap path must skip the reverse-geocoder"
+        )
+    }
+
+    func test_setCoordinates_doesNotSnapBeyondThreshold() async {
+        // Same setup but POI is 100m away from the pin — outside
+        // the 30m radius. Snap should NOT fire and we fall back
+        // to the geocoder.
+        let farCoords = Location.Coordinates(
+            latitude: Self.london.latitude + 0.001,
+            longitude: Self.london.longitude
+        )
+        let poi = Self.poi(at: farCoords, name: "Far Cafe")
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in [poi] })
+        let geocoder = Location.GeocodingServiceMock()
+        let vm = makeViewModel(geocoder: geocoder, poi: service)
+
+        vm.start()
+        await waitUntil { !vm.nearbyPOIs.isEmpty }
+
+        vm.setCoordinates(Self.paris)
+        await waitUntil { vm.coordinates == Self.paris && vm.address != nil }
+
+        XCTAssertNil(vm.selectedPOIID)
+        XCTAssertNotEqual(vm.address?.pointOfInterestName, "Far Cafe")
+    }
+
+    func test_selectPOI_setsAddressAndHighlights() {
+        let poi = Self.poi(at: Self.paris, name: "Paris Pick")
+        let vm = makeViewModel()
+
+        vm.selectPOI(poi)
+
+        XCTAssertEqual(vm.coordinates, Self.paris)
+        XCTAssertEqual(vm.address?.pointOfInterestName, "Paris Pick")
+        XCTAssertEqual(vm.selectedPOIID, poi.id)
+        XCTAssertFalse(vm.isGeocoding)
+    }
+
     func test_select_buildsPlaceWithStampedTypeID() async {
         let geocoder = Location.GeocodingServiceMock(
             lookup: { _ in
@@ -196,7 +288,9 @@ final class LocationDetailMapViewModelTests: XCTestCase {
             placeTypeID: "restaurant",
             geocodingService: geocoder,
             currentLocationProvider: Location.CurrentLocationProviderMock(),
-            geocodeDebounce: .zero
+            nearbyPOIService: Location.NearbyPOIServiceMock(lookup: { _, _ in [] }),
+            geocodeDebounce: .zero,
+            poiDebounce: .zero
         )
         vm.start()
         await waitUntil { vm.canSelect }

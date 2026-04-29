@@ -27,32 +27,58 @@ public struct LocationDetailMapView: View {
     @Bindable var viewModel: LocationDetailMapViewModel
     /// Search-result picker pushed when the user taps the magnifier.
     /// Built lazily because the search view model is per-presentation.
-    private let searchViewModelFactory: () -> LocationSearchViewModel
+    /// The factory takes the current map coordinates so the
+    /// completer biases by what the user is actually looking at,
+    /// not whatever was on the form when AddRecord opened.
+    private let searchViewModelFactory: (Location.Coordinates) -> LocationSearchViewModel
     private let onSelect: (Location.Place) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var cameraPosition: MapCameraPosition
+    /// Latest region surfaced by `onMapCameraChange`. The `+/-`
+    /// zoom buttons read this to know the current span (MapKit
+    /// doesn't expose it from `MapCameraPosition` directly), then
+    /// rewrite `cameraPosition` with a halved or doubled span.
+    @State private var currentRegion: MKCoordinateRegion
     @State private var searchViewModel: LocationSearchViewModel?
 
     public init(
         viewModel: LocationDetailMapViewModel,
-        searchViewModelFactory: @escaping () -> LocationSearchViewModel,
+        searchViewModelFactory: @escaping (Location.Coordinates) -> LocationSearchViewModel,
         onSelect: @escaping (Location.Place) -> Void
     ) {
         self.viewModel = viewModel
         self.searchViewModelFactory = searchViewModelFactory
         self.onSelect = onSelect
-        self._cameraPosition = State(
-            initialValue: Self.cameraRegion(centeredOn: viewModel.coordinates)
+        let initialRegion = MKCoordinateRegion(
+            center: viewModel.coordinates.clCoordinate,
+            latitudinalMeters: 800,
+            longitudinalMeters: 800
         )
+        self._cameraPosition = State(initialValue: .region(initialRegion))
+        self._currentRegion = State(initialValue: initialRegion)
     }
 
     public var body: some View {
         ZStack {
             mapLayer
             centerPin
+                // The center pin is purely decorative: a SwiftUI
+                // overlay that renders the screen-centred drop-pin.
+                // Disabling hit testing is critical — without it, the
+                // VStack inside `centerPin` sits between the user's
+                // finger and the underlying `Map`, swallowing pan
+                // gestures and (visibly) leaving the camera frozen.
+                .allowsHitTesting(false)
             VStack {
                 Spacer()
+                    // Same reason — the `Spacer()` is invisible but
+                    // covers most of the screen above the address
+                    // card. SwiftUI's default hit testing on
+                    // ZStack-stacked views can route touches through
+                    // it inconsistently; disabling explicitly removes
+                    // the guesswork.
+                    .allowsHitTesting(false)
                 addressCard
                 bottomBar
             }
@@ -94,12 +120,61 @@ public struct LocationDetailMapView: View {
     // MARK: - Map
 
     private var mapLayer: some View {
-        Map(position: $cameraPosition, interactionModes: [.pan, .zoom, .rotate])
-            .mapStyle(.standard(elevation: .flat))
-            .onMapCameraChange(frequency: .onEnd) { context in
-                viewModel.setCoordinates(Location.Coordinates(context.region.center))
+        // `interactionModes: .all` is the default — being explicit
+        // makes intent obvious and rules out accidental regressions
+        // from a future refactor. We deliberately don't restrict
+        // interactions: pan/zoom/rotate/tilt all feel natural for
+        // pin-drop UX.
+        Map(position: $cameraPosition, interactionModes: .all) {
+            // POI annotations layer (C38). Each cafe / bakery
+            // around the current viewport is rendered as a
+            // tappable circular marker. The selected one
+            // (whether tapped explicitly or snapped via the
+            // 30m proximity rule) gets visually promoted.
+            ForEach(viewModel.nearbyPOIs) { poi in
+                Annotation(
+                    poi.name,
+                    coordinate: poi.coordinates.clCoordinate,
+                    anchor: .bottom
+                ) {
+                    POIAnnotationView(
+                        poi: poi,
+                        isSelected: viewModel.selectedPOIID == poi.id
+                    ) {
+                        viewModel.selectPOI(poi)
+                    }
+                }
+                .tag(poi.id)
+                .annotationTitles(.hidden)
             }
-            .ignoresSafeArea(edges: .top)
+        }
+        .mapStyle(.standard(elevation: .flat))
+        .mapControls {
+            // iOS MapKit doesn't ship a native `+ / -` button (those
+            // are macOS-only), so we render our own pair as floating
+            // buttons in the bottom bar. What's available natively
+            // on iOS — and what we surface here — is the compass
+            // (resets rotation on tap) and the scale bar.
+            MapCompass()
+            MapScaleView()
+        }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            // Three writes per camera idle:
+            //
+            // 1. Push the new coordinates into the view model so the
+            //    address card and `canSelect` can update.
+            // 2. Stash the region for the custom zoom buttons to
+            //    base their span calculations on.
+            // 3. Mirror the new region back into our `cameraPosition`
+            //    `@State`. SwiftUI's `Map(position:)` is bidirectional
+            //    in theory, but in practice keeping the binding fresh
+            //    avoids edge cases where the camera "snaps" if
+            //    `viewModel.cameraNudge` later forces a re-centre.
+            viewModel.setCoordinates(Location.Coordinates(context.region.center))
+            currentRegion = context.region
+            cameraPosition = .region(context.region)
+        }
+        .ignoresSafeArea(edges: .top)
     }
 
     private var centerPin: some View {
@@ -127,9 +202,20 @@ public struct LocationDetailMapView: View {
                     ProgressView()
                         .controlSize(.small)
                 }
+                if let flag = countryFlag {
+                    Text(flag)
+                        .font(.app.subheadline)
+                        .accessibilityHidden(true)
+                }
                 Text(addressTitle)
                     .font(.app.subheadline.weight(.semibold))
                     .foregroundStyle(Color.app.textPrimary)
+                    .lineLimit(1)
+            }
+            if let district = viewModel.address?.district, !district.isEmpty {
+                Text(district)
+                    .font(.app.caption1.weight(.medium))
+                    .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(1)
             }
             Text(addressSubtitle)
@@ -165,17 +251,62 @@ public struct LocationDetailMapView: View {
         if let address = viewModel.address {
             return address.formattedAddress
         }
+        // Coordinates as a placeholder while we wait for the
+        // first reverse-geocode. The user gets _something_
+        // structurally similar to the address line so the card
+        // doesn't shift in height when the result arrives.
         return String(format: "%.4f, %.4f", viewModel.coordinates.latitude, viewModel.coordinates.longitude)
+    }
+
+    /// Country flag emoji derived from the geocoded ISO 3166-1
+    /// alpha-2 code. Apple's emoji renderer pairs two regional-
+    /// indicator code points to produce the flag glyph; same
+    /// trick used by Maps, Calendar, etc. Returns `nil` when we
+    /// don't have a code yet (loading) or when the code isn't
+    /// recognisable as a 2-letter alpha string.
+    private var countryFlag: String? {
+        guard
+            let code = viewModel.address?.countryCode,
+            code.count == 2,
+            code.allSatisfy({ $0.isLetter })
+        else { return nil }
+        let upper = code.uppercased().unicodeScalars
+        var flag = ""
+        for scalar in upper {
+            // Regional Indicator Symbols start at 0x1F1E6 ('A').
+            guard let regional = Unicode.Scalar(0x1F1E6 + (scalar.value - 65)) else {
+                return nil
+            }
+            flag.unicodeScalars.append(regional)
+        }
+        return flag
     }
 
     // MARK: - Bottom bar (search + locate me)
 
     private var bottomBar: some View {
-        HStack {
+        HStack(spacing: AppSpacing.md) {
             roundButton(systemIcon: .search, accessibilityKey: "location.action.search") {
-                searchViewModel = searchViewModelFactory()
+                searchViewModel = searchViewModelFactory(viewModel.coordinates)
             }
             .accessibilityIdentifier("locationDetail.search")
+
+            Spacer()
+
+            // Custom +/- zoom column. iOS's SwiftUI Map doesn't ship
+            // a native zoom stepper (macOS-only). We halve / double
+            // the latitudinal span on each tap and animate the
+            // camera into the new region so the zoom feels physical.
+            HStack(spacing: AppSpacing.xs) {
+                roundButton(systemIcon: .remove, accessibilityKey: "location.action.zoomOut") {
+                    zoom(by: 2.0)
+                }
+                .accessibilityIdentifier("locationDetail.zoomOut")
+                roundButton(systemIcon: .add, accessibilityKey: "location.action.zoomIn") {
+                    zoom(by: 0.5)
+                }
+                .accessibilityIdentifier("locationDetail.zoomIn")
+            }
 
             Spacer()
 
@@ -262,6 +393,34 @@ public struct LocationDetailMapView: View {
             longitudinalMeters: 800
         ))
     }
+
+    /// Multiplies the current latitudinal/longitudinal span by
+    /// `factor` and re-centres on the existing pin coordinates.
+    /// `factor < 1` zooms in (smaller span = closer view), `> 1`
+    /// zooms out. Clamped between 50 m and 500 km so a runaway
+    /// double-tap can't send the camera into space (or implode it
+    /// inside a meter).
+    private func zoom(by factor: Double) {
+        let span = currentRegion.span
+        let clamp: (Double) -> Double = { degrees in
+            // Conservative degree clamps: ~0.0005° lat ≈ 50m,
+            // ~5° lat ≈ 555km. Longitude bounds intentionally
+            // looser; near poles MapKit handles it.
+            min(max(degrees, 0.0005), 5.0)
+        }
+        let newSpan = MKCoordinateSpan(
+            latitudeDelta: clamp(span.latitudeDelta * factor),
+            longitudeDelta: clamp(span.longitudeDelta * factor)
+        )
+        let newRegion = MKCoordinateRegion(
+            center: viewModel.coordinates.clCoordinate,
+            span: newSpan
+        )
+        currentRegion = newRegion
+        withAnimation(.easeInOut(duration: 0.25)) {
+            cameraPosition = .region(newRegion)
+        }
+    }
 }
 
 // MARK: - Search view model identity for `.sheet(item:)`
@@ -273,6 +432,64 @@ extension LocationSearchViewModel: Identifiable {
     /// conformance doesn't cross actor boundaries — `ObjectIdentifier`
     /// only reads the pointer, no isolated state.
     public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
+}
+
+// MARK: - POI annotation
+
+/// Coffee-tinted circular marker for `Location.NearbyPOI`. Picked
+/// over MapKit's default `Marker` so we can:
+/// - Use a brand glyph (cup vs croissant per category).
+/// - Visually promote the selected POI without needing to re-emit
+///   the whole annotation set.
+/// - Keep tap handling crisp (subview taps don't fight the map's
+///   pan recogniser).
+private struct POIAnnotationView: View {
+    let poi: Location.NearbyPOI
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 2) {
+                ZStack {
+                    Circle()
+                        .fill(Color.app.brandPrimary)
+                        .frame(width: isSelected ? 38 : 30, height: isSelected ? 38 : 30)
+                        .shadow(color: Color.black.opacity(0.18), radius: 3, y: 2)
+                    Image(systemName: glyph)
+                        .font(.system(size: isSelected ? 18 : 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                if isSelected {
+                    Text(poi.name)
+                        .font(.app.caption1.weight(.semibold))
+                        .foregroundStyle(Color.app.textPrimary)
+                        .padding(.horizontal, AppSpacing.sm)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6)
+                                .fill(Color.app.surfaceRaised)
+                                .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
+                        )
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .animation(.easeInOut(duration: 0.18), value: isSelected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(poi.name)
+        .accessibilityHint("location.poi.tapHint")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    private var glyph: String {
+        switch poi.category {
+        case .cafe: return "cup.and.saucer.fill"
+        case .bakery: return "fork.knife"
+        case .other: return "mappin"
+        }
+    }
 }
 
 // MARK: - Error copy
@@ -290,16 +507,16 @@ private extension Location.CurrentLocationError {
 
 #if DEBUG
 #Preview("Detail Map") {
-    let container = ServiceContainer.preview()
-    return NavigationStack {
+    NavigationStack {
         LocationDetailMapView(
             viewModel: LocationDetailMapViewModel(
                 initialCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.1240),
                 placeTypeID: "cafe",
-                geocodingService: container.geocodingService,
-                currentLocationProvider: Location.CurrentLocationProviderMock()
+                geocodingService: Location.GeocodingServiceMock(),
+                currentLocationProvider: Location.CurrentLocationProviderMock(),
+                nearbyPOIService: Location.NearbyPOIServiceMock()
             ),
-            searchViewModelFactory: {
+            searchViewModelFactory: { _ in
                 LocationSearchViewModel(
                     searchService: Location.PlaceSearchServiceMock()
                 )

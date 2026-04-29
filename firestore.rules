@@ -112,6 +112,29 @@ service cloud.firestore {
           && incomingPlaceTypeIsWellFormed();
         allow delete: if isOwner(uid);
       }
+
+      // ----- Recent places subcollection (C38) -----
+      //
+      // Path: /users/{uid}/recentPlaces/{recentPlaceID}
+      //
+      // Mirrors the user's last-N visited places across devices.
+      // Document id matches the wrapped `Place.id` (a UUID
+      // string) so upserts dedupe naturally. Trim policy
+      // (newest 5 only) is enforced client-side after every
+      // upsert; the rules don't try to count documents because
+      // listing a sibling collection from inside a write rule
+      // requires extra reads we'd rather avoid for what is
+      // ultimately a UX nicety.
+      //
+      // Field shape: a single embedded `place` map plus
+      // `lastUsedAt`. Validating both keeps the picker from
+      // ingesting stray fields if the client is downgraded.
+      match /recentPlaces/{recentPlaceID} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && incomingRecentPlaceIsWellFormed();
+        allow delete: if isOwner(uid);
+      }
     }
 
     // ----- FX snapshots -----
@@ -220,4 +243,53 @@ function incomingPlaceTypeIsWellFormed() {
     && data.emoji.size() > 0
     && data.emoji.size() <= 8
     && data.createdAt is timestamp;
+}
+
+// A recent-place write is well-formed when:
+// - The document carries exactly two top-level keys: a `place`
+//   map and a `lastUsedAt` timestamp.
+// - The embedded `place` map matches the shape of
+//   `Location.Place` as serialised by `RecentPlaceFirestoreMapper`:
+//   id (string), latitude/longitude (numbers), address (string),
+//   placeTypeID (string). Optional fields (`name`, `cityName`,
+//   `countryCode`) are accepted when present.
+// - Numeric bounds on coordinates so we can't be poisoned with
+//   NaN / out-of-range values that would crash the map view.
+//
+// We deliberately don't check `place.id` against `recentPlaceID` —
+// they're expected to match by client convention, but a mismatch
+// is recoverable client-side and there's no security implication.
+function incomingRecentPlaceIsWellFormed() {
+  let data = request.resource.data;
+  let place = data.place;
+  return data.keys().hasOnly(['place', 'lastUsedAt'])
+    && data.lastUsedAt is timestamp
+    && place is map
+    && place.id is string
+    && place.id.size() > 0
+    && place.id.size() <= 64
+    && place.latitude is number
+    && place.latitude >= -90
+    && place.latitude <= 90
+    && place.longitude is number
+    && place.longitude >= -180
+    && place.longitude <= 180
+    && place.address is string
+    && place.address.size() > 0
+    && place.address.size() <= 500
+    && place.placeTypeID is string
+    && place.placeTypeID.size() > 0
+    && place.placeTypeID.size() <= 64
+    && (
+      !('name' in place)
+      || (place.name is string && place.name.size() <= 200)
+    )
+    && (
+      !('cityName' in place)
+      || (place.cityName is string && place.cityName.size() <= 200)
+    )
+    && (
+      !('countryCode' in place)
+      || (place.countryCode is string && place.countryCode.size() <= 8)
+    );
 }

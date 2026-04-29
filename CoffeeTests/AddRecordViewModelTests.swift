@@ -151,6 +151,56 @@ final class AddRecordViewModelTests: XCTestCase {
         XCTAssertEqual(fetched.drinkTypeID, "americano")
     }
 
+    func test_submit_upsertsIntoRecentPlaces() async {
+        let recentRepo = Location.InMemoryRecentPlacesRepository()
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: RecordRepositoryMock(clock: { Self.now }),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            recentPlacesRepository: recentRepo,
+            clock: { Self.now }
+        )
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        var iter = recentRepo.observe(userID: "u1").makeAsyncIterator()
+        let snapshot = await iter.next()
+        XCTAssertEqual(snapshot?.count, 1)
+        XCTAssertEqual(snapshot?.first?.place.id, vm.savedRecord?.place.id)
+    }
+
+    func test_submit_succeedsEvenWhenRecentRepoFails() async {
+        // Recents are a UX nicety — a failure there must not
+        // poison the just-saved record.
+        struct FailingRecents: Location.RecentPlacesRepository, @unchecked Sendable {
+            func observe(userID: String) -> AsyncStream<[Location.RecentPlace]> {
+                AsyncStream { _ in }
+            }
+            func upsert(_ place: Location.Place, userID: String, now: Date) async throws {
+                throw Location.RecentPlacesRepositoryError.offline
+            }
+            func delete(id: UUID, userID: String) async throws {
+                throw Location.RecentPlacesRepositoryError.offline
+            }
+        }
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: RecordRepositoryMock(clock: { Self.now }),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            recentPlacesRepository: FailingRecents(),
+            clock: { Self.now }
+        )
+        fillValidDraft(vm)
+
+        await vm.submit()
+
+        XCTAssertNotNil(vm.savedRecord)
+        XCTAssertNil(vm.topLevelError)
+    }
+
     // MARK: - submit failure paths
 
     func test_submit_setsInvalidDraftErrorWhenIncomplete() async {

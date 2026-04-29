@@ -30,9 +30,19 @@ public final class LocationDetailMapViewModel {
 
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
+    private let nearbyPOIService: Location.NearbyPOIService
     private let placeTypeID: String
     private let geocodeDebounce: Duration
+    private let poiDebounce: Duration
     private let locale: Locale
+
+    /// Distance from the pin within which we treat a POI as "the
+    /// thing the user meant". The picked POI's name + address
+    /// override the reverse-geocoded result and `Select` produces
+    /// a `Place` with the POI's title attached. Picked
+    /// conservatively — 30m matches Apple Maps' own snap radius
+    /// for venue annotations.
+    static let poiSnapRadiusMeters: Double = 30
 
     // MARK: - Public observable state
 
@@ -74,10 +84,34 @@ public final class LocationDetailMapViewModel {
     /// the camera with itself.
     public private(set) var cameraNudge: UInt64 = 0
 
+    /// POIs discovered around the current viewport — drives the
+    /// annotation layer in the View. Kept fresh by debounced
+    /// `loadNearbyPOIs()` calls scheduled from `setViewport`.
+    public private(set) var nearbyPOIs: [Location.NearbyPOI] = []
+
+    /// `true` while a POI lookup is in flight. The View can render
+    /// a small "looking around…" indicator so the empty annotation
+    /// state doesn't read as "no coffee here" prematurely.
+    public private(set) var isLoadingPOIs: Bool = false
+
+    /// `id` of the POI the user has explicitly tapped, OR the one
+    /// that snapped to the pin via `attemptSnapToPOI`. Drives
+    /// visual highlighting on the annotation. Reset whenever the
+    /// pin moves away from the snapped POI by more than the snap
+    /// radius.
+    public private(set) var selectedPOIID: UUID?
+
+    /// Half-side of the current map viewport, in metres. Pushed by
+    /// the View on every `onMapCameraChange`. POI lookups use this
+    /// to size their bounding box; if the user is zoomed way out,
+    /// we still ask for POIs in a reasonable area (clamped below).
+    public private(set) var viewportHalfSpanMeters: Double = 800
+
     // MARK: - Tasks
 
     private var geocodeTask: Task<Void, Never>?
     private var locateTask: Task<Void, Never>?
+    private var poiTask: Task<Void, Never>?
 
     // MARK: - Init
 
@@ -101,14 +135,18 @@ public final class LocationDetailMapViewModel {
         placeTypeID: String,
         geocodingService: Location.GeocodingService,
         currentLocationProvider: Location.CurrentLocationProvider,
+        nearbyPOIService: Location.NearbyPOIService,
         geocodeDebounce: Duration = .milliseconds(500),
+        poiDebounce: Duration = .milliseconds(600),
         locale: Locale = .current
     ) {
         self.coordinates = initialCoordinates
         self.placeTypeID = placeTypeID
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
+        self.nearbyPOIService = nearbyPOIService
         self.geocodeDebounce = geocodeDebounce
+        self.poiDebounce = poiDebounce
         self.locale = locale
     }
 
@@ -119,6 +157,9 @@ public final class LocationDetailMapViewModel {
     /// waiting for a camera move.
     public func start() {
         scheduleGeocode(for: coordinates, immediate: true)
+        // Fire the first POI fetch right away too — ensures the
+        // user sees brand annotations before they touch the map.
+        scheduleNearbyPOIs(immediate: true)
     }
 
     // MARK: - Intents — coordinates
@@ -127,12 +168,47 @@ public final class LocationDetailMapViewModel {
     ///
     /// Cheap to call repeatedly: the previous geocode task is
     /// cancelled, and a new debounce window is scheduled.
+    /// POI fetch is rescheduled on the same beat — pan and zoom
+    /// both contribute to "the user is looking somewhere new",
+    /// and we want fresh markers for both.
     public func setCoordinates(_ new: Location.Coordinates) {
         guard new != coordinates else { return }
         coordinates = new
         // Optimistically clear the error — the user is panning past it.
         geocodingError = nil
-        scheduleGeocode(for: new, immediate: false)
+        // Snap-to-POI happens twice: once now (against the cached
+        // POI list — covers tight pans inside an already-loaded
+        // viewport), and once later when fresh POIs land. The
+        // first attempt is what lets the address card flick to a
+        // brand instantly when you pan from one cafe to another.
+        if attemptSnapToPOI() {
+            // Snapped successfully — geocode is unnecessary, the
+            // POI carries its own address. POI list is still
+            // refreshed for the new viewport.
+            geocodeTask?.cancel()
+            isGeocoding = false
+        } else {
+            // Pin moved away from any cached POI; clear any
+            // stale highlight before the new geocode arrives.
+            if selectedPOIID != nil { selectedPOIID = nil }
+            scheduleGeocode(for: new, immediate: false)
+        }
+        scheduleNearbyPOIs(immediate: false)
+    }
+
+    /// Pushes a fresh viewport span from the View's
+    /// `onMapCameraChange`. Triggers a POI reload on a separate
+    /// debounce window so zoom-without-pan still refreshes
+    /// markers.
+    public func setViewport(halfSpanMeters: Double) {
+        // Clamp the span so a zoomed-out request doesn't ask MKLocal
+        // for the entire continent (the POI request quietly throws
+        // for absurd regions, but we'd rather just render fewer
+        // markers).
+        let clamped = min(max(halfSpanMeters, 100), 50_000)
+        guard clamped != viewportHalfSpanMeters else { return }
+        viewportHalfSpanMeters = clamped
+        scheduleNearbyPOIs(immediate: false)
     }
 
     /// Drops in a search-result picked from `LocationSearchView`.
@@ -151,6 +227,30 @@ public final class LocationDetailMapViewModel {
         )
         geocodingError = nil
         isGeocoding = false
+        selectedPOIID = nil
+        cameraNudge &+= 1
+        scheduleNearbyPOIs(immediate: true)
+    }
+
+    /// User tapped a POI marker. Treats the POI as the picked
+    /// destination — coordinates animate to it, address card swaps
+    /// to the POI's name + address, and the POI is highlighted.
+    /// We DON'T auto-confirm via `select()`: the user may have
+    /// tapped exploratorily, so they still tap "Select" once they're
+    /// happy.
+    public func selectPOI(_ poi: Location.NearbyPOI) {
+        coordinates = poi.coordinates
+        address = Location.GeocodedAddress(
+            formattedAddress: poi.address,
+            cityName: poi.cityName,
+            countryCode: poi.countryCode,
+            countryName: nil,
+            pointOfInterestName: poi.name
+        )
+        geocodingError = nil
+        isGeocoding = false
+        geocodeTask?.cancel()
+        selectedPOIID = poi.id
         cameraNudge &+= 1
     }
 
@@ -227,31 +327,109 @@ public final class LocationDetailMapViewModel {
             if debounce > .zero {
                 try? await Task.sleep(for: debounce)
             }
-            guard !Task.isCancelled, let self else { return }
+            guard let self else { return }
+            // Cancellation during the sleep: the outer caller is
+            // responsible for setting up new state — we do nothing.
+            // (When the cancel comes from `setCoordinates`, the next
+            // `scheduleGeocode` call has already flipped `isGeocoding`
+            // to `true` again.)
+            guard !Task.isCancelled else { return }
             do {
                 let resolved = try await self.geocodingService.reverseGeocode(
                     coordinates: coords,
                     locale: locale
                 )
-                guard !Task.isCancelled else { return }
                 // Stale-result guard: if the user kept panning, our
                 // `coordinates` will already differ; a newer request
-                // is on its way and will overwrite us. Drop this one.
-                guard self.coordinates == coords else { return }
+                // is on its way and will overwrite us. Drop this one
+                // — the new request owns the `isGeocoding` flag.
+                guard !Task.isCancelled, self.coordinates == coords else { return }
                 self.address = resolved
                 self.geocodingError = nil
                 self.isGeocoding = false
             } catch let error as Location.GeocodingError {
-                guard !Task.isCancelled else { return }
-                guard self.coordinates == coords else { return }
+                guard !Task.isCancelled, self.coordinates == coords else { return }
                 self.geocodingError = error
                 self.isGeocoding = false
             } catch {
-                guard !Task.isCancelled else { return }
-                guard self.coordinates == coords else { return }
+                guard !Task.isCancelled, self.coordinates == coords else { return }
                 self.geocodingError = .unknown(message: String(describing: error))
                 self.isGeocoding = false
             }
         }
+    }
+
+    // MARK: - Nearby POIs pipeline
+
+    private func scheduleNearbyPOIs(immediate: Bool) {
+        poiTask?.cancel()
+        isLoadingPOIs = true
+        let center = coordinates
+        let halfSpan = viewportHalfSpanMeters
+        let locale = self.locale
+        let debounce = immediate ? .zero : poiDebounce
+        poiTask = Task { [weak self] in
+            if debounce > .zero {
+                try? await Task.sleep(for: debounce)
+            }
+            guard let self else { return }
+            guard !Task.isCancelled else { return }
+            do {
+                let pois = try await self.nearbyPOIService.search(
+                    in: Location.BoundingBox(center: center, spanMeters: halfSpan),
+                    locale: locale,
+                    limit: 20
+                )
+                guard !Task.isCancelled else { return }
+                // Stale-result guard — the user may have panned far
+                // enough during the debounce that this batch is
+                // for a completely different region. Compare what
+                // we asked for against what's current; tolerate a
+                // small drift (1km) so a mid-fetch micro-pan
+                // doesn't throw a perfectly good batch away.
+                if self.coordinates.distance(to: center) > 1_000 {
+                    return
+                }
+                self.nearbyPOIs = pois
+                self.isLoadingPOIs = false
+                _ = self.attemptSnapToPOI()
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.isLoadingPOIs = false
+                // POI errors are silent — the map still works fine
+                // without them, and we don't want a flaky network
+                // banner stealing focus from the pin-drop UX.
+            }
+        }
+    }
+
+    /// If the current pin is within `poiSnapRadiusMeters` of any
+    /// loaded POI, treats that POI as the picked location: address
+    /// card swaps to its name + address and `selectedPOIID` is
+    /// updated. Returns `true` when a snap fired.
+    @discardableResult
+    private func attemptSnapToPOI() -> Bool {
+        guard !nearbyPOIs.isEmpty else { return false }
+        let pin = coordinates
+        let candidate = nearbyPOIs
+            .map { (poi: $0, distance: pin.distance(to: $0.coordinates)) }
+            .filter { $0.distance <= Self.poiSnapRadiusMeters }
+            .min(by: { $0.distance < $1.distance })
+        guard let candidate else { return false }
+        let poi = candidate.poi
+        // Already snapped to this POI? Nothing to do.
+        if selectedPOIID == poi.id, address?.pointOfInterestName == poi.name {
+            return true
+        }
+        address = Location.GeocodedAddress(
+            formattedAddress: poi.address,
+            cityName: poi.cityName,
+            countryCode: poi.countryCode,
+            countryName: nil,
+            pointOfInterestName: poi.name
+        )
+        selectedPOIID = poi.id
+        geocodingError = nil
+        return true
     }
 }

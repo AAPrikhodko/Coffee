@@ -123,6 +123,37 @@
 
 ---
 
+## Phase 3.5 — Places-first map (C38)
+
+**Назначение:** между-фазовая полировка центрального флоу. До C38 карта была утилитарным
+drag-pin'ом; после — визитной карточкой приложения. Закрыта одной сессией перед стартом
+Phase 4.
+
+**Scope:**
+
+- 3 блокирующих бага в AddRecord: пустой sheet при первом тапе, MapControls
+  (zoom +/-), стagging address card — все исправлены.
+- Search: переход на Apple-стандартный `MKLocalSearchCompleter` + `MKLocalSearch.Request(completion:)`
+  two-step pattern. Bias по реальному viewport карты.
+- POI layer: `MKLocalPointsOfInterestRequest(.cafe + .bakery)` вокруг текущего bbox.
+  Аннотации с tap-to-select без geocoding lag.
+- Snap-to-POI: при дрэге пина в радиус 30m любого видимого POI — address card
+  свапается на name+address POI, geocoder пропускается.
+- Recent places: новая subcollection `/users/{uid}/recentPlaces/{rid}` (cap 5),
+  best-effort upsert после успешного `submit()`, отдельная секция в search-sheet.
+- Address card: country flag emoji + district (`subLocality`) + полный адрес.
+
+**Ключевые архитектурные решения:**
+
+- Search refactor → **two-step** (suggestions cheap + resolve единичный) сохраняет
+  API-квоту и даёт мгновенный отклик. Apple-канон.
+- POI cap=20 + дебаунс 600ms на camera idle → защита от MK quota.
+- Snap radius = 30m → совпадает с Apple Maps default.
+- Recent places hook → **best-effort** (`try? upsert`); фейл репозитория не
+  поллютит уже сохранённую запись.
+
+---
+
 ## Phase 4 — Charts
 
 **Назначение:** аналитика по записям с фильтрами, графиками, каруселью периодов.

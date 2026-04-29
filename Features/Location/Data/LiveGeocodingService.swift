@@ -47,6 +47,7 @@ extension Location {
             return GeocodedAddress(
                 formattedAddress: formatted,
                 cityName: placemark.locality,
+                district: placemark.subLocality,
                 countryCode: placemark.isoCountryCode,
                 countryName: placemark.country,
                 pointOfInterestName: placemark.areasOfInterest?.first

@@ -3,21 +3,25 @@ import Observation
 
 /// Drives the place-search screen pushed from the detailed map.
 ///
-/// State machine (single async source-of-truth keyed off `query`):
+/// Two-step state machine, one for each leg of the production search
+/// shape:
 ///
-/// 1. User types → `query` changes → `runSearch()` is debounced and
-///    re-fired.
-/// 2. While waiting, the View shows a spinner overlay.
-/// 3. Success → `results` populates the list.
-/// 4. `queryTooShort` → empty state (we don't surface this as an error
-///    because it's the normal pre-input condition).
-/// 5. Other errors → `error` is set, list is left as the previous
-///    successful results so the user can keep tapping a row even if
-///    a new request hiccupped.
+/// 1. **Suggestions** — `query` changes (debounced 250ms) trigger
+///    `runSuggestions()` which calls
+///    `PlaceSearchService.searchSuggestions(...)`. While in flight,
+///    `isSearching` is `true`. Empty state below `minQueryLength` is
+///    silent — no error surfaced.
+/// 2. **Resolve** — when the user taps a row, `select(_:)` triggers
+///    `runResolve(_:)` which calls
+///    `PlaceSearchService.resolve(suggestion:)` and stores the result
+///    in `pickedResult`. `isResolving` drives a per-row spinner so
+///    the rest of the list stays interactive (the user can change
+///    their mind mid-resolve and tap a different row).
 ///
-/// The actual selection is handled by the View calling `select(_:)`
-/// on a row tap, which sets `pickedResult`. The host (Detail map)
-/// observes that and routes the result back via `apply(searchResult:)`.
+/// Recent places are passed in once via `init` and rendered when
+/// `query` is empty so the user has zero-keystroke quick-pick of
+/// their last 5 logged places. Tapping a recent surfaces the same
+/// `pickedResult` path the search flow uses.
 @MainActor
 @Observable
 public final class LocationSearchViewModel {
@@ -25,7 +29,7 @@ public final class LocationSearchViewModel {
     // MARK: - Dependencies
 
     private let searchService: Location.PlaceSearchService
-    private let region: Location.Coordinates?
+    private let regionProvider: @MainActor () -> Location.Coordinates?
     private let locale: Locale
     private let resultLimit: Int
     private let debounce: Duration
@@ -37,91 +41,141 @@ public final class LocationSearchViewModel {
             // Reset error on every keystroke — keeps the UI quiet
             // while the user is actively editing.
             error = nil
-            scheduleSearch()
+            scheduleSuggestions()
         }
     }
 
-    public private(set) var results: [Location.PlaceSearchResult] = []
+    /// Suggestion rows surfaced by the completer. Cleared while
+    /// `query` is below `minQueryLength`, so the View renders the
+    /// recents section instead.
+    public private(set) var suggestions: [Location.PlaceSearchSuggestion] = []
+
+    /// Recent places, set at init time and updated only via
+    /// `applyRecentPlaces(_:)`. The View renders this section when
+    /// `query` is empty.
+    public private(set) var recentPlaces: [Location.RecentPlace] = []
+
     public private(set) var isSearching: Bool = false
+
+    /// `id` of the suggestion currently being resolved. Drives a
+    /// per-row spinner; stays `nil` until the user taps a row.
+    public private(set) var resolvingSuggestionID: UUID?
+
     public private(set) var error: Location.PlaceSearchError?
 
-    /// Set by `select(_:)` — the View observes this and triggers
-    /// dismiss + apply on the parent screen.
+    /// Set by the resolve path — the View observes this and
+    /// triggers dismiss + apply on the parent screen.
     public private(set) var pickedResult: Location.PlaceSearchResult?
 
     // MARK: - Tasks
 
-    private var searchTask: Task<Void, Never>?
+    private var suggestionsTask: Task<Void, Never>?
+    private var resolveTask: Task<Void, Never>?
 
     // MARK: - Init
 
+    /// - Parameters:
+    ///   - searchService: Two-step search backend.
+    ///   - regionProvider: Closure pulled at every search call —
+    ///     returns the current map viewport so the completer
+    ///     biases by what the user is actually looking at, not a
+    ///     stale value captured at init time.
+    ///   - locale: Locale for suggestion / formatted address copy.
+    ///   - recentPlaces: Initial list of recents (max 5). The View
+    ///     can reload these via `applyRecentPlaces(_:)` when the
+    ///     repository emits.
+    ///   - resultLimit: Cap on the suggestions returned (default
+    ///     12 — fits comfortably above the keyboard).
+    ///   - debounce: Wait period between keystrokes before hitting
+    ///     the completer (default 250ms — Apple's recommended
+    ///     value).
     public init(
         searchService: Location.PlaceSearchService,
-        region: Location.Coordinates? = nil,
+        regionProvider: @escaping @MainActor () -> Location.Coordinates? = { nil },
         locale: Locale = .current,
+        recentPlaces: [Location.RecentPlace] = [],
         resultLimit: Int = 12,
         debounce: Duration = .milliseconds(250)
     ) {
         self.searchService = searchService
-        self.region = region
+        self.regionProvider = regionProvider
         self.locale = locale
+        self.recentPlaces = recentPlaces
         self.resultLimit = resultLimit
         self.debounce = debounce
     }
 
     // MARK: - Intents
 
-    public func select(_ result: Location.PlaceSearchResult) {
-        pickedResult = result
+    public func select(_ suggestion: Location.PlaceSearchSuggestion) {
+        runResolve(suggestion)
+    }
+
+    /// Quick-pick helper for tapping a recent place — bypasses the
+    /// resolve hop because we already have a fully formed
+    /// `Location.Place`. Builds a `PlaceSearchResult` from the
+    /// stored data and surfaces it as `pickedResult`.
+    public func selectRecent(_ recent: Location.RecentPlace) {
+        let place = recent.place
+        pickedResult = Location.PlaceSearchResult(
+            title: place.name ?? place.address,
+            subtitle: place.address,
+            coordinates: place.coordinates,
+            cityName: place.cityName,
+            countryCode: place.countryCode,
+            countryName: nil
+        )
     }
 
     public func dismissError() {
         error = nil
     }
 
-    /// Re-runs the current query. Used by a "retry" CTA on the
+    /// Re-runs the current query. Used by the "retry" CTA on the
     /// error banner.
     public func retry() {
-        scheduleSearch(immediate: true)
+        scheduleSuggestions(immediate: true)
     }
 
-    // MARK: - Search pipeline
+    /// Pushes a new recent-places list. Called by the host when
+    /// the underlying repository emits a fresh snapshot.
+    public func applyRecentPlaces(_ places: [Location.RecentPlace]) {
+        recentPlaces = places
+    }
 
-    private func scheduleSearch(immediate: Bool = false) {
-        searchTask?.cancel()
+    // MARK: - Suggestions pipeline
+
+    private func scheduleSuggestions(immediate: Bool = false) {
+        suggestionsTask?.cancel()
 
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count >= 2 else {
-            // Below the minimum query length: clear results so the
-            // empty state shows. We don't expose `.queryTooShort` as
-            // a user-facing error.
-            results = []
+            // Below the minimum query length: clear suggestions
+            // so the recents section shows. We don't expose
+            // `.queryTooShort` as a user-facing error.
+            suggestions = []
             isSearching = false
             return
         }
 
         isSearching = true
-        let region = self.region
+        let region = regionProvider()
         let locale = self.locale
         let limit = self.resultLimit
         let debounce = immediate ? .zero : self.debounce
-        searchTask = Task { [weak self] in
+        suggestionsTask = Task { [weak self] in
             if debounce > .zero {
                 try? await Task.sleep(for: debounce)
             }
             guard !Task.isCancelled, let self else { return }
-            // Recompute trimmed inside the task — query may have
-            // changed during the debounce window. The cancel above
-            // catches most cases, but actor-hop ordering means we
-            // sometimes still land here with stale state.
             let q = self.query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard q.count >= 2 else {
-                self.results = []
+                self.suggestions = []
                 self.isSearching = false
                 return
             }
             do {
-                let fresh = try await self.searchService.search(
+                let fresh = try await self.searchService.searchSuggestions(
                     query: q,
                     region: region,
                     locale: locale,
@@ -129,21 +183,52 @@ public final class LocationSearchViewModel {
                 )
                 guard !Task.isCancelled else { return }
                 guard self.query.trimmingCharacters(in: .whitespacesAndNewlines) == q else { return }
-                self.results = fresh
+                self.suggestions = fresh
                 self.isSearching = false
                 self.error = nil
             } catch let searchError as Location.PlaceSearchError {
                 guard !Task.isCancelled else { return }
                 self.isSearching = false
                 if case .queryTooShort = searchError {
-                    // Normal pre-input state — silently empty.
-                    self.results = []
+                    self.suggestions = []
                 } else {
                     self.error = searchError
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 self.isSearching = false
+                self.error = .unknown(message: String(describing: error))
+            }
+        }
+    }
+
+    // MARK: - Resolve pipeline
+
+    private func runResolve(_ suggestion: Location.PlaceSearchSuggestion) {
+        // Coalesce — concurrent resolves of different rows would
+        // confuse the UI. The user re-tapping the same row while
+        // it's already resolving is a no-op.
+        if resolvingSuggestionID == suggestion.id { return }
+        resolveTask?.cancel()
+        resolvingSuggestionID = suggestion.id
+        let locale = self.locale
+        resolveTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await self.searchService.resolve(
+                    suggestion: suggestion,
+                    locale: locale
+                )
+                guard !Task.isCancelled else { return }
+                self.resolvingSuggestionID = nil
+                self.pickedResult = result
+            } catch let searchError as Location.PlaceSearchError {
+                guard !Task.isCancelled else { return }
+                self.resolvingSuggestionID = nil
+                self.error = searchError
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.resolvingSuggestionID = nil
                 self.error = .unknown(message: String(describing: error))
             }
         }

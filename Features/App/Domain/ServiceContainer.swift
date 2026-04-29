@@ -29,6 +29,17 @@ public final class ServiceContainer {
     public let geocodingService: Location.GeocodingService
     public let currentLocationProvider: Location.CurrentLocationProvider
     public let placeSearchService: Location.PlaceSearchService
+    /// Nearby points-of-interest lookup (Phase 3.5 / C38). Drives the
+    /// "Places-first" annotation layer on the detail map — cafés and
+    /// bakeries around the current viewport. Live impl wraps
+    /// `MKLocalPointsOfInterestRequest`; previews use the in-memory
+    /// mock so the map renders fixtures without hitting MapKit.
+    public let nearbyPOIService: Location.NearbyPOIService
+    /// Last-N visited places (Phase 3.5 / C38). Live binding listens
+    /// to `/users/{uid}/recentPlaces/`; previews/tests use the
+    /// in-memory mock. Mirrored across devices so the user's
+    /// "recent" suggestions follow them.
+    public let recentPlacesRepository: Location.RecentPlacesRepository
     public let recordRepository: RecordRepository
     public let fxService: FXService
     /// User-created drink types (Phase 3 / C32). Live snapshot
@@ -74,6 +85,8 @@ public final class ServiceContainer {
         geocodingService: Location.GeocodingService,
         currentLocationProvider: Location.CurrentLocationProvider,
         placeSearchService: Location.PlaceSearchService,
+        nearbyPOIService: Location.NearbyPOIService,
+        recentPlacesRepository: Location.RecentPlacesRepository,
         recordRepository: RecordRepository,
         fxService: FXService,
         userDrinkTypeRepository: UserDrinkTypeRepository,
@@ -93,6 +106,8 @@ public final class ServiceContainer {
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
+        self.nearbyPOIService = nearbyPOIService
+        self.recentPlacesRepository = recentPlacesRepository
         self.recordRepository = recordRepository
         self.fxService = fxService
         self.userDrinkTypeRepository = userDrinkTypeRepository
@@ -131,7 +146,9 @@ public final class ServiceContainer {
             currentLocationProvider: Location.LiveCurrentLocationProvider(
                 permissionService: locationPermissionService
             ),
-            placeSearchService: Location.LivePlaceSearchService(),
+            placeSearchService: Location.LiveSearchCompleterService(),
+            nearbyPOIService: Location.LiveNearbyPOIService(),
+            recentPlacesRepository: FirestoreRecentPlacesRepository(),
             recordRepository: FirestoreRecordRepository(),
             fxService: FirestoreFXService(),
             userDrinkTypeRepository: FirestoreUserDrinkTypeRepository(),
@@ -163,6 +180,8 @@ public final class ServiceContainer {
             geocodingService: Location.GeocodingServiceMock(),
             currentLocationProvider: Location.CurrentLocationProviderMock(),
             placeSearchService: Location.PlaceSearchServiceMock(),
+            nearbyPOIService: Location.NearbyPOIServiceMock(),
+            recentPlacesRepository: Location.InMemoryRecentPlacesRepository(),
             recordRepository: RecordRepositoryMock(),
             fxService: FXServiceMock(snapshots: ["2026-04-26": .fixture()]),
             userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),

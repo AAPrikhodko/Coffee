@@ -25,7 +25,6 @@ public struct HomeView: View {
     let addRecordServices: HomeAddRecordServices
     let onSignOut: () -> Void
 
-    @State private var presentingAddRecord = false
     @State private var addRecordViewModel: AddRecordViewModel?
 
     public init(
@@ -72,10 +71,15 @@ public struct HomeView: View {
             }
             .overlay(alignment: .top) { errorBanner }
             .task { await viewModel.start() }
-            .sheet(isPresented: $presentingAddRecord) {
-                if let addRecordViewModel {
-                    AddRecordView(viewModel: addRecordViewModel)
-                }
+            // `.sheet(item:)` instead of `.sheet(isPresented:)` so the
+            // sheet only ever presents with a non-nil view model. The
+            // earlier two-State pattern (`presentingAddRecord` +
+            // `addRecordViewModel`) raced on the first tap because
+            // SwiftUI sometimes captured the content closure before
+            // the second state mutation propagated, producing a brief
+            // empty sheet.
+            .sheet(item: $addRecordViewModel) { vm in
+                AddRecordView(viewModel: vm)
             }
         }
     }
@@ -163,14 +167,15 @@ public struct HomeView: View {
 
     private func presentAddRecord() {
         // Build a fresh VM for every sheet presentation so the form
-        // never shows stale state from a previous attempt.
+        // never shows stale state from a previous attempt. Setting
+        // `addRecordViewModel` is sufficient — `.sheet(item:)` reads
+        // it directly and presents. The form dismisses itself via
+        // its environment `dismiss` on success; we don't need an
+        // `onSubmitted` callback to drive presentation state.
         addRecordViewModel = viewModel.makeAddRecordViewModel(
             services: addRecordServices,
-            onSubmitted: { _ in
-                presentingAddRecord = false
-            }
+            onSubmitted: nil
         )
-        presentingAddRecord = true
     }
 }
 
@@ -758,6 +763,8 @@ private enum HomePreviewFixtures {
             geocodingService: container.geocodingService,
             currentLocationProvider: container.currentLocationProvider,
             placeSearchService: container.placeSearchService,
+            nearbyPOIService: container.nearbyPOIService,
+            recentPlacesRepository: container.recentPlacesRepository,
             fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.124),
             entitlementsService: container.entitlementsService,
             photoUploadService: container.photoUploadService

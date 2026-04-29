@@ -96,6 +96,8 @@ public struct RootView: View {
                     geocodingService: container.geocodingService,
                     currentLocationProvider: container.currentLocationProvider,
                     placeSearchService: container.placeSearchService,
+                    nearbyPOIService: container.nearbyPOIService,
+                    recentPlacesRepository: container.recentPlacesRepository,
                     fallbackCoordinates: HomeFallbackCoordinates.forCountry(profile.countryCode),
                     entitlementsService: container.entitlementsService,
                     photoUploadService: container.photoUploadService

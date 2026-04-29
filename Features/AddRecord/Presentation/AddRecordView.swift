@@ -219,7 +219,9 @@ public struct AddRecordView: View {
             NavigationLink {
                 LocationDetailMapView(
                     viewModel: viewModel.makeDetailMapViewModel(),
-                    searchViewModelFactory: { viewModel.makeSearchViewModel() },
+                    searchViewModelFactory: { current in
+                        viewModel.makeSearchViewModel(currentRegion: current)
+                    },
                     onSelect: { picked in viewModel.setPlace(picked) }
                 )
             } label: {

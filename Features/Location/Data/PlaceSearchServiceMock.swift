@@ -1,13 +1,19 @@
 import Foundation
 
 extension Location {
-    /// In-memory `PlaceSearchService` for SwiftUI previews and unit
-    /// tests.
+    /// In-memory `PlaceSearchService` for SwiftUI previews and
+    /// unit tests.
+    ///
+    /// The mock matches the production two-step shape:
+    /// 1. `searchSuggestions` runs the configurable lookup over
+    ///    `fixtures` and returns title/subtitle pairs.
+    /// 2. `resolve` finds the corresponding fixture by
+    ///    `resolveToken` and returns a full `PlaceSearchResult`.
     ///
     /// Configuration knobs:
-    /// - `lookup` — closure that produces results for a query. The
-    ///   default fixture filters a small built-in catalogue by
-    ///   case-insensitive substring match.
+    /// - `lookup` — closure that produces suggestions for a
+    ///   query. The default fixture filters a small built-in
+    ///   catalogue by case-insensitive substring match.
     /// - `failure` — when non-nil, every call throws this error.
     /// - `delay` — synthetic latency so views can be screenshotted
     ///   in their loading state.
@@ -31,25 +37,57 @@ extension Location {
             self.recorder = CallRecorder()
         }
 
-        public func search(
+        public func searchSuggestions(
             query: String,
             region: Coordinates?,
             locale: Locale,
             limit: Int
-        ) async throws -> [PlaceSearchResult] {
-            recorder.record(query: query)
+        ) async throws -> [PlaceSearchSuggestion] {
+            recorder.recordSuggestions(query: query)
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
             if let failure { throw failure }
             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.count >= 2 else { throw PlaceSearchError.queryTooShort }
-            return lookup(trimmed, region, limit)
+            // The mock encodes the resolved fixture's stable id in
+            // the `resolveToken` so `resolve` can hop back. In
+            // production the live impl encodes a real
+            // `MKLocalSearchCompletion`-derived value.
+            return lookup(trimmed, region, limit).map { result in
+                PlaceSearchSuggestion(
+                    title: result.title,
+                    subtitle: result.subtitle,
+                    resolveToken: result.id.uuidString
+                )
+            }
         }
 
-        /// Default lookup used by previews. Filters a small in-memory
-        /// catalogue of well-known coffee spots by case-insensitive
-        /// substring match.
+        public func resolve(
+            suggestion: PlaceSearchSuggestion,
+            locale: Locale
+        ) async throws -> PlaceSearchResult {
+            recorder.recordResolve(token: suggestion.resolveToken)
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
+            if let failure { throw failure }
+            // Match by resolveToken first — preserves identity if
+            // the test sequence builds a suggestion through
+            // `searchSuggestions`. Fall back to title match for
+            // tests that synthesise suggestions directly.
+            if let match = Self.fixtures.first(where: { $0.id.uuidString == suggestion.resolveToken }) {
+                return match
+            }
+            if let match = Self.fixtures.first(where: { $0.title == suggestion.title }) {
+                return match
+            }
+            throw PlaceSearchError.resolveFailed
+        }
+
+        /// Default lookup used by previews. Filters a small
+        /// in-memory catalogue of well-known coffee spots by
+        /// case-insensitive substring match.
         public static let defaultLookup: Lookup = { query, _, limit in
             let needle = query.lowercased()
             return Array(
@@ -96,16 +134,27 @@ extension Location {
 
         public final class CallRecorder: @unchecked Sendable {
             private let lock = NSLock()
-            private var _queries: [String] = []
+            private var _suggestionQueries: [String] = []
+            private var _resolveTokens: [String] = []
 
-            public var queries: [String] {
+            public var suggestionQueries: [String] {
                 lock.lock(); defer { lock.unlock() }
-                return _queries
+                return _suggestionQueries
             }
 
-            func record(query: String) {
+            public var resolveTokens: [String] {
                 lock.lock(); defer { lock.unlock() }
-                _queries.append(query)
+                return _resolveTokens
+            }
+
+            func recordSuggestions(query: String) {
+                lock.lock(); defer { lock.unlock() }
+                _suggestionQueries.append(query)
+            }
+
+            func recordResolve(token: String) {
+                lock.lock(); defer { lock.unlock() }
+                _resolveTokens.append(token)
             }
         }
     }
