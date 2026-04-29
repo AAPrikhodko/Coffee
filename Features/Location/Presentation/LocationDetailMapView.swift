@@ -24,7 +24,24 @@ import MapKit
 /// it. The view model owns the rest of the state.
 public struct LocationDetailMapView: View {
 
-    @Bindable var viewModel: LocationDetailMapViewModel
+    /// View-owned source of truth for the map's view model.
+    ///
+    /// CRITICAL: this is `@State`, not a passed-in `@Bindable`.
+    /// Earlier we accepted the VM directly, which meant the parent
+    /// (`AddRecordView`) had to construct it inline inside its
+    /// `NavigationLink { LocationDetailMapView(viewModel: vm.makeDetailMapViewModel()) }`.
+    /// SwiftUI re-evaluates that closure on every parent body
+    /// re-render — and `AddRecordViewModel` is `@Observable`, so any
+    /// state change there (typing in a field, custom-drink load,
+    /// etc.) re-evaluates the body, allocating a fresh
+    /// `LocationDetailMapViewModel` each time. The freshly-spawned
+    /// VM had `address = nil` and `isGeocoding = true`, the user
+    /// saw an eternal "Loading address…", and any geocoder success
+    /// landed on a discarded VM. Owning the VM via `@State` keeps
+    /// it alive across parent re-renders for the lifetime of this
+    /// view's identity.
+    @State private var viewModel: LocationDetailMapViewModel
+
     /// Search-result picker pushed when the user taps the magnifier.
     /// Built lazily because the search view model is per-presentation.
     /// The factory takes the current map coordinates so the
@@ -42,16 +59,28 @@ public struct LocationDetailMapView: View {
     @State private var currentRegion: MKCoordinateRegion
     @State private var searchViewModel: LocationSearchViewModel?
 
+    /// - Parameters:
+    ///   - viewModel: An autoclosure that produces the
+    ///     `LocationDetailMapViewModel`. Evaluated **once**, the
+    ///     first time this view is materialised; subsequent re-inits
+    ///     of the surrounding `View` struct discard the new
+    ///     autoclosure (SwiftUI's `@State` ignores re-supplied
+    ///     `initialValue`s). The autoclosure keeps the call site
+    ///     readable (`viewModel: vm.makeDetailMapViewModel()`).
     public init(
-        viewModel: LocationDetailMapViewModel,
+        viewModel: @autoclosure @escaping () -> LocationDetailMapViewModel,
         searchViewModelFactory: @escaping (Location.Coordinates) -> LocationSearchViewModel,
         onSelect: @escaping (Location.Place) -> Void
     ) {
-        self.viewModel = viewModel
+        // `State(initialValue:)` evaluates its argument once;
+        // subsequent inits of the parent `View` struct re-supply a
+        // fresh `viewModel` autoclosure that is harmlessly ignored.
+        let resolvedViewModel = viewModel()
+        _viewModel = State(initialValue: resolvedViewModel)
         self.searchViewModelFactory = searchViewModelFactory
         self.onSelect = onSelect
         let initialRegion = MKCoordinateRegion(
-            center: viewModel.coordinates.clCoordinate,
+            center: resolvedViewModel.coordinates.clCoordinate,
             latitudinalMeters: 800,
             longitudinalMeters: 800
         )
@@ -159,20 +188,26 @@ public struct LocationDetailMapView: View {
             MapScaleView()
         }
         .onMapCameraChange(frequency: .onEnd) { context in
-            // Three writes per camera idle:
+            // Two writes per camera idle:
             //
             // 1. Push the new coordinates into the view model so the
             //    address card and `canSelect` can update.
             // 2. Stash the region for the custom zoom buttons to
             //    base their span calculations on.
-            // 3. Mirror the new region back into our `cameraPosition`
-            //    `@State`. SwiftUI's `Map(position:)` is bidirectional
-            //    in theory, but in practice keeping the binding fresh
-            //    avoids edge cases where the camera "snaps" if
-            //    `viewModel.cameraNudge` later forces a re-centre.
+            //
+            // Crucially, we do **not** write `cameraPosition = .region(...)`
+            // back here. `Map(position: $cameraPosition)` already mirrors
+            // user-driven camera moves into the binding internally;
+            // overwriting it from inside this callback creates a
+            // self-referential write that — as observed in iOS 17/18 —
+            // can poison the gesture pipeline so subsequent
+            // `onMapCameraChange` callbacks fire with the same stale
+            // region. Bug fixed in C38.1.
             viewModel.setCoordinates(Location.Coordinates(context.region.center))
             currentRegion = context.region
-            cameraPosition = .region(context.region)
+            // Span-half in metres ≈ latDelta * 111_000 / 2.
+            let halfSpanMeters = context.region.span.latitudeDelta * 111_000 / 2
+            viewModel.setViewport(halfSpanMeters: halfSpanMeters)
         }
         .ignoresSafeArea(edges: .top)
     }

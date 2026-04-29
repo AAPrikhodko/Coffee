@@ -192,3 +192,38 @@ final class LocationGeocodingServiceMockTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Live geocoder timeout (C38.1)
+
+/// Regression coverage for C38.1 — a previously unbounded
+/// `CLGeocoder.reverseGeocodeLocation` call could hang the
+/// AddRecord map indefinitely (e.g. when MapKit's GeoServices
+/// daemon was throttled by past failures on the simulator).
+/// `LiveGeocodingService` now races the geocoder against a
+/// deadline; the test asserts the deadline is honoured.
+final class LiveGeocodingServiceTimeoutTests: XCTestCase {
+
+    /// Pathologically short deadline (50ms) must surface as a bounded
+    /// completion regardless of whether `CLGeocoder` cooperates. We
+    /// don't assert success vs failure — either outcome is valid
+    /// (a cached hit could plausibly beat 50ms, though in practice
+    /// the timeout race wins), and both prove the call returned.
+    /// What we DO assert: the call completed in well under the
+    /// default 6s timeout. If this test ever exceeds a couple of
+    /// seconds, the timeout wiring has regressed.
+    func test_reverseGeocode_respectsTimeout() async {
+        let service = Location.LiveGeocodingService(timeout: .milliseconds(50))
+        let start = Date()
+        _ = try? await service.reverseGeocode(
+            coordinates: Location.Coordinates(latitude: 51.5, longitude: -0.12),
+            locale: .current
+        )
+        let elapsed = Date().timeIntervalSince(start)
+        // 1.5s is generous — gives room for CI cold-start jitter
+        // and the first-time CoreLocation stack initialisation.
+        // The actual timeout is 50ms; anything close to that
+        // confirms the fix is wired up. Anything near the default
+        // 6s would mean the race never engaged.
+        XCTAssertLessThan(elapsed, 1.5, "Geocode call exceeded its 50ms timeout — race not honored")
+    }
+}

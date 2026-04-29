@@ -10,21 +10,61 @@ extension Location {
     /// on call-site debouncing (the AddRecord drag-to-pin flow waits
     /// until the user lifts their finger before geocoding) rather than
     /// implementing a queue here.
+    ///
+    /// We also race every request against a hard timeout (default 6s).
+    /// In the simulator and on flaky networks `CLGeocoder` can hang
+    /// indefinitely without throwing; the timeout converts a silent
+    /// hang into an explicit `.networkUnavailable`, so the UI can
+    /// show a retry instead of an eternal "Loading address…".
     public struct LiveGeocodingService: GeocodingService {
 
-        public init() {}
+        /// How long we wait for `CLGeocoder` to reply before giving
+        /// up. 6s matches typical app-level "felt unresponsive"
+        /// thresholds and is comfortably above the ~1–2s a healthy
+        /// Apple geocode usually takes.
+        public static let defaultTimeout: Duration = .seconds(6)
+
+        private let timeout: Duration
+
+        public init(timeout: Duration = LiveGeocodingService.defaultTimeout) {
+            self.timeout = timeout
+        }
 
         public func reverseGeocode(
             coordinates: Coordinates,
             locale: Locale
         ) async throws -> GeocodedAddress {
             let geocoder = CLGeocoder()
+            let timeout = self.timeout
             let placemarks: [CLPlacemark]
             do {
-                placemarks = try await geocoder.reverseGeocodeLocation(
-                    coordinates.clLocation,
-                    preferredLocale: locale
-                )
+                placemarks = try await withThrowingTaskGroup(
+                    of: [CLPlacemark].self
+                ) { group in
+                    group.addTask {
+                        try await geocoder.reverseGeocodeLocation(
+                            coordinates.clLocation,
+                            preferredLocale: locale
+                        )
+                    }
+                    group.addTask {
+                        try await Task.sleep(for: timeout)
+                        // Best-effort cancel of the in-flight CLGeocoder
+                        // request — it's a fire-and-forget hint, the
+                        // network call may still finish a few moments
+                        // later. Doesn't matter: we've already
+                        // committed to the timeout outcome.
+                        geocoder.cancelGeocode()
+                        throw GeocodingError.networkUnavailable
+                    }
+                    guard let first = try await group.next() else {
+                        throw GeocodingError.networkUnavailable
+                    }
+                    group.cancelAll()
+                    return first
+                }
+            } catch let error as GeocodingError {
+                throw error
             } catch {
                 throw Self.mapError(error)
             }

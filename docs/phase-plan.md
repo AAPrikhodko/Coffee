@@ -123,11 +123,12 @@
 
 ---
 
-## Phase 3.5 — Places-first map (C38)
+## Phase 3.5 — Places-first map (C38, C38.1)
 
 **Назначение:** между-фазовая полировка центрального флоу. До C38 карта была утилитарным
-drag-pin'ом; после — визитной карточкой приложения. Закрыта одной сессией перед стартом
-Phase 4.
+drag-pin'ом; после — визитной карточкой приложения. C38.1 — следом, фиксы по итогам
+manual-smoke'а в симуляторе (стабильность VM + таймаут CLGeocoder). Закрыта парой сессий
+перед стартом Phase 4.
 
 **Scope:**
 
@@ -151,6 +152,23 @@ Phase 4.
 - Snap radius = 30m → совпадает с Apple Maps default.
 - Recent places hook → **best-effort** (`try? upsert`); фейл репозитория не
   поллютит уже сохранённую запись.
+
+**C38.1 — постфактум-фиксы по итогам manual-smoke'а:**
+
+- `LocationDetailMapView` владеет VM через `@State` + `@autoclosure` init —
+  `AddRecordView`'s `@Observable` тело-ребилды больше не пересоздают
+  `LocationDetailMapViewModel` на каждом chord'е, address и `isGeocoding` живут
+  один full-screen-сеанс.
+- Убрана обратная запись `cameraPosition = .region(...)` внутри
+  `onMapCameraChange` — известный iOS 17/18 анти-паттерн: травит gesture-pipeline,
+  subsequent callback'и приходят со stale-region.
+- В тот же callback восстановлен пропущенный (в C38) вызов
+  `viewModel.setViewport(halfSpanMeters:)` — POI-layer теперь корректно
+  реагирует на zoom-changes без pan'а.
+- `LiveGeocodingService.reverseGeocode` race'ит против 6s deadline через
+  `withThrowingTaskGroup` — `CLGeocoder` больше не может молча зависнуть
+  (симуляторный throttle / VPN-fail), на таймауте → `.networkUnavailable` +
+  `cancelGeocode()`. Test: `LiveGeocodingServiceTimeoutTests`.
 
 ---
 
