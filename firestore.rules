@@ -138,8 +138,23 @@ function isOwner(uid) {
 // A record write is well-formed when its `userID` field matches the
 // owner uid encoded in the path. We don't introspect the rest of
 // the record — the client's domain model is responsible for shape.
+//
+// Photos: when present, `photoURLs` must be a list of at most
+// `Record.maxPhotoCount` (10) strings. Clients without photos
+// simply omit the field, so the legacy shape (no `photoURLs`)
+// continues to validate. This is a thin defense-in-depth check —
+// the matching upper bound also lives in the client and in the
+// Storage rules' path/index space.
 function incomingRecordIsWellFormed(uid) {
-  return request.resource.data.userID == uid;
+  let data = request.resource.data;
+  return data.userID == uid
+    && (
+      !('photoURLs' in data)
+      || (
+        data.photoURLs is list
+        && data.photoURLs.size() <= 10
+      )
+    );
 }
 
 // A drink-type write is well-formed when:

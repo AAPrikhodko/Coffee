@@ -74,6 +74,81 @@ final class RecordEntityTests: XCTestCase {
         let record = Record.fixture(drinkTypeID: "deprecatedID")
         XCTAssertNil(record.drinkType(in: catalogs))
     }
+
+    // MARK: - Photo URLs (C36)
+
+    func test_init_defaultsPhotoURLsToEmpty() {
+        let record = Record.fixture()
+        XCTAssertEqual(record.photoURLs, [])
+    }
+
+    func test_init_keepsPhotoURLsInOrder() {
+        let urls = [
+            "https://example.com/a.jpg",
+            "https://example.com/b.jpg",
+        ]
+        XCTAssertEqual(Record.fixture(photoURLs: urls).photoURLs, urls)
+    }
+
+    func test_init_dropsBlankPhotoURLs() {
+        let urls = ["https://example.com/a.jpg", "", "   ", "https://example.com/b.jpg"]
+        XCTAssertEqual(
+            Record.fixture(photoURLs: urls).photoURLs,
+            ["https://example.com/a.jpg", "https://example.com/b.jpg"]
+        )
+    }
+
+    func test_init_clampsAtMaxPhotoCount() {
+        let many = (0..<(Record.maxPhotoCount + 5)).map { "https://example.com/\($0).jpg" }
+        XCTAssertEqual(Record.fixture(photoURLs: many).photoURLs.count, Record.maxPhotoCount)
+    }
+
+    func test_codable_photoURLsRoundTrip() throws {
+        let original = Record.fixture(photoURLs: [
+            "https://example.com/a.jpg",
+            "https://example.com/b.jpg",
+        ])
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(Record.self, from: data)
+        XCTAssertEqual(decoded.photoURLs, original.photoURLs)
+    }
+
+    func test_codable_legacyJSONWithoutPhotoURLs_decodesAsEmpty() throws {
+        // Pre-C36 records simply have no `photoURLs` key. The decoder
+        // must funnel through `photoURLs ?? []` so existing data
+        // round-trips with empty arrays rather than throwing.
+        let json = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "userID": "u1",
+          "drinkTypeID": "americano",
+          "drinkSizeID": "ml250",
+          "price": { "amount": 3.5, "currencyCode": "USD" },
+          "date": 700000000,
+          "place": {
+            "id": "22222222-2222-2222-2222-222222222222",
+            "coordinates": { "latitude": 0, "longitude": 0 },
+            "address": "Anywhere",
+            "placeTypeID": "cafe"
+          },
+          "createdAt": 700000000,
+          "updatedAt": 700000000
+        }
+        """.data(using: .utf8)!
+
+        let record = try JSONDecoder().decode(Record.self, from: json)
+        XCTAssertEqual(record.photoURLs, [])
+    }
+
+    func test_replacingPhotos_keepsOtherFields() {
+        let original = Record.fixture(notes: "loved it", photoURLs: [])
+        let stamped = original.replacingPhotos(["https://example.com/a.jpg"])
+
+        XCTAssertEqual(stamped.id, original.id)
+        XCTAssertEqual(stamped.userID, original.userID)
+        XCTAssertEqual(stamped.notes, original.notes)
+        XCTAssertEqual(stamped.photoURLs, ["https://example.com/a.jpg"])
+    }
 }
 
 // MARK: - RecordRepositoryMock

@@ -33,6 +33,10 @@ public final class AddRecordViewModel {
     /// header counter / lock-icon. Stateless today — see
     /// `EntitlementsService` for the StoreKit transition plan.
     private let entitlementsService: EntitlementsService
+    /// Photo upload pipeline (Phase 3 / C36). Used by `submit()` to
+    /// turn `draftPhotos` into Storage URLs before the record hits
+    /// Firestore.
+    private let photoUploadService: PhotoUploadService
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
@@ -105,6 +109,17 @@ public final class AddRecordViewModel {
     /// the one that owns the sheet binding.
     public var paywallBlock: BlockReason?
 
+    /// Photos the user has picked but not yet uploaded. Already-
+    /// resized JPEG bytes — the view layer runs `PhotoProcessor` on
+    /// the picked image before calling `addDraftPhoto(jpegData:)`.
+    public private(set) var draftPhotos: [DraftPhoto] = []
+
+    /// `0`-based index of the photo currently being uploaded inside
+    /// `submit()`. `nil` when not uploading. Drives a "Uploading
+    /// 2 of 3…" indicator on the submit CTA so the user has a clear
+    /// signal during the multi-step save.
+    public private(set) var uploadingPhotoIndex: Int?
+
     // MARK: - Init
 
     /// - Parameters:
@@ -130,6 +145,7 @@ public final class AddRecordViewModel {
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
         entitlementsService: EntitlementsService = FreeEntitlementsService(),
+        photoUploadService: PhotoUploadService = PhotoUploadServiceMock(),
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
@@ -145,6 +161,7 @@ public final class AddRecordViewModel {
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
         self.entitlementsService = entitlementsService
+        self.photoUploadService = photoUploadService
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
@@ -298,6 +315,56 @@ public final class AddRecordViewModel {
 
     public func dismissPaywall() {
         paywallBlock = nil
+    }
+
+    // MARK: - Photos
+
+    /// Per-record photo cap from the entitlements service. Free is
+    /// `1`, Premium is `Record.maxPhotoCount` (10). The view reads
+    /// this to render the "n/N" counter in the photos section.
+    public var photoLimit: Int { entitlementsService.photoLimit() }
+
+    /// Picker `+` hook for the photos section. Symmetric with
+    /// `requestPresentAddCustomSheet(_:)` — at the cap, populates
+    /// `paywallBlock` and returns `false` so the picker can route
+    /// the tap to the paywall sheet instead of the camera/library
+    /// flow.
+    @discardableResult
+    public func requestAddPhoto() -> Bool {
+        switch entitlementsService.canAddPhoto(currentCount: draftPhotos.count) {
+        case .allowed:
+            return true
+        case .blocked(let reason):
+            paywallBlock = reason
+            return false
+        }
+    }
+
+    /// Adds a resized JPEG to the draft. The view runs
+    /// `PhotoProcessor.encodeJPEG` on the picked `UIImage` before
+    /// calling this — keeping the VM `Data`-only means tests can
+    /// exercise the flow without `UIImage`.
+    ///
+    /// Returns `true` on a successful append. Returns `false` when
+    /// the gate blocks (and surfaces the `paywallBlock`); the view
+    /// can display the paywall without re-checking. Defense-in-
+    /// depth — the picker already calls `requestAddPhoto()` before
+    /// invoking the source flow, but this path stays correct even
+    /// if a future Siri / drag-and-drop seam bypasses the picker.
+    @discardableResult
+    public func addDraftPhoto(jpegData: Data) -> Bool {
+        switch entitlementsService.canAddPhoto(currentCount: draftPhotos.count) {
+        case .allowed:
+            draftPhotos.append(DraftPhoto(jpegData: jpegData))
+            return true
+        case .blocked(let reason):
+            paywallBlock = reason
+            return false
+        }
+    }
+
+    public func removeDraftPhoto(id: UUID) {
+        draftPhotos.removeAll { $0.id == id }
     }
 
     // MARK: - Catalog accessors
@@ -774,26 +841,63 @@ public final class AddRecordViewModel {
 
     // MARK: - Intents — submission
 
-    /// Validates the draft, persists it via `RecordRepository`, then
+    /// Validates the draft, uploads any draft photos to Storage,
+    /// persists the resulting record via `RecordRepository`, then
     /// invokes `onSubmitted`. Errors are translated through
     /// `AddRecordError` so the View can surface them to the user.
+    ///
+    /// Upload phase
+    /// ------------
+    ///
+    /// We chose lazy uploads (D4 of the Phase 3 kickoff): photos
+    /// live as in-memory JPEG bytes until submit, then upload
+    /// serially before the Firestore write. Sequential — not
+    /// parallel — keeps the progress UX simple ("Uploading 2 of 3…")
+    /// and trades a few seconds of wall clock against significantly
+    /// fewer race conditions to reason about. On any single upload
+    /// failure we roll back the previously-uploaded blobs so a
+    /// retry produces a clean state; the few seconds of cost we pay
+    /// here are dwarfed by the daily savings of not having an
+    /// orphan-cleanup job racing the user's next submit.
     public func submit() async {
         let now = clock()
         guard draft.isValid(now: now) else {
             topLevelError = .invalidDraft
             return
         }
-        guard let record = draft.build(userID: userID, now: now) else {
+        guard let baseRecord = draft.build(userID: userID, now: now) else {
             topLevelError = .invalidDraft
             return
         }
 
         isSubmitting = true
         topLevelError = nil
-        defer { isSubmitting = false }
+        defer {
+            isSubmitting = false
+            uploadingPhotoIndex = nil
+        }
+
+        // Upload photos before the Firestore write. We need the
+        // record id (already settled inside `baseRecord`) to be the
+        // same one the storage paths key off — Storage rules expect
+        // `/users/{uid}/records/{recordID}/photo_{n}.jpg`, and the
+        // record's `photoURLs` array must reference exactly those
+        // paths.
+        let uploadedURLs: [String]
+        do {
+            uploadedURLs = try await uploadDraftPhotos(forRecordID: baseRecord.id)
+        } catch let error as PhotoUploadError {
+            topLevelError = AddRecordError(photoUploadError: error)
+            return
+        } catch {
+            topLevelError = .underlying(String(describing: error))
+            return
+        }
+
+        let finalRecord = uploadedURLs.isEmpty ? baseRecord : baseRecord.replacingPhotos(uploadedURLs)
 
         do {
-            let saved = try await recordRepository.create(record)
+            let saved = try await recordRepository.create(finalRecord)
             savedRecord = saved
             onSubmitted?(saved)
         } catch let error as RecordRepositoryError {
@@ -801,6 +905,38 @@ public final class AddRecordViewModel {
         } catch {
             topLevelError = .underlying(String(describing: error))
         }
+    }
+
+    /// Uploads all `draftPhotos` for the given record id. Returns the
+    /// list of public download URLs in the same order as the source
+    /// array. On any single failure rolls back already-uploaded
+    /// blobs and re-throws so `submit()` aborts cleanly.
+    private func uploadDraftPhotos(forRecordID recordID: UUID) async throws -> [String] {
+        guard !draftPhotos.isEmpty else { return [] }
+
+        var uploaded: [URL] = []
+        for (index, photo) in draftPhotos.enumerated() {
+            uploadingPhotoIndex = index
+            do {
+                let url = try await photoUploadService.upload(
+                    jpegData: photo.jpegData,
+                    userID: userID,
+                    recordID: recordID,
+                    index: index
+                )
+                uploaded.append(url)
+            } catch {
+                // Best-effort rollback — failures here are silent
+                // because the user is already seeing an upload
+                // error and the leftovers (if any) become orphans
+                // that the C37 cleanup function reaps.
+                for url in uploaded {
+                    try? await photoUploadService.delete(url: url)
+                }
+                throw error
+            }
+        }
+        return uploaded.map(\.absoluteString)
     }
 }
 
@@ -824,6 +960,10 @@ public enum AddRecordError: Error, Equatable, Sendable {
     /// the write yet. The repository layer keeps the local mutation
     /// queued, so a retry once the network returns will succeed.
     case offline
+    /// Photo upload failed mid-submit. The record was NOT persisted —
+    /// any photos that did upload before the failure were rolled
+    /// back. The user can retry submit safely.
+    case photoUploadFailed(reason: PhotoUploadFailureReason)
     /// Anything else (decode failure, transient backend issue).
     case underlying(String)
 
@@ -841,6 +981,30 @@ public enum AddRecordError: Error, Equatable, Sendable {
             self = .underlying(String(describing: underlying))
         }
     }
+
+    init(photoUploadError: PhotoUploadError) {
+        switch photoUploadError {
+        case .permissionDenied:
+            self = .photoUploadFailed(reason: .permissionDenied)
+        case .offline:
+            self = .photoUploadFailed(reason: .offline)
+        case .sizeExceeded:
+            self = .photoUploadFailed(reason: .sizeExceeded)
+        case .underlying(let detail):
+            self = .photoUploadFailed(reason: .other(detail))
+        }
+    }
+}
+
+/// Sub-reason carried by `AddRecordError.photoUploadFailed`. Splitting
+/// this off keeps the top-level enum compact and lets the View
+/// translate each reason to a tailored message (offline vs permission
+/// vs unknown).
+public enum PhotoUploadFailureReason: Equatable, Sendable {
+    case permissionDenied
+    case offline
+    case sizeExceeded
+    case other(String)
 }
 
 // MARK: - AddCustomDrinkTypeError

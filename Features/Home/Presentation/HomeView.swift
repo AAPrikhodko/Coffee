@@ -504,6 +504,11 @@ private struct HomeRecordRow: View {
 
             Spacer(minLength: AppSpacing.sm)
 
+            if let firstPhotoURL {
+                photoThumb(firstPhotoURL)
+                    .frame(width: 32, height: 32)
+            }
+
             Text(record.price.formatted())
                 .font(.app.body.weight(.medium))
                 .foregroundStyle(Color.app.textPrimary)
@@ -511,6 +516,45 @@ private struct HomeRecordRow: View {
         .padding(.horizontal, AppSpacing.lg)
         .padding(.vertical, AppSpacing.md)
         .frame(minHeight: 64)
+    }
+
+    /// First valid URL from `record.photoURLs`, or `nil` when the
+    /// record carries no photos / only malformed entries. We resolve
+    /// once per body evaluation and pass the URL down to the thumb,
+    /// so the SwiftUI view tree stays stable when the array is empty.
+    private var firstPhotoURL: URL? {
+        record.photoURLs
+            .lazy
+            .compactMap { URL(string: $0) }
+            .first
+    }
+
+    /// Trailing photo indicator. We use `AsyncImage` so the SDK
+    /// handles caching and progressive load; on failure we render
+    /// a small placeholder rather than disappearing — the absence
+    /// of the thumb would tell the user "no photo" when actually
+    /// there is one and the load just hasn't returned yet.
+    @ViewBuilder
+    private func photoThumb(_ url: URL) -> some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image
+                    .resizable()
+                    .scaledToFill()
+            case .empty:
+                Rectangle().fill(Color.app.surfaceRaised)
+            case .failure:
+                Image(systemName: "photo")
+                    .foregroundStyle(Color.app.textTertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.app.surfaceRaised)
+            @unknown default:
+                Rectangle().fill(Color.app.surfaceRaised)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -715,7 +759,8 @@ private enum HomePreviewFixtures {
             currentLocationProvider: container.currentLocationProvider,
             placeSearchService: container.placeSearchService,
             fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.124),
-            entitlementsService: container.entitlementsService
+            entitlementsService: container.entitlementsService,
+            photoUploadService: container.photoUploadService
         )
     }
 }

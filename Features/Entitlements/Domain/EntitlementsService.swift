@@ -17,6 +17,11 @@ public enum BlockReason: Equatable, Sendable {
     /// when this case is emitted — `current` is included so analytics
     /// can distinguish "exactly at limit" from "stale state retried".
     case customLimitReached(kind: CustomEntityKind, limit: Int, current: Int)
+
+    /// User hit the per-record photo cap. Free is `1`, Premium is
+    /// `Record.maxPhotoCount` (10) — see `EntitlementsService` impls.
+    /// Same `current >= limit` invariant as `customLimitReached`.
+    case photoLimitReached(limit: Int, current: Int)
 }
 
 // MARK: - Check result
@@ -68,6 +73,18 @@ public protocol EntitlementsService: Sendable {
     /// because the picker's `+` button calls them on the main
     /// actor in response to a tap.
     func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck
+
+    /// Cap on photos a user can attach to a single record. Free is
+    /// `1`, Premium is `Record.maxPhotoCount` (10). We pin Premium
+    /// to a finite cap rather than `nil` so Storage rules and the
+    /// picker UI both have a deterministic upper bound to enforce —
+    /// the cap can be lifted in one place when product reasons exist.
+    func photoLimit() -> Int
+
+    /// Single seam called by `AddRecordViewModel` before adding
+    /// another photo to the draft and by the photos picker `+`
+    /// before kicking off camera / library flow.
+    func canAddPhoto(currentCount: Int) -> EntitlementCheck
 }
 
 // MARK: - Free
@@ -104,6 +121,21 @@ public struct FreeEntitlementsService: EntitlementsService {
         }
         return .allowed
     }
+
+    /// Free users get exactly one photo per record — that's the
+    /// upgrade hook for C36. The constant is fixed at the type level
+    /// so the paywall copy and the picker counter never disagree.
+    public static let photoLimit: Int = 1
+
+    public func photoLimit() -> Int { Self.photoLimit }
+
+    public func canAddPhoto(currentCount: Int) -> EntitlementCheck {
+        let limit = Self.photoLimit
+        if currentCount >= limit {
+            return .blocked(.photoLimitReached(limit: limit, current: currentCount))
+        }
+        return .allowed
+    }
 }
 
 // MARK: - Premium
@@ -126,5 +158,19 @@ public struct PremiumEntitlementsService: EntitlementsService {
 
     public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
         .allowed
+    }
+
+    /// Premium photo cap. Pinned to `Record.maxPhotoCount` so the
+    /// schema-level ceiling and the per-tier limit travel together —
+    /// raising one without the other would let Premium UI accept
+    /// uploads the Storage rules then reject.
+    public func photoLimit() -> Int { Record.maxPhotoCount }
+
+    public func canAddPhoto(currentCount: Int) -> EntitlementCheck {
+        let limit = Record.maxPhotoCount
+        if currentCount >= limit {
+            return .blocked(.photoLimitReached(limit: limit, current: currentCount))
+        }
+        return .allowed
     }
 }

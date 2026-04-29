@@ -56,7 +56,8 @@ public final class RecordRepositoryMock: RecordRepository, @unchecked Sendable {
             rating: record.rating,
             notes: record.notes,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            photoURLs: record.photoURLs
         )
         return mutate { storage in
             storage[stamped.id] = stamped
@@ -81,7 +82,8 @@ public final class RecordRepositoryMock: RecordRepository, @unchecked Sendable {
                 rating: record.rating,
                 notes: record.notes,
                 createdAt: existing.createdAt,
-                updatedAt: now
+                updatedAt: now,
+                photoURLs: record.photoURLs
             )
             storage[stamped.id] = stamped
             return stamped
@@ -204,7 +206,8 @@ extension Record {
         rating: Int? = 5,
         notes: String? = nil,
         createdAt: Date = Date(timeIntervalSince1970: 1_700_000_000),
-        updatedAt: Date = Date(timeIntervalSince1970: 1_700_000_000)
+        updatedAt: Date = Date(timeIntervalSince1970: 1_700_000_000),
+        photoURLs: [String] = []
     ) -> Record {
         Record(
             id: id,
@@ -217,7 +220,8 @@ extension Record {
             rating: rating,
             notes: notes,
             createdAt: createdAt,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            photoURLs: photoURLs
         )
     }
 }

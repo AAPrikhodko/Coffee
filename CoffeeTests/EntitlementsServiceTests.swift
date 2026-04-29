@@ -93,4 +93,44 @@ final class EntitlementsServiceTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Photos (C36)
+
+    func test_free_photoLimitIsOne() {
+        XCTAssertEqual(FreeEntitlementsService().photoLimit(), 1)
+    }
+
+    func test_free_canAddPhoto_allowsBelowLimit() {
+        XCTAssertEqual(FreeEntitlementsService().canAddPhoto(currentCount: 0), .allowed)
+    }
+
+    func test_free_canAddPhoto_blocksAtLimit() {
+        let service = FreeEntitlementsService()
+        XCTAssertEqual(
+            service.canAddPhoto(currentCount: 1),
+            .blocked(.photoLimitReached(limit: 1, current: 1))
+        )
+    }
+
+    func test_premium_photoLimitIsMaxPhotoCount() {
+        XCTAssertEqual(
+            PremiumEntitlementsService().photoLimit(),
+            Record.maxPhotoCount
+        )
+    }
+
+    func test_premium_canAddPhoto_allowsBelowLimit() {
+        let service = PremiumEntitlementsService()
+        for count in 0..<Record.maxPhotoCount {
+            XCTAssertEqual(service.canAddPhoto(currentCount: count), .allowed, "count \(count)")
+        }
+    }
+
+    func test_premium_canAddPhoto_blocksAtMax() {
+        let service = PremiumEntitlementsService()
+        XCTAssertEqual(
+            service.canAddPhoto(currentCount: Record.maxPhotoCount),
+            .blocked(.photoLimitReached(limit: Record.maxPhotoCount, current: Record.maxPhotoCount))
+        )
+    }
 }

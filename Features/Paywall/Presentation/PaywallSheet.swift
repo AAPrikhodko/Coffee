@@ -85,26 +85,34 @@ struct PaywallSheet: View {
 
     // MARK: - Context banner
 
-    @ViewBuilder
     private func contextBanner(for block: BlockReason) -> some View {
+        HStack(spacing: AppSpacing.sm) {
+            Image(systemName: "lock.fill")
+                .foregroundStyle(Color.app.brandPrimary)
+                .accessibilityHidden(true)
+            Text(Self.contextCopy(for: block))
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.app.brandPrimary.opacity(0.08))
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Context-banner copy for each `BlockReason`. Centralised here
+    /// so a future case lands in exactly one place rather than
+    /// scattering through the body's `@ViewBuilder` switch.
+    private static func contextCopy(for block: BlockReason) -> LocalizedStringKey {
         switch block {
         case .customLimitReached(let kind, let limit, let current):
-            HStack(spacing: AppSpacing.sm) {
-                Image(systemName: "lock.fill")
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .accessibilityHidden(true)
-                Text(kind.localizedLimitReached(current: current, limit: limit))
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.sm)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.app.brandPrimary.opacity(0.08))
-            )
-            .accessibilityElement(children: .combine)
+            return kind.localizedLimitReached(current: current, limit: limit)
+        case .photoLimitReached(let limit, let current):
+            return "paywall.context.limit.photos \(current) \(limit)"
         }
     }
 

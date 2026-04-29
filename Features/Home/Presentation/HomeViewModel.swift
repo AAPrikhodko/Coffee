@@ -336,6 +336,7 @@ public final class HomeViewModel {
             userDrinkSizeRepository: userDrinkSizeRepository,
             userPlaceTypeRepository: userPlaceTypeRepository,
             entitlementsService: services.entitlementsService,
+            photoUploadService: services.photoUploadService,
             geocodingService: services.geocodingService,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,
@@ -399,18 +400,25 @@ public struct HomeAddRecordServices: Sendable {
     /// test that builds the home VM to know about entitlements,
     /// which they don't otherwise care about.
     public let entitlementsService: EntitlementsService
+    /// Photo upload pipeline (Phase 3 / C36). Same threading
+    /// rationale as `entitlementsService` — keeping it inside this
+    /// bundle means previews / tests that don't touch photos never
+    /// have to know it exists.
+    public let photoUploadService: PhotoUploadService
 
     public init(
         geocodingService: Location.GeocodingService,
         currentLocationProvider: Location.CurrentLocationProvider,
         placeSearchService: Location.PlaceSearchService,
         fallbackCoordinates: Location.Coordinates,
-        entitlementsService: EntitlementsService
+        entitlementsService: EntitlementsService,
+        photoUploadService: PhotoUploadService
     ) {
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
         self.fallbackCoordinates = fallbackCoordinates
         self.entitlementsService = entitlementsService
+        self.photoUploadService = photoUploadService
     }
 }

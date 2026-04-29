@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Allow Coffee to use the camera so you can attach photos to your records.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Allow Coffee to access your photo library so you can attach photos to your records.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

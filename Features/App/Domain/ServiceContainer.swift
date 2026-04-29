@@ -54,6 +54,11 @@ public final class ServiceContainer {
     /// sites (picker counter, AddRecord gate, PaywallSheet) won't
     /// have to change.
     public let entitlementsService: EntitlementsService
+    /// Photo upload pipeline (Phase 3 / C36). Live binding writes to
+    /// Firebase Storage at `/users/{uid}/records/{recordID}/photo_n.jpg`;
+    /// preview/test bindings use the in-memory mock so previews show
+    /// thumbnails without touching the network.
+    public let photoUploadService: PhotoUploadService
 
     // MARK: - Init
 
@@ -74,7 +79,8 @@ public final class ServiceContainer {
         userDrinkTypeRepository: UserDrinkTypeRepository,
         userDrinkSizeRepository: UserDrinkSizeRepository,
         userPlaceTypeRepository: UserPlaceTypeRepository,
-        entitlementsService: EntitlementsService
+        entitlementsService: EntitlementsService,
+        photoUploadService: PhotoUploadService
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -93,6 +99,7 @@ public final class ServiceContainer {
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
         self.entitlementsService = entitlementsService
+        self.photoUploadService = photoUploadService
     }
 
     // MARK: - Factories
@@ -135,7 +142,8 @@ public final class ServiceContainer {
             // a debug-only Premium override — keeps the App Store
             // build bit-identical to what we test daily, and the
             // paywall path always exercised.
-            entitlementsService: FreeEntitlementsService()
+            entitlementsService: FreeEntitlementsService(),
+            photoUploadService: LiveStoragePhotoUploadService()
         )
     }
 
@@ -160,7 +168,8 @@ public final class ServiceContainer {
             userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
             userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
             userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
-            entitlementsService: FreeEntitlementsService()
+            entitlementsService: FreeEntitlementsService(),
+            photoUploadService: PhotoUploadServiceMock()
         )
     }
     #endif

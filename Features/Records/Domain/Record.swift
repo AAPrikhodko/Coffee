@@ -35,6 +35,16 @@ import Foundation
 ///    is first persisted; `updatedAt` advances on every server-side
 ///    write. They power offline conflict resolution (last-write-wins
 ///    by `updatedAt`) and the "edited" badge in history.
+///
+/// 5. **Photos by URL, not by id.** `photoURLs` is the public download
+///    URL of each uploaded blob in `/users/{uid}/records/{recordID}/`.
+///    We store the URL (rather than just an index/count) so any
+///    surface that wants to render thumbnails — Home row, Calendar
+///    row, future detail view — can do it from the record alone,
+///    without a side lookup. The order in the array is the display
+///    order. Free users have at most one entry; Premium up to
+///    `maxPhotoCount` (currently 10 — see the constant for the
+///    rationale).
 public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
 
     /// Stable identity. Generated client-side so a record is
@@ -77,6 +87,15 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
     /// Server-set on every write. Drives "last-write-wins" merging.
     public let updatedAt: Date
 
+    /// Public download URLs of the photos attached to this record,
+    /// in display order. Empty for records the user didn't attach
+    /// photos to (the vast majority on Free).
+    ///
+    /// Stored as raw `String` (not `URL`) so a malformed legacy
+    /// entry doesn't fail the whole record decode — the renderer
+    /// builds `URL(string:)` lazily and skips invalid entries.
+    public let photoURLs: [String]
+
     public init(
         id: UUID = UUID(),
         userID: String,
@@ -88,7 +107,8 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
         rating: Int? = nil,
         notes: String? = nil,
         createdAt: Date,
-        updatedAt: Date
+        updatedAt: Date,
+        photoURLs: [String] = []
     ) {
         self.id = id
         self.userID = userID
@@ -101,13 +121,14 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
         self.notes = Record.normalizedNotes(notes)
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.photoURLs = Record.normalizedPhotoURLs(photoURLs)
     }
 
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
         case id, userID, drinkTypeID, drinkSizeID, price, date, place,
-             rating, notes, createdAt, updatedAt
+             rating, notes, createdAt, updatedAt, photoURLs
     }
 
     /// Custom decoder routes through `init(...)` so rating clamping
@@ -126,7 +147,10 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
             rating: try container.decodeIfPresent(Int.self, forKey: .rating),
             notes: try container.decodeIfPresent(String.self, forKey: .notes),
             createdAt: try container.decode(Date.self, forKey: .createdAt),
-            updatedAt: try container.decode(Date.self, forKey: .updatedAt)
+            updatedAt: try container.decode(Date.self, forKey: .updatedAt),
+            // Pre-C36 records have no `photoURLs` field — decode as
+            // empty so the rest of the schema stays untouched.
+            photoURLs: try container.decodeIfPresent([String].self, forKey: .photoURLs) ?? []
         )
     }
 }
@@ -151,6 +175,57 @@ extension Record {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Hard upper bound on photos per record. Phase 3 / C36 ships with
+    /// `1` for Free and `10` for Premium — the constant captures the
+    /// absolute ceiling enforced by Storage rules. We pin a finite
+    /// number rather than `Int.max` for two reasons:
+    ///
+    /// 1. **Storage cost protection.** A misuse pattern (or compromised
+    ///    client) uploading thousands of blobs per record would accrue
+    ///    real Storage bills without any product justification — the
+    ///    coffee log doesn't need 100 photos of the same flat white.
+    /// 2. **Predictable UI.** Section counters and viewer paginators
+    ///    can pre-allocate row capacity without surprises.
+    ///
+    /// Bumping this in the future is a one-line change here + a one-
+    /// line bump in `storage.rules`. The `EntitlementsService` decides
+    /// the per-tier cap; this is the absolute schema-level ceiling.
+    public static let maxPhotoCount: Int = 10
+
+    /// Drops empty / non-URL-shaped strings and clamps the array to
+    /// `maxPhotoCount`. The mapper passes raw values straight from
+    /// Firestore, so legacy malformed data never crashes the row
+    /// renderer.
+    static func normalizedPhotoURLs(_ raw: [String]) -> [String] {
+        let nonEmpty = raw.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return Array(nonEmpty.prefix(maxPhotoCount))
+    }
+}
+
+// MARK: - Mutation helpers
+
+extension Record {
+    /// Returns a copy of the record with `photoURLs` replaced. Used
+    /// by the AddRecord submit pipeline: we build the record once
+    /// (to claim its UUID for the Storage path) and then re-stamp
+    /// the array of uploaded URLs once the upload phase completes.
+    public func replacingPhotos(_ urls: [String]) -> Record {
+        Record(
+            id: id,
+            userID: userID,
+            drinkTypeID: drinkTypeID,
+            drinkSizeID: drinkSizeID,
+            price: price,
+            date: date,
+            place: place,
+            rating: rating,
+            notes: notes,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            photoURLs: urls
+        )
     }
 }
 

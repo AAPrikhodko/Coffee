@@ -47,6 +47,7 @@ import FirebaseFirestore
 ///   notes:         "loved it"           (optional)
 ///   createdAt:     Timestamp
 ///   updatedAt:     Timestamp
+///   photoURLs:     ["https://..."]      (optional, [] when omitted)
 /// }
 /// ```
 ///
@@ -89,6 +90,7 @@ public struct RecordFirestoreMapper: Sendable {
         public static let notes         = "notes"
         public static let createdAt     = "createdAt"
         public static let updatedAt     = "updatedAt"
+        public static let photoURLs     = "photoURLs"
     }
 
     public enum PlaceKey {
@@ -121,6 +123,10 @@ public struct RecordFirestoreMapper: Sendable {
         ]
         if let rating = record.rating { dict[FieldKey.rating] = rating }
         if let notes = record.notes { dict[FieldKey.notes] = notes }
+        // Only emit `photoURLs` when there's at least one — keeps
+        // the on-the-wire shape of pre-C36 records unchanged for
+        // any record that has no photos (the vast majority on Free).
+        if !record.photoURLs.isEmpty { dict[FieldKey.photoURLs] = record.photoURLs }
         return dict
     }
 
@@ -179,6 +185,11 @@ public struct RecordFirestoreMapper: Sendable {
         let updatedAt = try Self.requireDate(data, key: FieldKey.updatedAt)
         let rating = data[FieldKey.rating] as? Int
         let notes = data[FieldKey.notes] as? String
+        // Pre-C36 records simply lack the field — `[]` is the right
+        // backwards-compatible default. We also tolerate Firestore's
+        // older `[Any]` boxing by filtering to strings, so a stray
+        // bad entry never blocks the whole record decode.
+        let photoURLs: [String] = (data[FieldKey.photoURLs] as? [Any])?.compactMap { $0 as? String } ?? []
 
         return Record(
             id: recordID,
@@ -191,7 +202,8 @@ public struct RecordFirestoreMapper: Sendable {
             rating: rating,
             notes: notes,
             createdAt: createdAt,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            photoURLs: photoURLs
         )
     }
 

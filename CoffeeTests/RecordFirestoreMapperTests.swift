@@ -59,6 +59,44 @@ final class RecordFirestoreMapperEncodeTests: XCTestCase {
         XCTAssertEqual(geo.longitude, -0.12, accuracy: 1e-9)
     }
 
+    // MARK: - Photo URLs (C36)
+
+    func test_encode_omitsPhotoURLsWhenEmpty() {
+        let record = Record.fixture(photoURLs: [])
+        let dict = mapper.encode(record)
+        XCTAssertNil(dict["photoURLs"], "Empty array stays out of the wire payload (legacy-shape parity)")
+    }
+
+    func test_encode_writesPhotoURLsWhenPresent() {
+        let urls = ["https://example.com/a.jpg", "https://example.com/b.jpg"]
+        let record = Record.fixture(photoURLs: urls)
+        let dict = mapper.encode(record)
+        XCTAssertEqual(dict["photoURLs"] as? [String], urls)
+    }
+
+    func test_decode_legacyDocumentWithoutPhotoURLs_yieldsEmpty() throws {
+        let record = Record.fixture(photoURLs: [])
+        var dict = mapper.encode(record)
+        dict.removeValue(forKey: "photoURLs")
+        let decoded = try mapper.decode(dict, id: record.id.uuidString)
+        XCTAssertEqual(decoded.photoURLs, [])
+    }
+
+    func test_decode_filtersNonStringEntriesInPhotoURLs() throws {
+        let record = Record.fixture()
+        var dict = mapper.encode(record)
+        dict["photoURLs"] = [
+            "https://example.com/a.jpg",
+            42,
+            "https://example.com/b.jpg",
+        ] as [Any]
+        let decoded = try mapper.decode(dict, id: record.id.uuidString)
+        XCTAssertEqual(
+            decoded.photoURLs,
+            ["https://example.com/a.jpg", "https://example.com/b.jpg"]
+        )
+    }
+
     func test_encode_omitsOptionalFieldsWhenNil() {
         let place = Location.Place(
             id: UUID(),

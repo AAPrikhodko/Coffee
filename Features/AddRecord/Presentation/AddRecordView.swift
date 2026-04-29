@@ -44,6 +44,7 @@ public struct AddRecordView: View {
                 priceSection
                 dateSection
                 placeSection
+                AddRecordPhotosSection(viewModel: viewModel)
                 optionalSection
                 if let topLevelError = viewModel.topLevelError {
                     errorSection(topLevelError)
@@ -57,6 +58,18 @@ public struct AddRecordView: View {
             .sheet(isPresented: $isPriceSheetPresented) {
                 AddRecordPriceInputSheet(viewModel: viewModel)
             }
+            // Photo-cap paywall lives on the form (not the photos
+            // section) because `.sheet` modifiers higher in the
+            // hierarchy compose more reliably than ones nested
+            // inside a `Section`. The picker-side custom-entity
+            // paywalls (C35) are scoped to their own pickers — no
+            // collision with this one because they're on different
+            // navigation stacks.
+            .sheet(isPresented: photoPaywallBinding) {
+                PaywallSheet(block: viewModel.paywallBlock) {
+                    viewModel.dismissPaywall()
+                }
+            }
             .onChange(of: viewModel.savedRecord) { _, saved in
                 if saved != nil { dismiss() }
             }
@@ -68,6 +81,21 @@ public struct AddRecordView: View {
                 await viewModel.start()
             }
         }
+    }
+
+    /// Drives the photo-paywall sheet. We bind on the photo case of
+    /// `BlockReason` only — custom-entity paywalls (C35) live on
+    /// the picker views and don't bubble up here.
+    private var photoPaywallBinding: Binding<Bool> {
+        Binding(
+            get: {
+                guard case .photoLimitReached = viewModel.paywallBlock else { return false }
+                return true
+            },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissPaywall() }
+            }
+        )
     }
 
     // MARK: - Toolbar
@@ -312,10 +340,17 @@ public struct AddRecordView: View {
 private extension AddRecordError {
     var localizedMessageKey: LocalizedStringKey {
         switch self {
-        case .invalidDraft:     return "addRecord.error.invalidDraft"
-        case .permissionDenied: return "addRecord.error.permissionDenied"
-        case .offline:          return "addRecord.error.offline"
-        case .underlying:       return "addRecord.error.unknown"
+        case .invalidDraft:                 return "addRecord.error.invalidDraft"
+        case .permissionDenied:             return "addRecord.error.permissionDenied"
+        case .offline:                      return "addRecord.error.offline"
+        case .photoUploadFailed(let reason):
+            switch reason {
+            case .permissionDenied:         return "addRecord.error.photoUpload.permissionDenied"
+            case .offline:                  return "addRecord.error.photoUpload.offline"
+            case .sizeExceeded:             return "addRecord.error.photoUpload.sizeExceeded"
+            case .other:                    return "addRecord.error.photoUpload.unknown"
+            }
+        case .underlying:                   return "addRecord.error.unknown"
         }
     }
 }
