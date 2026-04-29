@@ -23,3 +23,7 @@ import { initializeApp } from "firebase-admin/app";
 initializeApp();
 
 export { fxRefresh } from "./fx/refresh.js";
+export {
+  recordDeleted,
+  storagePhotoOrphanReaper,
+} from "./photos/cleanup.js";

@@ -131,6 +131,40 @@ ship.
 
 ---
 
+## Production functions
+
+| Function | Trigger | Schedule / event | Purpose |
+|---|---|---|---|
+| `fxRefresh` | Cloud Scheduler | Daily, 16:00 UTC | Pulls Frankfurter rates and writes `/fx/{date}`. |
+| `recordDeleted` | Firestore | `onDocumentDeleted` of `/users/{uid}/records/{recordID}` | Lists `users/{uid}/records/{recordID}/` in Storage and deletes every blob. Idempotent — re-fires on a tombstone are no-ops. |
+| `storagePhotoOrphanReaper` | Cloud Scheduler | Daily, 03:00 UTC | Walks `users/` in Storage, groups blobs by `(uid, recordID)`, deletes those whose Firestore parent doc is gone. Compensates for client-side rollbacks that didn't reach `delete()`. |
+
+### Photo cleanup design notes
+
+`recordDeleted` deliberately does **not** parse `photoURLs` from
+the deleted document. It lists the prefix instead so it picks up:
+
+- photos that uploaded successfully but never made it into the
+  record (eg. a `submit()` that crashed between upload and the
+  Firestore write);
+- inconsistent state from earlier client bugs;
+- photos uploaded by future code paths that the deleted doc's
+  schema never mentioned.
+
+`storagePhotoOrphanReaper` is the safety net. The reactive trigger
+covers 99% of cleanup; the reaper handles the residual cases:
+
+- submit-rollback paths whose `delete(url:)` itself failed and got
+  swallowed by the client;
+- account deletion paths that don't iterate records;
+- manual data corrections / migrations done in the console.
+
+`retryCount: 0` on the reaper because the function is idempotent
+and runs again every day anyway — retrying a one-off failure
+would double the daily list-bucket cost without any benefit.
+
+---
+
 ## Environment variables / secrets
 
 Stored via `firebase functions:secrets:set <NAME>`, retrieved at
