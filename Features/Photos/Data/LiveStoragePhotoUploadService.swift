@@ -1,5 +1,6 @@
 import Foundation
 import FirebaseStorage
+import os
 
 /// Production `PhotoUploadService` backed by Firebase Storage.
 ///
@@ -22,6 +23,11 @@ import FirebaseStorage
 /// reason as `FirestoreFXService` — the SDK isn't formally annotated
 /// `Sendable` but is safe to share across actor boundaries.
 public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked Sendable {
+
+    private static let log = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "Coffee",
+        category: "LiveStoragePhotoUpload"
+    )
 
     // MARK: - Dependencies
 
@@ -62,12 +68,14 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
             // observable progress block into structured concurrency.
             _ = try await ref.putDataAsync(jpegData, metadata: metadata)
         } catch {
+            Self.logFailure(error, path: path, phase: "putData")
             throw Self.translate(error)
         }
 
         do {
             return try await ref.downloadURL()
         } catch {
+            Self.logFailure(error, path: path, phase: "downloadURL")
             throw Self.translate(error)
         }
     }
@@ -83,6 +91,7 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
         do {
             try await ref.delete()
         } catch {
+            Self.logFailure(error, path: url.absoluteString, phase: "delete")
             throw Self.translate(error)
         }
     }
@@ -95,9 +104,10 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
     /// — that keeps log forensics workable while production stays
     /// `Sendable`-clean.
     private static func translate(_ error: Error) -> PhotoUploadError {
-        let ns = error as NSError
+        let ns = rootNSError(for: error)
         guard ns.domain == StorageErrorDomain else {
-            return .underlying(String(describing: error))
+            if let offline = mapURLError(ns) { return offline }
+            return .underlying(ns.localizedDescription)
         }
         // `StorageErrorCode` mirrors the server-side reason. We only
         // map the cases we'd surface differently in copy — everything
@@ -111,7 +121,42 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
         case StorageErrorCode.quotaExceeded.rawValue:
             return .sizeExceeded(maxBytes: PhotoProcessor.maxJPEGBytes)
         default:
-            return .underlying(String(describing: error))
+            return .underlying(ns.localizedDescription)
         }
+    }
+
+    /// Firebase often nests the real failure under `NSUnderlyingErrorKey`.
+    private static func rootNSError(for error: Error, depth: Int = 0) -> NSError {
+        let ns = error as NSError
+        guard depth < 5,
+              let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error else {
+            return ns
+        }
+        return rootNSError(for: underlying, depth: depth + 1)
+    }
+
+    private static func mapURLError(_ ns: NSError) -> PhotoUploadError? {
+        guard ns.domain == NSURLErrorDomain else { return nil }
+        switch ns.code {
+        case NSURLErrorNotConnectedToInternet,
+             NSURLErrorNetworkConnectionLost,
+             NSURLErrorDataNotAllowed,
+             NSURLErrorCannotFindHost,
+             NSURLErrorCannotConnectToHost,
+             NSURLErrorDNSLookupFailed,
+             NSURLErrorTimedOut,
+             NSURLErrorInternationalRoamingOff,
+             NSURLErrorCallIsActive:
+            return .offline
+        default:
+            return nil
+        }
+    }
+
+    private static func logFailure(_ error: Error, path: String, phase: String) {
+        let ns = rootNSError(for: error)
+        log.error(
+            "Storage \(phase, privacy: .public) failed domain=\(ns.domain, privacy: .public) code=\(ns.code, privacy: .public) path=\(path, privacy: .public) — \(ns.localizedDescription, privacy: .public)"
+        )
     }
 }

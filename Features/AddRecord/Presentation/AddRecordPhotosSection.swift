@@ -90,7 +90,13 @@ struct AddRecordPhotosSection: View {
             }
             #endif
             Button("addRecord.photos.source.library") {
-                isPhotosPickerPresented = true
+                // Presenting `PhotosPicker` in the same turn as the
+                // confirmation-dialog dismiss reliably cancels the first
+                // sheet on iOS — defer to the next run loop (same pattern
+                // as HomeView's AddRecord sheet race; see phase-status C38).
+                DispatchQueue.main.async {
+                    isPhotosPickerPresented = true
+                }
             }
             Button("addRecord.photos.source.cancel", role: .cancel) {}
         }
