@@ -41,6 +41,12 @@ struct AddRecordPhotosSection: View {
     /// Source-picker confirmation dialog. Driven from the `+` button.
     @State private var isSourceDialogPresented: Bool = false
 
+    /// Set when the user chooses the library; we only present
+    /// `PhotosPicker` after `confirmationDialog` has fully
+    /// dismissed — `async` inside the button action still races the
+    /// dialog teardown on some iOS versions.
+    @State private var pendingLibraryPickerAfterSourceDialog: Bool = false
+
     /// Camera fullScreenCover trigger. Camera picker is full-screen
     /// (matches iOS conventions) so the user has the whole viewport
     /// to compose the shot.
@@ -90,15 +96,19 @@ struct AddRecordPhotosSection: View {
             }
             #endif
             Button("addRecord.photos.source.library") {
-                // Presenting `PhotosPicker` in the same turn as the
-                // confirmation-dialog dismiss reliably cancels the first
-                // sheet on iOS — defer to the next run loop (same pattern
-                // as HomeView's AddRecord sheet race; see phase-status C38).
-                DispatchQueue.main.async {
-                    isPhotosPickerPresented = true
-                }
+                pendingLibraryPickerAfterSourceDialog = true
             }
             Button("addRecord.photos.source.cancel", role: .cancel) {}
+        }
+        .onChange(of: isSourceDialogPresented) { _, isPresented in
+            guard !isPresented, pendingLibraryPickerAfterSourceDialog else { return }
+            pendingLibraryPickerAfterSourceDialog = false
+            Task { @MainActor in
+                // One run loop isn't always enough for the action-sheet
+                // dismissal animation to finish before another modal.
+                try? await Task.sleep(for: .milliseconds(200))
+                isPhotosPickerPresented = true
+            }
         }
         .photosPicker(
             isPresented: $isPhotosPickerPresented,

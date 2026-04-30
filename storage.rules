@@ -2,6 +2,10 @@ rules_version = '2';
 
 // Cloud Storage security rules for Coffee.
 //
+// If uploads fail with HTTP 404 (`com.google.HTTPStatus`): open Firebase
+// Console → Storage → **Get started** so the default bucket exists; then
+// deploy rules below.
+//
 // Deploy:
 //   firebase deploy --only storage
 //

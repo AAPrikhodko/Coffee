@@ -24,6 +24,11 @@ import os
 /// `Sendable` but is safe to share across actor boundaries.
 public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked Sendable {
 
+    /// Firebase REST layer reports missing default bucket / disabled
+    /// Storage product as HTTP 404 with this NSError domain (not
+    /// `StorageErrorDomain`).
+    private static let googleHTTPStatusDomain = "com.google.HTTPStatus"
+
     private static let log = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "Coffee",
         category: "LiveStoragePhotoUpload"
@@ -105,6 +110,10 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
     /// `Sendable`-clean.
     private static func translate(_ error: Error) -> PhotoUploadError {
         let ns = rootNSError(for: error)
+        // Missing bucket / Storage never enabled in Firebase Console.
+        if ns.domain == googleHTTPStatusDomain, ns.code == 404 {
+            return .storageNotProvisioned
+        }
         guard ns.domain == StorageErrorDomain else {
             if let offline = mapURLError(ns) { return offline }
             return .underlying(ns.localizedDescription)

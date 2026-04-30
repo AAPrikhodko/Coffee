@@ -1048,6 +1048,8 @@ public enum AddRecordError: Error, Equatable, Sendable {
             self = .photoUploadFailed(reason: .offline)
         case .sizeExceeded:
             self = .photoUploadFailed(reason: .sizeExceeded)
+        case .storageNotProvisioned:
+            self = .photoUploadFailed(reason: .storageNotProvisioned)
         case .underlying(let detail):
             self = .photoUploadFailed(reason: .other(detail))
         }
@@ -1062,6 +1064,8 @@ public enum PhotoUploadFailureReason: Equatable, Sendable {
     case permissionDenied
     case offline
     case sizeExceeded
+    /// Default Firebase Storage bucket missing — enable Storage in console.
+    case storageNotProvisioned
     case other(String)
 }
 

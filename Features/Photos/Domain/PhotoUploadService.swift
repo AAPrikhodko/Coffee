@@ -23,6 +23,11 @@ public enum PhotoUploadError: Error, Equatable, Sendable {
     /// detail PNG conversion edge-case can still trip it.
     case sizeExceeded(maxBytes: Int)
 
+    /// Default Storage bucket does not exist or Firebase Storage was
+    /// never enabled for the project. The iOS SDK surfaces this as
+    /// `com.google.HTTPStatus` code 404 on upload — not a rules issue.
+    case storageNotProvisioned
+
     /// Any other Firebase / framework failure. We carry the
     /// `String(describing:)` form so logs preserve context without
     /// retaining a non-`Sendable` `NSError`.

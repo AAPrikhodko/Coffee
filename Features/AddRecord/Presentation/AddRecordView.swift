@@ -350,6 +350,7 @@ private extension AddRecordError {
             case .permissionDenied:         return "addRecord.error.photoUpload.permissionDenied"
             case .offline:                  return "addRecord.error.photoUpload.offline"
             case .sizeExceeded:             return "addRecord.error.photoUpload.sizeExceeded"
+            case .storageNotProvisioned:    return "addRecord.error.photoUpload.storageNotProvisioned"
             case .other:                    return "addRecord.error.photoUpload.unknown"
             }
         case .underlying:                   return "addRecord.error.unknown"

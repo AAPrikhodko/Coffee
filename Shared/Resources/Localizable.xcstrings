@@ -1040,6 +1040,23 @@
         }
       }
     },
+    "addRecord.error.photoUpload.storageNotProvisioned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Firebase Storage in the console (Storage → Get started), then deploy storage.rules from this project."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите Firebase Storage в консоли (Хранилище → Начать), затем задеплойте storage.rules из этого проекта."
+          }
+        }
+      }
+    },
     "addRecord.error.photoUpload.unknown" : {
       "extractionState" : "manual",
       "localizations" : {
