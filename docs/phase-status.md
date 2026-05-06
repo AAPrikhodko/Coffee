@@ -8,7 +8,7 @@
 
 Phase 0 (Foundation) и Phase 1 (Onboarding & Auth) закрыты. Phase 2 (Home) закрыта по букве, остался только блокированный C29 (Firestore rules tests на Java). **Phase 3 (Add Record) полностью закрыта** — все 8 чекпоинтов сделаны. **C38 (Places-first map) закрыт**, **C38.1 (map polish: VM-стабильность + geocoder timeout) закрыт** — between-phase polish, переосмысление центральной "места"-фичи приложения + регрессионные фиксы по итогам manual-smoke'а.
 
-**Идёт сейчас:** подготовка к Phase 4 — Charts (analytics + grouping + period carousel). Phase 1 (welcome + анонимный режим) и C29 остаются как известные долги до релиза.
+**Идёт сейчас:** Phase 4 — Charts. Kickoff закрыт (D7–D16), декомпозиция на C39–C49 готова. Старт C39 — `ChartsPeriod` domain. Phase 1 (welcome + анонимный режим), C29 и Storage unblock остаются как известные долги.
 
 ## Снимок по фазам
 
@@ -45,7 +45,29 @@ Phase 0 (Foundation) и Phase 1 (Onboarding & Auth) закрыты. Phase 2 (Hom
     - **D5. Rating + note placement** — disclosure section "Optional details" внизу формы. 5 tappable ★ с reset-on-second-tap, multi-line `TextField` 3–6 строк с counter `n/1000`.
     - **D6. Порядок имплементации** — cheapest-first: **C30** rating+note → **C31** numpad+currency search → **C32** custom drink types → **C33** custom drink sizes → **C34** custom place types → **C35** Free/Premium gate (квоты + EntitlementsService stub) → **C36** photo (Storage + UI + миграция Record) → **C37** Cloud Function для cleanup'а Storage.
 
-- **Phase 4 — Charts: не начат.**
+- **Phase 4 — Charts: kickoff done, ждёт C39.**
+  - **Решения kickoff (2026-05-06):**
+    - **D7. Domain-структура агрегатов** — **(a)** один pure `ChartsStats.compute(records:period:activeFilters:measure:groupBy:fxSnapshot:baseCurrency:)` по образцу `HomeStats.compute`. Возвращает `(total: Money, items: [ChartsGroupItem], unconvertedCount: Int)`. Композиция filter→group→measure внутри одной функции — фиксирует инвариант "filter ∩ group" в одном месте.
+    - **D8. Period state machine** — pure-core `ChartsPeriod` enum в Domain с computed `interval: DateInterval`. Кейсы: `.custom(start, end)`, `.week(containing: Date)`, `.month(containing: Date)`, `.year(containing: Date)`. Все правила 14/84 дней (`derive(from: DateInterval) -> Step`), snap к границам (`snap(to: Step, anchoringEnd:) -> ChartsPeriod`), capping endDate на `today` — в pure методах. View дёргает `period.snap(to: .week)` без знания календаря.
+    - **D9. Currency normalisation** — конвертация всех записей в `baseCurrencyCode` через `FXService` (как `HomeViewModel`). Если для записи нет курса — она в `unconvertedCount`, под графиком плашка "+N records not converted" (рифмуется с Home). Без per-currency группировок (UX-спам).
+    - **D10. Group By / Filter cascade** — портируем legacy-логику в pure `ChartsFilterEngine`: `availableGroupBys(activeFilters:) -> [GroupBy]` (если в фильтрах уже есть country — она исчезает из списка; city доступен только когда фильтров country ровно 1; и т.д.); `cascadeRemove(filter:) -> [Filter]` (удаление country каскадно убирает city). Тап на item списка → `applyFilter(item, activeFilters)` + `nextGroupBy(after:availableGroupBys)`.
+    - **D11. Free / Premium boundary в Charts** — **аналитика сама — Free** (full history, donut/bar, фильтры, carousel, group-by, measure). Premium-only: **PDF-отчёт** (CSV — Free, как в phase-plan), **сравнение периодов overlay** (если будет в будущем). Не блокируем основной экран — это основной hook для апгрейда.
+    - **D12. Carousel** — `ScrollView(.horizontal)` + `.scrollTargetBehavior(.paging)` (iOS 17) + `.scrollTargetLayout` на HStack из 3 chart-карточек (prev/current/next). Каждый ChartCard precomputed через `ChartsStats.compute(...)` для своего period. Свайп → `period = period.shifted(by: ±1)` (новый pure метод, который реализует "prev/next month / year / N-days как в спеке"). Соседние слайды видны "хвостами" (`.contentMargins`). Без `LazyHStack` — всего 3 элемента.
+    - **D13. Chart stack** — Donut + Bar **вместе** в первом pass'е (Bar тривиален в Swift Charts через `BarMark`), переключатель `chartType: ChartType` в VM. Donut сохраняем UX legacy (sector tap → highlight + центр-VStack `Total / SelectedLabel`).
+    - **D14. Empty states** — два кейса: (1) **No records in period** — иллюстрация + CTA "Add record" (открывает AddRecord с pre-filled датой = startDate); (2) **No more grouping options** (когда все 3 фильтра активны) — текст "Try removing a filter".
+    - **D15. Implementation order — cheapest-first декомпозиция:**
+      - **C39** — domain `ChartsPeriod` (pure enum + правила 14/84 + snap + shift + capping). Без UI. ~30 unit-тестов.
+      - **C40** — domain `ChartsStats.compute(...)` + `ChartsFilterEngine` (filter cascade, availableGroupBys, nextGroupBy). Pure-core + tests с seeded records.
+      - **C41** — `ChartsViewModel` (`@Observable`): обёртка над state (`period`, `activeFilters`, `measure`, `groupBy`, `chartType`), live-listener на `RecordRepository.observeAll`, FX snapshot pull, проброс в `ChartsStats.compute(...)`. Без UI.
+      - **C42** — UI каркас: tab-entry в `RootTabView`, filters row (period chip + dynamic filter chips), `DateIntervalPickerView` sheet (sheet с `Start date`/`End date` + scroll месяцев из спеки `coffee.md` пункт 1). Локализация period-chip формата (5 правил). **NB:** Date interval picker сложный — выделим в C42a, остальной UI каркас в C42b.
+      - **C43** — Donut chart + measure-переключатель (Spent/Cups/Liters иконки) + group-by селектор + info-блок (totalValue + measure label).
+      - **C44** — Bar chart + переключатель Donut/Bar (segmented с иконками `chart.pie`/`chart.bar`).
+      - **C45** — Carousel prev/current/next, `period.shifted(by: ±1)`, paging scroll behavior.
+      - **C46** — List под графиком: grouped items, тап → activateFilter + nextGroupBy.
+      - **C47** — Empty states (no records / no group-by) + polish (анимации, accessibility, dynamic type).
+      - **C48** — CSV export (Free).
+      - **C49** — PDF export (Premium-gated через `EntitlementsService.canExportPDF`).
+    - **D16. Что не делаем в Phase 4** — `compare periods` overlay (Premium future), per-record drill-down sheet (это Phase 5 Calendar), animated chart transitions при смене measure (если будет тривиально — добавим, иначе отложим в polish).
 
 - **Phase 5 — Calendar: не начат.**
 
@@ -70,7 +92,7 @@ Phase 0 (Foundation) и Phase 1 (Onboarding & Auth) закрыты. Phase 2 (Hom
 
 Эти вопросы нужно закрыть до старта соответствующих фаз.
 
-- **Final Free / Premium split — общая стратегия по фазам** (Phase 0/10). Phase 3 свою часть зафиксировал (см. D2). Phase 4 (Charts: CSV vs PDF), Phase 7 (Settings), Phase 8 (Achievements) — ещё нет.
+- **Final Free / Premium split — общая стратегия по фазам** (Phase 0/10). Phase 3 свою часть зафиксировал (см. D2), Phase 4 — D11 (CSV Free / PDF Premium, аналитика сама — Free). Phase 7 (Settings), Phase 8 (Achievements) — ещё нет.
 - **Target locales для i18n** (Phase 0/9). По умолчанию ориентир — 8 языков (en, ru, es, de, fr, it, pt-BR, ja), но финальный список не зафиксирован.
 - **Settings full spec** (Phase 7). В `coffee.md` только наброски. Нужна отдельная сессия со списком разделов и фич.
 - **Achievements: client-only vs Cloud Function** (Phase 8). Предварительно client-only через `AchievementEvaluator`, но окончательно не подтверждено.
@@ -80,12 +102,15 @@ Phase 0 (Foundation) и Phase 1 (Onboarding & Auth) закрыты. Phase 2 (Hom
 Ближайшие 1–3 сессии:
 
 0. **Storage unblock check** (повторять в начале каждой сессии и при закрытии каждой фазы) — спросить пользователя, решился ли вопрос с картой и переходом на Blaze. Если да: Storage → Get started в `europe-west1`, `firebase deploy --only storage`, `firebase deploy --only functions` (C37 reaper), manual smoke-test attach photo → save → Home thumb.
-1. **Phase 4 — Charts kickoff.** Согласовать spec (период-стейт-машина Week/Month/Year, Group By drinkType/country/city, Spent/Cups/Liters переключатель, фильтр-теги, donut/bar charts). Legacy-reference: `View/Tabs/Charts/ChartsTabView2.swift` (875 строк) — ориентир по UX/фичам.
-2. **C35.x — StoreKit интеграция** (или в рамках Phase 10). Сейчас все юзеры — Free; `FreeEntitlementsService` сидит в `ServiceContainer.live()`. Заменим на StoreKit-backed реализацию, когда появятся продукты в App Store Connect.
-3. **C29 — Firestore Security Rules integration tests.** Разблокируется отдельно, когда установим Java JDK 11+. Может идти параллельно с Phase 4.
+1. **C39** — Domain `ChartsPeriod`: pure enum + правила 14/84 + snap-to-week/month/year + shift(by:±1) + capping endDate на today + comprehensive unit-tests. Без UI.
+2. **C40** — Domain `ChartsStats.compute(...)` + `ChartsFilterEngine` (filter cascade, availableGroupBys, nextGroupBy). Pure-core + tests с seeded records.
+3. **C41** — `ChartsViewModel` обёртка (state + live `observeAll` + FX snapshot pull + проброс в `ChartsStats`).
+4. **C35.x — StoreKit интеграция** (или в рамках Phase 10). Сейчас все юзеры — Free.
+5. **C29 — Firestore Security Rules integration tests.** Разблокируется отдельно, когда установим Java JDK 11+.
 
 ## История обновлений
 
+- **2026-05-06** — **Phase 4 kickoff. Decisions D7–D16 зафиксированы, декомпозиция на C39–C49.** Сверка с legacy `View/Tabs/Charts/ChartsTabView2.swift` (875 строк) + `Model/Stat.swift` + `Model/Filter.swift` через `git show ce50ddc:<path>`. Полезное из legacy переносим как **логику** (не код): правила 14/84 дней для Week/Month/Year, `availableGroupBys` cascade, snap-to-period, period-chip формат (5 правил из `coffee.md`), tap-on-item activates filter + next group-by, удаление country каскадно убирает city. Не переносим: все агрегаты в View, два дублирующих `groupedItems()`, рассинхрон `selectedFilters: [String]` ↔ `activeFilters: [Filter]`, `"%.2f €"` хардкод currency, `drinkSize.rawValue` (нашему C33-API несовместимо). В legacy **carousel и Bar chart не реализованы** — пишем с нуля. Спорные решения: D9 — единая нормализация в `baseCurrencyCode` (без per-currency группировок), D11 — Free аналитика, Premium только PDF, D12 — `scrollTargetBehavior(.paging)` для carousel (iOS 17), D15 — pure-core domain-first (`ChartsPeriod`/`ChartsStats`/`ChartsFilterEngine` отдельные модули, тесты на pure-функциях, `ChartsViewModel` лишь обёртка). Старт — C39.
 - **2026-05-06** — **Photo upload unblock отложен (DEFERRED).** Root cause диагностирован: проект на **Spark plan** + регион Firestore `europe-west1` не входит в no-cost Storage регионы, поэтому Firebase предлагает create-custom-bucket, который требует **Blaze**. Юзер не может апгрейдиться на Blaze — Google billing не принимает карту (это вне scope проекта, отдельная задача). Решение: продолжаем разработку без Storage. На клиенте уже есть `PhotoUploadError.storageNotProvisioned` + локализованный баннер с инструкцией. Все остальные фичи (запись без фото, custom drinks/sizes/places, recent places, geocoding, FX, Auth) **работают штатно** — `photoURLs: []` дефолт, Firestore-write идёт мимо Storage. Cloud Function `storagePhotoOrphanReaper` (C37) тоже не задеплоена пока (Blaze required). Долг записан в "Известные долги" с явным workflow rule: в начале каждой сессии / в конце каждой фазы спрашивать про Blaze unblock. Hard deadline: до **Phase 7 Settings** (если там окажется avatar upload) или до **Phase 9 Release Prep** — что раньше.
 - **2026-04-30 (вечер)** — Photos follow-up. **Root cause загрузки:** лог `com.google.HTTPStatus` code **404** = Storage API не находит bucket (типично Storage не включён в Firebase Console). Клиент: новый `PhotoUploadError.storageNotProvisioned` + копия `addRecord.error.photoUpload.storageNotProvisioned`, маппинг 404 в `LiveStoragePhotoUploadService.translate`. **Пикер:** вместо `DispatchQueue.main.async` — флаг `pendingLibraryPickerAfterSourceDialog` + `onChange(isSourceDialogPresented)` и задержка 200ms перед `photosPicker`, чтобы дождаться закрытия action sheet. Комментарий в [storage.rules](../storage.rules) про 404. Тесты: прогон после правок.
 - **2026-04-30** — Add Record photos polish (между Phase 3 и 4). **(1) PhotosPicker с первого раза:** в `AddRecordPhotosSection` действие «Choose from library» выставляло `photosPicker(isPresented:)` в том же ходу, что закрывался `confirmationDialog` — SwiftUI отменяла первую презентацию пикера; исправление — `DispatchQueue.main.async { isPhotosPickerPresented = true }`. **(2) Загрузка в Storage:** `LiveStoragePhotoUploadService` теперь разворачивает цепочку `NSUnderlyingErrorKey` до корня (Firebase часто оборачивает реальную ошибку), маппит типичные `NSURLErrorDomain` кейсы в `.offline`, в лог (`Logger`, категория `LiveStoragePhotoUpload`) пишется domain/code/path при любом сбое `putData` / `downloadURL` / `delete` — упрощает диагностику «Couldn't upload photos» без догадок. Build + `CoffeeTests` на iPhone 17 (iOS 26.1) зелёные.
