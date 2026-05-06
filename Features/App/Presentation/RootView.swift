@@ -90,6 +90,17 @@ public struct RootView: View {
                     userDrinkSizeRepository: container.userDrinkSizeRepository,
                     userPlaceTypeRepository: container.userPlaceTypeRepository
                 ),
+                chartsViewModel: ChartsViewModel(
+                    userID: user.id,
+                    registeredAt: profile.createdAt,
+                    recordRepository: container.recordRepository,
+                    userDrinkSizeRepository: container.userDrinkSizeRepository,
+                    userDrinkTypeRepository: container.userDrinkTypeRepository,
+                    fxService: container.fxService,
+                    appCatalogs: container.appCatalogs,
+                    preferences: container.chartsPreferences,
+                    baseCurrencyCode: profile.baseCurrencyCode
+                ),
                 user: user,
                 profile: profile,
                 addRecordServices: HomeAddRecordServices(

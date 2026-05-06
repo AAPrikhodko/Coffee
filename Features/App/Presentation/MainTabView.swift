@@ -20,6 +20,7 @@ struct MainTabView: View {
     @State private var selection: Tab = .home
 
     let homeViewModel: HomeViewModel
+    let chartsViewModel: ChartsViewModel
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
@@ -27,12 +28,14 @@ struct MainTabView: View {
 
     init(
         homeViewModel: HomeViewModel,
+        chartsViewModel: ChartsViewModel,
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
         onSignOut: @escaping () -> Void
     ) {
         self.homeViewModel = homeViewModel
+        self.chartsViewModel = chartsViewModel
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
@@ -53,16 +56,11 @@ struct MainTabView: View {
             }
             .tag(Tab.home)
 
-            ComingSoonPlaceholderView(
-                navigationTitleKey: "tab.charts.title",
-                titleKey: "charts.placeholder.title",
-                descriptionKey: "charts.placeholder.description",
-                icon: .tabCharts
-            )
-            .tabItem {
-                Label("tab.charts.title", app: .tabCharts)
-            }
-            .tag(Tab.charts)
+            ChartsView(viewModel: chartsViewModel)
+                .tabItem {
+                    Label("tab.charts.title", app: .tabCharts)
+                }
+                .tag(Tab.charts)
 
             ComingSoonPlaceholderView(
                 navigationTitleKey: "tab.calendar.title",

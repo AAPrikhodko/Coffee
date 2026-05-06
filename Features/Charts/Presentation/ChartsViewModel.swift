@@ -43,6 +43,7 @@ public final class ChartsViewModel {
     private let registeredAt: Date
     private let recordRepository: RecordRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
+    private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let fxService: FXService
     private let appCatalogs: AppCatalogs
     private let preferences: ChartsPreferences
@@ -90,6 +91,11 @@ public final class ChartsViewModel {
     /// Custom drink sizes refreshed live. Drives volume resolution
     /// for the `.liters` measure.
     public private(set) var customDrinkSizes: [UserDrinkSize] = []
+    /// Custom drink types refreshed live. Drives display resolution
+    /// of `.drinkType` filter chips (custom records are stored as
+    /// the user's UUID — without this the chip would render the
+    /// raw UUID).
+    public private(set) var customDrinkTypes: [UserDrinkType] = []
     /// FX snapshot used by the current `stats`. Exposed for the
     /// "rates as of …" disclosure.
     public private(set) var fxSnapshot: FXSnapshot?
@@ -126,6 +132,7 @@ public final class ChartsViewModel {
         registeredAt: Date,
         recordRepository: RecordRepository,
         userDrinkSizeRepository: UserDrinkSizeRepository,
+        userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         fxService: FXService,
         appCatalogs: AppCatalogs,
         preferences: ChartsPreferences,
@@ -137,6 +144,7 @@ public final class ChartsViewModel {
         self.registeredAt = registeredAt
         self.recordRepository = recordRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.userDrinkTypeRepository = userDrinkTypeRepository
         self.fxService = fxService
         self.appCatalogs = appCatalogs
         self.preferences = preferences
@@ -196,7 +204,8 @@ public final class ChartsViewModel {
 
         async let recordsLoop: Void = observeRecords()
         async let drinkSizesLoop: Void = observeCustomDrinkSizes()
-        _ = await (recordsLoop, drinkSizesLoop)
+        async let drinkTypesLoop: Void = observeCustomDrinkTypes()
+        _ = await (recordsLoop, drinkSizesLoop, drinkTypesLoop)
     }
 
     private func observeRecords() async {
@@ -208,6 +217,12 @@ public final class ChartsViewModel {
             }
             isLoading = false
             recompute()
+        }
+    }
+
+    private func observeCustomDrinkTypes() async {
+        for await types in userDrinkTypeRepository.observe(userID: userID) {
+            customDrinkTypes = types
         }
     }
 
@@ -233,6 +248,46 @@ public final class ChartsViewModel {
 
     public func dismissTopLevelError() {
         topLevelError = nil
+    }
+
+    // MARK: - View helpers
+
+    /// Whether `goToPreviousPeriod()` would do anything. Used by the
+    /// period-nav header to disable the chevron when shifting back
+    /// would land entirely before `registeredAt`.
+    public var canGoToPreviousPeriod: Bool {
+        period.previous(now: clock(), registeredAt: registeredAt, calendar: calendar) != nil
+    }
+
+    /// Whether `goToNextPeriod()` would do anything. The chevron is
+    /// disabled at "now" — shifting forward into the future is
+    /// suppressed at the domain layer (`ChartsPeriod.next` returns
+    /// `nil`).
+    public var canGoToNextPeriod: Bool {
+        period.next(now: clock(), registeredAt: registeredAt, calendar: calendar) != nil
+    }
+
+    /// Pre-computed chip presentation for the current period — the
+    /// view picks between localised key (preset) and pre-formatted
+    /// literal (custom range) without re-deriving the rule itself.
+    public var periodChipPresentation: ChartsPeriod.ChipPresentation {
+        period.chipPresentation(
+            now: clock(),
+            registeredAt: registeredAt,
+            calendar: calendar
+        )
+    }
+
+    /// Resolver the filter chip strip uses to render emojis / flags /
+    /// names from a `ChartsFilter`. Built fresh from the current
+    /// `customDrinkTypes` snapshot — cheap (a few dictionary
+    /// inserts) and decouples the strip from `AppCatalogs` /
+    /// repository internals.
+    public var filterDisplayResolver: ChartsFilterDisplayResolver {
+        ChartsFilterDisplayResolver.live(
+            appCatalogs: appCatalogs,
+            customDrinkTypes: customDrinkTypes
+        )
     }
 
     // MARK: - Settings — period

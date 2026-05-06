@@ -70,6 +70,12 @@ public final class ServiceContainer {
     /// preview/test bindings use the in-memory mock so previews show
     /// thumbnails without touching the network.
     public let photoUploadService: PhotoUploadService
+    /// Charts UI preferences blob (Phase 4 / C42). Persists the
+    /// user's last period / measure / groupBy / chartType /
+    /// activeFilters across launches. Live binding reads/writes a
+    /// single JSON key in `UserDefaults`; preview/test bindings
+    /// keep state in-memory.
+    public let chartsPreferences: ChartsPreferences
 
     // MARK: - Init
 
@@ -93,7 +99,8 @@ public final class ServiceContainer {
         userDrinkSizeRepository: UserDrinkSizeRepository,
         userPlaceTypeRepository: UserPlaceTypeRepository,
         entitlementsService: EntitlementsService,
-        photoUploadService: PhotoUploadService
+        photoUploadService: PhotoUploadService,
+        chartsPreferences: ChartsPreferences
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -115,6 +122,7 @@ public final class ServiceContainer {
         self.userPlaceTypeRepository = userPlaceTypeRepository
         self.entitlementsService = entitlementsService
         self.photoUploadService = photoUploadService
+        self.chartsPreferences = chartsPreferences
     }
 
     // MARK: - Factories
@@ -160,7 +168,8 @@ public final class ServiceContainer {
             // build bit-identical to what we test daily, and the
             // paywall path always exercised.
             entitlementsService: FreeEntitlementsService(),
-            photoUploadService: LiveStoragePhotoUploadService()
+            photoUploadService: LiveStoragePhotoUploadService(),
+            chartsPreferences: UserDefaultsChartsPreferences()
         )
     }
 
@@ -188,7 +197,8 @@ public final class ServiceContainer {
             userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
             userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
             entitlementsService: FreeEntitlementsService(),
-            photoUploadService: PhotoUploadServiceMock()
+            photoUploadService: PhotoUploadServiceMock(),
+            chartsPreferences: InMemoryChartsPreferences()
         )
     }
     #endif
