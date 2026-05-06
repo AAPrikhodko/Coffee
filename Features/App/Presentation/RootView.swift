@@ -79,8 +79,8 @@ public struct RootView: View {
             .transition(.opacity)
 
         case .main(let user, let profile):
-            HomeView(
-                viewModel: HomeViewModel(
+            MainTabView(
+                homeViewModel: HomeViewModel(
                     userID: user.id,
                     recordRepository: container.recordRepository,
                     fxService: container.fxService,
