@@ -95,6 +95,35 @@ public enum ChartsFilterEngine {
         return result
     }
 
+    // MARK: - normaliseFilters
+
+    /// Cleans up an externally-supplied filter list (typically read
+    /// back from persistence) so the rest of the engine can rely on
+    /// its invariants:
+    ///
+    /// 1. At most one filter per kind (the same rule
+    ///    `applyingFilter` enforces — duplicates are collapsed
+    ///    last-wins, mirroring how the user would have produced the
+    ///    state interactively).
+    /// 2. Empty / whitespace values dropped — they'd render as
+    ///    "filter on nothing" chips.
+    /// 3. A city filter is only meaningful with exactly one country
+    ///    filter; otherwise it's stripped to keep the chip strip
+    ///    consistent with `availableGroupBys`.
+    public static func normaliseFilters(
+        _ filters: [ChartsFilter]
+    ) -> [ChartsFilter] {
+        var result: [ChartsFilter] = []
+        for filter in filters {
+            result = applyingFilter(filter, to: result)
+        }
+        let countryFilterCount = result.filter { $0.kind == .country }.count
+        if countryFilterCount != 1 {
+            result.removeAll { $0.kind == .city }
+        }
+        return result
+    }
+
     // MARK: - nextGroupBy / resolvedGroupBy
 
     /// Picks the next group-by after `current` to advance to —

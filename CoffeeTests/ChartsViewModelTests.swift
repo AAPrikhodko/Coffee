@@ -1,0 +1,574 @@
+import XCTest
+@testable import Coffee
+
+@MainActor
+final class ChartsViewModelTests: XCTestCase {
+
+    // MARK: - Reference dates
+
+    /// 2026-04-30T12:00:00Z. Aligns with `ChartsPeriodTests` /
+    /// `ChartsStatsTests` so all pure-core fixtures share a `now`.
+    private static let now = Date(timeIntervalSince1970: 1_777_550_400)
+    /// Far in the past so registration floor never collides with
+    /// the period boundaries we're testing.
+    private static let registeredAt = Date(timeIntervalSince1970: 1_577_836_800) // 2020-01-01
+
+    private static let calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        cal.firstWeekday = 1
+        return cal
+    }()
+
+    // MARK: - Builder helpers
+
+    private func makeVM(
+        records: [Record] = [],
+        customSizes: [UserDrinkSize] = [],
+        snapshots: [String: FXSnapshot] = ["2026-04-30": .fixture()],
+        baseCurrencyCode: String = "EUR",
+        preferences: ChartsPreferences = InMemoryChartsPreferences()
+    ) -> (vm: ChartsViewModel, repo: RecordRepositoryMock, fx: FXServiceMock, sizes: InMemoryUserDrinkSizeRepository, prefs: ChartsPreferences) {
+        let repo = RecordRepositoryMock(seed: records, clock: { Self.now })
+        let fx = FXServiceMock(snapshots: snapshots)
+        let sizes = InMemoryUserDrinkSizeRepository(seed: customSizes.isEmpty ? [:] : ["u1": customSizes])
+        let vm = ChartsViewModel(
+            userID: "u1",
+            registeredAt: Self.registeredAt,
+            recordRepository: repo,
+            userDrinkSizeRepository: sizes,
+            fxService: fx,
+            appCatalogs: .preview,
+            preferences: preferences,
+            baseCurrencyCode: baseCurrencyCode,
+            clock: { Self.now },
+            calendar: Self.calendar
+        )
+        return (vm, repo, fx, sizes, preferences)
+    }
+
+    private func date(_ y: Int, _ m: Int, _ d: Int, hour: Int = 12) -> Date {
+        var comps = DateComponents()
+        comps.year = y; comps.month = m; comps.day = d; comps.hour = hour
+        return Self.calendar.date(from: comps)!
+    }
+
+    private func place(country: String? = "US", city: String? = "Boston") -> Location.Place {
+        Location.Place(
+            coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            address: "addr",
+            cityName: city,
+            countryCode: country,
+            placeTypeID: "cafe"
+        )
+    }
+
+    private func record(
+        drinkTypeID: String = "americano",
+        drinkSizeID: String = "ml250",
+        amount: Decimal = 4,
+        currency: String = "EUR",
+        date: Date,
+        country: String? = "US",
+        city: String? = "Boston"
+    ) -> Record {
+        Record.fixture(
+            userID: "u1",
+            drinkTypeID: drinkTypeID,
+            drinkSizeID: drinkSizeID,
+            price: Money(amount: amount, currencyCode: currency),
+            date: date,
+            place: place(country: country, city: city)
+        )
+    }
+
+    private func waitUntil(
+        timeout: TimeInterval = 1.0,
+        _ predicate: @escaping () -> Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let start = Date()
+        while !predicate() {
+            if Date().timeIntervalSince(start) > timeout {
+                XCTFail("Predicate never became true within \(timeout)s", file: file, line: line)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+
+    // MARK: - Init
+
+    func test_init_defaultsAndIdleState() {
+        let (vm, _, _, _, _) = makeVM()
+        XCTAssertEqual(vm.period, .thisMonth)
+        XCTAssertEqual(vm.measure, .spent)
+        XCTAssertEqual(vm.groupBy, .drinkType)
+        XCTAssertEqual(vm.chartType, .donut)
+        XCTAssertTrue(vm.activeFilters.isEmpty)
+        XCTAssertEqual(vm.availableGroupBys, [.drinkType, .country])
+        XCTAssertTrue(vm.isLoading)
+        XCTAssertEqual(vm.stats.totalValue, 0)
+        XCTAssertEqual(vm.stats.baseCurrencyCode, "EUR")
+        XCTAssertNil(vm.previousStats)
+        XCTAssertNil(vm.topLevelError)
+    }
+
+    func test_init_normalisesInvalidBaseCurrency() {
+        let (vm, _, _, _, _) = makeVM(baseCurrencyCode: "no")
+        XCTAssertEqual(vm.stats.baseCurrencyCode, "USD")
+    }
+
+    // MARK: - Smart-default period
+
+    func test_smartDefault_withRecordsInThisMonth_keepsThisMonth() async {
+        // 2026-04-30 → April 2026 records present.
+        let r = record(date: date(2026, 4, 15))
+        let (vm, _, _, _, _) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.period, .thisMonth)
+        XCTAssertEqual(vm.stats.recordsInPeriod, 1)
+    }
+
+    func test_smartDefault_withNoRecordsInThisMonth_fallsBackToAllTime() async {
+        // Records exist but none in April 2026.
+        let r1 = record(date: date(2026, 1, 10))
+        let r2 = record(date: date(2026, 2, 12))
+        let (vm, _, _, _, _) = makeVM(records: [r1, r2])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.period, .allTime)
+        XCTAssertEqual(vm.stats.recordsInPeriod, 2)
+    }
+
+    func test_smartDefault_emptyRepository_keepsThisMonth() async {
+        let (vm, _, _, _, _) = makeVM(records: [])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.period, .thisMonth)
+        XCTAssertEqual(vm.stats.recordsInPeriod, 0)
+    }
+
+    // MARK: - Persistence on start()
+
+    func test_start_hydratesAllFieldsFromPreferences() async {
+        let saved = ChartsPreferenceState(
+            period: .thisYear,
+            measure: .cups,
+            groupBy: .country,
+            chartType: .bar,
+            activeFilters: [ChartsFilter(kind: .drinkType, value: "latte")]
+        )
+        let prefs = InMemoryChartsPreferences(initial: saved)
+        let r = record(drinkTypeID: "latte", date: date(2026, 4, 1))
+        let (vm, _, _, _, _) = makeVM(records: [r], preferences: prefs)
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.period, .thisYear)
+        XCTAssertEqual(vm.measure, .cups)
+        XCTAssertEqual(vm.chartType, .bar)
+        XCTAssertEqual(vm.activeFilters.map(\.value), ["latte"])
+        // groupBy=.country is available because drinkType is filtered.
+        XCTAssertEqual(vm.groupBy, .country)
+    }
+
+    func test_start_savedPeriodOverridesSmartDefault() async {
+        // No April records → smart default would pick .allTime.
+        // Saved period .thisMonth must win.
+        let saved = ChartsPreferenceState(period: .thisMonth)
+        let prefs = InMemoryChartsPreferences(initial: saved)
+        let r = record(date: date(2026, 1, 10))
+        let (vm, _, _, _, _) = makeVM(records: [r], preferences: prefs)
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.period, .thisMonth)
+    }
+
+    func test_start_persistedFiltersAreNormalised() async {
+        // City without country should be stripped on load.
+        let saved = ChartsPreferenceState(
+            activeFilters: [ChartsFilter(kind: .city, value: "Paris")]
+        )
+        let prefs = InMemoryChartsPreferences(initial: saved)
+        let (vm, _, _, _, _) = makeVM(preferences: prefs)
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertTrue(vm.activeFilters.isEmpty)
+    }
+
+    func test_start_persistedGroupByFallsBackIfUnavailable() async {
+        // Saved groupBy=.city but no country filter → city not
+        // available → fall back to .drinkType.
+        let saved = ChartsPreferenceState(groupBy: .city)
+        let prefs = InMemoryChartsPreferences(initial: saved)
+        let (vm, _, _, _, _) = makeVM(preferences: prefs)
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.groupBy, .drinkType)
+    }
+
+    // MARK: - setPeriod / navigation
+
+    func test_setPeriod_persistsAndRecomputes() async {
+        let r = record(date: date(2026, 4, 15))
+        let (vm, _, _, _, prefs) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.allTime)
+        XCTAssertEqual(vm.period, .allTime)
+        XCTAssertEqual(prefs.loadAll().period, .allTime)
+        XCTAssertNil(vm.previousStats) // .allTime has no .previous(...)
+    }
+
+    func test_goToPreviousPeriod_shiftsBack() async {
+        let (vm, _, _, _, _) = makeVM()
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        vm.goToPreviousPeriod()
+
+        // Previous of .thisMonth (April 2026) is March 2026 as
+        // .custom range.
+        if case let .custom(start, _) = vm.period {
+            let comps = Self.calendar.dateComponents([.year, .month], from: start)
+            XCTAssertEqual(comps.year, 2026)
+            XCTAssertEqual(comps.month, 3)
+        } else {
+            XCTFail("Expected .custom period after going back")
+        }
+    }
+
+    func test_goToNextPeriod_capsAtNow() async {
+        let (vm, _, _, _, _) = makeVM()
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        vm.goToNextPeriod() // .next(.thisMonth) is nil — at "now" already
+        XCTAssertEqual(vm.period, .thisMonth)
+    }
+
+    func test_resetPeriodToDefault_recomputesFallback() async {
+        // Records only outside April → smart default chose .allTime,
+        // user moves period, resets, smart default re-applies.
+        let r = record(date: date(2026, 1, 10))
+        let (vm, _, _, _, _) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.period, .allTime)
+        vm.setPeriod(.thisMonth)
+        XCTAssertEqual(vm.period, .thisMonth)
+
+        vm.resetPeriodToDefault()
+        XCTAssertEqual(vm.period, .allTime)
+    }
+
+    // MARK: - setMeasure / setGroupBy / setChartType
+
+    func test_setMeasure_persistsAndRecomputes() async {
+        let r = record(date: date(2026, 4, 15))
+        let (vm, _, _, _, prefs) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setMeasure(.cups)
+        XCTAssertEqual(vm.measure, .cups)
+        XCTAssertEqual(vm.stats.measure, .cups)
+        XCTAssertEqual(prefs.loadAll().measure, .cups)
+    }
+
+    func test_setGroupBy_unavailableFallsBackAndReturnsResolved() async {
+        let (vm, _, _, _, _) = makeVM()
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        // .city not available without exactly-one country filter.
+        let resolved = vm.setGroupBy(.city)
+        XCTAssertEqual(resolved, .drinkType)
+        XCTAssertEqual(vm.groupBy, .drinkType)
+    }
+
+    func test_setChartType_persistsWithoutChangingStats() async {
+        let r = record(date: date(2026, 4, 15))
+        let (vm, _, _, _, prefs) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        let before = vm.stats
+        vm.setChartType(.bar)
+
+        XCTAssertEqual(vm.chartType, .bar)
+        XCTAssertEqual(prefs.loadAll().chartType, .bar)
+        XCTAssertEqual(vm.stats, before)
+    }
+
+    // MARK: - Filters
+
+    func test_applyFilter_advancesGroupBy_drillDownChain() async {
+        let r1 = record(drinkTypeID: "latte", date: date(2026, 4, 15), country: "US", city: "Boston")
+        let r2 = record(drinkTypeID: "espresso", date: date(2026, 4, 16), country: "US", city: "NYC")
+        let (vm, _, _, _, _) = makeVM(records: [r1, r2])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.groupBy, .drinkType)
+        // Filter on latte → groupBy advances to country (drillDown).
+        vm.applyFilter(ChartsFilter(kind: .drinkType, value: "latte"))
+        XCTAssertEqual(vm.activeFilters.map(\.value), ["latte"])
+        XCTAssertEqual(vm.groupBy, .country)
+        XCTAssertEqual(vm.availableGroupBys, [.country])
+
+        // Then country=US → groupBy advances to city.
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        XCTAssertEqual(vm.groupBy, .city)
+        XCTAssertEqual(vm.availableGroupBys, [.city])
+    }
+
+    func test_applyFilter_replacesSameKind() async {
+        let (vm, _, _, _, _) = makeVM()
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        vm.applyFilter(ChartsFilter(kind: .country, value: "ES"))
+
+        XCTAssertEqual(vm.activeFilters.count, 1)
+        XCTAssertEqual(vm.activeFilters.first?.value, "ES")
+    }
+
+    func test_removeFilter_cascadesCountryToCity() async {
+        let r = record(date: date(2026, 4, 15), country: "US", city: "Boston")
+        let (vm, _, _, _, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        vm.applyFilter(ChartsFilter(kind: .city, value: "Boston"))
+        XCTAssertEqual(vm.activeFilters.count, 2)
+
+        vm.removeFilter(ChartsFilter(kind: .country, value: "US"))
+        XCTAssertTrue(vm.activeFilters.isEmpty)
+    }
+
+    func test_removeFilter_resolvesUnavailableGroupBy() async {
+        let r = record(date: date(2026, 4, 15), country: "US", city: "Boston")
+        let (vm, _, _, _, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        XCTAssertEqual(vm.groupBy, .city)
+
+        // Remove country → city not available → groupBy resolves to
+        // drinkType (or country, whichever is first available).
+        vm.removeFilter(ChartsFilter(kind: .country, value: "US"))
+        XCTAssertNotEqual(vm.groupBy, .city)
+        XCTAssertTrue(vm.availableGroupBys.contains(vm.groupBy))
+    }
+
+    func test_clearFilters_emptiesAndResetsGroupBy() async {
+        let (vm, _, _, _, prefs) = makeVM()
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        vm.clearFilters()
+
+        XCTAssertTrue(vm.activeFilters.isEmpty)
+        XCTAssertEqual(vm.availableGroupBys, [.drinkType, .country])
+        XCTAssertTrue(prefs.loadAll().activeFilters.isEmpty)
+    }
+
+    // MARK: - previousStats
+
+    func test_previousStats_computedForThisMonth() async {
+        let rApr = record(amount: 5, date: date(2026, 4, 5))
+        let rMar = record(amount: 3, date: date(2026, 3, 15))
+        let (vm, _, _, _, _) = makeVM(records: [rApr, rMar], baseCurrencyCode: "EUR")
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        vm.setMeasure(.cups)
+
+        XCTAssertEqual(vm.stats.recordsInPeriod, 1) // April
+        XCTAssertEqual(vm.previousStats?.recordsInPeriod, 1) // March
+    }
+
+    func test_previousStats_nilForAllTime() async {
+        let r = record(date: date(2026, 4, 5))
+        let (vm, _, _, _, _) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.allTime)
+        XCTAssertNil(vm.previousStats)
+    }
+
+    // MARK: - FX snapshot
+
+    func test_fxSnapshot_hydratedOnStart() async {
+        let (vm, _, _, _, _) = makeVM()
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.fxSnapshot != nil }
+
+        XCTAssertNotNil(vm.fxSnapshot)
+    }
+
+    func test_fxSnapshot_initialFailureSilent() async {
+        let prefs = InMemoryChartsPreferences()
+        let repo = RecordRepositoryMock(seed: [], clock: { Self.now })
+        let fx = FXServiceMock()
+        fx.stubbedError = .offline
+        let sizes = InMemoryUserDrinkSizeRepository()
+        let vm = ChartsViewModel(
+            userID: "u1",
+            registeredAt: Self.registeredAt,
+            recordRepository: repo,
+            userDrinkSizeRepository: sizes,
+            fxService: fx,
+            appCatalogs: .preview,
+            preferences: prefs,
+            baseCurrencyCode: "EUR",
+            clock: { Self.now },
+            calendar: Self.calendar
+        )
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertNil(vm.fxSnapshot)
+        XCTAssertNil(vm.topLevelError)
+    }
+
+    func test_refreshFXSnapshot_onOfflineFailureSetsError() async {
+        let (vm, _, fx, _, _) = makeVM()
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.fxSnapshot != nil }
+
+        fx.stubbedError = .offline
+        await vm.refreshFXSnapshot()
+
+        XCTAssertEqual(vm.topLevelError, .fxOffline)
+    }
+
+    func test_dismissTopLevelError_clearsBanner() async {
+        let (vm, _, fx, _, _) = makeVM()
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.fxSnapshot != nil }
+
+        fx.stubbedError = .offline
+        await vm.refreshFXSnapshot()
+        XCTAssertNotNil(vm.topLevelError)
+
+        vm.dismissTopLevelError()
+        XCTAssertNil(vm.topLevelError)
+    }
+
+    // MARK: - Live emissions
+
+    func test_liveRecordCreate_recomputesStats() async {
+        let (vm, repo, _, _, _) = makeVM()
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.stats.recordsInPeriod, 0)
+
+        let r = record(date: date(2026, 4, 20))
+        _ = try? await repo.create(r)
+
+        await waitUntil { vm.stats.recordsInPeriod == 1 }
+    }
+
+    func test_liveCustomDrinkSize_recomputesLiters() async {
+        let customSize = UserDrinkSize(id: UUID(), volumeML: 444, createdAt: Self.now)
+        let r = record(drinkSizeID: customSize.id.uuidString, date: date(2026, 4, 15))
+        let (vm, _, _, sizes, _) = makeVM(records: [r], customSizes: [customSize])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setMeasure(.liters)
+        await waitUntil { vm.stats.totalValue > 0 }
+        let beforeTotal = vm.stats.totalValue
+
+        // Add another custom size — shouldn't change the total because
+        // the existing record's drinkSizeID is fixed.
+        let extra = UserDrinkSize(id: UUID(), volumeML: 999, createdAt: Self.now)
+        _ = try? await sizes.add(extra, userID: "u1")
+
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(vm.stats.totalValue, beforeTotal)
+    }
+
+    // MARK: - Idempotent start
+
+    func test_start_idempotent() async {
+        let r = record(date: date(2026, 4, 15))
+        let (vm, _, _, _, _) = makeVM(records: [r])
+
+        let task1 = Task { await vm.start() }
+        let task2 = Task { await vm.start() }
+        defer { task1.cancel(); task2.cancel() }
+
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.records.count, 1)
+    }
+}

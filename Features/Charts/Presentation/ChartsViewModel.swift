@@ -1,0 +1,507 @@
+import Foundation
+import Observation
+
+/// Drives the Charts tab.
+///
+/// Responsibilities
+/// ----------------
+///
+/// 1. Observe `RecordRepository.observeAll()` and the user's custom
+///    drink sizes so the chart re-renders the moment a record is
+///    added/edited/deleted on this device or another.
+/// 2. Pull the latest FX snapshot once and expose it to
+///    `ChartsStats.compute(...)`. Failures degrade gracefully —
+///    `.spent` totals fall back to same-currency sum + an
+///    `unconvertedRecordsCount` counter.
+/// 3. Hold the user's chart preferences (period / measure / groupBy
+///    / chartType / activeFilters) and persist them via the
+///    injected `ChartsPreferences` so the chart looks the same on
+///    next launch.
+/// 4. On the very first records emit, apply the *smart-default
+///    period*: if the user has never picked a period and the
+///    current month is empty, switch to `.allTime`. After that
+///    point period changes are user-driven and persisted.
+/// 5. Recompute `stats` (and `previousStats` for delta-vs-prev
+///    subtitle in C45) on every state change.
+///
+/// Deliberately NOT here
+/// ---------------------
+///
+/// - SwiftUI rendering of donut/bar charts (C45/C46).
+/// - CSV/PDF export (C49/C50).
+/// - Period sheet UI (C44) — VM exposes `setPeriod` and the sheet
+///   is just a presenter.
+/// - Drill-down sheets (C46/C47) — VM exposes `applyFilter` and
+///   the sheets call it.
+@MainActor
+@Observable
+public final class ChartsViewModel {
+
+    // MARK: - Dependencies
+
+    private let userID: String
+    private let registeredAt: Date
+    private let recordRepository: RecordRepository
+    private let userDrinkSizeRepository: UserDrinkSizeRepository
+    private let fxService: FXService
+    private let appCatalogs: AppCatalogs
+    private let preferences: ChartsPreferences
+    private let baseCurrencyCode: String
+    private let clock: @Sendable () -> Date
+    private let calendar: Calendar
+
+    // MARK: - Public observable state — settings
+
+    /// The active period the chart is reading. Always one of the
+    /// presets or a `.custom` range capped to
+    /// `registeredAt...clock()`.
+    public private(set) var period: ChartsPeriod
+    /// Active measure (`.spent` / `.cups` / `.liters`).
+    public private(set) var measure: ChartsMeasure
+    /// Active group-by dimension. Always inside `availableGroupBys`
+    /// after `applyFilter` / `removeFilter` rebalances it.
+    public private(set) var groupBy: ChartsGroupBy
+    /// Donut vs bar. Persisted; the bar UI lands in C46.
+    public private(set) var chartType: ChartsChartType
+    /// Filters the user has activated (chip strip + drill-down). The
+    /// list is normalised by `ChartsFilterEngine.applyingFilter` —
+    /// at most one filter per `Kind`, country values uppercased.
+    public private(set) var activeFilters: [ChartsFilter]
+    /// Group-by options that are valid given `activeFilters`. Driven
+    /// by `ChartsFilterEngine.availableGroupBys` so the segmented
+    /// control can hide options that would be redundant (e.g. group
+    /// by drink type after filtering on drink type).
+    public private(set) var availableGroupBys: [ChartsGroupBy]
+
+    // MARK: - Public observable state — derived
+
+    /// Aggregated stats for the current period/filters/measure. The
+    /// view reads it directly to render the donut, list, and total.
+    public private(set) var stats: ChartsStats
+    /// Same `compute` against `period.previous(...)`. `nil` when the
+    /// previous period is undefined (`.allTime` and floored
+    /// `.custom`/preset ranges that bottom out at registration).
+    public private(set) var previousStats: ChartsStats?
+
+    /// Most recent records emission. Exposed primarily so the
+    /// drill-down list (C46) can show row-level detail without
+    /// re-fetching.
+    public private(set) var records: [Record] = []
+    /// Custom drink sizes refreshed live. Drives volume resolution
+    /// for the `.liters` measure.
+    public private(set) var customDrinkSizes: [UserDrinkSize] = []
+    /// FX snapshot used by the current `stats`. Exposed for the
+    /// "rates as of …" disclosure.
+    public private(set) var fxSnapshot: FXSnapshot?
+
+    /// `true` until the first records emit arrives. The view shows
+    /// a skeleton until then, then commits to either the empty or
+    /// populated state — it never blinks between them.
+    public private(set) var isLoading: Bool = true
+    /// Top-level error banner state.
+    public private(set) var topLevelError: ChartsError?
+
+    // MARK: - Init
+
+    /// - Parameters:
+    ///   - userID: Authenticated user. Used to scope the custom
+    ///     drink sizes observer.
+    ///   - registeredAt: User's account creation date — the floor
+    ///     for every `period.interval(...)` call. Comes from
+    ///     `UserProfile.createdAt`.
+    ///   - recordRepository: Source of truth for records.
+    ///   - userDrinkSizeRepository: Live custom sizes for the
+    ///     volume resolver.
+    ///   - fxService: One-shot FX snapshot lookup.
+    ///   - appCatalogs: System catalog. Used for system-size
+    ///     volumes and for resolving filters (drink type names,
+    ///     etc.) in the UI; the VM only needs `drinkSizes`.
+    ///   - preferences: Persistence for the user's chart settings.
+    ///   - baseCurrencyCode: ISO 4217 code that `.spent` totals are
+    ///     reported in.
+    ///   - clock: Test seam.
+    ///   - calendar: Test seam.
+    public init(
+        userID: String,
+        registeredAt: Date,
+        recordRepository: RecordRepository,
+        userDrinkSizeRepository: UserDrinkSizeRepository,
+        fxService: FXService,
+        appCatalogs: AppCatalogs,
+        preferences: ChartsPreferences,
+        baseCurrencyCode: String,
+        clock: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
+    ) {
+        self.userID = userID
+        self.registeredAt = registeredAt
+        self.recordRepository = recordRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.fxService = fxService
+        self.appCatalogs = appCatalogs
+        self.preferences = preferences
+        let normalised = baseCurrencyCode.uppercased()
+        self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
+        self.clock = clock
+        self.calendar = calendar
+
+        self.period = .thisMonth
+        self.measure = .spent
+        self.groupBy = .drinkType
+        self.chartType = .donut
+        self.activeFilters = []
+        self.availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: [])
+        self.stats = .empty(
+            baseCurrencyCode: self.baseCurrencyCode,
+            measure: .spent,
+            groupBy: .drinkType
+        )
+        self.previousStats = nil
+    }
+
+    // MARK: - Lifecycle
+
+    private var hasStarted = false
+    private var hasAppliedSmartDefault = false
+
+    /// Idempotent entry point. The view calls it from `.task`.
+    public func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+
+        // Hydrate from persistence first so the very first stats
+        // computation already reflects the user's last session.
+        let saved = preferences.loadAll()
+        if let savedPeriod = saved.period {
+            period = savedPeriod
+            // User picked a period before — never auto-switch.
+            hasAppliedSmartDefault = true
+        }
+        if let savedMeasure = saved.measure { measure = savedMeasure }
+        if let savedChartType = saved.chartType { chartType = savedChartType }
+        activeFilters = ChartsFilterEngine.normaliseFilters(saved.activeFilters)
+        availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
+        // Group-by must respect the available list after filters
+        // restored.
+        let preferredGroupBy = saved.groupBy ?? .drinkType
+        groupBy = ChartsFilterEngine.resolvedGroupBy(
+            preferring: preferredGroupBy,
+            activeFilters: activeFilters
+        ) ?? preferredGroupBy
+
+        // FX snapshot first so initial recompute uses cached rates.
+        await loadFXSnapshot(isInitial: true)
+
+        recompute()
+
+        async let recordsLoop: Void = observeRecords()
+        async let drinkSizesLoop: Void = observeCustomDrinkSizes()
+        _ = await (recordsLoop, drinkSizesLoop)
+    }
+
+    private func observeRecords() async {
+        for await snapshot in recordRepository.observeAll() {
+            records = snapshot
+            if !hasAppliedSmartDefault {
+                applySmartDefaultPeriod(records: snapshot)
+                hasAppliedSmartDefault = true
+            }
+            isLoading = false
+            recompute()
+        }
+    }
+
+    private func observeCustomDrinkSizes() async {
+        for await sizes in userDrinkSizeRepository.observe(userID: userID) {
+            customDrinkSizes = sizes
+            // `liters` resolution depends on the size catalog —
+            // unconverted counts and volume totals can shift when
+            // a custom size is renamed/removed/added.
+            if measure == .liters {
+                recompute()
+            }
+        }
+    }
+
+    /// Re-fetches the latest FX snapshot. Wired to the user-facing
+    /// "retry" action on the FX banner (and to the pull-to-refresh
+    /// gesture in C48).
+    public func refreshFXSnapshot() async {
+        await loadFXSnapshot(isInitial: false)
+        recompute()
+    }
+
+    public func dismissTopLevelError() {
+        topLevelError = nil
+    }
+
+    // MARK: - Settings — period
+
+    /// Sets the active period to `period` (capped against
+    /// `registeredAt`/`now` by `ChartsPeriod.interval`).
+    public func setPeriod(_ period: ChartsPeriod) {
+        self.period = period
+        // User picked something explicitly — stop offering the smart
+        // fallback even if the new period is empty.
+        hasAppliedSmartDefault = true
+        persistPreferences()
+        recompute()
+    }
+
+    /// Shifts the period one step into the past (e.g. this-month →
+    /// last-month). No-op when `period.previous(...)` returns `nil`
+    /// (e.g. `.allTime`, or when shifting would land before the
+    /// registration floor).
+    public func goToPreviousPeriod() {
+        guard let prev = period.previous(now: clock(), registeredAt: registeredAt, calendar: calendar) else { return }
+        setPeriod(prev)
+    }
+
+    /// Shifts the period one step into the future. Capped at "now"
+    /// — `period.next(...)` returns `nil` when there's no later
+    /// period to display.
+    public func goToNextPeriod() {
+        guard let next = period.next(now: clock(), registeredAt: registeredAt, calendar: calendar) else { return }
+        setPeriod(next)
+    }
+
+    /// Re-applies the smart default. Useful for the "no records in
+    /// this period — show me everything" empty-state action.
+    public func resetPeriodToDefault() {
+        applySmartDefaultPeriod(records: records, force: true)
+        persistPreferences()
+        recompute()
+    }
+
+    // MARK: - Settings — measure / groupBy / chartType
+
+    public func setMeasure(_ measure: ChartsMeasure) {
+        self.measure = measure
+        persistPreferences()
+        recompute()
+    }
+
+    /// Sets the group-by dimension if it's currently available.
+    /// Otherwise falls back to the closest available option via
+    /// `resolvedGroupBy(...)`. Returns the value actually applied
+    /// so callers (e.g. the segmented control) can sync their
+    /// selection state.
+    @discardableResult
+    public func setGroupBy(_ groupBy: ChartsGroupBy) -> ChartsGroupBy {
+        let resolved = ChartsFilterEngine.resolvedGroupBy(
+            preferring: groupBy,
+            activeFilters: activeFilters
+        ) ?? groupBy
+        self.groupBy = resolved
+        persistPreferences()
+        recompute()
+        return resolved
+    }
+
+    public func setChartType(_ type: ChartsChartType) {
+        self.chartType = type
+        persistPreferences()
+        // Chart type is purely presentational — `stats` doesn't
+        // depend on it. We still persist immediately so the choice
+        // survives the next launch.
+    }
+
+    // MARK: - Settings — filters
+
+    /// Adds (or replaces, per `Kind`) a filter. After the apply
+    /// the view-model auto-bumps `groupBy` via
+    /// `ChartsFilterEngine.nextGroupBy(...)` so the user sees a
+    /// useful drill-down — e.g. tap a drink type while grouped by
+    /// drink type → next iteration groups by country, then city.
+    public func applyFilter(_ filter: ChartsFilter) {
+        activeFilters = ChartsFilterEngine.applyingFilter(filter, to: activeFilters)
+        availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
+
+        // If the current groupBy stayed available, prefer to advance
+        // to the next dimension (drill-down behaviour). Otherwise,
+        // resolve to the closest valid groupBy.
+        if availableGroupBys.contains(groupBy),
+           let next = ChartsFilterEngine.nextGroupBy(after: groupBy, activeFilters: activeFilters) {
+            groupBy = next
+        } else if let resolved = ChartsFilterEngine.resolvedGroupBy(
+            preferring: groupBy,
+            activeFilters: activeFilters
+        ) {
+            groupBy = resolved
+        }
+
+        persistPreferences()
+        recompute()
+    }
+
+    /// Removes a filter. Cascades country→city per
+    /// `ChartsFilterEngine.removingFilter` so dropping a country
+    /// also drops a redundant city pin.
+    public func removeFilter(_ filter: ChartsFilter) {
+        activeFilters = ChartsFilterEngine.removingFilter(filter, from: activeFilters)
+        availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
+
+        // The current groupBy may have become unavailable (e.g. we
+        // were grouping by city, then dropped the country filter).
+        if let resolved = ChartsFilterEngine.resolvedGroupBy(
+            preferring: groupBy,
+            activeFilters: activeFilters
+        ) {
+            groupBy = resolved
+        }
+
+        persistPreferences()
+        recompute()
+    }
+
+    /// Drops every active filter in one go. Used by the "Clear all"
+    /// action in the filter chip strip.
+    public func clearFilters() {
+        guard !activeFilters.isEmpty else { return }
+        activeFilters = []
+        availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: [])
+        if !availableGroupBys.contains(groupBy),
+           let resolved = ChartsFilterEngine.resolvedGroupBy(
+               preferring: groupBy,
+               activeFilters: []
+           ) {
+            groupBy = resolved
+        }
+        persistPreferences()
+        recompute()
+    }
+
+    // MARK: - Private
+
+    private func loadFXSnapshot(isInitial: Bool) async {
+        do {
+            let snapshot = try await fxService.latestSnapshot()
+            fxSnapshot = snapshot
+        } catch let error as FXServiceError {
+            // Silent on cold launch — record-level totals still
+            // render via same-currency sum. Surface an error only on
+            // an explicit retry, matching Home behaviour.
+            if !isInitial, case .offline = error {
+                topLevelError = .fxOffline
+            } else {
+                fxSnapshot = nil
+            }
+        } catch {
+            fxSnapshot = nil
+        }
+    }
+
+    private func applySmartDefaultPeriod(records snapshot: [Record], force: Bool = false) {
+        // Smart default fires only once per session unless `force`
+        // is set (the `resetPeriodToDefault()` path). The rule is
+        // simple: if the user has never picked a period AND
+        // `.thisMonth` has zero records, fall back to `.allTime`
+        // so the first paint isn't an empty donut.
+        guard force || !hasAppliedSmartDefault else { return }
+        let monthInterval = ChartsPeriod.thisMonth.interval(
+            now: clock(),
+            registeredAt: registeredAt,
+            calendar: calendar
+        )
+        let hasRecordsInMonth = snapshot.contains { monthInterval.contains($0.date) }
+        if hasRecordsInMonth || snapshot.isEmpty {
+            // Either there's data this month, or the user is brand
+            // new — `.thisMonth` is fine as a starting point in both
+            // cases.
+            period = .thisMonth
+        } else {
+            period = .allTime
+        }
+    }
+
+    private func recompute() {
+        let resolver = makeResolver()
+        let now = clock()
+        stats = ChartsStats.compute(
+            records: records,
+            period: period,
+            registeredAt: registeredAt,
+            now: now,
+            calendar: calendar,
+            activeFilters: activeFilters,
+            measure: measure,
+            groupBy: groupBy,
+            baseCurrencyCode: baseCurrencyCode,
+            fxSnapshot: fxSnapshot,
+            resolver: resolver
+        )
+        if let prevPeriod = period.previous(now: now, registeredAt: registeredAt, calendar: calendar) {
+            previousStats = ChartsStats.compute(
+                records: records,
+                period: prevPeriod,
+                registeredAt: registeredAt,
+                now: now,
+                calendar: calendar,
+                activeFilters: activeFilters,
+                measure: measure,
+                groupBy: groupBy,
+                baseCurrencyCode: baseCurrencyCode,
+                fxSnapshot: fxSnapshot,
+                resolver: resolver
+            )
+        } else {
+            previousStats = nil
+        }
+    }
+
+    private func makeResolver() -> ChartsResolver {
+        // Build a single dictionary keyed on the same id format the
+        // Record holds (system catalog uses string ids, custom
+        // sizes use UUID strings), then freeze it as `let` so the
+        // @Sendable closure captures an immutable snapshot —
+        // subsequent `customDrinkSizes` emissions don't mutate
+        // stats from under us.
+        var building: [String: Int] = [:]
+        for size in appCatalogs.drinkSizes { building[size.id] = size.volumeML }
+        for size in customDrinkSizes { building[size.id.uuidString] = size.volumeML }
+        let map = building
+        return ChartsResolver { id in map[id] }
+    }
+
+    private func persistPreferences() {
+        preferences.save(
+            ChartsPreferenceState(
+                period: period,
+                measure: measure,
+                groupBy: groupBy,
+                chartType: chartType,
+                activeFilters: activeFilters
+            )
+        )
+    }
+}
+
+// MARK: - ChartsError
+
+/// User-visible failures the Charts screen may render.
+public enum ChartsError: Error, Equatable, Sendable {
+    /// Repository unreachable on first read with no offline cache.
+    case offline
+    /// Backend rejected the read (security rules regression). Mapped
+    /// explicitly so future regressions don't fall through to
+    /// `.underlying`.
+    case permissionDenied
+    /// FX refresh failed on a manual retry. Stats keep rendering
+    /// with cached rates or same-currency sum.
+    case fxOffline
+    /// Anything else.
+    case underlying(String)
+
+    init(repositoryError: RecordRepositoryError) {
+        switch repositoryError {
+        case .notFound:
+            self = .underlying("notFound on observe")
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .underlying(let underlying):
+            self = .underlying(String(describing: underlying))
+        }
+    }
+}
