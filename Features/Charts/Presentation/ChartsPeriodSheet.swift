@@ -7,9 +7,9 @@ import SwiftUI
 /// is expanded, two `.compact` `DatePicker` rows render *inside the
 /// same Section* directly under it, with their content indented by
 /// ~16pt to read as nested children of the Custom row. The whole
-/// sheet uses a single `.fraction(0.6)` detent — slightly more than
-/// half the screen, enough to fit the expanded form without ever
-/// requiring the user to drag up.
+/// sheet uses a single `.fraction(0.7)` detent — about 70% of the
+/// screen, enough to fit the expanded form without ever requiring
+/// the user to drag up.
 ///
 /// Why this shape (deferred commit)
 /// --------------------------------
@@ -153,7 +153,7 @@ struct ChartsPeriodSheet: View {
                 ToolbarItem(placement: .topBarTrailing) { applyButton }
             }
         }
-        .presentationDetents([.fraction(0.6)])
+        .presentationDetents([.fraction(0.7)])
         .presentationDragIndicator(.visible)
     }
 
