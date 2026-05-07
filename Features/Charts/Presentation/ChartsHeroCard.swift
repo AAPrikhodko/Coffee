@@ -37,9 +37,12 @@ import SwiftUI
 ///   ring breathes; sector-tap works in v5 thanks to the new
 ///   `chartOverlay + onTapGesture` path inside `ChartsDonutChart`.
 ///
-/// Edge-peek strips on either side of the card stay until C46
-/// removes the arrow-nav (and with it the prev/next affordances
-/// they hint at).
+/// In **C46** the period nav was folded into the filter chip strip
+/// (period is now the first, non-removable chip), so the
+/// `canGoPrev` / `canGoNext` edge-peek strips that hinted at the
+/// adjacent chevron arrows are gone too. Period stepping happens
+/// either through the period sheet today or — once C48 lands —
+/// through the carousel's swipe gesture.
 struct ChartsHeroCard: View {
 
     let stats: ChartsStats
@@ -47,8 +50,6 @@ struct ChartsHeroCard: View {
     let previousPeriodPresentation: ChartsPeriod.ChipPresentation?
     let resolver: ChartsFilterDisplayResolver
     let isLoading: Bool
-    let canGoPrev: Bool
-    let canGoNext: Bool
     let locale: Locale
 
     @State private var selectedItemID: String?
@@ -59,8 +60,6 @@ struct ChartsHeroCard: View {
         previousPeriodPresentation: ChartsPeriod.ChipPresentation?,
         resolver: ChartsFilterDisplayResolver,
         isLoading: Bool,
-        canGoPrev: Bool,
-        canGoNext: Bool,
         locale: Locale = .current
     ) {
         self.stats = stats
@@ -68,18 +67,12 @@ struct ChartsHeroCard: View {
         self.previousPeriodPresentation = previousPeriodPresentation
         self.resolver = resolver
         self.isLoading = isLoading
-        self.canGoPrev = canGoPrev
-        self.canGoNext = canGoNext
         self.locale = locale
     }
 
     var body: some View {
-        HStack(spacing: AppSpacing.sm) {
-            edgePeek(visible: canGoPrev)
-            heroCard
-            edgePeek(visible: canGoNext)
-        }
-        .padding(.horizontal, AppSpacing.lg)
+        heroCard
+            .padding(.horizontal, AppSpacing.lg)
     }
 
     // MARK: - Card
@@ -344,15 +337,6 @@ struct ChartsHeroCard: View {
         }
     }
 
-    // MARK: - Edge-peek
-
-    private func edgePeek(visible: Bool) -> some View {
-        AppShape.sm
-            .fill(Color.app.backgroundSecondary)
-            .frame(width: 8, height: 240)
-            .opacity(visible ? 1 : 0)
-            .accessibilityHidden(true)
-    }
 }
 
 // MARK: - ChartsMeasure UI metadata

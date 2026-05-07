@@ -1,44 +1,86 @@
 import SwiftUI
 
-/// Strip of pills above the chart that surfaces the user's active
-/// `ChartsFilter`s.
+/// Strip of pills above the chart.
 ///
-/// In C43 the strip is mostly empty — the only path that populates
-/// `activeFilters` today is the `ChartsPreferences` blob loaded on
-/// `start()`. C47 ships drill-down filters (tap a row in the list →
-/// `applyFilter`) and the strip starts to fill up; C47 also adds the
-/// long-press contextMenu (Replace / Remove). For now each chip
-/// shows an `×` button that calls back into the view-model.
+/// **C46** folded the period chip in here as the first, always-
+/// visible pill — replacing the standalone `ChartsPeriodNavHeader`.
+/// The period chip is non-removable (no `×`); a `chevron.down`
+/// trailing glyph signals "tap to open picker". The arrow nav was
+/// dropped because the picker sheet covers most period changes
+/// today, and the carousel (C48) will replace stepping for
+/// adjacent periods later.
+///
+/// Subsequent pills come from `activeFilters` and are removable
+/// (each has the `×` glyph). Tapping the body of a non-period chip
+/// removes the filter outright; long-press contextMenu (Replace /
+/// Remove) is a future polish.
 ///
 /// Why a horizontal `ScrollView`
 /// -----------------------------
 ///
 /// Apple-native multi-chip strips (Mail filters, Music search
-/// chips) all scroll horizontally. With three filter axes max
-/// (drinkType / country / city) two chips fit on most phones, the
-/// third forces a scroll on small devices and accessibility text
+/// chips) all scroll horizontally. With four pills max (period +
+/// up to three filter axes) two or three fit on most phones, the
+/// fourth forces a scroll on small devices and accessibility text
 /// sizes. `.scrollIndicators(.hidden)` keeps the visual quiet —
 /// the count is small enough that the user never gets lost.
 struct ChartsFilterChipsRow: View {
 
+    let periodPresentation: ChartsPeriod.ChipPresentation
     let filters: [ChartsFilter]
     let resolver: ChartsFilterDisplayResolver
+    let onTapPeriod: () -> Void
     let onRemove: (ChartsFilter) -> Void
 
     var body: some View {
-        if filters.isEmpty {
-            EmptyView()
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: AppSpacing.sm) {
-                    ForEach(filters) { filter in
-                        chip(for: filter)
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppSpacing.sm) {
+                periodChip
+                ForEach(filters) { filter in
+                    chip(for: filter)
                 }
-                .padding(.horizontal, AppSpacing.lg)
             }
+            .padding(.horizontal, AppSpacing.lg)
         }
     }
+
+    // MARK: - Period chip (always first, non-removable)
+
+    @ViewBuilder
+    private var periodChip: some View {
+        Button(action: onTapPeriod) {
+            HStack(spacing: AppSpacing.xs) {
+                periodTitleText
+                Image(app: .chevronDown)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.app.textOnBrand.opacity(0.85))
+            }
+            .padding(.vertical, AppSpacing.sm)
+            .padding(.horizontal, AppSpacing.md)
+            .foregroundStyle(Color.app.textOnBrand)
+            .background(AppShape.pill.fill(Color.app.brandPrimary))
+        }
+        .buttonStyle(.plain)
+        .contentShape(AppShape.pill)
+        .accessibilityHint(Text("charts.period.openSheet.hint"))
+    }
+
+    @ViewBuilder
+    private var periodTitleText: some View {
+        switch periodPresentation {
+        case .localizedKey(let key):
+            Text(LocalizedStringKey(key))
+                .font(.app.subheadline)
+                .lineLimit(1)
+        case .literal(let value):
+            Text(value)
+                .font(.app.subheadline)
+                .lineLimit(1)
+                .monospacedDigit()
+        }
+    }
+
+    // MARK: - Filter chips (removable)
 
     @ViewBuilder
     private func chip(for filter: ChartsFilter) -> some View {

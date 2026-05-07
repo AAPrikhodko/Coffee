@@ -2,11 +2,13 @@ import SwiftUI
 
 /// Top-level Charts tab.
 ///
-/// In **C43** this is the structural skeleton: sticky filter chips
-/// row, scrolling content with the period nav header, the chart
-/// card frame (with edge-peek), the hero info, and the measure
-/// switcher. Real chart visualisation arrives in C45 (donut), C46
-/// (bar), and the per-row drill-down list lands in C47.
+/// **C43** built the structural skeleton; **C44** added the period
+/// sheet; **C45 + v5 polish** introduced the donut and the new
+/// hero-card layout (top-left value+delta, top-right records badge,
+/// centred donut). **C46** folded the period nav into the filter
+/// chip strip (period is now the first, non-removable chip), added
+/// the GroupBy pill+menu under the measure switcher, and the
+/// drill-down list under that.
 ///
 /// Lifecycle ownership
 /// -------------------
@@ -22,8 +24,9 @@ struct ChartsView: View {
     /// Period sheet (C44) presentation flag. Lives on the view because
     /// it's a pure UI affordance — the view-model has no business
     /// knowing whether a modal is on screen, only what `period` value
-    /// the user committed to. Tapping the chip in the nav header sets
-    /// this `true`; sheet's `onApply` calls `viewModel.setPeriod(...)`.
+    /// the user committed to. Tapping the period chip in the filter
+    /// strip sets this `true`; sheet's `onApply` calls
+    /// `viewModel.setPeriod(...)`.
     @State private var isPeriodSheetPresented: Bool = false
 
     var body: some View {
@@ -76,24 +79,22 @@ struct ChartsView: View {
 
     // MARK: - Sticky header
 
-    @ViewBuilder
+    /// Always present in C46 — the period chip pins on top so it's
+    /// reachable even after the user scrolls past the chart card.
+    /// The chip is visually distinct (chevron.down trailing) from
+    /// the removable filter chips that follow it.
     private var stickyHeader: some View {
-        if viewModel.activeFilters.isEmpty {
-            // Strip is invisible when there's nothing to show, but
-            // we still reserve a 0-height slot so the LazyVStack
-            // accounting stays consistent.
-            EmptyView()
-        } else {
-            ChartsFilterChipsRow(
-                filters: viewModel.activeFilters,
-                resolver: viewModel.filterDisplayResolver,
-                onRemove: viewModel.removeFilter
-            )
-            .padding(.vertical, AppSpacing.sm)
-            .background(.bar)
-            .overlay(alignment: .bottom) {
-                AppDivider()
-            }
+        ChartsFilterChipsRow(
+            periodPresentation: viewModel.periodChipPresentation,
+            filters: viewModel.activeFilters,
+            resolver: viewModel.filterDisplayResolver,
+            onTapPeriod: { isPeriodSheetPresented = true },
+            onRemove: viewModel.removeFilter
+        )
+        .padding(.vertical, AppSpacing.sm)
+        .background(.bar)
+        .overlay(alignment: .bottom) {
+            AppDivider()
         }
     }
 
@@ -102,25 +103,12 @@ struct ChartsView: View {
     @ViewBuilder
     private var scrollBody: some View {
         VStack(spacing: AppSpacing.lg) {
-            ChartsPeriodNavHeader(
-                presentation: viewModel.periodChipPresentation,
-                canGoPrev: viewModel.canGoToPreviousPeriod,
-                canGoNext: viewModel.canGoToNextPeriod,
-                onPrev: viewModel.goToPreviousPeriod,
-                onNext: viewModel.goToNextPeriod,
-                onTapTitle: {
-                    isPeriodSheetPresented = true
-                }
-            )
-
             ChartsHeroCard(
                 stats: viewModel.stats,
                 previousStats: viewModel.previousStats,
                 previousPeriodPresentation: viewModel.previousPeriodChipPresentation,
                 resolver: viewModel.filterDisplayResolver,
-                isLoading: viewModel.isLoading,
-                canGoPrev: viewModel.canGoToPreviousPeriod,
-                canGoNext: viewModel.canGoToNextPeriod
+                isLoading: viewModel.isLoading
             )
 
             ChartsMeasureSwitcher(
@@ -130,6 +118,23 @@ struct ChartsView: View {
                 )
             )
             .padding(.horizontal, AppSpacing.lg)
+
+            ChartsGroupBySelector(
+                groupBy: viewModel.groupBy,
+                availableGroupBys: viewModel.availableGroupBys,
+                onSelect: { _ = viewModel.setGroupBy($0) }
+            )
+            .padding(.horizontal, AppSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            ChartsItemListSection(
+                items: viewModel.stats.items,
+                measure: viewModel.stats.measure,
+                baseCurrencyCode: viewModel.stats.baseCurrencyCode,
+                groupBy: viewModel.stats.groupBy,
+                resolver: viewModel.filterDisplayResolver,
+                onApplyFilter: viewModel.applyFilter
+            )
         }
         .padding(.top, AppSpacing.sm)
     }

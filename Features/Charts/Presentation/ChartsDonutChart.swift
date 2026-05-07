@@ -94,9 +94,13 @@ struct ChartsDonutChart: View {
     /// (deselect). Centralised so the geometry math stays out of the
     /// view body and is easier to reason about.
     private func handleTap(at location: CGPoint, proxy: ChartProxy, geo: GeometryProxy) {
-        let plotFrame = geo[proxy.plotAreaFrame]
-        let cx = plotFrame.midX
-        let cy = plotFrame.midY
+        // `plotFrame` replaces the deprecated `plotAreaFrame` in
+        // iOS 17. Anchor unwrap is defensive — the chart is laid
+        // out by the time a tap arrives.
+        guard let anchor = proxy.plotFrame else { return }
+        let frame = geo[anchor]
+        let cx = frame.midX
+        let cy = frame.midY
         let dx = location.x - cx
         let dy = location.y - cy
         let radius = sqrt(dx * dx + dy * dy)
@@ -104,7 +108,7 @@ struct ChartsDonutChart: View {
         // Outer matches the bumped selected radius (.ratio(1.0)) +
         // slack — so a thumb on the very edge of a non-selected
         // sector (which only draws to 0.85) still hits.
-        let halfMin = min(plotFrame.width, plotFrame.height) / 2
+        let halfMin = min(frame.width, frame.height) / 2
         let innerR = halfMin * 0.6
         let outerR = halfMin * 1.0
 
