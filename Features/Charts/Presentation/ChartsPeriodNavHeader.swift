@@ -14,10 +14,12 @@ import SwiftUI
 /// are big and named in VoiceOver, c) the chart card itself stays a
 /// quiet visual centre of mass.
 ///
-/// The centre title is rendered as a non-tappable label in C43;
-/// `onTapTitle` is reserved for **C44** which ships the Period
-/// sheet — the wrapper passes `{}` until then. Keeping the parameter
-/// in the API now means C44 is a one-line hookup.
+/// The centre title is rendered as a tappable pill (added in
+/// C44 polish) — `surfaceRaised` background + trailing `chevron.down`
+/// glyph signal "I open a picker", matching iOS Calendar's
+/// "May 2026 ⌄" header and Apple Health's date-range chip.
+/// Without these affordances the user had no idea the chip was
+/// interactive (manual-smoke feedback after C44).
 struct ChartsPeriodNavHeader: View {
 
     let presentation: ChartsPeriod.ChipPresentation
@@ -76,25 +78,45 @@ struct ChartsPeriodNavHeader: View {
     @ViewBuilder
     private var titleLabel: some View {
         Button(action: onTapTitle) {
-            switch presentation {
-            case .localizedKey(let key):
-                Text(LocalizedStringKey(key))
-                    .font(.app.title2)
-                    .foregroundStyle(Color.app.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            case .literal(let value):
-                Text(value)
-                    .font(.app.title2)
-                    .foregroundStyle(Color.app.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .monospacedDigit()
+            HStack(spacing: AppSpacing.xs) {
+                titleText
+                Image(app: .chevronDown)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.app.textSecondary)
             }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs)
+            .background(
+                AppShape.pill.fill(Color.app.surfaceRaised)
+            )
+            .overlay(
+                AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 0.5)
+            )
+            .contentShape(AppShape.pill)
         }
         .buttonStyle(.plain)
+        .accessibilityHint("charts.period.openSheet.hint")
+    }
+
+    @ViewBuilder
+    private var titleText: some View {
+        switch presentation {
+        case .localizedKey(let key):
+            Text(LocalizedStringKey(key))
+                .font(.app.title3)
+                .foregroundStyle(Color.app.textPrimary)
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        case .literal(let value):
+            Text(value)
+                .font(.app.title3)
+                .foregroundStyle(Color.app.textPrimary)
+                .multilineTextAlignment(.center)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .monospacedDigit()
+        }
     }
 
     private func chevronButton(

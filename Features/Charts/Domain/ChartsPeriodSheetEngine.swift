@@ -3,10 +3,19 @@ import Foundation
 /// Pure-core helper backing `ChartsPeriodSheet` (C44).
 ///
 /// The sheet itself is a `View`; the rules about *what* dates pre-fill
-/// the custom-range pickers, *how* a user-typed `(start, end)` should
-/// be normalised before becoming a `ChartsPeriod.custom`, and *whether*
-/// the Apply button should be enabled are all extracted here so they
-/// can be unit-tested without booting SwiftUI.
+/// the custom-range pickers and *how* a user-typed `(start, end)` should
+/// be normalised before becoming a `ChartsPeriod.custom` are extracted
+/// here so they can be unit-tested without booting SwiftUI.
+///
+/// Why no `isCustomDirty`
+/// ---------------------
+///
+/// The first cut of C44 had an explicit "Apply custom range" CTA gated
+/// by an `isCustomDirty` predicate. UX feedback killed both: every
+/// picker nudge now commits live (matching Apple's Reminders / Calendar
+/// date-range editors), so there is no "uncommitted edit" state. The
+/// engine's job shrinks to seeding the picker, normalising the user's
+/// input into a legal `.custom`, and reporting picker bounds.
 ///
 /// Why a separate engine
 /// ---------------------
@@ -86,49 +95,6 @@ public enum ChartsPeriodSheetEngine {
         let clampedStart = max(ordered.lo, registeredAt)
         let clampedEnd = min(ordered.hi, now)
         return .custom(start: clampedStart, end: clampedEnd)
-    }
-
-    // MARK: - Apply-CTA enablement
-
-    /// `true` when the user has nudged either picker away from the
-    /// initial draft *and* the resulting range is non-degenerate
-    /// (start < end after clamping).
-    ///
-    /// The sheet uses this to enable/disable the "Apply custom range"
-    /// CTA: presets are committed via row-tap, but custom needs an
-    /// explicit confirm so the user can adjust both edges before
-    /// committing.
-    public static func isCustomDirty(
-        draftStart: Date,
-        draftEnd: Date,
-        initialPeriod: ChartsPeriod,
-        registeredAt: Date,
-        now: Date,
-        calendar: Calendar = .current
-    ) -> Bool {
-        let (initialStart, initialEnd) = initialDraftRange(
-            for: initialPeriod,
-            registeredAt: registeredAt,
-            now: now,
-            calendar: calendar
-        )
-        let proposed = makeCustomPeriod(
-            start: draftStart,
-            end: draftEnd,
-            registeredAt: registeredAt,
-            now: now
-        )
-        guard case .custom(let propStart, let propEnd) = proposed else { return false }
-        // Sheet shouldn't apply a degenerate range.
-        guard propStart < propEnd else { return false }
-        // If the user landed exactly on the initial draft, nothing to apply.
-        if propStart == initialStart && propEnd == initialEnd && initialPeriod.isPreset == false {
-            return false
-        }
-        // For preset initial: any custom range different from the
-        // resolved interval is considered dirty (because applying
-        // would switch the period type from preset → custom).
-        return true
     }
 
     // MARK: - Picker bounds
