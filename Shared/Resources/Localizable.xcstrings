@@ -3199,6 +3199,23 @@
         }
       }
     },
+    "charts.period.sheet.custom.placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap to choose dates"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите, чтобы выбрать даты"
+          }
+        }
+      }
+    },
     "charts.period.sheet.custom.row" : {
       "extractionState" : "manual",
       "localizations" : {
