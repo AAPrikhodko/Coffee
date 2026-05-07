@@ -1,39 +1,47 @@
 import SwiftUI
 
-/// Bottom sheet for choosing the Charts period (C44, polished).
+/// Bottom sheet for choosing the Charts period (C44, polish v2).
 ///
-/// Single-section list with five rows — four semantic presets plus
-/// a `DisclosureGroup`-style "Custom range" row that expands inline
-/// to reveal two compact `DatePicker`s.
+/// Single Form section with five rows — four semantic presets plus
+/// a custom-range row that expands inline to two date-row buttons,
+/// each of which can open its own `.graphical` `DatePicker`.
 ///
-/// Why this shape
-/// --------------
+/// Why this shape (deferred commit)
+/// --------------------------------
 ///
-/// The first cut split presets and custom into two sections with an
-/// explicit "Apply custom range" CTA at the bottom. Manual smoke
-/// surfaced four problems:
+/// The previous polish lived-committed every change so the hero card
+/// behind the sheet would update in real time. Manual smoke surfaced
+/// four problems that pushed us to the explicit-confirm pattern:
 ///
-/// 1. Custom-active state was invisible — none of the four preset
-///    rows had a checkmark, and the custom section below didn't
-///    look "selected".
-/// 2. The big primary CTA implied a mandatory commit step.
-/// 3. The sheet's `.medium` detent cut off the CTA.
+/// 1. Users wanted to *try* a preset without instantly closing the
+///    sheet (preset tap = dismiss felt overly committal).
+/// 2. Tapping "Custom range" needed to *immediately* mark the row as
+///    selected, even before any picker nudge — otherwise it was
+///    unclear what "no preset highlighted, no custom highlighted"
+///    meant.
+/// 3. `.compact` `DatePicker` opens a popover that does **not**
+///    auto-dismiss on date tap (Apple-stock behaviour); user wanted
+///    the calendar to close as soon as a date is chosen.
+/// 4. Re-opening the sheet on a custom range should not auto-expand
+///    the disclosure — the subtitle already conveys the range.
 ///
-/// Apple-native picker pattern (Settings → Display, Photos → Sort By,
-/// Reminders → Show Completed) puts every option in one list with
-/// consistent checkmark semantics. Date-range pickers (Reminders due
-/// date, Calendar event time, Health date filter) **commit live** —
-/// every nudge of the picker is the commit, no Apply moment. So we:
+/// The new contract:
 ///
-/// - Drop the section split. One list, five rows.
-/// - Custom row uses `DisclosureGroup` so the chevron rotates and the
-///   custom-section is visually attached to its trigger.
-/// - Active period (preset or custom) gets the trailing checkmark.
-/// - Picker `.onChange` commits live via `setPeriod(...)`. Sheet stays
-///   open so the user can iterate; they see the chart hero card up
-///   above the sheet (in `.medium` detent) updating in real time.
-/// - Drag-to-dismiss / X simply closes the sheet — whatever was last
-///   committed stays applied.
+/// - All edits stage in a local `draftPeriod` / `draftStart` /
+///   `draftEnd`. Nothing flows to the parent until the user taps the
+///   trailing checkmark in the toolbar.
+/// - Toolbar leading X (and drag-to-dismiss) cancel without
+///   committing — `onApply` is **not** invoked.
+/// - Tapping a preset row updates the draft, moves the checkmark,
+///   re-seeds custom-range pickers from that preset's interval, and
+///   collapses any open calendar. Sheet stays open.
+/// - Tapping the "Custom range" row toggles its disclosure and
+///   immediately makes the draft `.custom(...)` (so the checkmark
+///   moves on first tap, no need to nudge a picker).
+/// - The two date rows are buttons. Tapping one expands a
+///   `.graphical` `DatePicker` inline — only one calendar open at a
+///   time. Tapping a date triggers `.onChange`, which collapses the
+///   calendar and updates the draft `.custom(...)`.
 ///
 /// All clamping logic stays in `ChartsPeriodSheetEngine` so the view
 /// remains a thin shell.
@@ -47,28 +55,32 @@ struct ChartsPeriodSheet: View {
     let calendar: Calendar
     let onApply: (ChartsPeriod) -> Void
 
-    // MARK: - State
+    // MARK: - Local state
 
     @Environment(\.dismiss) private var dismiss
 
-    /// Local draft used by the two `DatePicker`s. Seeded from the
-    /// initial period (preset → resolved interval; custom → raw
-    /// stored dates) so re-opening the sheet on a custom range
-    /// shows the user's last pick.
+    /// Currently staged period. Initialised from `initialPeriod`,
+    /// flushed to the parent only when the user taps ✓.
+    @State private var draftPeriod: ChartsPeriod
+
+    /// Picker draft values. Pre-seeded from the initial period's
+    /// interval (or the raw stored dates for `.custom`) and re-seeded
+    /// every time a preset row is tapped, so tapping "Custom range"
+    /// later always shows a sensible starting range.
     @State private var draftStart: Date
     @State private var draftEnd: Date
 
-    /// Whether the Custom row is expanded. Defaults to `true` when
-    /// the sheet opens on `.custom` so the user immediately sees
-    /// what's currently active; `false` for presets so they don't
-    /// have to dismiss the disclosure manually.
-    @State private var isCustomExpanded: Bool
+    /// Whether the Custom-range section is expanded. Starts collapsed
+    /// regardless of whether `initialPeriod` is `.custom` — the
+    /// subtitle already shows the range; opening the disclosure is
+    /// the user's explicit "I want to edit dates" gesture.
+    @State private var isCustomExpanded: Bool = false
 
-    /// Tracks the active period as the user interacts with the
-    /// sheet. Shadows `initialPeriod` for checkmark rendering after
-    /// live commits — `initialPeriod` is the *prop*, this is the
-    /// *current* state including any committed edits.
-    @State private var activePeriod: ChartsPeriod
+    /// Which inline `.graphical` calendar (if any) is open. Only one
+    /// at a time so the sheet's `.medium` detent stays comfortable.
+    @State private var expandedField: CalendarField?
+
+    enum CalendarField { case start, end }
 
     // MARK: - Init
 
@@ -91,10 +103,9 @@ struct ChartsPeriodSheet: View {
             now: now,
             calendar: calendar
         )
+        _draftPeriod = State(initialValue: initialPeriod)
         _draftStart = State(initialValue: s)
         _draftEnd = State(initialValue: e)
-        _activePeriod = State(initialValue: initialPeriod)
-        _isCustomExpanded = State(initialValue: !initialPeriod.isPreset)
     }
 
     // MARK: - Body
@@ -103,31 +114,59 @@ struct ChartsPeriodSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(ChartsPeriod.allPresets, id: \.self) { preset in
-                        presetRow(preset)
+                    ForEach(ChartsPeriod.allPresets, id: \.self) { presetRow($0) }
+                    customRowHeader
+                    if isCustomExpanded {
+                        startDateRow
+                        if expandedField == .start {
+                            startDatePicker
+                        }
+                        endDateRow
+                        if expandedField == .end {
+                            endDatePicker
+                        }
                     }
-                    customRow
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Color.app.backgroundSecondary)
+            .contentMargins(.top, AppSpacing.xs, for: .scrollContent)
             .navigationTitle("charts.period.sheet.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(app: .close)
-                            .imageScale(.medium)
-                            .foregroundStyle(Color.app.textSecondary)
-                            .accessibilityLabel("charts.period.sheet.close")
-                    }
-                }
+                ToolbarItem(placement: .topBarLeading) { closeButton }
+                ToolbarItem(placement: .topBarTrailing) { applyButton }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    // MARK: - Toolbar buttons
+
+    @ViewBuilder
+    private var closeButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(app: .close)
+                .imageScale(.medium)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .accessibilityLabel("charts.period.sheet.close")
+    }
+
+    @ViewBuilder
+    private var applyButton: some View {
+        Button {
+            onApply(draftPeriod)
+            dismiss()
+        } label: {
+            Image(app: .checkmark)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+        }
+        .accessibilityLabel("charts.period.sheet.apply")
     }
 
     // MARK: - Preset row
@@ -135,15 +174,26 @@ struct ChartsPeriodSheet: View {
     @ViewBuilder
     private func presetRow(_ preset: ChartsPeriod) -> some View {
         Button {
-            activePeriod = preset
-            onApply(preset)
-            dismiss()
+            draftPeriod = preset
+            // Re-seed the custom pickers so that if the user later
+            // taps "Custom range" the starting range mirrors the
+            // preset they were just looking at.
+            let (s, e) = ChartsPeriodSheetEngine.initialDraftRange(
+                for: preset,
+                registeredAt: registeredAt,
+                now: now,
+                calendar: calendar
+            )
+            draftStart = s
+            draftEnd = e
+            isCustomExpanded = false
+            expandedField = nil
         } label: {
             HStack {
                 Text(presetTitleKey(for: preset))
                     .foregroundStyle(Color.app.textPrimary)
                 Spacer()
-                if activePeriod == preset {
+                if draftPeriod == preset {
                     Image(app: .checkmark)
                         .foregroundStyle(Color.app.brandPrimary)
                         .accessibilityLabel("charts.period.sheet.active")
@@ -154,70 +204,168 @@ struct ChartsPeriodSheet: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Custom row (DisclosureGroup)
+    // MARK: - Custom row
 
     @ViewBuilder
-    private var customRow: some View {
-        DisclosureGroup(isExpanded: $isCustomExpanded) {
-            DatePicker(
-                "charts.period.sheet.custom.startDate",
-                selection: $draftStart,
-                in: ChartsPeriodSheetEngine.startBounds(
-                    draftEnd: draftEnd,
+    private var customRowHeader: some View {
+        Button {
+            if isCustomExpanded {
+                isCustomExpanded = false
+                expandedField = nil
+            } else {
+                isCustomExpanded = true
+                // Tapping the row makes the draft `.custom(...)`
+                // immediately, even before the user nudges any
+                // picker — the checkmark moves on first tap.
+                draftPeriod = ChartsPeriodSheetEngine.makeCustomPeriod(
+                    start: draftStart,
+                    end: draftEnd,
                     registeredAt: registeredAt,
                     now: now
-                ),
-                displayedComponents: .date
-            )
-            .onChange(of: draftStart) { _, _ in commitCustomLive() }
-
-            DatePicker(
-                "charts.period.sheet.custom.endDate",
-                selection: $draftEnd,
-                in: ChartsPeriodSheetEngine.endBounds(
-                    draftStart: draftStart,
-                    registeredAt: registeredAt,
-                    now: now
-                ),
-                displayedComponents: .date
-            )
-            .onChange(of: draftEnd) { _, _ in commitCustomLive() }
+                )
+            }
         } label: {
-            customRowLabel
-        }
-    }
-
-    @ViewBuilder
-    private var customRowLabel: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                Text("charts.period.sheet.custom.row")
-                    .foregroundStyle(Color.app.textPrimary)
-                customSubtitle
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
+            HStack {
+                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                    Text("charts.period.sheet.custom.row")
+                        .foregroundStyle(Color.app.textPrimary)
+                    customSubtitle
+                        .font(.app.footnote)
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+                Spacer()
+                if !draftPeriod.isPreset {
+                    Image(app: .checkmark)
+                        .foregroundStyle(Color.app.brandPrimary)
+                        .accessibilityLabel("charts.period.sheet.active")
+                }
             }
-            Spacer()
-            if !activePeriod.isPreset {
-                Image(app: .checkmark)
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .accessibilityLabel("charts.period.sheet.active")
-            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private var customSubtitle: some View {
-        // When custom is the active period, show the formatted range
-        // (re-uses the same chip presentation logic as the period
-        // header so users see consistent strings everywhere).
-        // Otherwise show a discrete prompt.
-        switch activePeriod.chipPresentation(now: now, registeredAt: registeredAt, calendar: calendar) {
-        case .literal(let value) where !activePeriod.isPreset:
-            Text(value)
-                .monospacedDigit()
-        default:
-            Text("charts.period.sheet.custom.subtitle.placeholder")
+        // Always reflects the *current* draft start/end as a custom
+        // period — so when draft is a preset, the subtitle is the
+        // preview of what tapping Custom would land on; when draft is
+        // already custom, it's the active selection. Single source of
+        // truth → no risk of stale text.
+        let preview = ChartsPeriodSheetEngine.makeCustomPeriod(
+            start: draftStart,
+            end: draftEnd,
+            registeredAt: registeredAt,
+            now: now
+        )
+        switch preview.chipPresentation(
+            now: now,
+            registeredAt: registeredAt,
+            calendar: calendar
+        ) {
+        case .literal(let value):
+            Text(value).monospacedDigit()
+        case .localizedKey(let key):
+            Text(LocalizedStringKey(key))
+        }
+    }
+
+    // MARK: - Date rows + inline pickers
+
+    @ViewBuilder
+    private var startDateRow: some View {
+        Button {
+            expandedField = (expandedField == .start) ? nil : .start
+        } label: {
+            HStack {
+                Text("charts.period.sheet.custom.startDate")
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                Text(formattedDate(draftStart))
+                    .foregroundStyle(
+                        expandedField == .start
+                            ? Color.app.brandPrimary
+                            : Color.app.textSecondary
+                    )
+                    .monospacedDigit()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var startDatePicker: some View {
+        DatePicker(
+            "",
+            selection: $draftStart,
+            in: ChartsPeriodSheetEngine.startBounds(
+                draftEnd: draftEnd,
+                registeredAt: registeredAt,
+                now: now
+            ),
+            displayedComponents: .date
+        )
+        .datePickerStyle(.graphical)
+        .labelsHidden()
+        .onChange(of: draftStart) { _, _ in
+            // Collapse the calendar as soon as the user picks a
+            // date — `.compact` style won't do this natively, hence
+            // the inline-`.graphical` workaround.
+            expandedField = nil
+            draftPeriod = ChartsPeriodSheetEngine.makeCustomPeriod(
+                start: draftStart,
+                end: draftEnd,
+                registeredAt: registeredAt,
+                now: now
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var endDateRow: some View {
+        Button {
+            expandedField = (expandedField == .end) ? nil : .end
+        } label: {
+            HStack {
+                Text("charts.period.sheet.custom.endDate")
+                    .foregroundStyle(Color.app.textPrimary)
+                Spacer()
+                Text(formattedDate(draftEnd))
+                    .foregroundStyle(
+                        expandedField == .end
+                            ? Color.app.brandPrimary
+                            : Color.app.textSecondary
+                    )
+                    .monospacedDigit()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var endDatePicker: some View {
+        DatePicker(
+            "",
+            selection: $draftEnd,
+            in: ChartsPeriodSheetEngine.endBounds(
+                draftStart: draftStart,
+                registeredAt: registeredAt,
+                now: now
+            ),
+            displayedComponents: .date
+        )
+        .datePickerStyle(.graphical)
+        .labelsHidden()
+        .onChange(of: draftEnd) { _, _ in
+            expandedField = nil
+            draftPeriod = ChartsPeriodSheetEngine.makeCustomPeriod(
+                start: draftStart,
+                end: draftEnd,
+                registeredAt: registeredAt,
+                now: now
+            )
         }
     }
 
@@ -233,19 +381,13 @@ struct ChartsPeriodSheet: View {
         }
     }
 
-    /// Live-commits the current draft as a `.custom` period and
-    /// updates the local active marker so the checkmark moves to
-    /// the Custom row immediately. Does **not** dismiss — sheet
-    /// stays open so the user can keep iterating.
-    private func commitCustomLive() {
-        let period = ChartsPeriodSheetEngine.makeCustomPeriod(
-            start: draftStart,
-            end: draftEnd,
-            registeredAt: registeredAt,
-            now: now
+    private func formattedDate(_ date: Date) -> String {
+        date.formatted(
+            .dateTime
+                .day(.defaultDigits)
+                .month(.abbreviated)
+                .year(.defaultDigits)
         )
-        activePeriod = period
-        onApply(period)
     }
 }
 

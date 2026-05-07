@@ -3148,6 +3148,23 @@
         }
       }
     },
+    "charts.period.sheet.apply" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить"
+          }
+        }
+      }
+    },
     "charts.period.sheet.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3212,23 +3229,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Начало"
-          }
-        }
-      }
-    },
-    "charts.period.sheet.custom.subtitle.placeholder" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick start and end dates"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите даты начала и конца"
           }
         }
       }
