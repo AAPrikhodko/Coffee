@@ -19,6 +19,13 @@ struct ChartsView: View {
 
     @Bindable var viewModel: ChartsViewModel
 
+    /// Period sheet (C44) presentation flag. Lives on the view because
+    /// it's a pure UI affordance — the view-model has no business
+    /// knowing whether a modal is on screen, only what `period` value
+    /// the user committed to. Tapping the chip in the nav header sets
+    /// this `true`; sheet's `onApply` calls `viewModel.setPeriod(...)`.
+    @State private var isPeriodSheetPresented: Bool = false
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -54,6 +61,15 @@ struct ChartsView: View {
                 }
             } message: { _ in
                 Text("charts.error.fxOffline.message")
+            }
+            .sheet(isPresented: $isPeriodSheetPresented) {
+                ChartsPeriodSheet(
+                    initialPeriod: viewModel.period,
+                    registeredAt: viewModel.registeredAt,
+                    now: viewModel.now(),
+                    calendar: viewModel.calendar,
+                    onApply: viewModel.setPeriod
+                )
             }
         }
     }
@@ -93,7 +109,7 @@ struct ChartsView: View {
                 onPrev: viewModel.goToPreviousPeriod,
                 onNext: viewModel.goToNextPeriod,
                 onTapTitle: {
-                    // Period sheet wired in C44.
+                    isPeriodSheetPresented = true
                 }
             )
 

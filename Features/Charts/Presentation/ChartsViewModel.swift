@@ -40,7 +40,11 @@ public final class ChartsViewModel {
     // MARK: - Dependencies
 
     private let userID: String
-    private let registeredAt: Date
+    /// User's account-creation timestamp. Floors every period
+    /// computed by `ChartsPeriod.interval(...)` and is also passed
+    /// straight through to the period-sheet so the start-date picker
+    /// can't drift below sign-up.
+    public let registeredAt: Date
     private let recordRepository: RecordRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let userDrinkTypeRepository: UserDrinkTypeRepository
@@ -49,7 +53,16 @@ public final class ChartsViewModel {
     private let preferences: ChartsPreferences
     private let baseCurrencyCode: String
     private let clock: @Sendable () -> Date
-    private let calendar: Calendar
+    /// Calendar used for all period boundary math. Exposed so the
+    /// period-sheet (and any future view that needs to re-derive
+    /// week/month boundaries) can stay locale/timezone-consistent
+    /// with the VM.
+    public let calendar: Calendar
+
+    /// Wall-clock seam read by views that need a "now" value (the
+    /// period sheet for picker bounds, etc). Wraps the private
+    /// `clock` closure so callers don't see the indirection.
+    public func now() -> Date { clock() }
 
     // MARK: - Public observable state — settings
 

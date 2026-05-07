@@ -63,6 +63,25 @@ public enum ChartsPeriod: Equatable, Hashable, Sendable, Codable {
     /// when `now` slips into May.
     case custom(start: Date, end: Date)
 
+    // MARK: - Presets
+
+    /// Ordered list of the four "semantic" presets — used by the
+    /// period sheet (C44) and any future surface that needs to
+    /// enumerate them. Custom isn't in the list because there's no
+    /// canonical instance (it's user-supplied).
+    public static let allPresets: [ChartsPeriod] = [
+        .thisWeek, .thisMonth, .thisYear, .allTime
+    ]
+
+    /// `true` for the four semantic presets, `false` for `.custom`.
+    /// Used by the period sheet to decide whether the row gets a
+    /// preset-style checkmark or whether the matching state is
+    /// "Custom range" instead.
+    public var isPreset: Bool {
+        if case .custom = self { return false }
+        return true
+    }
+
     // MARK: - Interval
 
     /// Resolves this period to a concrete `DateInterval` capped on
