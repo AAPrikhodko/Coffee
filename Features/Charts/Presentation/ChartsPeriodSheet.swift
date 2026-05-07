@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// Bottom sheet for choosing the Charts period (C44, polish v3).
+/// Bottom sheet for choosing the Charts period (C44, polish v4).
 ///
-/// Layout: a preset section with five rows (four semantic presets +
-/// a "Custom range" trigger) and, when the trigger is expanded, a
-/// second section with two `.compact` `DatePicker` rows for the
-/// start/end of a custom range.
+/// Layout: a single grouped Section with five preset rows (four
+/// semantic presets + a "Custom range" trigger). When the trigger
+/// is expanded, two `.compact` `DatePicker` rows render *inside the
+/// same Section* directly under it, with their content indented by
+/// ~16pt to read as nested children of the Custom row. The whole
+/// sheet uses a single `.fraction(0.6)` detent — slightly more than
+/// half the screen, enough to fit the expanded form without ever
+/// requiring the user to drag up.
 ///
 /// Why this shape (deferred commit)
 /// --------------------------------
@@ -30,14 +34,17 @@ import SwiftUI
 /// "tap to choose dates" placeholder (when inactive) — which gives
 /// the user something to read both as preview and as call-to-action.
 ///
-/// Why the date pickers live in a separate `Section`
-/// -------------------------------------------------
+/// Why the date pickers nest inside the same `Section`
+/// ---------------------------------------------------
 ///
-/// Splitting them off the preset list visually marks them as
-/// "settings of the Custom row" rather than two more options at the
-/// same level. Apple Settings nests bracket-pickers (e.g. Date &
-/// Time → Time Zone) the same way, so the iOS look-and-feel just
-/// works without custom indentation.
+/// Splitting them off into a separate Section visually broke the
+/// "child of Custom row" relationship — they ended up looking like
+/// a standalone block. Keeping them in the same Section, with
+/// `.listRowInsets` bumping the leading inset by ~16pt, gives the
+/// proper iOS-native nested-row look (Apple Settings → General →
+/// Date & Time uses this exact pattern). The Section's rounded
+/// corners stay continuous; the standard divider auto-clips to the
+/// new leading inset, signalling the indent.
 ///
 /// Why `.compact` not `.graphical`
 /// -------------------------------
@@ -107,9 +114,7 @@ struct ChartsPeriodSheet: View {
                 Section {
                     ForEach(ChartsPeriod.allPresets, id: \.self) { presetRow($0) }
                     customRowHeader
-                }
-                if isCustomExpanded {
-                    Section {
+                    if isCustomExpanded {
                         DatePicker(
                             "charts.period.sheet.custom.startDate",
                             selection: $draftStart,
@@ -120,6 +125,7 @@ struct ChartsPeriodSheet: View {
                             ),
                             displayedComponents: .date
                         )
+                        .listRowInsets(nestedDateRowInsets)
                         .onChange(of: draftStart) { _, _ in recomputeDraft() }
 
                         DatePicker(
@@ -132,6 +138,7 @@ struct ChartsPeriodSheet: View {
                             ),
                             displayedComponents: .date
                         )
+                        .listRowInsets(nestedDateRowInsets)
                         .onChange(of: draftEnd) { _, _ in recomputeDraft() }
                     }
                 }
@@ -146,7 +153,7 @@ struct ChartsPeriodSheet: View {
                 ToolbarItem(placement: .topBarTrailing) { applyButton }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.6)])
         .presentationDragIndicator(.visible)
     }
 
@@ -325,6 +332,16 @@ struct ChartsPeriodSheet: View {
             registeredAt: registeredAt,
             now: now
         )
+    }
+
+    /// Edge insets for the nested Start/End date rows. Bumps leading
+    /// by `AppSpacing.lg` (16pt) over Apple's default insetGrouped
+    /// row leading (~20pt) so the labels sit ~36pt from the row's
+    /// left edge — matching Apple Settings nested-row indent. Top /
+    /// bottom / trailing keep the system default so the rows feel
+    /// the same height as preset rows.
+    private var nestedDateRowInsets: EdgeInsets {
+        EdgeInsets(top: 11, leading: 36, bottom: 11, trailing: 20)
     }
 }
 
