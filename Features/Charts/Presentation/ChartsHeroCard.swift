@@ -1,13 +1,23 @@
 import SwiftUI
 
-/// The chart card frame that hosts both the (eventual) donut/bar
-/// and the centred hero info.
+/// The chart card frame that hosts both the donut visualisation and
+/// the centred hero info.
 ///
-/// In **C43** the chart visualisation is intentionally absent — only
-/// the hero text (big total + measure subtitle + record count) is
-/// rendered, centred where the donut centre will sit in C45. The
-/// donut/bar lands as an overlay/background of this card without
-/// changing the surrounding layout.
+/// In **C45** the donut from `ChartsDonutChart` lays out as the
+/// background of the card, and the hero text sits inside the donut
+/// hole. The text shrinks (44 pt → 36 pt) when the donut is present
+/// so it never overlaps the ring; when there's nothing to chart
+/// (no records, or every record is unconverted), the donut is
+/// suppressed and the hero text returns to its full size.
+///
+/// Sector selection
+/// ----------------
+///
+/// Tapping a donut sector replaces the centre "Total" text with the
+/// per-sector "value · label · share" trio. Tap-outside or another
+/// sector swap. Selection is local UI state — clearing it when the
+/// underlying items change keeps a stale id from out-living the
+/// data it points to.
 ///
 /// Edge-peek (8 pt strips on either side)
 /// --------------------------------------
@@ -21,27 +31,34 @@ import SwiftUI
 ///
 /// We deliberately **don't** render miniature versions of the
 /// adjacent charts here. The full carousel pattern (real previews
-/// of prev/next) is a future polish; the static strip is a far
-/// cheaper signal that meets the same UX intent.
+/// of prev/next) is C47.
 struct ChartsHeroCard: View {
 
     let stats: ChartsStats
-    let period: ChartsPeriod
+    let previousStats: ChartsStats?
+    let previousPeriodPresentation: ChartsPeriod.ChipPresentation?
+    let resolver: ChartsFilterDisplayResolver
     let isLoading: Bool
     let canGoPrev: Bool
     let canGoNext: Bool
     let locale: Locale
 
+    @State private var selectedItemID: String?
+
     init(
         stats: ChartsStats,
-        period: ChartsPeriod,
+        previousStats: ChartsStats?,
+        previousPeriodPresentation: ChartsPeriod.ChipPresentation?,
+        resolver: ChartsFilterDisplayResolver,
         isLoading: Bool,
         canGoPrev: Bool,
         canGoNext: Bool,
         locale: Locale = .current
     ) {
         self.stats = stats
-        self.period = period
+        self.previousStats = previousStats
+        self.previousPeriodPresentation = previousPeriodPresentation
+        self.resolver = resolver
         self.isLoading = isLoading
         self.canGoPrev = canGoPrev
         self.canGoNext = canGoNext
@@ -59,15 +76,34 @@ struct ChartsHeroCard: View {
 
     // MARK: - Hero card
 
+    /// Donut shows iff there are items to draw and a non-zero total
+    /// (otherwise SectorMark renders nothing and the empty centred
+    /// hero is the right UX anyway).
+    private var hasDonut: Bool {
+        !stats.items.isEmpty && stats.totalValue > 0
+    }
+
+    private var selectedItem: ChartsGroupItem? {
+        guard let selectedItemID else { return nil }
+        return stats.items.first(where: { $0.id == selectedItemID })
+    }
+
     private var heroCard: some View {
-        VStack(spacing: AppSpacing.md) {
+        ZStack {
             if isLoading {
                 ProgressView()
                     .controlSize(.large)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                if hasDonut {
+                    ChartsDonutChart(
+                        items: stats.items,
+                        selectedItemID: selectedItemID,
+                        onSelectionChange: { selectedItemID = $0 }
+                    )
+                    .padding(AppSpacing.xs)
+                }
                 heroInfo
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: hasDonut ? 180 : .infinity)
             }
         }
         .frame(height: 240)
@@ -76,33 +112,72 @@ struct ChartsHeroCard: View {
         .background(AppShape.lg.fill(Color.app.surfaceRaised))
         .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
         .appShadow(.soft)
+        .onChange(of: stats.items.map(\.id)) { _, newIDs in
+            // Drop the selection when its id no longer exists in
+            // the new items list — happens when period / measure /
+            // filters change.
+            if let id = selectedItemID, !newIDs.contains(id) {
+                selectedItemID = nil
+            }
+        }
     }
 
     @ViewBuilder
     private var heroInfo: some View {
+        if let item = selectedItem {
+            selectedSectorInfo(item: item)
+        } else {
+            totalInfo
+        }
+    }
+
+    // MARK: - Total (no selection)
+
+    private var totalInfo: some View {
         let display = ChartsTotalDisplay.format(stats: stats, locale: locale)
-        VStack(spacing: AppSpacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
-                Text(display.value)
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                if let suffix = display.unitSuffix {
-                    Text(suffix)
-                        .font(.app.title3)
-                        .foregroundStyle(Color.app.textSecondary)
-                }
-            }
-            .accessibilityElement()
-            .accessibilityLabel(Text(display.valueAccessibility))
+        return VStack(spacing: AppSpacing.xs) {
+            valueRow(value: display.value, suffix: display.unitSuffix, accessibility: display.valueAccessibility)
 
             Text(stats.measure.heroSubtitleKey)
-                .font(.app.subheadline)
+                .font(hasDonut ? .app.footnote : .app.subheadline)
                 .foregroundStyle(Color.app.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
+
+            deltaLine
 
             recordCountLine
+        }
+    }
+
+    @ViewBuilder
+    private var deltaLine: some View {
+        if let delta = ChartsDelta.compute(
+            current: stats.totalValue,
+            previous: previousStats?.totalValue
+        ),
+           let previousPeriodPresentation {
+            let percent = Int(delta.percent.rounded())
+            HStack(spacing: AppSpacing.xxs) {
+                Image(systemName: delta.direction == .up ? "arrow.up.right" : "arrow.down.right")
+                    .font(.app.caption1.weight(.semibold))
+                    .foregroundStyle(delta.direction == .up ? Color.app.success : Color.app.error)
+                Text("\(percent)%")
+                    .font(.app.caption1.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(delta.direction == .up ? Color.app.success : Color.app.error)
+                Text("charts.delta.context \(previousPeriodLabel(presentation: previousPeriodPresentation))")
+                    .font(.app.caption1)
+                    .foregroundStyle(Color.app.textTertiary)
+            }
+            .lineLimit(1)
+            .padding(.top, AppSpacing.xxs)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(
+                Text(delta.direction == .up
+                     ? "charts.delta.up.accessibility \(percent)"
+                     : "charts.delta.down.accessibility \(percent)")
+            )
         }
     }
 
@@ -124,8 +199,86 @@ struct ChartsHeroCard: View {
                         .foregroundStyle(Color.app.warning)
                 }
             }
-            .padding(.top, AppSpacing.xs)
+            .padding(.top, AppSpacing.xxs)
         }
+    }
+
+    // MARK: - Selected sector
+
+    private func selectedSectorInfo(item: ChartsGroupItem) -> some View {
+        let valueDisplay = ChartsTotalDisplay.formatValue(
+            item.value,
+            measure: stats.measure,
+            currencyCode: stats.baseCurrencyCode,
+            locale: locale
+        )
+        let title = displayTitle(for: item)
+        let percent = Int(item.percent.rounded())
+
+        return VStack(spacing: AppSpacing.xs) {
+            valueRow(
+                value: valueDisplay.value,
+                suffix: valueDisplay.unitSuffix,
+                accessibility: valueDisplay.valueAccessibility
+            )
+
+            Text("charts.donut.selected.subtitle \(title) \(percent)")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .padding(.top, AppSpacing.xxs)
+        }
+    }
+
+    /// Resolves an item to its display title using the filter
+    /// resolver. Items without a filter value (the synthetic
+    /// "Unknown" bucket) show a localised "Other" label.
+    private func displayTitle(for item: ChartsGroupItem) -> String {
+        guard let filterValue = item.filterValue else {
+            return String(localized: "charts.donut.selected.unknown")
+        }
+        let kind: ChartsFilter.Kind
+        switch stats.groupBy {
+        case .drinkType: kind = .drinkType
+        case .country: kind = .country
+        case .city: kind = .city
+        }
+        let filter = ChartsFilter(kind: kind, value: filterValue)
+        return resolver.display(filter).title
+    }
+
+    private func previousPeriodLabel(presentation: ChartsPeriod.ChipPresentation) -> String {
+        switch presentation {
+        case .literal(let value):
+            return value
+        case .localizedKey(let key):
+            return String(localized: String.LocalizationValue(key))
+        }
+    }
+
+    // MARK: - Shared bits
+
+    @ViewBuilder
+    private func valueRow(value: String, suffix: String?, accessibility: String) -> some View {
+        let bigSize: CGFloat = hasDonut ? 36 : 44
+        let suffixFont: Font = hasDonut ? .app.subheadline : .app.title3
+
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
+            Text(value)
+                .font(.system(size: bigSize, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.app.textPrimary)
+                .monospacedDigit()
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            if let suffix {
+                Text(suffix)
+                    .font(suffixFont)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text(accessibility))
     }
 
     // MARK: - Edge-peek

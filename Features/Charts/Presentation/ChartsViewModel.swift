@@ -291,6 +291,23 @@ public final class ChartsViewModel {
         )
     }
 
+    /// Chip presentation for the period that immediately precedes
+    /// the current one. Used by the hero card to render the
+    /// "vs Apr" / "vs 1-7 May" delta context line. Returns `nil`
+    /// when no predecessor exists (e.g. `.allTime`, or the
+    /// previous slot would fall entirely before `registeredAt`).
+    public var previousPeriodChipPresentation: ChartsPeriod.ChipPresentation? {
+        period.previous(
+            now: clock(),
+            registeredAt: registeredAt,
+            calendar: calendar
+        )?.chipPresentation(
+            now: clock(),
+            registeredAt: registeredAt,
+            calendar: calendar
+        )
+    }
+
     /// Resolver the filter chip strip uses to render emojis / flags /
     /// names from a `ChartsFilter`. Built fresh from the current
     /// `customDrinkTypes` snapshot — cheap (a few dictionary

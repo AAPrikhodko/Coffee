@@ -115,7 +115,9 @@ struct ChartsView: View {
 
             ChartsHeroCard(
                 stats: viewModel.stats,
-                period: viewModel.period,
+                previousStats: viewModel.previousStats,
+                previousPeriodPresentation: viewModel.previousPeriodChipPresentation,
+                resolver: viewModel.filterDisplayResolver,
                 isLoading: viewModel.isLoading,
                 canGoPrev: viewModel.canGoToPreviousPeriod,
                 canGoNext: viewModel.canGoToNextPeriod

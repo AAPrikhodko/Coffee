@@ -34,13 +34,30 @@ public enum ChartsTotalDisplay {
         stats: ChartsStats,
         locale: Locale = .current
     ) -> Output {
-        switch stats.measure {
+        formatValue(
+            stats.totalValue,
+            measure: stats.measure,
+            currencyCode: stats.baseCurrencyCode,
+            locale: locale
+        )
+    }
+
+    /// Formats an arbitrary measure value (e.g. a single sector's
+    /// `ChartsGroupItem.value`) without requiring a synthetic
+    /// `ChartsStats`. Used by the donut centre on selection.
+    public static func formatValue(
+        _ value: Decimal,
+        measure: ChartsMeasure,
+        currencyCode: String,
+        locale: Locale = .current
+    ) -> Output {
+        switch measure {
         case .spent:
-            return formatSpent(amount: stats.totalValue, currencyCode: stats.baseCurrencyCode, locale: locale)
+            return formatSpent(amount: value, currencyCode: currencyCode, locale: locale)
         case .cups:
-            return formatCups(count: stats.totalValue, locale: locale)
+            return formatCups(count: value, locale: locale)
         case .liters:
-            return formatLiters(value: stats.totalValue, locale: locale)
+            return formatLiters(value: value, locale: locale)
         }
     }
 
