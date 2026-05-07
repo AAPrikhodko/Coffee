@@ -184,7 +184,19 @@ extension AddRecordDraft {
 
     /// Set of fields whose value is missing or unacceptable. Empty
     /// means the draft can be submitted.
-    public func invalidFields(now: Date = .now) -> Set<Field> {
+    ///
+    /// - Parameters:
+    ///   - now: Wall-clock upper bound. Records with a `date > now`
+    ///     are rejected — see "no future records" rule.
+    ///   - registeredAt: Optional lower bound. When supplied, records
+    ///     dated before the user's registration are rejected. Defaults
+    ///     to `nil` so legacy tests and callers without profile context
+    ///     keep working; production wiring (HomeViewModel →
+    ///     AddRecordViewModel) always passes `profile.createdAt`. The
+    ///     pre-registration filter exists because Charts / Calendar
+    ///     queries floor every period to `registeredAt`, and a
+    ///     backdated record would silently disappear from those views.
+    public func invalidFields(now: Date = .now, registeredAt: Date? = nil) -> Set<Field> {
         var invalid: Set<Field> = []
 
         if (drinkTypeID ?? "").isEmpty {
@@ -212,6 +224,10 @@ extension AddRecordDraft {
             invalid.insert(.date)
         }
 
+        if let registeredAt, date < registeredAt {
+            invalid.insert(.date)
+        }
+
         if place == nil {
             invalid.insert(.place)
         }
@@ -219,8 +235,8 @@ extension AddRecordDraft {
         return invalid
     }
 
-    public func isValid(now: Date = .now) -> Bool {
-        invalidFields(now: now).isEmpty
+    public func isValid(now: Date = .now, registeredAt: Date? = nil) -> Bool {
+        invalidFields(now: now, registeredAt: registeredAt).isEmpty
     }
 }
 
@@ -237,8 +253,13 @@ extension AddRecordDraft {
     ///   - now: Clock seam — used for `createdAt` / `updatedAt` and
     ///     to enforce the "no future records" rule. Defaults to
     ///     `Date.now`.
-    public func build(userID: String, now: Date = .now) -> Record? {
-        guard isValid(now: now) else { return nil }
+    ///   - registeredAt: Optional lower bound matching the validation
+    ///     contract above; production callers pass `profile.createdAt`
+    ///     so a draft that slipped through with `date < registeredAt`
+    ///     fails to build instead of silently producing an orphaned
+    ///     record.
+    public func build(userID: String, now: Date = .now, registeredAt: Date? = nil) -> Record? {
+        guard isValid(now: now, registeredAt: registeredAt) else { return nil }
         guard let drinkTypeID,
               let drinkSizeID,
               let placeTypeID,

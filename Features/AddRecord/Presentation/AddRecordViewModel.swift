@@ -23,6 +23,14 @@ public final class AddRecordViewModel {
     // MARK: - Dependencies
 
     private let userID: String
+    /// User's registration date (`UserProfile.createdAt`). Acts as the
+    /// lower bound on `draft.date`: records earlier than this would
+    /// silently disappear from Charts / Calendar (their period queries
+    /// floor every interval to `registeredAt`), so we reject them at
+    /// the form layer. Defaults to `.distantPast` for callsites that
+    /// don't yet have profile context (tests, previews); production
+    /// wiring always passes `profile.createdAt`.
+    private let registeredAt: Date
     private let recordRepository: RecordRepository
     private let appCatalogs: AppCatalogs
     private let userDrinkTypeRepository: UserDrinkTypeRepository
@@ -141,6 +149,10 @@ public final class AddRecordViewModel {
 
     /// - Parameters:
     ///   - userID: Authenticated user the new record is created for.
+    ///   - registeredAt: User's account-creation date. Used as the
+    ///     `DatePicker` lower bound and the draft-validation floor so
+    ///     records can never be backdated before sign-up. Defaults to
+    ///     `.distantPast` for tests and previews that don't care.
     ///   - recordRepository: Persistence target for `submit()`.
     ///   - appCatalogs: Source of truth for picker contents.
     ///   - defaultCurrencyCode: ISO 4217 code seeded into the form
@@ -155,6 +167,7 @@ public final class AddRecordViewModel {
     ///     `createdAt`/`updatedAt` stamps in tests.
     public init(
         userID: String,
+        registeredAt: Date = .distantPast,
         recordRepository: RecordRepository,
         appCatalogs: AppCatalogs,
         defaultCurrencyCode: String,
@@ -174,6 +187,7 @@ public final class AddRecordViewModel {
         clock: @escaping @Sendable () -> Date = Date.init
     ) {
         self.userID = userID
+        self.registeredAt = registeredAt
         self.recordRepository = recordRepository
         self.appCatalogs = appCatalogs
         self.userDrinkTypeRepository = userDrinkTypeRepository
@@ -491,17 +505,23 @@ public final class AddRecordViewModel {
     // MARK: - Derived state
 
     public var invalidFields: Set<AddRecordDraft.Field> {
-        draft.invalidFields(now: clock())
+        draft.invalidFields(now: clock(), registeredAt: registeredAt)
     }
 
     public var canSubmit: Bool {
-        !isSubmitting && draft.isValid(now: clock())
+        !isSubmitting && draft.isValid(now: clock(), registeredAt: registeredAt)
     }
 
     /// Wall-clock upper bound for the date picker — today, expressed
     /// in the test-controlled clock so tests can pin "today" without
     /// touching `Date.now`.
     public var maxAllowedDate: Date { clock() }
+
+    /// Wall-clock lower bound for the date picker — the user's
+    /// registration timestamp. Records can't be backdated before
+    /// sign-up because Charts / Calendar floor every period query
+    /// to `registeredAt` and would silently drop earlier records.
+    public var minAllowedDate: Date { registeredAt }
 
     // MARK: - Intents — field setters
 
@@ -896,11 +916,11 @@ public final class AddRecordViewModel {
     /// orphan-cleanup job racing the user's next submit.
     public func submit() async {
         let now = clock()
-        guard draft.isValid(now: now) else {
+        guard draft.isValid(now: now, registeredAt: registeredAt) else {
             topLevelError = .invalidDraft
             return
         }
-        guard let baseRecord = draft.build(userID: userID, now: now) else {
+        guard let baseRecord = draft.build(userID: userID, now: now, registeredAt: registeredAt) else {
             topLevelError = .invalidDraft
             return
         }

@@ -33,6 +33,14 @@ public final class HomeViewModel {
     // MARK: - Dependencies
 
     private let userID: String
+    /// Forwarded to `AddRecordViewModel` as the lower bound on
+    /// `draft.date` (`UserProfile.createdAt`). Records before this
+    /// timestamp would silently disappear from Charts / Calendar
+    /// queries (their period intervals are floored to `registeredAt`),
+    /// so we reject them at the form layer. Defaults to `.distantPast`
+    /// for legacy callsites/tests; production wiring (`RootView`)
+    /// always supplies `profile.createdAt`.
+    private let registeredAt: Date
     private let recordRepository: RecordRepository
     private let fxService: FXService
     private let appCatalogs: AppCatalogs
@@ -73,6 +81,11 @@ public final class HomeViewModel {
     // MARK: - Init
 
     /// - Parameters:
+    ///   - registeredAt: User's account-creation date. Forwarded to
+    ///     `AddRecordViewModel` so the AddRecord date picker / draft
+    ///     validation can floor `draft.date` at the user's sign-up
+    ///     timestamp. Defaults to `.distantPast` for tests that
+    ///     don't care.
     ///   - userID: Authenticated user. Used as the `userID` stamp
     ///     for new records the AddRecord flow creates from this
     ///     screen.
@@ -86,6 +99,7 @@ public final class HomeViewModel {
     ///   - clock: Test seam. Defaults to wall clock.
     public init(
         userID: String,
+        registeredAt: Date = .distantPast,
         recordRepository: RecordRepository,
         fxService: FXService,
         appCatalogs: AppCatalogs,
@@ -97,6 +111,7 @@ public final class HomeViewModel {
         calendar: Calendar = .current
     ) {
         self.userID = userID
+        self.registeredAt = registeredAt
         self.recordRepository = recordRepository
         self.fxService = fxService
         self.appCatalogs = appCatalogs
@@ -329,6 +344,7 @@ public final class HomeViewModel {
     ) -> AddRecordViewModel {
         AddRecordViewModel(
             userID: userID,
+            registeredAt: registeredAt,
             recordRepository: recordRepository,
             appCatalogs: appCatalogs,
             defaultCurrencyCode: baseCurrencyCode,

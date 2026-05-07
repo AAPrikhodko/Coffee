@@ -111,6 +111,61 @@ final class AddRecordViewModelTests: XCTestCase {
         XCTAssertEqual(vm.maxAllowedDate, Self.now)
     }
 
+    func test_minAllowedDate_defaultsToDistantPast() {
+        let (vm, _) = makeContainer()
+        XCTAssertEqual(vm.minAllowedDate, .distantPast)
+    }
+
+    func test_minAllowedDate_tracksRegisteredAt() {
+        let registeredAt = Self.now.addingTimeInterval(-3600 * 24 * 7) // 7 days ago
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            registeredAt: registeredAt,
+            recordRepository: RecordRepositoryMock(),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            clock: { Self.now }
+        )
+        XCTAssertEqual(vm.minAllowedDate, registeredAt)
+    }
+
+    func test_canSubmit_falseWhenDateBeforeRegisteredAt() {
+        let registeredAt = Self.now.addingTimeInterval(-3600) // 1 hour ago
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            registeredAt: registeredAt,
+            recordRepository: RecordRepositoryMock(),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            clock: { Self.now }
+        )
+        fillValidDraft(vm)
+        // fillValidDraft sets date to now-3600 (== registeredAt) — still valid.
+        XCTAssertTrue(vm.canSubmit)
+        // Push date 1ms below registeredAt → must invalidate.
+        vm.draft.date = registeredAt.addingTimeInterval(-0.001)
+        XCTAssertFalse(vm.canSubmit)
+        XCTAssertTrue(vm.invalidFields.contains(.date))
+    }
+
+    func test_submit_rejectsDateBeforeRegisteredAt() async {
+        let registeredAt = Self.now.addingTimeInterval(-3600)
+        let repo = RecordRepositoryMock(clock: { Self.now })
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            registeredAt: registeredAt,
+            recordRepository: repo,
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            clock: { Self.now }
+        )
+        fillValidDraft(vm)
+        vm.draft.date = registeredAt.addingTimeInterval(-1) // 1s before sign-up
+        await vm.submit()
+        XCTAssertNil(vm.savedRecord)
+        XCTAssertEqual(vm.topLevelError, .invalidDraft)
+    }
+
     // MARK: - submit success
 
     func test_submit_persistsRecordAndInvokesCallback() async {

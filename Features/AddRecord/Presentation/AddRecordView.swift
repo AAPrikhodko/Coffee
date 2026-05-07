@@ -194,7 +194,7 @@ public struct AddRecordView: View {
             DatePicker(
                 "addRecord.field.date",
                 selection: $viewModel.draft.date,
-                in: ...viewModel.maxAllowedDate,
+                in: viewModel.minAllowedDate...viewModel.maxAllowedDate,
                 displayedComponents: .date
             )
             .accessibilityIdentifier("addRecord.date")

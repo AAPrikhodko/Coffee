@@ -82,6 +82,7 @@ public struct RootView: View {
             MainTabView(
                 homeViewModel: HomeViewModel(
                     userID: user.id,
+                    registeredAt: profile.createdAt,
                     recordRepository: container.recordRepository,
                     fxService: container.fxService,
                     appCatalogs: container.appCatalogs,

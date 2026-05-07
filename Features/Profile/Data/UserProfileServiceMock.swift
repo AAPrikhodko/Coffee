@@ -65,7 +65,27 @@ public actor UserProfileServiceMock: UserProfileService {
     @discardableResult
     public func saveProfile(_ profile: UserProfile) async throws -> UserProfile {
         try await apply(.save)
-        let stored = profile
+        // Mirror `FirestoreUserProfileService` — see the comment over
+        // its `saveProfile(_:)` for the full reasoning. tl;dr: the
+        // draft layer always stamps `createdAt: now`, so the service
+        // is the single point that preserves the immutable
+        // registration timestamp across re-saves.
+        let stored: UserProfile
+        if let existing = profiles[profile.userID], existing.createdAt != profile.createdAt {
+            stored = UserProfile(
+                userID: profile.userID,
+                firstName: profile.firstName,
+                lastName: profile.lastName,
+                countryCode: profile.countryCode,
+                baseCurrencyCode: profile.baseCurrencyCode,
+                avatarURL: profile.avatarURL,
+                privacyAcceptedAt: profile.privacyAcceptedAt,
+                createdAt: existing.createdAt,
+                updatedAt: profile.updatedAt
+            )
+        } else {
+            stored = profile
+        }
         profiles[profile.userID] = stored
         broadcast(stored, for: profile.userID)
         return stored

@@ -124,6 +124,31 @@ final class AddRecordDraftTests: XCTestCase {
         XCTAssertFalse(draft.isValid(now: Self.now))
     }
 
+    func test_invalidFields_flagsDateBeforeRegisteredAt() {
+        var draft = validDraft()
+        let registeredAt = Self.now.addingTimeInterval(-3600 / 2)   // 30 min before now
+        draft.date = Self.now.addingTimeInterval(-3600)             // 60 min before now
+        let invalid = draft.invalidFields(now: Self.now, registeredAt: registeredAt)
+        XCTAssertTrue(invalid.contains(.date))
+        XCTAssertFalse(draft.isValid(now: Self.now, registeredAt: registeredAt))
+    }
+
+    func test_invalidFields_acceptsDateExactlyAtRegisteredAt() {
+        var draft = validDraft()
+        let registeredAt = Self.now.addingTimeInterval(-3600)
+        draft.date = registeredAt
+        XCTAssertFalse(draft.invalidFields(now: Self.now, registeredAt: registeredAt).contains(.date))
+        XCTAssertTrue(draft.isValid(now: Self.now, registeredAt: registeredAt))
+    }
+
+    func test_invalidFields_nilRegisteredAt_skipsLowerBound() {
+        var draft = validDraft()
+        draft.date = Self.now.addingTimeInterval(-3600 * 24 * 365 * 10) // 10 years ago
+        // No registeredAt → no min-bound check (legacy/test behaviour).
+        XCTAssertFalse(draft.invalidFields(now: Self.now).contains(.date))
+        XCTAssertTrue(draft.isValid(now: Self.now))
+    }
+
     // MARK: - Build
 
     func test_build_returnsNilWhenInvalid() {
@@ -175,5 +200,20 @@ final class AddRecordDraftTests: XCTestCase {
         draft.notes = oversized
         let record = draft.build(userID: "u1", now: Self.now)
         XCTAssertEqual(record?.notes?.count, AddRecordDraft.maxNotesLength)
+    }
+
+    func test_build_returnsNilWhenDateBeforeRegisteredAt() {
+        var draft = validDraft()
+        let registeredAt = Self.now.addingTimeInterval(-3600 / 2)
+        draft.date = Self.now.addingTimeInterval(-3600)
+        XCTAssertNil(draft.build(userID: "u1", now: Self.now, registeredAt: registeredAt))
+    }
+
+    func test_build_succeedsWhenDateAtOrAfterRegisteredAt() {
+        var draft = validDraft()
+        let registeredAt = Self.now.addingTimeInterval(-3600)
+        draft.date = Self.now.addingTimeInterval(-1800) // 30 min before now, after registeredAt
+        let record = draft.build(userID: "u1", now: Self.now, registeredAt: registeredAt)
+        XCTAssertNotNil(record)
     }
 }

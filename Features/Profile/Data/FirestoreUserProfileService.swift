@@ -98,7 +98,59 @@ public final class FirestoreUserProfileService: UserProfileService, @unchecked S
             throw UserProfileError.unknown("profile.userID is empty")
         }
         let docRef = firestore.collection(Self.collectionName).document(profile.userID)
-        let payload = mapper.encode(profile)
+
+        // Preserve original `createdAt` across re-saves
+        // -----------------------------------------------------------
+        // `UserProfileDraft.build(...)` always stamps `createdAt: now`
+        // because the draft has no idea whether the user is creating
+        // their first profile or editing an existing one. If we trust
+        // the incoming value blindly we silently reset the user's
+        // registration date every time the profile is re-saved (e.g.
+        // re-onboarding after sign-out, future Settings edits in
+        // Phase 7). That breaks two invariants downstream:
+        //   • Charts / Calendar floor every period query to
+        //     `profile.createdAt`; bumping it forward retroactively
+        //     hides records dated before the new value.
+        //   • The cohort / "joined on" semantics of the field are
+        //     supposed to be immutable.
+        //
+        // The fix: read the existing doc, take its `createdAt` if
+        // present, otherwise fall back to the incoming value (first
+        // save). The read-then-set is not transactional, but for a
+        // single user editing their own profile the worst-case race
+        // is two devices both reading the same `createdAt` and both
+        // writing it back — fine.
+        let preservedCreatedAt: Date
+        do {
+            let snapshot = try await docRef.getDocument()
+            if snapshot.exists,
+               let raw = snapshot.data()?[UserProfileFirestoreMapper.FieldKey.createdAt] as? Timestamp {
+                preservedCreatedAt = raw.dateValue()
+            } else {
+                preservedCreatedAt = profile.createdAt
+            }
+        } catch {
+            throw Self.translate(error)
+        }
+
+        let preserved: UserProfile
+        if preservedCreatedAt == profile.createdAt {
+            preserved = profile
+        } else {
+            preserved = UserProfile(
+                userID: profile.userID,
+                firstName: profile.firstName,
+                lastName: profile.lastName,
+                countryCode: profile.countryCode,
+                baseCurrencyCode: profile.baseCurrencyCode,
+                avatarURL: profile.avatarURL,
+                privacyAcceptedAt: profile.privacyAcceptedAt,
+                createdAt: preservedCreatedAt,
+                updatedAt: profile.updatedAt
+            )
+        }
+
+        let payload = mapper.encode(preserved)
         do {
             // Whole-document set: profile is a self-contained value
             // object, partial writes only obscure conflicts (matches
@@ -107,7 +159,7 @@ public final class FirestoreUserProfileService: UserProfileService, @unchecked S
         } catch {
             throw Self.translate(error)
         }
-        return profile
+        return preserved
     }
 
     public func profileStream(for userID: String) -> AsyncStream<UserProfile?> {
