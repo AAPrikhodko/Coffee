@@ -112,8 +112,21 @@ struct ChartsHeroCard: View {
     }
 
     private var heroCard: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: chartType == .bar ? AppSpacing.md : AppSpacing.sm) {
             headerRow
+            // **C47 polish v1:** in bar mode the topmost bar sits
+            // a hair under the hero text and they read as one
+            // visual block — manual smoke caught it. A 0.5-opacity
+            // hairline plus a slightly bigger spacing (`md` vs
+            // `sm`) gives the bars their own "chart canvas"
+            // without claiming the noise of a full divider. Donut
+            // doesn't need it: the empty plot-frame between the
+            // header and the ring already separates them.
+            if chartType == .bar {
+                AppDivider()
+                    .opacity(0.5)
+                    .transition(.opacity)
+            }
             chartRegion
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -174,60 +187,63 @@ struct ChartsHeroCard: View {
         }
     }
 
-    /// **C47:** chart region branches on `chartType` and renders
-    /// the matching skeleton during load. Cross-fade between donut
-    /// and bar happens via SwiftUI's identity transition — each
-    /// concrete chart-view carries an `.id(chartType)` and the
-    /// surrounding `.transition(.opacity)` produces the soft
-    /// hand-off requested in Fork 9.
+    /// **C47 polish v1:** chart region branches structurally on
+    /// `chartType` so SwiftUI's diff sees a real insert/remove and
+    /// fires the `.transition(.opacity)` cross-fade. The first
+    /// pass relied on `.id()` to force a remount inside a
+    /// non-changing if-branch — that triggered a teardown but the
+    /// transition never animated because the structural shape
+    /// stayed the same.
+    ///
+    /// The order of branches matters:
+    ///
+    /// 1. `isLoading` wins — skeleton over everything else,
+    ///    independent of chartType.
+    /// 2. `!hasChart` — empty placeholder when there's nothing to
+    ///    draw, also independent of chartType (icon picks itself
+    ///    based on chartType for cohesion).
+    /// 3. The remaining two branches are the real chartType flip,
+    ///    each rendered as its own `if` so SwiftUI sees them as
+    ///    siblings during the diff.
     @ViewBuilder
     private var chartRegion: some View {
         ZStack {
             if isLoading {
                 loadingPlaceholder
                     .transition(.opacity)
-                    .id("loading-\(chartType.rawValue)")
-            } else if hasChart {
-                concreteChart
-                    .transition(.opacity)
-                    .id("chart-\(chartType.rawValue)")
-            } else {
+            } else if !hasChart {
                 emptyChartPlaceholder
                     .transition(.opacity)
-                    .id("empty-\(chartType.rawValue)")
+            } else if chartType == .donut {
+                ChartsDonutChart(
+                    items: stats.items,
+                    selectedItemID: selectedItemID,
+                    onSelectionChange: { selectedItemID = $0 },
+                    // v2.5: glyph follows the active grouping axis.
+                    // Sourced from `stats.groupBy` so the donut
+                    // centre reflects the same dimension that
+                    // built the items — never out of sync with
+                    // the list under it.
+                    centerIconName: stats.groupBy.decorativeIconName
+                )
+                .transition(.opacity)
+            } else {
+                ChartsBarChart(
+                    items: stats.items,
+                    measure: stats.measure,
+                    baseCurrencyCode: stats.baseCurrencyCode,
+                    groupBy: stats.groupBy,
+                    resolver: resolver,
+                    selectedItemID: selectedItemID,
+                    onSelectionChange: { selectedItemID = $0 },
+                    locale: locale
+                )
+                .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: chartType)
+        .animation(.easeInOut(duration: 0.3), value: chartType)
         .animation(.easeInOut(duration: 0.25), value: isLoading)
         .animation(.easeInOut(duration: 0.25), value: hasChart)
-    }
-
-    @ViewBuilder
-    private var concreteChart: some View {
-        switch chartType {
-        case .donut:
-            ChartsDonutChart(
-                items: stats.items,
-                selectedItemID: selectedItemID,
-                onSelectionChange: { selectedItemID = $0 },
-                // v2.5: glyph follows the active grouping axis.
-                // Sourced from `stats.groupBy` so the donut centre
-                // reflects the same dimension that built the items
-                // — never goes out of sync with the list under it.
-                centerIconName: stats.groupBy.decorativeIconName
-            )
-        case .bar:
-            ChartsBarChart(
-                items: stats.items,
-                measure: stats.measure,
-                baseCurrencyCode: stats.baseCurrencyCode,
-                groupBy: stats.groupBy,
-                resolver: resolver,
-                selectedItemID: selectedItemID,
-                onSelectionChange: { selectedItemID = $0 },
-                locale: locale
-            )
-        }
     }
 
     @ViewBuilder
