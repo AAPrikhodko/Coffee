@@ -591,6 +591,98 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertNil(vm.previousStats)
     }
 
+    // MARK: - C48 — nextStats / computeStats / pageStats
+
+    func test_nextStats_nilForThisMonth_atNowEdge() async {
+        // April records, "now" capped on Apr 30 — `.thisMonth.next`
+        // would land in May, which is in the future and therefore
+        // domain-suppressed. `nextStats` must therefore be nil.
+        let r = record(amount: 5, date: date(2026, 4, 5))
+        let (vm, _, _, _, _, _) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        XCTAssertNil(vm.nextStats)
+    }
+
+    func test_nextStats_nilForAllTime() async {
+        let r = record(date: date(2026, 4, 5))
+        let (vm, _, _, _, _, _) = makeVM(records: [r])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.allTime)
+        XCTAssertNil(vm.nextStats)
+    }
+
+    func test_nextStats_computedForHistoricMonth() async {
+        // Pin period to March (a closed historic month). `next`
+        // is April, which exists and has 1 record → nextStats
+        // should reflect it.
+        let rApr = record(amount: 5, date: date(2026, 4, 5))
+        let rMar = record(amount: 3, date: date(2026, 3, 15))
+        let (vm, _, _, _, _, _) = makeVM(records: [rApr, rMar])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setMeasure(.cups)
+        vm.setPeriod(.custom(start: date(2026, 3, 1), end: date(2026, 3, 31)))
+
+        XCTAssertEqual(vm.stats.recordsInPeriod, 1) // March
+        XCTAssertEqual(vm.previousStats?.recordsInPeriod, 0) // Feb
+        XCTAssertEqual(vm.nextStats?.recordsInPeriod, 1) // April
+    }
+
+    func test_computeStats_forPeriod_matchesActiveStats() async {
+        // computeStats(for:) must agree with the VM's own active
+        // `stats` when called for the current period. This is the
+        // contract the carousel relies on to skip an extra
+        // compute pass for the centre page.
+        let rA = record(amount: 5, date: date(2026, 4, 5))
+        let rB = record(amount: 3, date: date(2026, 3, 15))
+        let (vm, _, _, _, _, _) = makeVM(records: [rA, rB])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        vm.setMeasure(.cups)
+
+        let recomputed = vm.computeStats(for: vm.period)
+        XCTAssertEqual(recomputed, vm.stats)
+    }
+
+    func test_pageStats_forNeighbourReturnsStatsAndPreviousStats() async {
+        // For an arbitrary historic page (March), pageStats must
+        // expose both the page's own stats and its `previous`
+        // (Feb) so the hero card on the neighbour can render its
+        // delta tag without the carousel doing extra plumbing.
+        let rMar = record(amount: 3, date: date(2026, 3, 15))
+        let rFeb = record(amount: 7, date: date(2026, 2, 10))
+        let (vm, _, _, _, _, _) = makeVM(records: [rMar, rFeb])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setMeasure(.cups)
+
+        let pair = vm.pageStats(for: .custom(
+            start: date(2026, 3, 1),
+            end: date(2026, 3, 31)
+        ))
+        XCTAssertEqual(pair.stats.recordsInPeriod, 1)         // March
+        XCTAssertEqual(pair.previousStats?.recordsInPeriod, 1) // Feb
+    }
+
     // MARK: - FX snapshot
 
     func test_fxSnapshot_hydratedOnStart() async {

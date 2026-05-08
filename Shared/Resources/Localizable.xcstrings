@@ -3322,6 +3322,40 @@
         }
       }
     },
+    "charts.carousel.accessibilityHint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swipe left or right to compare periods"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свайпните влево или вправо, чтобы сравнить периоды"
+          }
+        }
+      }
+    },
+    "charts.carousel.accessibilityLabel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Period carousel"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карусель периодов"
+          }
+        }
+      }
+    },
     "charts.donut.skeleton.accessibility" : {
       "extractionState" : "manual",
       "localizations" : {

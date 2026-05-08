@@ -43,6 +43,18 @@ struct ChartsView: View {
     /// scrolling content below.
     @State private var contentCrossfade: Double = 1.0
 
+    /// **C48 — Fork 3 (b):** records what triggered the most
+    /// recent period change so `runPeriodCrossfade()` can
+    /// suppress itself on swipe-driven commits (the swipe is
+    /// already the motion cue; double-animation reads as
+    /// smudged). External commits — period sheet apply, the
+    /// future "tap chevron in empty state" — keep the
+    /// cross-fade. The carousel sets this to `.swipe` right
+    /// before calling `viewModel.setPeriod`; we reset it to
+    /// `.external` after consuming so the next external commit
+    /// behaves correctly.
+    @State private var lastPeriodChangeSource: ChartsPeriodChangeSource = .external
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -151,13 +163,9 @@ struct ChartsView: View {
             }
             .padding(.horizontal, AppSpacing.lg)
 
-            ChartsHeroCard(
-                stats: viewModel.stats,
-                previousStats: viewModel.previousStats,
-                period: viewModel.period,
-                chartType: viewModel.chartType,
-                resolver: viewModel.filterDisplayResolver,
-                isLoading: viewModel.isLoading,
+            ChartsHeroCarousel(
+                viewModel: viewModel,
+                lastPeriodChangeSource: $lastPeriodChangeSource,
                 selectedItemID: $selectedItemID
             )
 
@@ -213,7 +221,16 @@ struct ChartsView: View {
     /// Two-step alpha animation: drop to 0.45 over ~120 ms, then
     /// climb back to 1.0 over ~250 ms. Reads as a soft blink — the
     /// numbers and donut "refresh" without disappearing.
+    ///
+    /// **C48 — Fork 3 (b):** swipe-driven period commits skip the
+    /// fade entirely. The swipe itself is the user's motion cue;
+    /// stacking a fade on top reads as a smudged second
+    /// animation. After consuming the source we reset it to
+    /// `.external` so the next non-swipe commit (period sheet
+    /// apply, programmatic reset) gets the fade back.
     private func runPeriodCrossfade() {
+        defer { lastPeriodChangeSource = .external }
+        guard lastPeriodChangeSource != .swipe else { return }
         withAnimation(.easeOut(duration: 0.12)) {
             contentCrossfade = 0.45
         }

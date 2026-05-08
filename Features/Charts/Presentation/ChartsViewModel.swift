@@ -104,6 +104,12 @@ public final class ChartsViewModel {
     /// previous period is undefined (`.allTime` and floored
     /// `.custom`/preset ranges that bottom out at registration).
     public private(set) var previousStats: ChartsStats?
+    /// **C48:** same `compute` against `period.next(...)`. `nil` when
+    /// there is no later period (e.g. we're already showing
+    /// `.thisMonth`, or `.custom` whose `next` would land in the
+    /// future). Used by the carousel's right-hand page so the
+    /// chart-shape preview is real, not a placeholder.
+    public private(set) var nextStats: ChartsStats?
 
     /// Most recent records emission. Exposed primarily so the
     /// drill-down list (C46) can show row-level detail without
@@ -544,7 +550,77 @@ public final class ChartsViewModel {
     private func recompute() {
         let resolver = makeResolver()
         let now = clock()
-        stats = ChartsStats.compute(
+        stats = computeStats(for: period, now: now, resolver: resolver)
+        if let prevPeriod = period.previous(now: now, registeredAt: registeredAt, calendar: calendar) {
+            previousStats = computeStats(for: prevPeriod, now: now, resolver: resolver)
+        } else {
+            previousStats = nil
+        }
+        if let nextPeriod = period.next(now: now, registeredAt: registeredAt, calendar: calendar) {
+            nextStats = computeStats(for: nextPeriod, now: now, resolver: resolver)
+        } else {
+            nextStats = nil
+        }
+    }
+
+    /// **C48 helper** — pure `ChartsStats.compute(...)` against an
+    /// arbitrary `period`, threading the VM's current `records`,
+    /// `activeFilters`, `measure`, `groupBy`, FX snapshot, and
+    /// resolver. Exposed so the carousel can ask for stats of
+    /// *any* page (prev-of-prev, next-of-next, or custom hops) on
+    /// demand without forcing the VM to maintain extra observable
+    /// state.
+    ///
+    /// Cheap by design — `compute(...)` is one O(N) pass over
+    /// records, and N is small (≤ ~2000 in any realistic user
+    /// account today). Memoising on `period` would save a couple
+    /// of microseconds at the cost of cache-invalidation
+    /// complexity; deferred to a known debt entry.
+    public func computeStats(for period: ChartsPeriod) -> ChartsStats {
+        computeStats(for: period, now: clock(), resolver: makeResolver())
+    }
+
+    /// **C48 helper** — `(stats, previousStats)` pair for a single
+    /// carousel page. The carousel renders three of these (or fewer
+    /// at edges) so each `ChartsHeroCard` peek shows real delta
+    /// chrome, not just a hero number. For the centre page the
+    /// caller can short-circuit to the VM's already-computed
+    /// `(stats, previousStats)` — this helper covers the
+    /// neighbouring pages where there's no observable cache.
+    ///
+    /// Cost: at most **two** `compute(...)` calls per neighbour
+    /// page; the carousel ends up doing 4 extra calls (prev's
+    /// prev, prev, next, next's next) around the centre. Same
+    /// O(N) reasoning as `computeStats(for:)` — fine at present
+    /// scale.
+    public func pageStats(
+        for period: ChartsPeriod
+    ) -> (stats: ChartsStats, previousStats: ChartsStats?) {
+        let now = clock()
+        let resolver = makeResolver()
+        let stats = computeStats(for: period, now: now, resolver: resolver)
+        let prevPeriod = period.previous(
+            now: now,
+            registeredAt: registeredAt,
+            calendar: calendar
+        )
+        let prevStats = prevPeriod.map {
+            computeStats(for: $0, now: now, resolver: resolver)
+        }
+        return (stats, prevStats)
+    }
+
+    /// Internal variant that lets `recompute()` reuse a single
+    /// `now` + `resolver` across the three calls (current,
+    /// previous, next). Called by the public one with a freshly
+    /// fetched `now` / resolver — production callers don't see
+    /// the indirection.
+    private func computeStats(
+        for period: ChartsPeriod,
+        now: Date,
+        resolver: ChartsResolver
+    ) -> ChartsStats {
+        ChartsStats.compute(
             records: records,
             period: period,
             registeredAt: registeredAt,
@@ -557,23 +633,6 @@ public final class ChartsViewModel {
             fxSnapshot: fxSnapshot,
             resolver: resolver
         )
-        if let prevPeriod = period.previous(now: now, registeredAt: registeredAt, calendar: calendar) {
-            previousStats = ChartsStats.compute(
-                records: records,
-                period: prevPeriod,
-                registeredAt: registeredAt,
-                now: now,
-                calendar: calendar,
-                activeFilters: activeFilters,
-                measure: measure,
-                groupBy: groupBy,
-                baseCurrencyCode: baseCurrencyCode,
-                fxSnapshot: fxSnapshot,
-                resolver: resolver
-            )
-        } else {
-            previousStats = nil
-        }
     }
 
     private func makeResolver() -> ChartsResolver {
