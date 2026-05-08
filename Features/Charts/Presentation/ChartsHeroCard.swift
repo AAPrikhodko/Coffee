@@ -47,7 +47,7 @@ struct ChartsHeroCard: View {
 
     let stats: ChartsStats
     let previousStats: ChartsStats?
-    let previousPeriodPresentation: ChartsPeriod.ChipPresentation?
+    let period: ChartsPeriod
     let resolver: ChartsFilterDisplayResolver
     let isLoading: Bool
     let locale: Locale
@@ -59,10 +59,14 @@ struct ChartsHeroCard: View {
     /// + list visually in lock-step.
     @Binding var selectedItemID: String?
 
+    /// **v2.3:** local presentation flag for the delta-explainer
+    /// sheet. Tap on the soft delta tag flips it `true`.
+    @State private var isDeltaInfoSheetPresented: Bool = false
+
     init(
         stats: ChartsStats,
         previousStats: ChartsStats?,
-        previousPeriodPresentation: ChartsPeriod.ChipPresentation?,
+        period: ChartsPeriod,
         resolver: ChartsFilterDisplayResolver,
         isLoading: Bool,
         selectedItemID: Binding<String?>,
@@ -70,7 +74,7 @@ struct ChartsHeroCard: View {
     ) {
         self.stats = stats
         self.previousStats = previousStats
-        self.previousPeriodPresentation = previousPeriodPresentation
+        self.period = period
         self.resolver = resolver
         self.isLoading = isLoading
         self._selectedItemID = selectedItemID
@@ -115,6 +119,18 @@ struct ChartsHeroCard: View {
         .onChange(of: stats.items.map(\.id)) { _, newIDs in
             if let id = selectedItemID, !newIDs.contains(id) {
                 selectedItemID = nil
+            }
+        }
+        .sheet(isPresented: $isDeltaInfoSheetPresented) {
+            if let info = absoluteDeltaInfo {
+                ChartsDeltaInfoSheet(
+                    measure: stats.measure,
+                    direction: info.direction,
+                    period: period,
+                    absoluteValueText: info.display.value,
+                    absoluteSuffixText: info.display.unitSuffix,
+                    onDismiss: { isDeltaInfoSheetPresented = false }
+                )
             }
         }
     }
@@ -267,51 +283,58 @@ struct ChartsHeroCard: View {
     // MARK: - Delta tag (absolute, soft)
 
     /// Soft tag carrying the absolute change vs the previous period:
-    /// `arrow.up.right ↑ 10 200 ₽` and similar. Hidden when:
+    /// `↑ 10 200 ₽` and similar. Hidden when:
     ///
     /// - there's no previous period (`previousStats == nil`),
     /// - the change rounds to noise (`ChartsDelta.compute` returns
     ///   `nil` — same threshold the C45 percent path used),
     /// - or a sector is selected (per-sector vs prev-period would
     ///   need a different aggregation, out of scope here).
+    ///
+    /// **v2.3 redesign:** the inline "vs Apr" context is gone —
+    /// `ChartsDeltaInfoSheet` now hosts the explanation behind a
+    /// tap. The pill grew a 0.5pt `borderSubtle` stroke so it
+    /// stays readable on dark theme (where `backgroundSecondary`
+    /// reads close to the card surface) and a padding bump (`xs`
+    /// vertical) for a more obviously tappable hit area.
     @ViewBuilder
     private var deltaTag: some View {
-        if let info = absoluteDeltaInfo,
-           let previousPeriodPresentation,
-           selectedItem == nil {
-            HStack(spacing: 2) {
-                Image(systemName: info.direction == .up ? "arrow.up.right" : "arrow.down.right")
-                    .font(.app.caption2.weight(.semibold))
-                    .foregroundStyle(info.direction == .up
-                                     ? Color.app.success.opacity(0.85)
-                                     : Color.app.error.opacity(0.85))
-                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(info.display.value)
-                        .font(.app.caption1.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.app.textSecondary)
-                    if let suffix = info.display.unitSuffix {
-                        Text(suffix)
-                            .font(.app.caption2)
-                            .foregroundStyle(Color.app.textTertiary)
+        if let info = absoluteDeltaInfo, selectedItem == nil {
+            Button {
+                isDeltaInfoSheetPresented = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: info.direction == .up ? "arrow.up.right" : "arrow.down.right")
+                        .font(.app.caption2.weight(.semibold))
+                        .foregroundStyle(info.direction == .up
+                                         ? Color.app.success.opacity(0.85)
+                                         : Color.app.error.opacity(0.85))
+                    HStack(alignment: .firstTextBaseline, spacing: 1) {
+                        Text(info.display.value)
+                            .font(.app.caption1.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.app.textSecondary)
+                        if let suffix = info.display.unitSuffix {
+                            Text(suffix)
+                                .font(.app.caption2)
+                                .foregroundStyle(Color.app.textTertiary)
+                        }
                     }
-                    Text("charts.delta.context \(previousPeriodLabel(presentation: previousPeriodPresentation))")
-                        .font(.app.caption2)
-                        .foregroundStyle(Color.app.textTertiary)
-                        .lineLimit(1)
                 }
+                .padding(.horizontal, AppSpacing.sm)
+                .padding(.vertical, AppSpacing.xs)
+                .background(AppShape.sm.fill(Color.app.backgroundSecondary))
+                .overlay(AppShape.sm.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+                .contentShape(AppShape.sm)
             }
-            .padding(.horizontal, AppSpacing.xs)
-            .padding(.vertical, 2)
-            .background(
-                AppShape.sm.fill(Color.app.backgroundSecondary)
-            )
+            .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
                 Text(info.direction == .up
                      ? "charts.delta.up.absolute.accessibility \(info.display.valueAccessibility)"
                      : "charts.delta.down.absolute.accessibility \(info.display.valueAccessibility)")
             )
+            .accessibilityHint(Text("charts.delta.tag.hint"))
         }
     }
 
@@ -378,15 +401,6 @@ struct ChartsHeroCard: View {
         }
         let filter = ChartsFilter(kind: kind, value: filterValue)
         return resolver.display(filter).title
-    }
-
-    private func previousPeriodLabel(presentation: ChartsPeriod.ChipPresentation) -> String {
-        switch presentation {
-        case .literal(let value):
-            return value
-        case .localizedKey(let key):
-            return String(localized: String.LocalizationValue(key))
-        }
     }
 
 }
