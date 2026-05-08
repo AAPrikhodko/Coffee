@@ -21,7 +21,16 @@ public struct ChartsPreferenceState: Equatable, Sendable, Codable {
 
     public var period: ChartsPeriod?
     public var measure: ChartsMeasure?
+    /// Currently active group-by axis. After `applyFilter`-driven
+    /// drill-downs this can drift away from what the user originally
+    /// picked; `preferredGroupBy` retains that intent so a later
+    /// `removeFilter` can restore it.
     public var groupBy: ChartsGroupBy?
+    /// Last group-by the user **explicitly** selected via the menu.
+    /// Stays unchanged through `applyFilter` cascades. Reading
+    /// older persistence blobs (without this field) decodes as
+    /// `nil`, and the VM falls back to `groupBy` for legacy users.
+    public var preferredGroupBy: ChartsGroupBy?
     public var chartType: ChartsChartType?
     public var activeFilters: [ChartsFilter]
 
@@ -29,12 +38,14 @@ public struct ChartsPreferenceState: Equatable, Sendable, Codable {
         period: ChartsPeriod? = nil,
         measure: ChartsMeasure? = nil,
         groupBy: ChartsGroupBy? = nil,
+        preferredGroupBy: ChartsGroupBy? = nil,
         chartType: ChartsChartType? = nil,
         activeFilters: [ChartsFilter] = []
     ) {
         self.period = period
         self.measure = measure
         self.groupBy = groupBy
+        self.preferredGroupBy = preferredGroupBy
         self.chartType = chartType
         self.activeFilters = activeFilters
     }

@@ -32,8 +32,20 @@ struct ChartsItemListSection: View {
     let measure: ChartsMeasure
     let baseCurrencyCode: String
     let groupBy: ChartsGroupBy
+    let activeFilters: [ChartsFilter]
+    /// True when no other group-by axis is available given current
+    /// filters — i.e. the drill-down chain is at its terminal node.
+    /// We swap the list for an "open records" CTA in that state
+    /// (L1B): there's nothing left to *break down*, only records
+    /// to *look at*.
+    let isChainExhausted: Bool
     let resolver: ChartsFilterDisplayResolver
     let onApplyFilter: (ChartsFilter) -> Void
+    let onClearFilters: () -> Void
+    /// Tap handler for the terminal CTA. Wired in C49 to a
+    /// `RecordsSheet` presentation; passed as `nil` until then so
+    /// the button is hidden cleanly without a dead tap target.
+    let onViewAllRecords: (() -> Void)?
     let locale: Locale
 
     init(
@@ -41,21 +53,38 @@ struct ChartsItemListSection: View {
         measure: ChartsMeasure,
         baseCurrencyCode: String,
         groupBy: ChartsGroupBy,
+        activeFilters: [ChartsFilter],
+        isChainExhausted: Bool,
         resolver: ChartsFilterDisplayResolver,
         onApplyFilter: @escaping (ChartsFilter) -> Void,
+        onClearFilters: @escaping () -> Void,
+        onViewAllRecords: (() -> Void)? = nil,
         locale: Locale = .current
     ) {
         self.items = items
         self.measure = measure
         self.baseCurrencyCode = baseCurrencyCode
         self.groupBy = groupBy
+        self.activeFilters = activeFilters
+        self.isChainExhausted = isChainExhausted
         self.resolver = resolver
         self.onApplyFilter = onApplyFilter
+        self.onClearFilters = onClearFilters
+        self.onViewAllRecords = onViewAllRecords
         self.locale = locale
     }
 
+    /// Resolution rule for which body to render. Order matters —
+    /// "filters yielded zero records" beats "chain exhausted" so
+    /// the user always gets actionable copy ("remove a filter")
+    /// instead of a dead-end "view records" prompt for an empty
+    /// dataset.
     var body: some View {
-        if items.isEmpty {
+        if items.isEmpty, !activeFilters.isEmpty {
+            filterEmptyState
+        } else if isChainExhausted {
+            terminalCTA
+        } else if items.isEmpty {
             emptyState
         } else {
             listCard
@@ -158,7 +187,7 @@ struct ChartsItemListSection: View {
         }
     }
 
-    // MARK: - Empty state
+    // MARK: - Empty state — generic (no records, no filters)
 
     private var emptyState: some View {
         VStack(spacing: AppSpacing.sm) {
@@ -172,6 +201,72 @@ struct ChartsItemListSection: View {
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textTertiary)
                 .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.xl)
+        .padding(.horizontal, AppSpacing.lg)
+    }
+
+    // MARK: - Empty state — L3 (filters present, zero matches)
+
+    /// Renders when the active filters yield zero records in the
+    /// current period. The chip strip at the top already gives
+    /// granular per-filter removal, so we only add a single
+    /// "Clear all" CTA here — covers the "I made a mistake, undo
+    /// everything" path with one tap.
+    private var filterEmptyState: some View {
+        VStack(spacing: AppSpacing.md) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 30))
+                .foregroundStyle(Color.app.textTertiary)
+            VStack(spacing: AppSpacing.xs) {
+                Text("charts.list.empty.filtered.title")
+                    .font(.app.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.app.textSecondary)
+                    .multilineTextAlignment(.center)
+                Text("charts.list.empty.filtered.description")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .multilineTextAlignment(.center)
+            }
+            AppButton(
+                "charts.list.empty.filtered.clearAll",
+                variant: .secondary,
+                size: .small,
+                leadingIcon: .close,
+                action: onClearFilters
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.xl)
+        .padding(.horizontal, AppSpacing.lg)
+    }
+
+    // MARK: - Terminal CTA — L1B (chain exhausted)
+
+    /// Soft, action-oriented copy for "you've drilled as far as
+    /// the dataset allows; here are the actual records". The
+    /// button is the only meaningful action available at this
+    /// node — see Apple Health's Sources detail when only one
+    /// source remains.
+    private var terminalCTA: some View {
+        VStack(spacing: AppSpacing.md) {
+            Image(systemName: "list.bullet.rectangle")
+                .font(.system(size: 30))
+                .foregroundStyle(Color.app.textTertiary)
+            Text("charts.list.terminal.title")
+                .font(.app.subheadline.weight(.semibold))
+                .foregroundStyle(Color.app.textSecondary)
+                .multilineTextAlignment(.center)
+            if let onViewAllRecords {
+                AppButton(
+                    "charts.list.terminal.cta",
+                    variant: .secondary,
+                    size: .small,
+                    leadingIcon: .list,
+                    action: onViewAllRecords
+                )
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.xl)

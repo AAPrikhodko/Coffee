@@ -428,6 +428,139 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertTrue(prefs.loadAll().activeFilters.isEmpty)
     }
 
+    // MARK: - preferredGroupBy / removeFilter restoration
+
+    func test_setGroupBy_stampsPreferred() async {
+        let (vm, _, _, _, _, prefs) = makeVM()
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.preferredGroupBy, .drinkType)
+        vm.setGroupBy(.country)
+        XCTAssertEqual(vm.preferredGroupBy, .country)
+        XCTAssertEqual(vm.groupBy, .country)
+        XCTAssertEqual(prefs.loadAll().preferredGroupBy, .country)
+    }
+
+    func test_applyFilter_doesNotChangePreferred() async {
+        // User picked Coffee (default), then drilled in by filtering
+        // a drink type. preferredGroupBy must stay on `.drinkType`
+        // even though active groupBy cascades to `.country`.
+        let r = record(drinkTypeID: "espresso", date: date(2026, 4, 15), country: "US")
+        let (vm, _, _, _, _, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.preferredGroupBy, .drinkType)
+        vm.applyFilter(ChartsFilter(kind: .drinkType, value: "espresso"))
+        XCTAssertEqual(vm.groupBy, .country) // cascaded
+        XCTAssertEqual(vm.preferredGroupBy, .drinkType) // intent intact
+    }
+
+    func test_removeFilter_restoresPreferredWhenAvailable() async {
+        // User picked Coffee, applied an Americano filter (groupBy
+        // cascades to Country), then removed the filter — Coffee
+        // should be back, not Country.
+        let r = record(drinkTypeID: "americano", date: date(2026, 4, 15), country: "US")
+        let (vm, _, _, _, _, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        let americano = ChartsFilter(kind: .drinkType, value: "americano")
+        vm.applyFilter(americano)
+        XCTAssertEqual(vm.groupBy, .country)
+
+        vm.removeFilter(americano)
+        XCTAssertEqual(vm.groupBy, .drinkType)
+        XCTAssertEqual(vm.preferredGroupBy, .drinkType)
+    }
+
+    func test_removeFilter_keepsCascadeWhenPreferredStillUnavailable() async {
+        // User picked Country, then Country=US (cascade → City), then
+        // City=Boston (cascade → drinkType, since City got hidden too).
+        // Removing City restores… nothing — preferredGroupBy is
+        // still hidden by the country filter, so groupBy stays on
+        // drinkType (the resolved fallback).
+        let r = record(drinkTypeID: "latte", date: date(2026, 4, 15), country: "US", city: "Boston")
+        let (vm, _, _, _, _, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setGroupBy(.country)
+        XCTAssertEqual(vm.preferredGroupBy, .country)
+
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        XCTAssertEqual(vm.groupBy, .city) // chain advance
+        let cityFilter = ChartsFilter(kind: .city, value: "Boston")
+        vm.applyFilter(cityFilter)
+        XCTAssertEqual(vm.groupBy, .drinkType) // resolved (city consumed)
+
+        vm.removeFilter(cityFilter)
+        // country filter still active → .country preferred is hidden,
+        // groupBy keeps the resolved fallback (.city is back though,
+        // since 1 country filter active and no city filter now).
+        XCTAssertEqual(vm.preferredGroupBy, .country)
+        XCTAssertNotEqual(vm.groupBy, .country) // .country still hidden
+    }
+
+    func test_clearFilters_restoresPreferred() async {
+        let r = record(drinkTypeID: "americano", date: date(2026, 4, 15))
+        let (vm, _, _, _, _, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setGroupBy(.country) // preferred = .country
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+        XCTAssertEqual(vm.groupBy, .city)
+
+        vm.clearFilters()
+        XCTAssertEqual(vm.groupBy, .country)
+        XCTAssertEqual(vm.preferredGroupBy, .country)
+    }
+
+    func test_init_hydratesPreferredFromPersistence() async {
+        let prefs = InMemoryChartsPreferences()
+        prefs.save(
+            ChartsPreferenceState(
+                period: .thisMonth,
+                groupBy: .country,
+                preferredGroupBy: .country
+            )
+        )
+        let (vm, _, _, _, _, _) = makeVM(preferences: prefs)
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.groupBy, .country)
+        XCTAssertEqual(vm.preferredGroupBy, .country)
+    }
+
+    func test_init_legacyBlobWithoutPreferred_fallsBackToGroupBy() async {
+        // Old persistence layout — no preferredGroupBy key. The VM
+        // must mirror groupBy into preferredGroupBy on load so the
+        // first removeFilter call has something sensible to restore.
+        let prefs = InMemoryChartsPreferences()
+        prefs.save(
+            ChartsPreferenceState(
+                period: .thisMonth,
+                groupBy: .country,
+                preferredGroupBy: nil
+            )
+        )
+        let (vm, _, _, _, _, _) = makeVM(preferences: prefs)
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.preferredGroupBy, .country)
+    }
+
     // MARK: - previousStats
 
     func test_previousStats_computedForThisMonth() async {

@@ -37,6 +37,7 @@ public enum AppIcon: String {
     case sort     = "arrow.up.arrow.down"
     case copy     = "doc.on.doc"
     case refresh  = "arrow.clockwise"
+    case list     = "list.bullet"
 
     // MARK: Tabs (main navigation)
 

@@ -75,7 +75,15 @@ public final class ChartsViewModel {
     /// Active group-by dimension. Always inside `availableGroupBys`
     /// after `applyFilter` / `removeFilter` rebalances it.
     public private(set) var groupBy: ChartsGroupBy
-    /// Donut vs bar. Persisted; the bar UI lands in C46.
+    /// Last group-by the **user** explicitly picked via the menu /
+    /// `setGroupBy(...)`. Distinct from `groupBy` so that
+    /// drill-down cascades (`applyFilter`) don't overwrite the
+    /// user's intent. On `removeFilter`, if `preferredGroupBy`
+    /// becomes available again we restore it — matching the
+    /// "undo my filter, give me back what I had" expectation.
+    /// Persisted alongside `groupBy`.
+    public private(set) var preferredGroupBy: ChartsGroupBy
+    /// Donut vs bar. Persisted; the bar UI lands in C47.
     public private(set) var chartType: ChartsChartType
     /// Filters the user has activated (chip strip + drill-down). The
     /// list is normalised by `ChartsFilterEngine.applyingFilter` —
@@ -169,6 +177,7 @@ public final class ChartsViewModel {
         self.period = .thisMonth
         self.measure = .spent
         self.groupBy = .drinkType
+        self.preferredGroupBy = .drinkType
         self.chartType = .donut
         self.activeFilters = []
         self.availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: [])
@@ -202,11 +211,14 @@ public final class ChartsViewModel {
         if let savedChartType = saved.chartType { chartType = savedChartType }
         activeFilters = ChartsFilterEngine.normaliseFilters(saved.activeFilters)
         availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
-        // Group-by must respect the available list after filters
-        // restored.
-        let preferredGroupBy = saved.groupBy ?? .drinkType
+        // Hydrate user-preferred groupBy first (it persists across
+        // cascades), then resolve the *active* groupBy against the
+        // current filters — falling back to the preferred when the
+        // saved active value isn't available right now.
+        preferredGroupBy = saved.preferredGroupBy ?? saved.groupBy ?? .drinkType
+        let savedActive = saved.groupBy ?? preferredGroupBy
         groupBy = ChartsFilterEngine.resolvedGroupBy(
-            preferring: preferredGroupBy,
+            preferring: savedActive,
             activeFilters: activeFilters
         ) ?? preferredGroupBy
 
@@ -371,6 +383,11 @@ public final class ChartsViewModel {
     /// `resolvedGroupBy(...)`. Returns the value actually applied
     /// so callers (e.g. the segmented control) can sync their
     /// selection state.
+    ///
+    /// **Side-effect:** also stamps `preferredGroupBy` with the
+    /// argument the caller passed (not the resolved value) — this
+    /// is the source of truth for "what the user wanted", and
+    /// `removeFilter` later restores from it.
     @discardableResult
     public func setGroupBy(_ groupBy: ChartsGroupBy) -> ChartsGroupBy {
         let resolved = ChartsFilterEngine.resolvedGroupBy(
@@ -378,6 +395,11 @@ public final class ChartsViewModel {
             activeFilters: activeFilters
         ) ?? groupBy
         self.groupBy = resolved
+        // Stamp the **requested** value, not the resolved one. If
+        // the user picks `.city` while it's temporarily hidden, we
+        // still record that intent — once the filter mix re-enables
+        // city, the next `removeFilter` will restore back to it.
+        self.preferredGroupBy = groupBy
         persistPreferences()
         recompute()
         return resolved
@@ -393,20 +415,27 @@ public final class ChartsViewModel {
 
     // MARK: - Settings — filters
 
-    /// Adds (or replaces, per `Kind`) a filter. After the apply
-    /// the view-model auto-bumps `groupBy` via
-    /// `ChartsFilterEngine.nextGroupBy(...)` so the user sees a
-    /// useful drill-down — e.g. tap a drink type while grouped by
-    /// drink type → next iteration groups by country, then city.
+    /// Adds (or replaces, per `Kind`) a filter and advances the
+    /// active `groupBy` along the drill-chain so the user sees a
+    /// useful breakdown next.
+    ///
+    /// We always call `nextGroupBy(...)` first — it walks the
+    /// chain `[drinkType, country, city]` past the current axis
+    /// regardless of whether the current axis is still available.
+    /// When the chain is exhausted (terminal "all filters
+    /// applied" state, or `current` is at chain end with no later
+    /// option available) we fall back to `resolvedGroupBy(...)`,
+    /// which tolerates the current axis if it's still present.
+    ///
+    /// **`preferredGroupBy` is intentionally not touched.** That
+    /// field records *what the user wanted*, not the cascade
+    /// state. A subsequent `removeFilter` consults it to undo
+    /// the cascade.
     public func applyFilter(_ filter: ChartsFilter) {
         activeFilters = ChartsFilterEngine.applyingFilter(filter, to: activeFilters)
         availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
 
-        // If the current groupBy stayed available, prefer to advance
-        // to the next dimension (drill-down behaviour). Otherwise,
-        // resolve to the closest valid groupBy.
-        if availableGroupBys.contains(groupBy),
-           let next = ChartsFilterEngine.nextGroupBy(after: groupBy, activeFilters: activeFilters) {
+        if let next = ChartsFilterEngine.nextGroupBy(after: groupBy, activeFilters: activeFilters) {
             groupBy = next
         } else if let resolved = ChartsFilterEngine.resolvedGroupBy(
             preferring: groupBy,
@@ -422,13 +451,22 @@ public final class ChartsViewModel {
     /// Removes a filter. Cascades country→city per
     /// `ChartsFilterEngine.removingFilter` so dropping a country
     /// also drops a redundant city pin.
+    ///
+    /// **GroupBy restoration:** when the removed filter widens the
+    /// available group-by set, we prefer to restore the user's
+    /// last manually-picked axis (`preferredGroupBy`). This is
+    /// the inverse of an `applyFilter` cascade: undo the filter,
+    /// undo the cascade. If `preferredGroupBy` is still
+    /// unavailable (e.g. user removed *one* of two filters and
+    /// preferred axis still needs the others gone), we fall back
+    /// to resolving against the current `groupBy`.
     public func removeFilter(_ filter: ChartsFilter) {
         activeFilters = ChartsFilterEngine.removingFilter(filter, from: activeFilters)
         availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
 
-        // The current groupBy may have become unavailable (e.g. we
-        // were grouping by city, then dropped the country filter).
-        if let resolved = ChartsFilterEngine.resolvedGroupBy(
+        if availableGroupBys.contains(preferredGroupBy) {
+            groupBy = preferredGroupBy
+        } else if let resolved = ChartsFilterEngine.resolvedGroupBy(
             preferring: groupBy,
             activeFilters: activeFilters
         ) {
@@ -440,16 +478,20 @@ public final class ChartsViewModel {
     }
 
     /// Drops every active filter in one go. Used by the "Clear all"
-    /// action in the filter chip strip.
+    /// action in the filter chip strip. Same restoration rule as
+    /// `removeFilter`: prefer the user-stamped `preferredGroupBy`
+    /// over the cascaded `groupBy` when both are available.
     public func clearFilters() {
         guard !activeFilters.isEmpty else { return }
         activeFilters = []
         availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: [])
-        if !availableGroupBys.contains(groupBy),
-           let resolved = ChartsFilterEngine.resolvedGroupBy(
-               preferring: groupBy,
-               activeFilters: []
-           ) {
+        if availableGroupBys.contains(preferredGroupBy) {
+            groupBy = preferredGroupBy
+        } else if !availableGroupBys.contains(groupBy),
+                  let resolved = ChartsFilterEngine.resolvedGroupBy(
+                      preferring: groupBy,
+                      activeFilters: []
+                  ) {
             groupBy = resolved
         }
         persistPreferences()
@@ -554,6 +596,7 @@ public final class ChartsViewModel {
                 period: period,
                 measure: measure,
                 groupBy: groupBy,
+                preferredGroupBy: preferredGroupBy,
                 chartType: chartType,
                 activeFilters: activeFilters
             )

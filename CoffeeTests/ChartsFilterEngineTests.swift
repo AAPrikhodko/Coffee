@@ -154,15 +154,16 @@ final class ChartsFilterEngineTests: XCTestCase {
         XCTAssertEqual(next, .country)
     }
 
-    func test_nextGroupBy_afterCountry_returnsDrinkType() {
-        // After applying a country filter, drinkType is still
-        // available; city is now also available. Next-after-country
-        // walks the list for the first ≠ current → drinkType.
+    func test_nextGroupBy_afterCountry_returnsCity_whenSingleCountryFilterActive() {
+        // **Drill-chain** rule: after Country with one country filter
+        // active, City is the natural next axis (geographical
+        // narrowing). Old behaviour returned `.drinkType` (allCases
+        // first ≠ current); the chain now picks `.city` instead.
         let next = ChartsFilterEngine.nextGroupBy(
             after: .country,
             activeFilters: [filter(.country, "US")]
         )
-        XCTAssertEqual(next, .drinkType)
+        XCTAssertEqual(next, .city)
     }
 
     func test_nextGroupBy_afterCity_returnsNil_whenAllFiltersActive() {
@@ -177,12 +178,37 @@ final class ChartsFilterEngineTests: XCTestCase {
         XCTAssertNil(next)
     }
 
-    func test_nextGroupBy_returnsNil_whenOnlyCurrentIsAvailable() {
-        // drinkType filter active → only available group-by is
-        // .country. Next-after-country = nothing else available.
+    func test_nextGroupBy_afterCountry_fallsBackToDrinkType_whenCityUnavailable() {
+        // City is only available with **exactly one** country filter
+        // active — without a country filter, the chain's tail
+        // (`.city`) is filtered out, and the fallback step picks
+        // `.drinkType` (first available ≠ `.country`).
         let next = ChartsFilterEngine.nextGroupBy(
             after: .country,
-            activeFilters: [filter(.drinkType, "latte"), filter(.country, "US")]
+            activeFilters: []
+        )
+        XCTAssertEqual(next, .drinkType)
+    }
+
+    func test_nextGroupBy_afterCity_fallsBackToFirstAvailable_whenChainEnd() {
+        // City is the chain's tail. From there the walker steps off
+        // the end → fallback path picks `.drinkType` (first
+        // available ≠ `.city`).
+        let next = ChartsFilterEngine.nextGroupBy(
+            after: .city,
+            activeFilters: []
+        )
+        XCTAssertEqual(next, .drinkType)
+    }
+
+    func test_nextGroupBy_afterDrinkType_returnsCountry_whenCountryFilterActive() {
+        // Edge case: drink-type → next chain entry is country, but
+        // the user already has a country filter applied (which
+        // hides `.country`). Walker should skip past country in
+        // the chain to `.city`.
+        let next = ChartsFilterEngine.nextGroupBy(
+            after: .drinkType,
+            activeFilters: [filter(.country, "US")]
         )
         XCTAssertEqual(next, .city)
     }

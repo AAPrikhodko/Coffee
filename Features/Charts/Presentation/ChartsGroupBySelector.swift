@@ -31,7 +31,28 @@ struct ChartsGroupBySelector: View {
     let availableGroupBys: [ChartsGroupBy]
     let onSelect: (ChartsGroupBy) -> Void
 
+    /// True when the user has applied enough filters that no other
+    /// axis remains to switch to (`availableGroupBys.count <= 1`).
+    /// In that state we render a static, greyed-out pill instead of
+    /// a tappable menu — same slot, same width, just disabled. The
+    /// pattern matches Apple Health's `View by` header when only
+    /// one option is left: it stays visible but stops being
+    /// interactive, so layout doesn't jump and discoverability
+    /// stays intact.
+    private var isExhausted: Bool {
+        availableGroupBys.count <= 1
+    }
+
     var body: some View {
+        if isExhausted {
+            disabledPill
+                .accessibilityLabel(Text("charts.groupBy.exhausted.label"))
+        } else {
+            menu
+        }
+    }
+
+    private var menu: some View {
         Menu {
             Picker(
                 selection: Binding(
@@ -68,6 +89,20 @@ struct ChartsGroupBySelector: View {
         .padding(.vertical, AppSpacing.sm)
         .background(AppShape.pill.fill(Color.app.surfaceRaised))
         .overlay(AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+        .contentShape(AppShape.pill)
+    }
+
+    private var disabledPill: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text("charts.groupBy.exhausted")
+                .font(.app.subheadline)
+                .foregroundStyle(Color.app.textTertiary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+        .background(AppShape.pill.fill(Color.app.backgroundSecondary))
+        .overlay(AppShape.pill.stroke(Color.app.borderSubtle.opacity(0.6), lineWidth: 0.5))
         .contentShape(AppShape.pill)
     }
 }

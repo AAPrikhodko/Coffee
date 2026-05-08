@@ -32,13 +32,28 @@ import Foundation
 ///    active and no city filter yet — a city group across multiple
 ///    countries would mix Springfield, IL with Springfield, MO.
 ///
-/// 4. `nextGroupBy(after:activeFilters:)` advances to the first
-///    available group-by that isn't `current`. The use-case is
-///    "user just tapped a drink-type row — show country next" and
-///    similar. If there's only one available option (or none), we
-///    return `nil`: the UI then renders the "no more grouping
-///    options" empty state.
+/// 4. `nextGroupBy(after:activeFilters:)` advances along the
+///    fixed drill-down chain `[drinkType, country, city]`,
+///    stopping at the first **available** option past `current`.
+///    The chain encodes the natural narrowing — Country → City is
+///    geographical drill-down, not a sideways switch into Coffee.
+///    If the tail of the chain is exhausted (or `current` is at
+///    the end), we fall back to the first available option that
+///    isn't `current`. Returns `nil` only when there's literally
+///    nothing left to advance into (terminal state).
 public enum ChartsFilterEngine {
+
+    /// Order in which drill-down advance prefers axes when picking
+    /// "what to group by next" after a filter is applied. The
+    /// chain mirrors the user's mental model:
+    ///
+    /// - From `Coffee` → `Country` (a typical "show me where I
+    ///   drink Espresso").
+    /// - From `Country` → `City` (geographical narrowing).
+    /// - From `City` → no further advance (chain end).
+    ///
+    /// Tested in `ChartsFilterEngineTests`.
+    public static let drillChain: [ChartsGroupBy] = [.drinkType, .country, .city]
 
     // MARK: - availableGroupBys
 
@@ -128,16 +143,30 @@ public enum ChartsFilterEngine {
 
     /// Picks the next group-by after `current` to advance to —
     /// typically called right after `applyingFilter(...)` to
-    /// surface a new axis to drill into. Returns `nil` when the
-    /// only remaining option is `current` itself, or when there
-    /// are no available group-bys at all (terminal "all three
-    /// filters active" state).
+    /// surface a new axis to drill into.
+    ///
+    /// **Walk order is `drillChain`**, not `allCases`. From
+    /// `Country`, the next axis is `City` (geographical drill),
+    /// not `Coffee` (sideways switch). Falls back to the first
+    /// available option `!= current` when the chain is exhausted.
+    /// Returns `nil` only when no group-by other than `current`
+    /// is available — terminal state ("all filters active").
     public static func nextGroupBy(
         after current: ChartsGroupBy,
         activeFilters: [ChartsFilter]
     ) -> ChartsGroupBy? {
-        let available = availableGroupBys(activeFilters: activeFilters)
-        return available.first(where: { $0 != current })
+        let available = Set(availableGroupBys(activeFilters: activeFilters))
+
+        // Step 1 — walk forward in the chain past `current`.
+        if let idx = drillChain.firstIndex(of: current) {
+            for next in drillChain[(idx + 1)...] where available.contains(next) {
+                return next
+            }
+        }
+
+        // Step 2 — fall back to the first available !== current.
+        return availableGroupBys(activeFilters: activeFilters)
+            .first(where: { $0 != current })
     }
 
     /// Resolves the group-by the UI should display when its current

@@ -132,8 +132,13 @@ struct ChartsView: View {
                 measure: viewModel.stats.measure,
                 baseCurrencyCode: viewModel.stats.baseCurrencyCode,
                 groupBy: viewModel.stats.groupBy,
+                activeFilters: viewModel.activeFilters,
+                isChainExhausted: viewModel.availableGroupBys.isEmpty,
                 resolver: viewModel.filterDisplayResolver,
-                onApplyFilter: viewModel.applyFilter
+                onApplyFilter: viewModel.applyFilter,
+                onClearFilters: viewModel.clearFilters,
+                // C49: wire to a `RecordsSheet` presentation flag.
+                onViewAllRecords: nil
             )
         }
         .padding(.top, AppSpacing.sm)
