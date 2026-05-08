@@ -68,6 +68,9 @@ struct RecordsSheet: View {
                 .navigationTitle(navigationTitleKey)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        shareButton
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             dismiss()
@@ -266,5 +269,60 @@ struct RecordsSheet: View {
                 if !isPresented { recordPendingDeletion = nil }
             }
         )
+    }
+
+    // MARK: - Share / CSV export (C50)
+
+    /// Toolbar leading: `ShareLink` over a lazily-built
+    /// `ChartsCSVDocument`. Disabled when the current slice is
+    /// empty — there's nothing useful to share, and a no-op
+    /// share-sheet would be a dead tap target.
+    ///
+    /// We deliberately keep the share affordance icon-only
+    /// (`square.and.arrow.up`) — the system share-sheet picker
+    /// then renders the document name in its preview, so the user
+    /// sees what they're sharing without us double-labelling it
+    /// in the toolbar.
+    @ViewBuilder
+    private var shareButton: some View {
+        let records = viewModel.recordsForSheet(selectedItemID: selectedItemID)
+        let isEnabled = !records.isEmpty
+        ShareLink(
+            item: csvDocument(for: records),
+            preview: SharePreview(
+                Text("charts.records.export.label"),
+                image: Image(systemName: "tablecells")
+            )
+        ) {
+            Image(systemName: "square.and.arrow.up")
+                .accessibilityLabel(Text("charts.records.export.label"))
+        }
+        .disabled(!isEnabled)
+        // Soft fade rather than full-disabled greyout — the share
+        // glyph still reads as "share will be here once you have
+        // records", same affordance Apple Mail uses for its
+        // toolbar buttons in empty mailboxes.
+        .opacity(isEnabled ? 1.0 : 0.4)
+    }
+
+    /// Builds the `Transferable` document on demand. Cheap — just
+    /// runs the pure `ChartsCSVExporter.format(...)` over the
+    /// already-derived `records` slice. The actual disk write is
+    /// deferred to the moment the user picks a share destination
+    /// (see `ChartsCSVDocument.transferRepresentation`).
+    private func csvDocument(for records: [Record]) -> ChartsCSVDocument {
+        let csv = ChartsCSVExporter.format(
+            records: records,
+            catalogs: viewModel.appCatalogs,
+            customDrinkTypes: viewModel.customDrinkTypes,
+            customDrinkSizes: viewModel.customDrinkSizes,
+            calendar: viewModel.calendar,
+            includeBOM: true
+        )
+        let filename = ChartsCSVDocument.suggestedFilename(
+            now: viewModel.now(),
+            calendar: viewModel.calendar
+        )
+        return ChartsCSVDocument(csv: csv, suggestedFilename: filename)
     }
 }

@@ -4495,6 +4495,23 @@
         }
       }
     },
+    "charts.records.export.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export CSV"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспорт CSV"
+          }
+        }
+      }
+    },
     "charts.records.empty.title" : {
       "extractionState" : "manual",
       "localizations" : {
