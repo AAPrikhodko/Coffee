@@ -163,10 +163,18 @@ struct ChartsView: View {
             }
             .padding(.horizontal, AppSpacing.lg)
 
-            ChartsHeroCarousel(
-                viewModel: viewModel,
+            ChartsHeroCard(
+                stats: viewModel.stats,
+                previousStats: viewModel.previousStats,
+                period: viewModel.period,
+                prevNeighbour: prevCarouselNeighbour,
+                nextNeighbour: nextCarouselNeighbour,
+                chartType: viewModel.chartType,
+                resolver: viewModel.filterDisplayResolver,
+                isLoading: viewModel.isLoading,
+                selectedItemID: $selectedItemID,
                 lastPeriodChangeSource: $lastPeriodChangeSource,
-                selectedItemID: $selectedItemID
+                onCommitPeriod: { viewModel.setPeriod($0) }
             )
 
             // D8 (polish v2.2): GroupBy pill stays on the left, with
@@ -214,6 +222,38 @@ struct ChartsView: View {
             )
         }
         .padding(.top, AppSpacing.sm)
+    }
+
+    // MARK: - Carousel neighbour wiring (C48 polish v1)
+
+    /// Left peek-page in the chart-only carousel inside
+    /// `ChartsHeroCard`. Sourced from
+    /// `viewModel.previousStats` — already computed every
+    /// `recompute()` for the delta tag, so the carousel costs
+    /// nothing extra here. `nil` ⇒ no left neighbour
+    /// (e.g. `.allTime`, or a period that bottoms out at
+    /// `registeredAt`).
+    private var prevCarouselNeighbour: ChartsCarouselNeighbour? {
+        guard let prev = viewModel.period.previous(
+            now: viewModel.now(),
+            registeredAt: viewModel.registeredAt,
+            calendar: viewModel.calendar
+        ),
+              let prevStats = viewModel.previousStats else { return nil }
+        return ChartsCarouselNeighbour(period: prev, stats: prevStats)
+    }
+
+    /// Right peek-page in the carousel. `nil` when we're already
+    /// at "now" (`.thisMonth` / `.thisWeek` / `.thisYear`) or
+    /// `.allTime` — `viewModel.nextStats` is `nil` in both cases.
+    private var nextCarouselNeighbour: ChartsCarouselNeighbour? {
+        guard let next = viewModel.period.next(
+            now: viewModel.now(),
+            registeredAt: viewModel.registeredAt,
+            calendar: viewModel.calendar
+        ),
+              let nextStats = viewModel.nextStats else { return nil }
+        return ChartsCarouselNeighbour(period: next, stats: nextStats)
     }
 
     // MARK: - Period cross-fade

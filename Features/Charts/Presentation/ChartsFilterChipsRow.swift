@@ -65,18 +65,42 @@ struct ChartsFilterChipsRow: View {
         .accessibilityHint(Text("charts.period.openSheet.hint"))
     }
 
+    /// **C48 polish v1 — anim F:** the chip text cross-fades on
+    /// period change instead of replacing instantly. The pill
+    /// itself stays put (same brand background, same shape) —
+    /// only the inner label fades. Reads as a polite "the value
+    /// updated" beat that catches the eye after carousel
+    /// settle / period-sheet apply, without competing with the
+    /// hero number's tick-up.
     @ViewBuilder
     private var periodTitleText: some View {
+        Group {
+            switch periodPresentation {
+            case .localizedKey(let key):
+                Text(LocalizedStringKey(key))
+                    .font(.app.subheadline)
+                    .lineLimit(1)
+            case .literal(let value):
+                Text(value)
+                    .font(.app.subheadline)
+                    .lineLimit(1)
+                    .monospacedDigit()
+            }
+        }
+        .id(presentationKey)
+        .transition(.opacity)
+        .animation(.easeInOut(duration: 0.25), value: presentationKey)
+    }
+
+    /// Stable identity for the title text. We can't `.id(...)` the
+    /// presentation case directly (`ChipPresentation` is an enum
+    /// with associated values; identity is meant to flip on
+    /// content change). Mapping into a `String` discriminator
+    /// gives `Group.id` a clean trigger for the cross-fade.
+    private var presentationKey: String {
         switch periodPresentation {
-        case .localizedKey(let key):
-            Text(LocalizedStringKey(key))
-                .font(.app.subheadline)
-                .lineLimit(1)
-        case .literal(let value):
-            Text(value)
-                .font(.app.subheadline)
-                .lineLimit(1)
-                .monospacedDigit()
+        case .localizedKey(let key): return "k:\(key)"
+        case .literal(let v):        return "v:\(v)"
         }
     }
 

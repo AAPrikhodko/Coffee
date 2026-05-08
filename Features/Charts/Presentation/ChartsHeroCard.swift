@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Hero card hosting the donut + headline stats.
 ///
@@ -38,16 +41,46 @@ import SwiftUI
 ///   `chartOverlay + onTapGesture` path inside `ChartsDonutChart`.
 ///
 /// In **C46** the period nav was folded into the filter chip strip
-/// (period is now the first, non-removable chip), so the
-/// `canGoPrev` / `canGoNext` edge-peek strips that hinted at the
-/// adjacent chevron arrows are gone too. Period stepping happens
-/// either through the period sheet today or — once C48 lands —
-/// through the carousel's swipe gesture.
+/// (period is now the first, non-removable chip).
+///
+/// **C48 polish v1 — chart-only carousel.** The first C48 cut wrapped
+/// the entire heroCard in a `ScrollView` with `.contentMargins(28)`,
+/// which both narrowed the card (the `[6 записей]` badge stopped
+/// fitting on one line) and slid the **whole** card on swipe. Manual
+/// smoke pushed back: the user expected a static card whose chart
+/// region scrolls internally, with a sliver of the neighbouring
+/// donut peeking *inside* the chart-area on the right/left. Apple
+/// Health Activity's day strip is the canonical reference: card
+/// frame stays put, only the rings + axis labels animate.
+///
+/// We honoured the request:
+///
+/// - Card frame, padding, header row, list below — all static.
+/// - The `chartRegion` hosts a horizontal `ScrollView` of just the
+///   bare donut/bar visualisations for `prev / centre / next`. With
+///   `.contentMargins(.horizontal, 28, for: .scrollContent)` in
+///   donut mode, ~28pt of the adjacent donut's outer ring is
+///   visible at each edge of the chart region — the "хвост" the
+///   user asked for. Bar mode keeps page-style snapping (peek would
+///   read as half-cut bars); a tiny dot strip below the chart area
+///   replaces the peek affordance.
+/// - Header values (big number, delta tag, records badge) bind to
+///   the **centre** stats and re-render after `setPeriod` settles.
+///   Numeric tick-up animations (`.contentTransition(.numericText)`)
+///   make the snap visually "land" — Apple Stocks pattern.
 struct ChartsHeroCard: View {
 
     let stats: ChartsStats
     let previousStats: ChartsStats?
     let period: ChartsPeriod
+    /// **C48 polish v1:** stats for `period.previous(...)`, when the
+    /// VM has them ready (`viewModel.previousStats`). Drives the
+    /// left peek page in donut mode and the left page-1 in bar
+    /// mode. `nil` ⇒ no left neighbour (e.g. `.allTime`).
+    let prevNeighbour: ChartsCarouselNeighbour?
+    /// **C48 polish v1:** stats for `period.next(...)`. `nil` when
+    /// we're already at "now" or `.allTime`.
+    let nextNeighbour: ChartsCarouselNeighbour?
     /// Active chart visualisation. Donut is the legacy default;
     /// bar is the C47 alternative. Drives the `chartRegion`
     /// branching plus the cross-fade between the two visualisers.
@@ -63,27 +96,62 @@ struct ChartsHeroCard: View {
     /// + list visually in lock-step.
     @Binding var selectedItemID: String?
 
+    /// **C48 polish v1 — Fork 3 (b):** stamped to `.swipe` by the
+    /// internal carousel right before committing to
+    /// `onCommitPeriod`, so the parent view can suppress its
+    /// content cross-fade for swipe-driven changes (the swipe
+    /// itself is the motion cue) and keep the fade for sheet /
+    /// programmatic period commits.
+    @Binding var lastPeriodChangeSource: ChartsPeriodChangeSource
+
+    /// **C48:** invoked when the carousel settles on a neighbour
+    /// page. Wired to `viewModel.setPeriod(_:)` upstream.
+    let onCommitPeriod: (ChartsPeriod) -> Void
+
     /// **v2.3:** local presentation flag for the delta-explainer
     /// sheet. Tap on the soft delta tag flips it `true`.
     @State private var isDeltaInfoSheetPresented: Bool = false
+
+    /// **C48 polish v1:** identity of the page the chart-region
+    /// scroll view considers "current". Bidirectional sync with
+    /// `period`: settle on a non-centre page commits via
+    /// `onCommitPeriod`; `period`-side changes (period sheet
+    /// apply, future chevrons) yank the position back to centre
+    /// inside a `Transaction(animation: nil)` so the swap reads
+    /// as instantaneous.
+    @State private var scrollID: ChartsPeriod?
+
+    /// **C48 polish v1:** latch protecting against the very first
+    /// `period`-emit being read as an "external" change and
+    /// firing the cross-fade on cold start, when `scrollID` is
+    /// nil and we just want to seed it.
+    @State private var didInitialiseScrollID = false
 
     init(
         stats: ChartsStats,
         previousStats: ChartsStats?,
         period: ChartsPeriod,
+        prevNeighbour: ChartsCarouselNeighbour? = nil,
+        nextNeighbour: ChartsCarouselNeighbour? = nil,
         chartType: ChartsChartType,
         resolver: ChartsFilterDisplayResolver,
         isLoading: Bool,
         selectedItemID: Binding<String?>,
+        lastPeriodChangeSource: Binding<ChartsPeriodChangeSource> = .constant(.external),
+        onCommitPeriod: @escaping (ChartsPeriod) -> Void = { _ in },
         locale: Locale = .current
     ) {
         self.stats = stats
         self.previousStats = previousStats
         self.period = period
+        self.prevNeighbour = prevNeighbour
+        self.nextNeighbour = nextNeighbour
         self.chartType = chartType
         self.resolver = resolver
         self.isLoading = isLoading
         self._selectedItemID = selectedItemID
+        self._lastPeriodChangeSource = lastPeriodChangeSource
+        self.onCommitPeriod = onCommitPeriod
         self.locale = locale
     }
 
@@ -187,24 +255,22 @@ struct ChartsHeroCard: View {
         }
     }
 
-    /// **C47 polish v1:** chart region branches structurally on
-    /// `chartType` so SwiftUI's diff sees a real insert/remove and
-    /// fires the `.transition(.opacity)` cross-fade. The first
-    /// pass relied on `.id()` to force a remount inside a
-    /// non-changing if-branch — that triggered a teardown but the
-    /// transition never animated because the structural shape
-    /// stayed the same.
+    /// **C47 polish v1 + C48 polish v1:** chart region branches
+    /// structurally — loading skeleton / empty placeholder /
+    /// chart carousel — at the same level so SwiftUI sees a real
+    /// insert/remove on chart-type or load-state flips.
     ///
-    /// The order of branches matters:
+    /// Branch order:
     ///
-    /// 1. `isLoading` wins — skeleton over everything else,
-    ///    independent of chartType.
-    /// 2. `!hasChart` — empty placeholder when there's nothing to
-    ///    draw, also independent of chartType (icon picks itself
-    ///    based on chartType for cohesion).
-    /// 3. The remaining two branches are the real chartType flip,
-    ///    each rendered as its own `if` so SwiftUI sees them as
-    ///    siblings during the diff.
+    /// 1. `isLoading` wins — skeleton over everything else.
+    /// 2. `!hasChart` — empty placeholder when the centre has
+    ///    nothing to draw. We don't peek neighbours in this case
+    ///    either; the message ("no records in this period") is
+    ///    already an offer to swipe via the period chip.
+    /// 3. Otherwise → `chartCarousel`: a horizontal scroll of
+    ///    bare donut/bar visualisations covering 1–3 pages
+    ///    (`prev / centre / next`). Layout config branches by
+    ///    `chartType` inside the carousel.
     @ViewBuilder
     private var chartRegion: some View {
         ZStack {
@@ -214,36 +280,158 @@ struct ChartsHeroCard: View {
             } else if !hasChart {
                 emptyChartPlaceholder
                     .transition(.opacity)
-            } else if chartType == .donut {
-                ChartsDonutChart(
-                    items: stats.items,
-                    selectedItemID: selectedItemID,
-                    onSelectionChange: { selectedItemID = $0 },
-                    // v2.5: glyph follows the active grouping axis.
-                    // Sourced from `stats.groupBy` so the donut
-                    // centre reflects the same dimension that
-                    // built the items — never out of sync with
-                    // the list under it.
-                    centerIconName: stats.groupBy.decorativeIconName
-                )
-                .transition(.opacity)
             } else {
-                ChartsBarChart(
-                    items: stats.items,
-                    measure: stats.measure,
-                    baseCurrencyCode: stats.baseCurrencyCode,
-                    groupBy: stats.groupBy,
-                    resolver: resolver,
-                    selectedItemID: selectedItemID,
-                    onSelectionChange: { selectedItemID = $0 },
-                    locale: locale
-                )
-                .transition(.opacity)
+                chartCarousel
+                    .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: chartType)
         .animation(.easeInOut(duration: 0.25), value: isLoading)
         .animation(.easeInOut(duration: 0.25), value: hasChart)
+    }
+
+    // MARK: - Chart carousel (C48 polish v1)
+
+    /// All carousel pages currently materialisable around the
+    /// centre period. 1–3 entries — never empty (centre is always
+    /// present once `hasChart` is true).
+    private var carouselPages: [ChartsCarouselNeighbour] {
+        var result: [ChartsCarouselNeighbour] = []
+        if let prev = prevNeighbour { result.append(prev) }
+        result.append(ChartsCarouselNeighbour(period: period, stats: stats))
+        if let next = nextNeighbour { result.append(next) }
+        return result
+    }
+
+    /// Carousel itself. In donut mode renders a `viewAligned`
+    /// scroll with 28pt content margins so neighbouring donuts
+    /// peek inside the chart-area; in bar mode renders a
+    /// page-style scroll without margins, with a small dot
+    /// strip below for affordance (peek of horizontal bars
+    /// reads as half-cut categories — Apple Health Activity
+    /// avoids it for the same reason).
+    @ViewBuilder
+    private var chartCarousel: some View {
+        switch chartType {
+        case .donut:
+            donutCarousel
+        case .bar:
+            barCarousel
+        }
+    }
+
+    @ViewBuilder
+    private var donutCarousel: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: AppSpacing.md) {
+                ForEach(carouselPages) { page in
+                    chartView(for: page)
+                        .containerRelativeFrame(
+                            .horizontal,
+                            count: 1,
+                            spacing: AppSpacing.md
+                        )
+                        .id(page.period)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.horizontal, 28, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $scrollID)
+        .modifier(ChartCarouselScrollSync(
+            period: period,
+            scrollID: $scrollID,
+            didInitialiseScrollID: $didInitialiseScrollID,
+            lastPeriodChangeSource: $lastPeriodChangeSource,
+            onCommitPeriod: onCommitPeriod
+        ))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("charts.carousel.accessibilityLabel"))
+        .accessibilityHint(Text("charts.carousel.accessibilityHint"))
+    }
+
+    @ViewBuilder
+    private var barCarousel: some View {
+        VStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 0) {
+                    ForEach(carouselPages) { page in
+                        chartView(for: page)
+                            .containerRelativeFrame(.horizontal)
+                            .id(page.period)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $scrollID)
+            .modifier(ChartCarouselScrollSync(
+                period: period,
+                scrollID: $scrollID,
+                didInitialiseScrollID: $didInitialiseScrollID,
+                lastPeriodChangeSource: $lastPeriodChangeSource,
+                onCommitPeriod: onCommitPeriod
+            ))
+
+            // Page indicator dots — bar mode only, when more than
+            // one page exists. Donut's edge-peek is its own
+            // affordance; rendering dots there would double-up.
+            if carouselPages.count > 1 {
+                ChartsCarouselPageIndicator(
+                    activePeriod: period,
+                    pages: carouselPages.map(\.period)
+                )
+                .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("charts.carousel.accessibilityLabel"))
+        .accessibilityHint(Text("charts.carousel.accessibilityHint"))
+    }
+
+    /// One chart page inside the carousel. Centre receives the
+    /// real `selectedItemID` binding; neighbours receive
+    /// `.constant(nil)` so a tap on a peeking sector never
+    /// commits a selection that belongs to a different period
+    /// — the user would be staring at a "selected" Espresso
+    /// segment for April while the header still reads May.
+    @ViewBuilder
+    private func chartView(for page: ChartsCarouselNeighbour) -> some View {
+        let isCentre = page.period == period
+        Group {
+            switch chartType {
+            case .donut:
+                ChartsDonutChart(
+                    items: page.stats.items,
+                    selectedItemID: isCentre ? selectedItemID : nil,
+                    onSelectionChange: isCentre ? { selectedItemID = $0 } : { _ in },
+                    // v2.5: glyph follows the active grouping
+                    // axis. Each page's groupBy might differ in
+                    // theory but in practice they're all the
+                    // same (groupBy is global state). Use the
+                    // page's own value defensively.
+                    centerIconName: page.stats.groupBy.decorativeIconName
+                )
+            case .bar:
+                ChartsBarChart(
+                    items: page.stats.items,
+                    measure: page.stats.measure,
+                    baseCurrencyCode: page.stats.baseCurrencyCode,
+                    groupBy: page.stats.groupBy,
+                    resolver: resolver,
+                    selectedItemID: isCentre ? selectedItemID : nil,
+                    onSelectionChange: isCentre ? { selectedItemID = $0 } : { _ in },
+                    locale: locale
+                )
+            }
+        }
+        // Soft dim on neighbours: "you're looking at the centre,
+        // the side cards aren't active yet". Same 0.65 → 1.0
+        // transition Apple Wallet's pass stack uses for
+        // background passes.
+        .opacity(isCentre ? 1.0 : 0.65)
+        .animation(.easeInOut(duration: 0.2), value: isCentre)
     }
 
     @ViewBuilder
@@ -397,23 +585,42 @@ struct ChartsHeroCard: View {
     /// stays readable on dark theme (where `backgroundSecondary`
     /// reads close to the card surface) and a padding bump (`xs`
     /// vertical) for a more obviously tappable hit area.
+    ///
+    /// **C48 polish v1 — anim A + C + D:** numeric tick-up on the
+    /// delta value (Stocks-style), smoothed colour crossfade on
+    /// success/error flip (red ↔ green isn't an instant cut),
+    /// and a `.symbolEffect(.bounce)` on the arrow when the
+    /// direction changes. These fire on every `setPeriod` →
+    /// recompute path, so a swipe-settle reads as a small
+    /// "and the answer is …" beat instead of a silent number swap.
     @ViewBuilder
     private var deltaTag: some View {
         if let info = absoluteDeltaInfo, selectedItem == nil {
+            // Snapshot the delta value as Double so SwiftUI's
+            // `.contentTransition(.numericText(value:))` has a
+            // monotonic key to interpolate through. Reading the
+            // raw `Decimal` would force a parse on every diff.
+            let deltaDouble = NSDecimalNumber(
+                decimal: absoluteDeltaInfo?.absoluteValue ?? 0
+            ).doubleValue
+            let directionColor: Color = info.direction == .up
+                ? Color.app.success.opacity(0.85)
+                : Color.app.error.opacity(0.85)
             Button {
                 isDeltaInfoSheetPresented = true
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: info.direction == .up ? "arrow.up.right" : "arrow.down.right")
                         .font(.app.caption2.weight(.semibold))
-                        .foregroundStyle(info.direction == .up
-                                         ? Color.app.success.opacity(0.85)
-                                         : Color.app.error.opacity(0.85))
+                        .foregroundStyle(directionColor)
+                        .symbolEffect(.bounce, value: info.direction)
                     HStack(alignment: .firstTextBaseline, spacing: 1) {
                         Text(info.display.value)
                             .font(.app.caption1.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(Color.app.textSecondary)
+                            .contentTransition(.numericText(value: deltaDouble))
+                            .animation(.smooth(duration: 0.4), value: deltaDouble)
                         if let suffix = info.display.unitSuffix {
                             Text(suffix)
                                 .font(.app.caption2)
@@ -426,6 +633,7 @@ struct ChartsHeroCard: View {
                 .background(AppShape.sm.fill(Color.app.backgroundSecondary))
                 .overlay(AppShape.sm.stroke(Color.app.borderSubtle, lineWidth: 0.5))
                 .contentShape(AppShape.sm)
+                .animation(.smooth(duration: 0.4), value: info.direction)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
@@ -441,6 +649,11 @@ struct ChartsHeroCard: View {
     private struct AbsoluteDeltaInfo {
         let display: ChartsTotalDisplay.Output
         let direction: ChartsDelta.Direction
+        /// Raw decimal magnitude of the change. Carried alongside
+        /// the formatted display string so the hero card can drive
+        /// `.contentTransition(.numericText(value:))` with a stable
+        /// `Double` proxy (anim A) without re-parsing the string.
+        let absoluteValue: Decimal
     }
 
     private var absoluteDeltaInfo: AbsoluteDeltaInfo? {
@@ -458,7 +671,11 @@ struct ChartsHeroCard: View {
             currencyCode: stats.baseCurrencyCode,
             locale: locale
         )
-        return AbsoluteDeltaInfo(display: display, direction: delta.direction)
+        return AbsoluteDeltaInfo(
+            display: display,
+            direction: delta.direction,
+            absoluteValue: absChange
+        )
     }
 
     // MARK: - Top-right badge (records count)
@@ -468,6 +685,12 @@ struct ChartsHeroCard: View {
     /// Calendar "12 events"), no glyph noise. Tap-to-open is wired
     /// in C49 via `RecordsSheet`; for now the badge is a
     /// non-interactive label.
+    ///
+    /// **C48 polish v1 — anim B:** `.contentTransition(.numericText)`
+    /// keyed on the count. After a swipe-settle the count tick-ups
+    /// in place rather than blinking; same beat as the hero
+    /// number above (Apple Calendar event-count, Mail unread
+    /// badge).
     @ViewBuilder
     private var topRightBadge: some View {
         let count = selectedItem?.recordCount ?? stats.recordsInPeriod
@@ -476,6 +699,8 @@ struct ChartsHeroCard: View {
                 .font(.app.caption1.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(Color.app.textSecondary)
+                .contentTransition(.numericText(value: Double(count)))
+                .animation(.smooth(duration: 0.4), value: count)
                 .padding(.horizontal, AppSpacing.sm)
                 .padding(.vertical, AppSpacing.xxs)
                 .background(AppShape.pill.fill(Color.app.backgroundSecondary))
@@ -516,6 +741,115 @@ extension ChartsMeasure {
         case .spent:  return "charts.hero.subtitle.spent"
         case .cups:   return "charts.hero.subtitle.cups"
         case .liters: return "charts.hero.subtitle.liters"
+        }
+    }
+}
+
+// MARK: - Carousel support types (C48 polish v1)
+
+/// What triggered the most recent `ChartsViewModel.period` change.
+/// `ChartsView`'s content cross-fade reads this on `period`-change
+/// to decide whether to fire (period sheet, programmatic resets)
+/// or stay quiet (carousel swipe — the swipe is the motion cue
+/// already, stacking a fade reads as a smudged second animation).
+public enum ChartsPeriodChangeSource: Equatable, Sendable {
+    /// Period sheet apply, programmatic reset, future chevrons.
+    case external
+    /// Carousel swipe-settle.
+    case swipe
+}
+
+/// One neighbouring page in the chart-only carousel inside
+/// `ChartsHeroCard`. Carries just the period and its computed
+/// `ChartsStats` — neighbours never render their own header /
+/// delta tag (those live in the static heroCard frame), so we
+/// don't thread `previousStats` for them.
+public struct ChartsCarouselNeighbour: Equatable, Identifiable, Sendable {
+    public let period: ChartsPeriod
+    public let stats: ChartsStats
+    public var id: ChartsPeriod { period }
+
+    public init(period: ChartsPeriod, stats: ChartsStats) {
+        self.period = period
+        self.stats = stats
+    }
+}
+
+/// Bidirectional `scrollPosition` ↔ `period` glue, factored out as
+/// a `ViewModifier` so both donut and bar carousels share the same
+/// commit/recentre logic. The view caller wires three states
+/// (`scrollID`, `didInitialiseScrollID`, `lastPeriodChangeSource`)
+/// and an `onCommitPeriod` closure; everything else lives here.
+private struct ChartCarouselScrollSync: ViewModifier {
+
+    let period: ChartsPeriod
+    @Binding var scrollID: ChartsPeriod?
+    @Binding var didInitialiseScrollID: Bool
+    @Binding var lastPeriodChangeSource: ChartsPeriodChangeSource
+    let onCommitPeriod: (ChartsPeriod) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                // First emission — seed scrollID without firing
+                // `lastPeriodChangeSource = .swipe` (we haven't
+                // swiped, the user just opened the screen).
+                if !didInitialiseScrollID {
+                    scrollID = period
+                    didInitialiseScrollID = true
+                }
+            }
+            .onChange(of: period) { _, newPeriod in
+                // VM-driven period change (period sheet apply,
+                // future chevron, programmatic reset). Re-centre
+                // **without animation** so the scroll position
+                // doesn't visually slide while the underlying
+                // stats also redraw — that double motion looks
+                // smudged. `Transaction(animation: nil)` is the
+                // SwiftUI canon for "apply this state mutation
+                // without inheriting the ambient animation".
+                withTransaction(Transaction(animation: nil)) {
+                    scrollID = newPeriod
+                }
+            }
+            .onChange(of: scrollID) { _, newID in
+                guard let newID, newID != period else { return }
+                lastPeriodChangeSource = .swipe
+                playCarouselSettleHaptic()
+                onCommitPeriod(newID)
+            }
+    }
+
+    /// **C48 polish v1 — anim E.** Light haptic on settle. Same
+    /// `.light` intensity used on donut sector tap (C46 polish
+    /// v2.4) — the "small commit" feedback vocabulary stays
+    /// consistent. Wrapped in `#if canImport(UIKit)` for Mac
+    /// Catalyst safety; production iOS always has it.
+    private func playCarouselSettleHaptic() {
+        #if canImport(UIKit)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+    }
+}
+
+/// Compact dot strip used in **bar mode only** (donut's edge-peek
+/// is its own affordance). One dot per available carousel page,
+/// the active one solid `brandPrimary`, the rest muted
+/// `textTertiary` at low opacity.
+private struct ChartsCarouselPageIndicator: View {
+
+    let activePeriod: ChartsPeriod
+    let pages: [ChartsPeriod]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(pages, id: \.self) { period in
+                Circle()
+                    .fill(period == activePeriod
+                          ? Color.app.brandPrimary
+                          : Color.app.textTertiary.opacity(0.35))
+                    .frame(width: 6, height: 6)
+            }
         }
     }
 }
