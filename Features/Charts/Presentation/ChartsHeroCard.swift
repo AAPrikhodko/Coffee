@@ -339,13 +339,26 @@ struct ChartsHeroCard: View {
     /// - Each page's `.frame(width: containerWidth - 2 × peek)`
     ///   so the centre page is **narrower than the inset** by
     ///   `2 × peek`.
-    /// - `LazyHStack(spacing: AppSpacing.sm)` (8pt) leaves a
-    ///   hairline gap between donuts so they don't fuse during
-    ///   a drag.
+    /// - `HStack(spacing: AppSpacing.sm)` (8pt) leaves a hairline
+    ///   gap between donuts so they don't fuse during a drag.
     /// - **Net visible peek = peek − spacing = 36 − 8 = 28pt** of
     ///   the neighbouring donut's outer ring at each edge. Same
     ///   28pt the original C48 design called for, now actually
     ///   showing at rest.
+    ///
+    /// **C48 polish v1.2 (LazyHStack + chart stretch).** Manual
+    /// smoke v1.1 still showed **no** peek at rest even after clean
+    /// rebuild; the tail only appeared mid-drag. Root cause:
+    /// `LazyHStack` defers layout for children it considers outside
+    /// the scroll viewport — with `viewAligned` + contentMargins
+    /// the off-axis siblings were not realised until a gesture
+    /// shifted `contentOffset`. **Fix:** `LazyHStack` → `HStack`
+    /// (max three pages — trivial eager cost). Second issue from
+    /// the same screenshot: the donut read **undersized** inside a
+    /// wide page — `Swift Charts` was not expanding to the proposed
+    /// `frame(width:)`. `ChartsDonutChart` inside `chartView(for:)`
+    /// now gets `.frame(maxWidth:.infinity, maxHeight:.infinity)` in
+    /// donut mode so the ring uses `min(width, height)` of the cell.
     @ViewBuilder
     private var donutCarousel: some View {
         GeometryReader { geo in
@@ -354,10 +367,10 @@ struct ChartsHeroCard: View {
             let pageWidth = max(geo.size.width - 2 * peek, 0)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: interPageSpacing) {
+                HStack(spacing: interPageSpacing) {
                     ForEach(carouselPages) { page in
                         chartView(for: page)
-                            .frame(width: pageWidth)
+                            .frame(width: pageWidth, height: max(geo.size.height, 1))
                             .id(page.period)
                     }
                 }
@@ -441,6 +454,11 @@ struct ChartsHeroCard: View {
                     // page's own value defensively.
                     centerIconName: page.stats.groupBy.decorativeIconName
                 )
+                // C48 polish v1.2: fill the carousel page cell —
+                // without this, Swift Charts keeps a modest default
+                // plot size and the ring floats in empty space
+                // (reads "too small" vs the card chrome).
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .bar:
                 ChartsBarChart(
                     items: page.stats.items,
