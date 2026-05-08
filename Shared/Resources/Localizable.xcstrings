@@ -3959,23 +3959,6 @@
         }
       }
     },
-    "charts.list.terminal.cta" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View records"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Посмотреть записи"
-          }
-        }
-      }
-    },
     "charts.list.terminal.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4444,6 +4427,91 @@
         }
       }
     },
+    "charts.records.badge.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the records list"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть список записей"
+          }
+        }
+      }
+    },
+    "charts.records.delete.confirm.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This record will be permanently deleted. You can't undo this."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись будет удалена без возможности восстановления."
+          }
+        }
+      }
+    },
+    "charts.records.delete.confirm.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this record?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить запись?"
+          }
+        }
+      }
+    },
+    "charts.records.empty.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try a different period or remove a filter."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попробуйте другой период или снимите фильтр."
+          }
+        }
+      }
+    },
+    "charts.records.empty.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No records to show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей"
+          }
+        }
+      }
+    },
     "charts.records.none" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4457,6 +4525,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет записей за этот период"
+          }
+        }
+      }
+    },
+    "charts.records.row.unknownDrink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown drink"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестный напиток"
           }
         }
       }

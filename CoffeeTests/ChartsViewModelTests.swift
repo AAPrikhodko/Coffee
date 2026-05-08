@@ -979,4 +979,135 @@ final class ChartsViewModelTests: XCTestCase {
         )
         XCTAssertEqual(display.title, "zzz-orphan-id")
     }
+
+    // MARK: - C49 — recordsForSheet / deleteRecord
+
+    /// Without a selection, `recordsForSheet` must equal the live
+    /// `stats.recordsInPeriod`. This is the badge ↔ sheet
+    /// invariant the user sees: tap "6 записей" → see 6 rows.
+    func test_recordsForSheet_countMatchesStatsBadge_noSelection() async {
+        let inside = [
+            record(date: date(2026, 4, 5)),
+            record(date: date(2026, 4, 10)),
+            record(date: date(2026, 4, 20))
+        ]
+        let outside = record(date: date(2026, 3, 5)) // March — out of thisMonth
+        let (vm, _, _, _, _, _) = makeVM(records: inside + [outside])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        let rows = vm.recordsForSheet(selectedItemID: nil)
+        XCTAssertEqual(rows.count, vm.stats.recordsInPeriod)
+        XCTAssertEqual(rows.count, 3)
+    }
+
+    /// With a sector-row selected, the sheet's row count must equal
+    /// the bucket's `recordCount` (the badge in selection mode reads
+    /// `selectedItem.recordCount`). Otherwise the badge says "2"
+    /// and the sheet would show all 3 — exactly the user-confusion
+    /// scenario the helper is meant to prevent.
+    func test_recordsForSheet_countMatchesSelectedBucketCount() async {
+        let espressoA = record(drinkTypeID: "espresso", date: date(2026, 4, 5))
+        let espressoB = record(drinkTypeID: "espresso", date: date(2026, 4, 6))
+        let americano = record(drinkTypeID: "americano", date: date(2026, 4, 7))
+        let (vm, _, _, _, _, _) = makeVM(records: [espressoA, espressoB, americano])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        vm.setMeasure(.cups)
+
+        // The espresso item id == "espresso" (drinkType bucketKey).
+        let espressoItem = vm.stats.items.first { $0.id == "espresso" }
+        XCTAssertNotNil(espressoItem)
+        XCTAssertEqual(espressoItem?.recordCount, 2)
+
+        let rows = vm.recordsForSheet(selectedItemID: "espresso")
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(Set(rows.map(\.id)), Set([espressoA.id, espressoB.id]))
+    }
+
+    /// Active chip filters must propagate into the sheet — same
+    /// invariant: badge count and sheet count are always equal.
+    func test_recordsForSheet_chipFilterPropagation() async {
+        let usEspresso = record(drinkTypeID: "espresso", date: date(2026, 4, 5), country: "US")
+        let ruEspresso = record(drinkTypeID: "espresso", date: date(2026, 4, 6), country: "RU")
+        let (vm, _, _, _, _, _) = makeVM(records: [usEspresso, ruEspresso])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+
+        let rows = vm.recordsForSheet(selectedItemID: nil)
+        XCTAssertEqual(rows.count, vm.stats.recordsInPeriod)
+        XCTAssertEqual(rows.map(\.id), [usEspresso.id])
+    }
+
+    /// Sheet sorts newest-first regardless of input order. Mirrors
+    /// the pure `ChartsRecordsQuery` test — repeated here because
+    /// any future regression that re-sorts inside the VM would
+    /// break the user-visible ordering without breaking the pure
+    /// helper test.
+    func test_recordsForSheet_newestFirst() async {
+        let early = record(date: date(2026, 4, 1))
+        let mid = record(date: date(2026, 4, 15))
+        let late = record(date: date(2026, 4, 25))
+        let (vm, _, _, _, _, _) = makeVM(records: [early, mid, late])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        let rows = vm.recordsForSheet(selectedItemID: nil)
+        XCTAssertEqual(rows.map(\.id), [late.id, mid.id, early.id])
+    }
+
+    /// Selection on the "Unknown" bucket (a sector for records
+    /// missing the grouping field) must keep only those records.
+    /// Realistic case: country-axis bucket for records whose
+    /// `place.countryCode == nil`.
+    func test_recordsForSheet_unknownBucketSelection() async {
+        let us = record(date: date(2026, 4, 5), country: "US")
+        let unknown = record(date: date(2026, 4, 6), country: nil)
+        let (vm, _, _, _, _, _) = makeVM(records: [us, unknown])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.setPeriod(.thisMonth)
+        _ = vm.setGroupBy(.country)
+
+        // The Unknown bucket id is `ChartsGroupItem.unknownID`.
+        let rows = vm.recordsForSheet(selectedItemID: ChartsGroupItem.unknownID)
+        XCTAssertEqual(rows.map(\.id), [unknown.id])
+    }
+
+    /// `deleteRecord` removes the row from the live snapshot. The
+    /// `observeAll()` stream re-emits, `recompute()` fires, and
+    /// the next `recordsForSheet` call returns the smaller set.
+    func test_deleteRecord_removesFromLiveSnapshot() async {
+        let r1 = record(date: date(2026, 4, 5))
+        let r2 = record(date: date(2026, 4, 6))
+        let (vm, _, _, _, _, _) = makeVM(records: [r1, r2])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.recordsForSheet(selectedItemID: nil).count, 2)
+
+        await vm.deleteRecord(r1)
+        // Wait for the observeAll() emission to land.
+        await waitUntil { vm.recordsForSheet(selectedItemID: nil).count == 1 }
+        XCTAssertEqual(vm.recordsForSheet(selectedItemID: nil).first?.id, r2.id)
+    }
 }

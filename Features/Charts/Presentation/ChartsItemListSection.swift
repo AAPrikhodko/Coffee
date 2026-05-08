@@ -47,10 +47,6 @@ struct ChartsItemListSection: View {
     let selectedItemID: String?
     let onApplyFilter: (ChartsFilter) -> Void
     let onClearFilters: () -> Void
-    /// Tap handler for the terminal CTA. Wired in C49 to a
-    /// `RecordsSheet` presentation; passed as `nil` until then so
-    /// the button is hidden cleanly without a dead tap target.
-    let onViewAllRecords: (() -> Void)?
     let locale: Locale
 
     init(
@@ -64,7 +60,6 @@ struct ChartsItemListSection: View {
         selectedItemID: String? = nil,
         onApplyFilter: @escaping (ChartsFilter) -> Void,
         onClearFilters: @escaping () -> Void,
-        onViewAllRecords: (() -> Void)? = nil,
         locale: Locale = .current
     ) {
         self.items = items
@@ -77,7 +72,6 @@ struct ChartsItemListSection: View {
         self.selectedItemID = selectedItemID
         self.onApplyFilter = onApplyFilter
         self.onClearFilters = onClearFilters
-        self.onViewAllRecords = onViewAllRecords
         self.locale = locale
     }
 
@@ -306,11 +300,16 @@ struct ChartsItemListSection: View {
 
     // MARK: - Terminal CTA — L1B (chain exhausted)
 
-    /// Soft, action-oriented copy for "you've drilled as far as
-    /// the dataset allows; here are the actual records". The
-    /// button is the only meaningful action available at this
-    /// node — see Apple Health's Sources detail when only one
-    /// source remains.
+    /// Plain "you've drilled as far as the dataset allows" message.
+    ///
+    /// **C49 design call:** the original draft had a "View records"
+    /// button below this label. We dropped it deliberately — the
+    /// records sheet is reachable from the hero card's
+    /// `topRightBadge` ("N записей") at every drill level, so a
+    /// second entry point here only adds noise and forks the user's
+    /// mental model ("Why does the records list appear in two
+    /// places? Are they different?"). One records entry point,
+    /// always in the same spot.
     private var terminalCTA: some View {
         VStack(spacing: AppSpacing.md) {
             Image(systemName: "list.bullet.rectangle")
@@ -320,15 +319,6 @@ struct ChartsItemListSection: View {
                 .font(.app.subheadline.weight(.semibold))
                 .foregroundStyle(Color.app.textSecondary)
                 .multilineTextAlignment(.center)
-            if let onViewAllRecords {
-                AppButton(
-                    "charts.list.terminal.cta",
-                    variant: .secondary,
-                    size: .small,
-                    leadingIcon: .list,
-                    action: onViewAllRecords
-                )
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.xl)

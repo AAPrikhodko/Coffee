@@ -55,6 +55,16 @@ struct ChartsView: View {
     /// behaves correctly.
     @State private var lastPeriodChangeSource: ChartsPeriodChangeSource = .external
 
+    /// **C49:** records sheet presentation flag. Tapping the
+    /// `topRightBadge` ("N записей") in `ChartsHeroCard` flips this
+    /// `true`; the sheet captures the current `selectedItemID` at
+    /// presentation time and re-derives the row list from
+    /// `viewModel.recordsForSheet(...)` on every observation tick.
+    /// We deliberately don't pass `selectedItemID` as a `@Binding`
+    /// to the sheet — selection is a chart-side concept and
+    /// changing it from inside the sheet would be confusing.
+    @State private var isRecordsSheetPresented: Bool = false
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -102,6 +112,12 @@ struct ChartsView: View {
                     now: viewModel.now(),
                     calendar: viewModel.calendar,
                     onApply: viewModel.setPeriod
+                )
+            }
+            .sheet(isPresented: $isRecordsSheetPresented) {
+                RecordsSheet(
+                    viewModel: viewModel,
+                    selectedItemID: selectedItemID
                 )
             }
         }
@@ -174,7 +190,8 @@ struct ChartsView: View {
                 isLoading: viewModel.isLoading,
                 selectedItemID: $selectedItemID,
                 lastPeriodChangeSource: $lastPeriodChangeSource,
-                onCommitPeriod: { viewModel.setPeriod($0) }
+                onCommitPeriod: { viewModel.setPeriod($0) },
+                onTapRecordsBadge: { isRecordsSheetPresented = true }
             )
 
             // D8 (polish v2.2): GroupBy pill stays on the left, with
@@ -216,9 +233,7 @@ struct ChartsView: View {
                 resolver: viewModel.filterDisplayResolver,
                 selectedItemID: selectedItemID,
                 onApplyFilter: viewModel.applyFilter,
-                onClearFilters: viewModel.clearFilters,
-                // C49: wire to a `RecordsSheet` presentation flag.
-                onViewAllRecords: nil
+                onClearFilters: viewModel.clearFilters
             )
         }
         .padding(.top, AppSpacing.sm)

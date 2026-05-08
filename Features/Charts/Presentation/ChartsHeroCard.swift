@@ -108,6 +108,13 @@ struct ChartsHeroCard: View {
     /// page. Wired to `viewModel.setPeriod(_:)` upstream.
     let onCommitPeriod: (ChartsPeriod) -> Void
 
+    /// **C49:** invoked when the user taps the records-count badge
+    /// in the top-right corner. Wired to `ChartsView`'s
+    /// `isRecordsSheetPresented` flag — opens `RecordsSheet`.
+    /// Optional so previews / reduced-feature contexts can omit
+    /// it (the badge falls back to a non-tappable label).
+    let onTapRecordsBadge: (() -> Void)?
+
     /// **v2.3:** local presentation flag for the delta-explainer
     /// sheet. Tap on the soft delta tag flips it `true`.
     @State private var isDeltaInfoSheetPresented: Bool = false
@@ -139,6 +146,7 @@ struct ChartsHeroCard: View {
         selectedItemID: Binding<String?>,
         lastPeriodChangeSource: Binding<ChartsPeriodChangeSource> = .constant(.external),
         onCommitPeriod: @escaping (ChartsPeriod) -> Void = { _ in },
+        onTapRecordsBadge: (() -> Void)? = nil,
         locale: Locale = .current
     ) {
         self.stats = stats
@@ -152,6 +160,7 @@ struct ChartsHeroCard: View {
         self._selectedItemID = selectedItemID
         self._lastPeriodChangeSource = lastPeriodChangeSource
         self.onCommitPeriod = onCommitPeriod
+        self.onTapRecordsBadge = onTapRecordsBadge
         self.locale = locale
     }
 
@@ -728,31 +737,53 @@ struct ChartsHeroCard: View {
 
     /// L4 (polish v2.2): badge swap from `[icon] N` → `"N записей"`
     /// (plural-aware text). Single token reads natively (Apple
-    /// Calendar "12 events"), no glyph noise. Tap-to-open is wired
-    /// in C49 via `RecordsSheet`; for now the badge is a
-    /// non-interactive label.
+    /// Calendar "12 events"), no glyph noise.
     ///
     /// **C48 polish v1 — anim B:** `.contentTransition(.numericText)`
     /// keyed on the count. After a swipe-settle the count tick-ups
     /// in place rather than blinking; same beat as the hero
     /// number above (Apple Calendar event-count, Mail unread
     /// badge).
+    ///
+    /// **C49:** the badge is now a tap target — opens `RecordsSheet`
+    /// with the same period × filters × selected-sector slice the
+    /// count represents. We wrap the pill in a `Button` only when
+    /// `onTapRecordsBadge` is set, so SwiftUI previews / contexts
+    /// without the sheet plumbing fall back to the static label
+    /// (no dead tap targets).
     @ViewBuilder
     private var topRightBadge: some View {
         let count = selectedItem?.recordCount ?? stats.recordsInPeriod
         if count > 0 {
-            Text("charts.records.badge \(count)")
-                .font(.app.caption1.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(Color.app.textSecondary)
-                .contentTransition(.numericText(value: Double(count)))
-                .animation(.smooth(duration: 0.4), value: count)
-                .padding(.horizontal, AppSpacing.sm)
-                .padding(.vertical, AppSpacing.xxs)
-                .background(AppShape.pill.fill(Color.app.backgroundSecondary))
-                .overlay(AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+            if let onTapRecordsBadge {
+                Button(action: onTapRecordsBadge) {
+                    badgeLabel(count: count)
+                        .contentShape(AppShape.pill)
+                }
+                .buttonStyle(.plain)
                 .accessibilityLabel(Text("charts.records.badge \(count)"))
+                .accessibilityHint(Text("charts.records.badge.hint"))
+            } else {
+                badgeLabel(count: count)
+                    .accessibilityLabel(Text("charts.records.badge \(count)"))
+            }
         }
+    }
+
+    /// Pure visual layer of the badge — wrapped or unwrapped by
+    /// `topRightBadge` depending on whether a tap handler is wired.
+    @ViewBuilder
+    private func badgeLabel(count: Int) -> some View {
+        Text("charts.records.badge \(count)")
+            .font(.app.caption1.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(Color.app.textSecondary)
+            .contentTransition(.numericText(value: Double(count)))
+            .animation(.smooth(duration: 0.4), value: count)
+            .padding(.horizontal, AppSpacing.sm)
+            .padding(.vertical, AppSpacing.xxs)
+            .background(AppShape.pill.fill(Color.app.backgroundSecondary))
+            .overlay(AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 0.5))
     }
 
     // MARK: - Helpers

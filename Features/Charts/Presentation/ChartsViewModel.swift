@@ -49,7 +49,11 @@ public final class ChartsViewModel {
     private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let fxService: FXService
-    private let appCatalogs: AppCatalogs
+    /// **C49:** exposed (public) so the records sheet can resolve
+    /// `record.drinkTypeID` → catalog drink-type for the row's
+    /// title text and SF symbol fallback. Stays read-only —
+    /// the catalog is loaded once at app start and never mutates.
+    public let appCatalogs: AppCatalogs
     private let preferences: ChartsPreferences
     private let baseCurrencyCode: String
     private let clock: @Sendable () -> Date
@@ -336,6 +340,77 @@ public final class ChartsViewModel {
             appCatalogs: appCatalogs,
             customDrinkTypes: customDrinkTypes
         )
+    }
+
+    // MARK: - Records sheet (C49)
+
+    /// Records the C49 records sheet should display for the current
+    /// `period × activeFilters × selectedItemID` slice.
+    ///
+    /// The count of returned records must match the hero card's
+    /// `topRightBadge` exactly (the badge reads
+    /// `selectedItem?.recordCount ?? stats.recordsInPeriod`),
+    /// otherwise the user sees "6 записей" on the badge and a
+    /// different count when the sheet opens. The `ChartsRecordsQuery`
+    /// helper replays the same filter pipeline `ChartsStats.compute`
+    /// uses, plus an extra "selected sector" filter when
+    /// `selectedItemID` is set.
+    ///
+    /// Sort: newest first by `record.date`, ties broken by id.
+    /// Apple Health Steps + Wallet Transactions both surface
+    /// records this way without sub-sectioning by date.
+    ///
+    /// **Cost:** O(N) over `records` plus an O(N log N) sort. N is
+    /// small (≤ ~2000 in any realistic user account today),
+    /// recomputed only when the sheet is on screen and the body
+    /// re-renders — cheap.
+    public func recordsForSheet(selectedItemID: String?) -> [Record] {
+        let selection: ChartsRecordsQuery.Selection?
+        if let selectedItemID,
+           let item = stats.items.first(where: { $0.id == selectedItemID }) {
+            selection = ChartsRecordsQuery.Selection(
+                groupBy: stats.groupBy,
+                filterValue: item.filterValue
+            )
+        } else {
+            selection = nil
+        }
+        return ChartsRecordsQuery.recordsForSheet(
+            all: records,
+            period: period,
+            registeredAt: registeredAt,
+            now: clock(),
+            calendar: calendar,
+            activeFilters: activeFilters,
+            selection: selection
+        )
+    }
+
+    /// Deletes a record. Idempotent — `RecordRepository.delete(id:)`
+    /// is a no-op for ids that have already been removed (e.g.
+    /// after another device's deletion has just propagated).
+    ///
+    /// The `observeAll()` stream pushes a fresh snapshot once the
+    /// repo confirms, which fires `recompute()` and re-renders both
+    /// the chart and the open sheet. We deliberately don't
+    /// optimistically pop the row from a local copy: the live stream
+    /// is the source of truth, and a brief 1-frame "still there"
+    /// state is preferable to an inconsistent UI if the delete fails.
+    ///
+    /// On failure we surface a transient error via `topLevelError`
+    /// so the alert path that already exists for FX errors picks it
+    /// up. The user sees "Could not delete the record" and can
+    /// retry; the row stays in place.
+    public func deleteRecord(_ record: Record) async {
+        do {
+            try await recordRepository.delete(id: record.id)
+            // observeAll() pushes the new snapshot → recompute()
+            // fires automatically. Nothing else to do here.
+        } catch let error as RecordRepositoryError {
+            topLevelError = ChartsError(repositoryError: error)
+        } catch {
+            topLevelError = .underlying(String(describing: error))
+        }
     }
 
     // MARK: - Settings — period
