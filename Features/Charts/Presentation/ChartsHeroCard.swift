@@ -320,35 +320,63 @@ struct ChartsHeroCard: View {
         }
     }
 
+    /// **C48 polish v1.1 (peek-fix).** The first cut leaned on
+    /// `containerRelativeFrame(count: 1, span: 1)` + a 28pt
+    /// `.contentMargins`, expecting the contentMargin to inset
+    /// the page enough that the neighbouring donut would peek
+    /// at rest. It didn't: `containerRelativeFrame(count: 1, span: 1)`
+    /// gives each page **exactly the inset width**, so the
+    /// neighbour starts at `pageWidth + spacing` past the right
+    /// edge of the inset region — fully off-screen at rest. The
+    /// neighbour only became visible during a drag (when the
+    /// scroll offset shifted) and disappeared again on settle.
+    ///
+    /// The fix uses an explicit, geometry-driven page width:
+    ///
+    /// - `peekAmount` (36pt) — the breathing space we reserve on
+    ///   each side of the centre page, applied as
+    ///   `.contentMargins(.horizontal, peek, for: .scrollContent)`.
+    /// - Each page's `.frame(width: containerWidth - 2 × peek)`
+    ///   so the centre page is **narrower than the inset** by
+    ///   `2 × peek`.
+    /// - `LazyHStack(spacing: AppSpacing.sm)` (8pt) leaves a
+    ///   hairline gap between donuts so they don't fuse during
+    ///   a drag.
+    /// - **Net visible peek = peek − spacing = 36 − 8 = 28pt** of
+    ///   the neighbouring donut's outer ring at each edge. Same
+    ///   28pt the original C48 design called for, now actually
+    ///   showing at rest.
     @ViewBuilder
     private var donutCarousel: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: AppSpacing.md) {
-                ForEach(carouselPages) { page in
-                    chartView(for: page)
-                        .containerRelativeFrame(
-                            .horizontal,
-                            count: 1,
-                            spacing: AppSpacing.md
-                        )
-                        .id(page.period)
+        GeometryReader { geo in
+            let peek: CGFloat = 36
+            let interPageSpacing: CGFloat = AppSpacing.sm
+            let pageWidth = max(geo.size.width - 2 * peek, 0)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: interPageSpacing) {
+                    ForEach(carouselPages) { page in
+                        chartView(for: page)
+                            .frame(width: pageWidth)
+                            .id(page.period)
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .contentMargins(.horizontal, peek, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $scrollID)
+            .modifier(ChartCarouselScrollSync(
+                period: period,
+                scrollID: $scrollID,
+                didInitialiseScrollID: $didInitialiseScrollID,
+                lastPeriodChangeSource: $lastPeriodChangeSource,
+                onCommitPeriod: onCommitPeriod
+            ))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("charts.carousel.accessibilityLabel"))
+            .accessibilityHint(Text("charts.carousel.accessibilityHint"))
         }
-        .contentMargins(.horizontal, 28, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned)
-        .scrollPosition(id: $scrollID)
-        .modifier(ChartCarouselScrollSync(
-            period: period,
-            scrollID: $scrollID,
-            didInitialiseScrollID: $didInitialiseScrollID,
-            lastPeriodChangeSource: $lastPeriodChangeSource,
-            onCommitPeriod: onCommitPeriod
-        ))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text("charts.carousel.accessibilityLabel"))
-        .accessibilityHint(Text("charts.carousel.accessibilityHint"))
     }
 
     @ViewBuilder
