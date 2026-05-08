@@ -29,6 +29,12 @@ struct ChartsView: View {
     /// `viewModel.setPeriod(...)`.
     @State private var isPeriodSheetPresented: Bool = false
 
+    /// **D11 (polish v2.2):** donut sector / list-row selection
+    /// hoisted from `ChartsHeroCard`'s private `@State` to the
+    /// view, so both the chart and the drill-down list can react
+    /// to the same id. `nil` = nothing selected.
+    @State private var selectedItemID: String?
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -103,14 +109,11 @@ struct ChartsView: View {
     @ViewBuilder
     private var scrollBody: some View {
         VStack(spacing: AppSpacing.lg) {
-            ChartsHeroCard(
-                stats: viewModel.stats,
-                previousStats: viewModel.previousStats,
-                previousPeriodPresentation: viewModel.previousPeriodChipPresentation,
-                resolver: viewModel.filterDisplayResolver,
-                isLoading: viewModel.isLoading
-            )
-
+            // D5 (polish v2.2): measure switcher moves **above** the
+            // hero card. Reading order top-to-bottom now matches
+            // user intent — pick what to look at first, then see
+            // the number. Apple Stocks / Health follow the same
+            // pattern (segment header, then chart).
             ChartsMeasureSwitcher(
                 measure: Binding(
                     get: { viewModel.measure },
@@ -119,13 +122,43 @@ struct ChartsView: View {
             )
             .padding(.horizontal, AppSpacing.lg)
 
-            ChartsGroupBySelector(
-                groupBy: viewModel.groupBy,
-                availableGroupBys: viewModel.availableGroupBys,
-                onSelect: { _ = viewModel.setGroupBy($0) }
+            ChartsHeroCard(
+                stats: viewModel.stats,
+                previousStats: viewModel.previousStats,
+                previousPeriodPresentation: viewModel.previousPeriodChipPresentation,
+                resolver: viewModel.filterDisplayResolver,
+                isLoading: viewModel.isLoading,
+                selectedItemID: $selectedItemID
             )
+
+            // D8 (polish v2.2): GroupBy pill stays on the left, with
+            // a `Spacer` and a tertiary counter on the right ("8
+            // видов кофе" / "8 coffee types"). The counter answers
+            // "how many groups am I looking at?" without claiming
+            // the same prominence as the picker.
+            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+                ChartsGroupBySelector(
+                    groupBy: viewModel.groupBy,
+                    availableGroupBys: viewModel.availableGroupBys,
+                    onSelect: { _ = viewModel.setGroupBy($0) }
+                )
+                Spacer(minLength: AppSpacing.xs)
+                if !viewModel.stats.items.isEmpty {
+                    Text(groupCounterKey(
+                        groupBy: viewModel.groupBy,
+                        count: viewModel.stats.items.count
+                    ))
+                        .font(.app.footnote)
+                        .foregroundStyle(Color.app.textTertiary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .accessibilityLabel(Text(groupCounterKey(
+                            groupBy: viewModel.groupBy,
+                            count: viewModel.stats.items.count
+                        )))
+                }
+            }
             .padding(.horizontal, AppSpacing.lg)
-            .frame(maxWidth: .infinity, alignment: .leading)
 
             ChartsItemListSection(
                 items: viewModel.stats.items,
@@ -135,6 +168,7 @@ struct ChartsView: View {
                 activeFilters: viewModel.activeFilters,
                 isChainExhausted: viewModel.availableGroupBys.isEmpty,
                 resolver: viewModel.filterDisplayResolver,
+                selectedItemID: selectedItemID,
                 onApplyFilter: viewModel.applyFilter,
                 onClearFilters: viewModel.clearFilters,
                 // C49: wire to a `RecordsSheet` presentation flag.
@@ -142,6 +176,19 @@ struct ChartsView: View {
             )
         }
         .padding(.top, AppSpacing.sm)
+    }
+
+    // MARK: - Counter helper
+
+    /// Picks the per-axis plural counter key. Pure mapping — kept
+    /// in the view because the noun phrasing is presentation-only
+    /// (Domain stays unaware of English / Russian noun cases).
+    private func groupCounterKey(groupBy: ChartsGroupBy, count: Int) -> LocalizedStringKey {
+        switch groupBy {
+        case .drinkType: return "charts.groupBy.counter.drinkType \(count)"
+        case .country:   return "charts.groupBy.counter.country \(count)"
+        case .city:      return "charts.groupBy.counter.city \(count)"
+        }
     }
 
     // MARK: - Helpers

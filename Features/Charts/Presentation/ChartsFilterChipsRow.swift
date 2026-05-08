@@ -52,11 +52,11 @@ struct ChartsFilterChipsRow: View {
             HStack(spacing: AppSpacing.xs) {
                 periodTitleText
                 Image(app: .chevronDown)
-                    .font(.caption.weight(.semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(Color.app.textOnBrand.opacity(0.85))
             }
-            .padding(.vertical, AppSpacing.sm)
-            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs)
+            .padding(.horizontal, AppSpacing.sm)
             .foregroundStyle(Color.app.textOnBrand)
             .background(AppShape.pill.fill(Color.app.brandPrimary))
         }
@@ -97,11 +97,11 @@ struct ChartsFilterChipsRow: View {
                     .font(.app.subheadline)
                     .lineLimit(1)
                 Image(app: .close)
-                    .font(.caption.weight(.semibold))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(Color.app.textOnBrand.opacity(0.85))
             }
-            .padding(.vertical, AppSpacing.sm)
-            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs)
+            .padding(.horizontal, AppSpacing.sm)
             .foregroundStyle(Color.app.textOnBrand)
             .background(AppShape.pill.fill(Color.app.brandPrimary))
         }

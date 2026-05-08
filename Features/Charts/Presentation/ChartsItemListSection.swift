@@ -40,6 +40,11 @@ struct ChartsItemListSection: View {
     /// to *look at*.
     let isChainExhausted: Bool
     let resolver: ChartsFilterDisplayResolver
+    /// **D11 (polish v2.2):** when a donut sector is selected, the
+    /// matching row gets a soft tint + leading accent strip so the
+    /// chart and list highlight in lock-step. Read-only here —
+    /// the list never *initiates* selection, only mirrors it.
+    let selectedItemID: String?
     let onApplyFilter: (ChartsFilter) -> Void
     let onClearFilters: () -> Void
     /// Tap handler for the terminal CTA. Wired in C49 to a
@@ -56,6 +61,7 @@ struct ChartsItemListSection: View {
         activeFilters: [ChartsFilter],
         isChainExhausted: Bool,
         resolver: ChartsFilterDisplayResolver,
+        selectedItemID: String? = nil,
         onApplyFilter: @escaping (ChartsFilter) -> Void,
         onClearFilters: @escaping () -> Void,
         onViewAllRecords: (() -> Void)? = nil,
@@ -68,6 +74,7 @@ struct ChartsItemListSection: View {
         self.activeFilters = activeFilters
         self.isChainExhausted = isChainExhausted
         self.resolver = resolver
+        self.selectedItemID = selectedItemID
         self.onApplyFilter = onApplyFilter
         self.onClearFilters = onClearFilters
         self.onViewAllRecords = onViewAllRecords
@@ -127,6 +134,16 @@ struct ChartsItemListSection: View {
         )
         let percent = Int(item.percent.rounded())
         let isUnknown = item.filterValue == nil
+        // Row noun for `.cups` measure (D9) — domain stores cups
+        // counts as `Decimal` (1 per record) so we coerce here for
+        // the plural format key. Other measures pass `nil` and
+        // fall through to the generic numeric column.
+        let cupsCount: Int? = measure == .cups
+            ? Int(truncating: NSDecimalNumber(decimal: item.value))
+            : nil
+
+        let isSelected = selectedItemID != nil && item.id == selectedItemID
+        let accentColor = ChartsItemPalette.color(forIndex: colorIndex)
 
         Button {
             guard !isUnknown, let filterValue = item.filterValue else { return }
@@ -135,23 +152,39 @@ struct ChartsItemListSection: View {
         } label: {
             HStack(spacing: AppSpacing.md) {
                 Circle()
-                    .fill(ChartsItemPalette.color(forIndex: colorIndex))
+                    .fill(accentColor)
                     .frame(width: 12, height: 12)
                 Text(title)
                     .font(.app.subheadline)
                     .foregroundStyle(Color.app.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: AppSpacing.sm)
-                valueColumn(display: valueDisplay, percent: percent)
+                valueColumn(display: valueDisplay, percent: percent, cupsCount: cupsCount)
             }
             .padding(.horizontal, AppSpacing.md)
             .padding(.vertical, AppSpacing.sm)
             .frame(minHeight: 44)
+            // Selected state — soft brand-tinted background +
+            // 3pt leading accent strip in the same palette colour
+            // as the donut sector. Mirrors Apple Activity rings
+            // detail rows when a workout is highlighted.
+            .background(alignment: .leading) {
+                if isSelected {
+                    HStack(spacing: 0) {
+                        Rectangle()
+                            .fill(accentColor)
+                            .frame(width: 3)
+                        Rectangle()
+                            .fill(accentColor.opacity(0.10))
+                    }
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(isUnknown)
         .opacity(isUnknown ? 0.55 : 1.0)
+        .animation(.snappy(duration: 0.18), value: isSelected)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             Text("charts.list.row.accessibility \(title) \(valueDisplay.valueAccessibility) \(percent)")
@@ -161,27 +194,48 @@ struct ChartsItemListSection: View {
                 ? Text(LocalizedStringKey(""))
                 : Text("charts.list.row.tap.hint")
         )
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    /// Right-aligned column with the row's measure value + percent.
+    ///
+    /// **D9 (polish v2.2):** for `.cups`, the row renders the
+    /// plural-aware noun next to the count ("12 чашек" / "12
+    /// cups") instead of a bare number — gives the row its own
+    /// unit context independent of the hero's measure label.
+    /// `.spent` keeps its full money string; `.liters` keeps its
+    /// localised "L"/"Л" suffix.
+    ///
+    /// **D10 (polish v2.2):** percent drops one font step
+    /// (`caption1` → `caption2`) so the value dominates the eye
+    /// scan. Tertiary colour stays.
     @ViewBuilder
     private func valueColumn(
         display: ChartsTotalDisplay.Output,
-        percent: Int
+        percent: Int,
+        cupsCount: Int?
     ) -> some View {
         VStack(alignment: .trailing, spacing: 1) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(display.value)
+            if let cupsCount {
+                Text("charts.list.row.cups \(cupsCount)")
                     .font(.app.subheadline.weight(.semibold))
                     .foregroundStyle(Color.app.textPrimary)
                     .monospacedDigit()
-                if let suffix = display.unitSuffix {
-                    Text(suffix)
-                        .font(.app.caption1)
-                        .foregroundStyle(Color.app.textSecondary)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(display.value)
+                        .font(.app.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.app.textPrimary)
+                        .monospacedDigit()
+                    if let suffix = display.unitSuffix {
+                        Text(suffix)
+                            .font(.app.caption1)
+                            .foregroundStyle(Color.app.textSecondary)
+                    }
                 }
             }
             Text("\(percent)%")
-                .font(.app.caption1)
+                .font(.app.caption2)
                 .foregroundStyle(Color.app.textTertiary)
                 .monospacedDigit()
         }

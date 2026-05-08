@@ -33,7 +33,14 @@ struct ChartsMeasureSwitcher: View {
     var body: some View {
         Picker("charts.measure.picker", selection: $measure) {
             ForEach(ChartsMeasure.allCases, id: \.self) { measure in
+                // Compound label keeps VoiceOver text intact while
+                // `.labelStyle(.iconOnly)` reduces the visible
+                // segment content to just the SF Symbol — this is
+                // the polish-v2 D6 behaviour: icons-only segmented
+                // control, leaving a clear horizontal slot on the
+                // right for the chart-type toggle landing in C47.
                 Label(measure.titleKey, systemImage: measure.iconName)
+                    .labelStyle(.iconOnly)
                     .tag(measure)
             }
         }

@@ -52,7 +52,12 @@ struct ChartsHeroCard: View {
     let isLoading: Bool
     let locale: Locale
 
-    @State private var selectedItemID: String?
+    /// **D11 (polish v2.2):** selection is owned by the parent
+    /// (`ChartsView`) so the list section can also highlight the
+    /// matching row. The hero used to keep this as private
+    /// `@State`; lifting it lets the donut tap drive both chart
+    /// + list visually in lock-step.
+    @Binding var selectedItemID: String?
 
     init(
         stats: ChartsStats,
@@ -60,6 +65,7 @@ struct ChartsHeroCard: View {
         previousPeriodPresentation: ChartsPeriod.ChipPresentation?,
         resolver: ChartsFilterDisplayResolver,
         isLoading: Bool,
+        selectedItemID: Binding<String?>,
         locale: Locale = .current
     ) {
         self.stats = stats
@@ -67,12 +73,17 @@ struct ChartsHeroCard: View {
         self.previousPeriodPresentation = previousPeriodPresentation
         self.resolver = resolver
         self.isLoading = isLoading
+        self._selectedItemID = selectedItemID
         self.locale = locale
     }
 
     var body: some View {
         heroCard
-            .padding(.horizontal, AppSpacing.lg)
+            // D3 (polish v2.2): drop card horizontal padding from
+            // `lg` (16pt) to `md` (12pt) so the donut breathes —
+            // gives ~+8pt diameter on iPhone 17 Pro without
+            // moving anything else.
+            .padding(.horizontal, AppSpacing.md)
     }
 
     // MARK: - Card
@@ -164,7 +175,7 @@ struct ChartsHeroCard: View {
         let display = ChartsTotalDisplay.format(stats: stats, locale: locale)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
-                valueText(value: display.value, suffix: display.unitSuffix)
+                valueText(value: display.value)
                 deltaTag
             }
             Text(stats.measure.heroSubtitleKey)
@@ -185,7 +196,7 @@ struct ChartsHeroCard: View {
         let title = displayTitle(for: item)
         let percent = Int(item.percent.rounded())
         return VStack(alignment: .leading, spacing: 2) {
-            valueText(value: valueDisplay.value, suffix: valueDisplay.unitSuffix)
+            valueText(value: valueDisplay.value)
             Text("charts.donut.selected.subtitle \(title) \(percent)")
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
@@ -195,21 +206,62 @@ struct ChartsHeroCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Hero number with optional separated currency symbol.
+    ///
+    /// **D4 (polish v2.2):** for `.spent`, the currency symbol is
+    /// pulled out of the formatted string and rendered as a
+    /// tertiary suffix with an 8pt gap, so the digits stand alone
+    /// visually (Apple Wallet / Stocks pattern). For `.cups`
+    /// `unitSuffix` is `nil` already. For `.liters` we **drop**
+    /// the unit suffix in the hero entirely (D7) — the measure
+    /// subtitle ("Litres" / "Литров") right below carries the
+    /// unit, and the bare number reads cleaner against the donut.
     @ViewBuilder
-    private func valueText(value: String, suffix: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(value)
+    private func valueText(value: String) -> some View {
+        let split = splitCurrency(from: value)
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+            Text(split.numeric)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.app.textPrimary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            if let suffix {
-                Text(suffix)
+            if let symbol = split.currencySymbol {
+                Text(symbol)
                     .font(.app.subheadline)
-                    .foregroundStyle(Color.app.textSecondary)
+                    .foregroundStyle(Color.app.textTertiary)
             }
+            // D7: liters' "L" / "Л" is omitted from the hero. Cups
+            // already arrives with no suffix. The measure subtitle
+            // below the value carries the unit semantics ("Litres"
+            // / "Литров"), so we never render a unit token next to
+            // the bare number here.
         }
+    }
+
+    /// Pulls the currency symbol out of a formatted money string.
+    /// Falls through to `(value, nil)` when the measure isn't
+    /// `.spent` or the symbol can't be located — keeps the
+    /// non-currency path identical to before.
+    private func splitCurrency(from value: String) -> (numeric: String, currencySymbol: String?) {
+        guard stats.measure == .spent else { return (value, nil) }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.locale = locale
+        formatter.currencyCode = stats.baseCurrencyCode
+        guard let symbol = formatter.currencySymbol, !symbol.isEmpty,
+              value.contains(symbol) else {
+            return (value, nil)
+        }
+        let stripped = value
+            .replacingOccurrences(of: symbol, with: "")
+            // Trim NBSP (ru_RU separator) along with regular spaces
+            // — both turn up as suffix glue between digits and the
+            // symbol depending on locale.
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{00A0}"))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (stripped.isEmpty ? value : stripped, symbol)
     }
 
     // MARK: - Delta tag (absolute, soft)
@@ -288,24 +340,24 @@ struct ChartsHeroCard: View {
 
     // MARK: - Top-right badge (records count)
 
+    /// L4 (polish v2.2): badge swap from `[icon] N` → `"N записей"`
+    /// (plural-aware text). Single token reads natively (Apple
+    /// Calendar "12 events"), no glyph noise. Tap-to-open is wired
+    /// in C49 via `RecordsSheet`; for now the badge is a
+    /// non-interactive label.
     @ViewBuilder
     private var topRightBadge: some View {
         let count = selectedItem?.recordCount ?? stats.recordsInPeriod
         if count > 0 {
-            HStack(spacing: 4) {
-                Image(systemName: "list.bullet")
-                    .font(.app.caption2.weight(.semibold))
-                Text("\(count)")
-                    .font(.app.caption1.weight(.semibold))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(Color.app.textSecondary)
-            .padding(.horizontal, AppSpacing.sm)
-            .padding(.vertical, AppSpacing.xxs)
-            .background(AppShape.pill.fill(Color.app.backgroundSecondary))
-            .overlay(AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 0.5))
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text("charts.records.badge \(count)"))
+            Text("charts.records.badge \(count)")
+                .font(.app.caption1.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.app.textSecondary)
+                .padding(.horizontal, AppSpacing.sm)
+                .padding(.vertical, AppSpacing.xxs)
+                .background(AppShape.pill.fill(Color.app.backgroundSecondary))
+                .overlay(AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+                .accessibilityLabel(Text("charts.records.badge \(count)"))
         }
     }
 
