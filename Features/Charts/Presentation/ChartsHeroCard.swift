@@ -158,7 +158,12 @@ struct ChartsHeroCard: View {
             ChartsDonutChart(
                 items: stats.items,
                 selectedItemID: selectedItemID,
-                onSelectionChange: { selectedItemID = $0 }
+                onSelectionChange: { selectedItemID = $0 },
+                // v2.5: glyph follows the active grouping axis.
+                // Sourced from `stats.groupBy` so the donut centre
+                // reflects the same dimension that built the items
+                // — never goes out of sync with the list under it.
+                centerIconName: stats.groupBy.decorativeIconName
             )
         } else {
             emptyDonutPlaceholder

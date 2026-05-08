@@ -30,3 +30,31 @@ public enum ChartsGroupBy: String, CaseIterable, Hashable, Sendable, Codable {
     /// duplicate city names across countries.
     case city
 }
+
+public extension ChartsGroupBy {
+    /// SF Symbol name suitable for a low-opacity decorative glyph
+    /// rendered inside the donut hole (and reusable wherever else
+    /// we need a one-glyph hint at the active grouping axis).
+    ///
+    /// Matched to the GroupBy counter on the right-hand side of the
+    /// list header (`charts.groupBy.counter.*`), so the donut centre
+    /// and the counter together speak the same dimension at a
+    /// glance:
+    ///
+    /// - `cup.and.saucer` for drink type — same glyph the AddRecord
+    ///   form uses for its hero, the metaphor users already see;
+    /// - `globe` for country — neutral and locale-agnostic, avoids
+    ///   `globe.europe.africa` which reads odd for users with
+    ///   records concentrated outside that region;
+    /// - `building.2` for city — silhouette of skyscrapers, more
+    ///   recognisable than `building` (single office) or
+    ///   `mappin.and.ellipse` (which carries a "this is in Maps"
+    ///   association we don't want here).
+    var decorativeIconName: String {
+        switch self {
+        case .drinkType: return "cup.and.saucer"
+        case .country:   return "globe"
+        case .city:      return "building.2"
+        }
+    }
+}

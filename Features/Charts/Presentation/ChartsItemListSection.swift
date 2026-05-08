@@ -111,6 +111,14 @@ struct ChartsItemListSection: View {
             }
         }
         .background(AppShape.lg.fill(Color.app.surfaceRaised))
+        // v2.5: clip the (background + rows) composite to the same
+        // rounded rect so the selected-row tint and 3pt accent
+        // strip follow the card's corners on the first and last
+        // rows. Without this, square-cornered rectangles inside
+        // the row backgrounds bled past the rounded card edge.
+        // Stroke is added *after* the clip so it remains a clean
+        // 0.5pt outline regardless.
+        .clipShape(AppShape.lg)
         .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
         .padding(.horizontal, AppSpacing.lg)
     }

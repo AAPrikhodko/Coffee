@@ -47,6 +47,14 @@ struct ChartsDonutChart: View {
     let selectedItemID: String?
     let onSelectionChange: (String?) -> Void
 
+    /// SF Symbol drawn faintly inside the donut hole when no sector
+    /// is selected. `nil` skips the decoration entirely. Owned by
+    /// the parent so the icon can switch with `groupBy`
+    /// (cup → globe → building.2). Kept as a plain `String` —
+    /// `ChartsDonutChart` deliberately stays a presentation
+    /// primitive that knows about Swift Charts, not domain enums.
+    let centerIconName: String?
+
     /// Slack around the ring edges, in points. Forgives thumb
     /// landings a few pixels off the visible ring.
     private static let hitSlack: CGFloat = 8
@@ -85,24 +93,33 @@ struct ChartsDonutChart: View {
         .accessibilityLabel("charts.donut.accessibilityLabel")
     }
 
-    /// **D12-4 (polish v2.4):** decorative coffee glyph parked
-    /// inside the donut hole when nothing is selected. Keeps the
-    /// centre from feeling empty without competing with the
-    /// numbers in the hero header. Apple Activity rings use a
-    /// similar trick — a faint silhouette sits behind the rings
-    /// when no workout is highlighted.
+    /// **D12-4 (polish v2.4):** decorative glyph parked inside the
+    /// donut hole when nothing is selected. Keeps the centre from
+    /// feeling empty without competing with the numbers in the
+    /// hero header. Apple Activity rings use a similar trick — a
+    /// faint silhouette sits behind the rings when no workout is
+    /// highlighted.
+    ///
+    /// **v2.5:** the icon now follows the active grouping axis
+    /// (cup → globe → building.2) via `centerIconName`. Donut and
+    /// the GroupBy counter at the top of the list together speak
+    /// the same dimension at a glance.
     @ViewBuilder
     private func centerDecoration(proxy: ChartProxy, geo: GeometryProxy) -> some View {
         if selectedItemID == nil, !items.isEmpty,
+           let iconName = centerIconName,
            let anchor = proxy.plotFrame {
             let frame = geo[anchor]
-            Image(systemName: "cup.and.saucer")
+            Image(systemName: iconName)
                 .font(.system(size: min(frame.width, frame.height) * 0.18))
                 .foregroundStyle(Color.app.textTertiary.opacity(0.18))
                 .position(x: frame.midX, y: frame.midY)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .transition(.opacity)
+                // v2.5: cross-fade between glyphs when the user
+                // switches groupBy without unmounting the chart.
+                .id(iconName)
         }
     }
 
