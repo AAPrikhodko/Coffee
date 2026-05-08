@@ -48,6 +48,10 @@ struct ChartsHeroCard: View {
     let stats: ChartsStats
     let previousStats: ChartsStats?
     let period: ChartsPeriod
+    /// Active chart visualisation. Donut is the legacy default;
+    /// bar is the C47 alternative. Drives the `chartRegion`
+    /// branching plus the cross-fade between the two visualisers.
+    let chartType: ChartsChartType
     let resolver: ChartsFilterDisplayResolver
     let isLoading: Bool
     let locale: Locale
@@ -67,6 +71,7 @@ struct ChartsHeroCard: View {
         stats: ChartsStats,
         previousStats: ChartsStats?,
         period: ChartsPeriod,
+        chartType: ChartsChartType,
         resolver: ChartsFilterDisplayResolver,
         isLoading: Bool,
         selectedItemID: Binding<String?>,
@@ -75,6 +80,7 @@ struct ChartsHeroCard: View {
         self.stats = stats
         self.previousStats = previousStats
         self.period = period
+        self.chartType = chartType
         self.resolver = resolver
         self.isLoading = isLoading
         self._selectedItemID = selectedItemID
@@ -92,10 +98,11 @@ struct ChartsHeroCard: View {
 
     // MARK: - Card
 
-    /// Donut shows iff there are items to draw and a non-zero total.
-    /// Otherwise we render a quiet "no data" placeholder where the
-    /// donut would have been.
-    private var hasDonut: Bool {
+    /// Renders the concrete chart iff there are items to draw and a
+    /// non-zero total. Same predicate for donut and bar — both rely
+    /// on positive values to produce a meaningful visualisation.
+    /// Otherwise we render a quiet "no data" placeholder.
+    private var hasChart: Bool {
         !stats.items.isEmpty && stats.totalValue > 0
     }
 
@@ -107,11 +114,12 @@ struct ChartsHeroCard: View {
     private var heroCard: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             headerRow
-            donutRegion
+            chartRegion
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(AppSpacing.lg)
-        .frame(height: 240)
+        .frame(height: cardHeight)
+        .animation(.smooth(duration: 0.3), value: cardHeight)
         .frame(maxWidth: .infinity)
         .background(AppShape.lg.fill(Color.app.surfaceRaised))
         .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
@@ -135,6 +143,27 @@ struct ChartsHeroCard: View {
         }
     }
 
+    /// **C47 (Fork 7):** card height depends on chart type. Donut
+    /// always wants the same square-ish circle; bar grows by item
+    /// count (one row per item) so 8 drink types breathe and
+    /// 2 cities don't waste a half-screen of empty card.
+    ///
+    /// Min 200pt covers header + small chart, max 320pt prevents
+    /// the card from dominating the screen even with the longest
+    /// list. Item-row rate is ~26pt, calibrated so 6 items land
+    /// near the 240pt donut height (visual continuity when
+    /// flipping types with mid-sized data).
+    private var cardHeight: CGFloat {
+        switch chartType {
+        case .donut:
+            return 240
+        case .bar:
+            let itemCount = max(stats.items.count, 1)
+            let computed = 120 + CGFloat(itemCount) * 26
+            return min(max(computed, 200), 320)
+        }
+    }
+
     @ViewBuilder
     private var headerRow: some View {
         HStack(alignment: .top, spacing: AppSpacing.sm) {
@@ -145,16 +174,38 @@ struct ChartsHeroCard: View {
         }
     }
 
+    /// **C47:** chart region branches on `chartType` and renders
+    /// the matching skeleton during load. Cross-fade between donut
+    /// and bar happens via SwiftUI's identity transition — each
+    /// concrete chart-view carries an `.id(chartType)` and the
+    /// surrounding `.transition(.opacity)` produces the soft
+    /// hand-off requested in Fork 9.
     @ViewBuilder
-    private var donutRegion: some View {
-        if isLoading {
-            // D12-3 (polish v2.4): skeleton placeholder while we
-            // wait for the first records emit. Pulsing ring beats
-            // a plain spinner — it tells the user "the donut is
-            // coming, not a different layout". Apple Health uses
-            // the same trick on the Activity tab cold launch.
-            ChartsDonutSkeleton()
-        } else if hasDonut {
+    private var chartRegion: some View {
+        ZStack {
+            if isLoading {
+                loadingPlaceholder
+                    .transition(.opacity)
+                    .id("loading-\(chartType.rawValue)")
+            } else if hasChart {
+                concreteChart
+                    .transition(.opacity)
+                    .id("chart-\(chartType.rawValue)")
+            } else {
+                emptyChartPlaceholder
+                    .transition(.opacity)
+                    .id("empty-\(chartType.rawValue)")
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: chartType)
+        .animation(.easeInOut(duration: 0.25), value: isLoading)
+        .animation(.easeInOut(duration: 0.25), value: hasChart)
+    }
+
+    @ViewBuilder
+    private var concreteChart: some View {
+        switch chartType {
+        case .donut:
             ChartsDonutChart(
                 items: stats.items,
                 selectedItemID: selectedItemID,
@@ -165,14 +216,33 @@ struct ChartsHeroCard: View {
                 // — never goes out of sync with the list under it.
                 centerIconName: stats.groupBy.decorativeIconName
             )
-        } else {
-            emptyDonutPlaceholder
+        case .bar:
+            ChartsBarChart(
+                items: stats.items,
+                measure: stats.measure,
+                baseCurrencyCode: stats.baseCurrencyCode,
+                groupBy: stats.groupBy,
+                resolver: resolver,
+                selectedItemID: selectedItemID,
+                onSelectionChange: { selectedItemID = $0 },
+                locale: locale
+            )
         }
     }
 
-    private var emptyDonutPlaceholder: some View {
+    @ViewBuilder
+    private var loadingPlaceholder: some View {
+        switch chartType {
+        case .donut:
+            ChartsDonutSkeleton()
+        case .bar:
+            ChartsBarSkeleton()
+        }
+    }
+
+    private var emptyChartPlaceholder: some View {
         VStack(spacing: AppSpacing.xs) {
-            Image(systemName: "chart.pie")
+            Image(systemName: chartType == .donut ? "chart.pie" : "chart.bar")
                 .font(.system(size: 32))
                 .foregroundStyle(Color.app.textTertiary)
             Text("charts.hero.empty")

@@ -126,18 +126,36 @@ struct ChartsView: View {
             // user intent — pick what to look at first, then see
             // the number. Apple Stocks / Health follow the same
             // pattern (segment header, then chart).
-            ChartsMeasureSwitcher(
-                measure: Binding(
-                    get: { viewModel.measure },
-                    set: { viewModel.setMeasure($0) }
+            //
+            // **C47:** chart-type switcher (Pie / Bar) sits in the
+            // same row to the right of the measure switcher.
+            // Two configuration axes share one row, separated by a
+            // fixed flexible gap — Apple Wallet Statements does
+            // the same with Filter / Sort. Both are `.iconOnly`
+            // segmented controls; on small phones SwiftUI shrinks
+            // them gracefully without spilling a row.
+            HStack(spacing: AppSpacing.md) {
+                ChartsMeasureSwitcher(
+                    measure: Binding(
+                        get: { viewModel.measure },
+                        set: { viewModel.setMeasure($0) }
+                    )
                 )
-            )
+                ChartsChartTypeSwitcher(
+                    chartType: Binding(
+                        get: { viewModel.chartType },
+                        set: { viewModel.setChartType($0) }
+                    )
+                )
+                .frame(maxWidth: 96)
+            }
             .padding(.horizontal, AppSpacing.lg)
 
             ChartsHeroCard(
                 stats: viewModel.stats,
                 previousStats: viewModel.previousStats,
                 period: viewModel.period,
+                chartType: viewModel.chartType,
                 resolver: viewModel.filterDisplayResolver,
                 isLoading: viewModel.isLoading,
                 selectedItemID: $selectedItemID
