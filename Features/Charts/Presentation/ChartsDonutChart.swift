@@ -1,5 +1,8 @@
 import SwiftUI
 import Charts
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Donut visualisation for the Charts hero (C45 + v5 polish).
 ///
@@ -61,15 +64,46 @@ struct ChartsDonutChart: View {
         .chartLegend(.hidden)
         .chartOverlay { proxy in
             GeometryReader { geo in
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { location in
-                        handleTap(at: location, proxy: proxy, geo: geo)
-                    }
+                ZStack {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            handleTap(at: location, proxy: proxy, geo: geo)
+                        }
+                    centerDecoration(proxy: proxy, geo: geo)
+                }
             }
         }
         .animation(.snappy(duration: 0.25), value: selectedItemID)
+        // D1 (polish v2.4): smooth interpolation when items change
+        // between snapshots — Swift Charts re-tweens the
+        // `SectorMark` angle/radius pairs, which reads as a
+        // sweeping morph rather than an abrupt re-layout when the
+        // user changes period or measure.
+        .animation(.smooth(duration: 0.45), value: items.map(\.id))
+        .animation(.smooth(duration: 0.45), value: items.map { NSDecimalNumber(decimal: $0.value).doubleValue })
         .accessibilityLabel("charts.donut.accessibilityLabel")
+    }
+
+    /// **D12-4 (polish v2.4):** decorative coffee glyph parked
+    /// inside the donut hole when nothing is selected. Keeps the
+    /// centre from feeling empty without competing with the
+    /// numbers in the hero header. Apple Activity rings use a
+    /// similar trick — a faint silhouette sits behind the rings
+    /// when no workout is highlighted.
+    @ViewBuilder
+    private func centerDecoration(proxy: ChartProxy, geo: GeometryProxy) -> some View {
+        if selectedItemID == nil, !items.isEmpty,
+           let anchor = proxy.plotFrame {
+            let frame = geo[anchor]
+            Image(systemName: "cup.and.saucer")
+                .font(.system(size: min(frame.width, frame.height) * 0.18))
+                .foregroundStyle(Color.app.textTertiary.opacity(0.18))
+                .position(x: frame.midX, y: frame.midY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
+        }
     }
 
     @ChartContentBuilder
@@ -134,12 +168,26 @@ struct ChartsDonutChart: View {
         let cumulativeTarget = total * fraction
         let resolvedID = itemID(atCumulativeValue: cumulativeTarget)
 
+        // D12-1 (polish v2.4): light haptic on every successful
+        // sector resolution — same family as Apple Maps pins and
+        // Health day-cell taps. Matched to `.snappy(0.25)`
+        // animation so finger feedback and visual flicker land
+        // on the same beat.
+        playSelectionHaptic()
+
         if let resolvedID, resolvedID == selectedItemID {
             // Same-sector tap → toggle off.
             onSelectionChange(nil)
         } else {
             onSelectionChange(resolvedID)
         }
+    }
+
+    private func playSelectionHaptic() {
+        #if canImport(UIKit)
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.impactOccurred()
+        #endif
     }
 
     /// Walks `items` summing their `value` until we reach

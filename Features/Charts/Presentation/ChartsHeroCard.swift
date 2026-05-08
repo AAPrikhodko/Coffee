@@ -148,11 +148,12 @@ struct ChartsHeroCard: View {
     @ViewBuilder
     private var donutRegion: some View {
         if isLoading {
-            HStack {
-                Spacer()
-                ProgressView().controlSize(.large)
-                Spacer()
-            }
+            // D12-3 (polish v2.4): skeleton placeholder while we
+            // wait for the first records emit. Pulsing ring beats
+            // a plain spinner — it tells the user "the donut is
+            // coming, not a different layout". Apple Health uses
+            // the same trick on the Activity tab cold launch.
+            ChartsDonutSkeleton()
         } else if hasDonut {
             ChartsDonutChart(
                 items: stats.items,
@@ -235,6 +236,12 @@ struct ChartsHeroCard: View {
     @ViewBuilder
     private func valueText(value: String) -> some View {
         let split = splitCurrency(from: value)
+        // D1.2 (polish v2.4): drive `.numericText()` content
+        // transition with a `Double` proxy of `stats.totalValue`
+        // so SwiftUI ticks digits up/down on measure / period
+        // changes (Apple Stocks ticker pattern). Cheap — only
+        // re-renders the digit glyphs that actually change.
+        let totalAsDouble = NSDecimalNumber(decimal: stats.totalValue).doubleValue
         HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
             Text(split.numeric)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
@@ -242,6 +249,8 @@ struct ChartsHeroCard: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .contentTransition(.numericText(value: totalAsDouble))
+                .animation(.smooth(duration: 0.4), value: totalAsDouble)
             if let symbol = split.currencySymbol {
                 Text(symbol)
                     .font(.app.subheadline)

@@ -35,6 +35,14 @@ struct ChartsView: View {
     /// to the same id. `nil` = nothing selected.
     @State private var selectedItemID: String?
 
+    /// **D12-2 (polish v2.4):** cross-fade alpha for the chart +
+    /// list block when the period changes. Animated `0.45` →
+    /// `1.0` over ~250 ms so the user sees a clear "data
+    /// refreshed" beat instead of an in-place number swap.
+    /// Sticky-header chips stay opaque — the fade is for the
+    /// scrolling content below.
+    @State private var contentCrossfade: Double = 1.0
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -45,6 +53,10 @@ struct ChartsView: View {
                     Section {
                         scrollBody
                             .padding(.bottom, AppSpacing.xxl)
+                            .opacity(contentCrossfade)
+                            .onChange(of: viewModel.period) { _, _ in
+                                runPeriodCrossfade()
+                            }
                     } header: {
                         stickyHeader
                     }
@@ -176,6 +188,23 @@ struct ChartsView: View {
             )
         }
         .padding(.top, AppSpacing.sm)
+    }
+
+    // MARK: - Period cross-fade
+
+    /// Two-step alpha animation: drop to 0.45 over ~120 ms, then
+    /// climb back to 1.0 over ~250 ms. Reads as a soft blink — the
+    /// numbers and donut "refresh" without disappearing.
+    private func runPeriodCrossfade() {
+        withAnimation(.easeOut(duration: 0.12)) {
+            contentCrossfade = 0.45
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(140))
+            withAnimation(.easeInOut(duration: 0.25)) {
+                contentCrossfade = 1.0
+            }
+        }
     }
 
     // MARK: - Counter helper

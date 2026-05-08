@@ -3190,6 +3190,23 @@
         }
       }
     },
+    "charts.donut.skeleton.accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading chart"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаем график"
+          }
+        }
+      }
+    },
     "charts.donut.accessibilityLabel" : {
       "extractionState" : "manual",
       "localizations" : {
