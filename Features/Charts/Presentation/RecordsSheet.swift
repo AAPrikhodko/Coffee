@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Records detail sheet (C49).
 ///
@@ -52,6 +53,26 @@ struct RecordsSheet: View {
     /// either confirm or cancel.
     @State private var recordPendingDeletion: Record?
 
+    /// URL of the temp CSV file to share. Set synchronously by the
+    /// share button's tap-handler immediately before the share
+    /// sheet is presented. `nil` when no share is in flight.
+    /// Stored in `@State` so we can hand the same URL to the
+    /// `UIActivityViewController` wrapper after presentation.
+    @State private var exportURL: URL?
+
+    /// Drives presentation of the system share sheet
+    /// (`UIActivityViewController`). Decoupled from `exportURL` so
+    /// SwiftUI can dismiss the sheet (sets this to `false`) without
+    /// us having to nil out the URL synchronously — that nil would
+    /// race the dismissal animation and cause an empty share sheet
+    /// flash on its way out.
+    @State private var isShareSheetPresented: Bool = false
+
+    /// Surfaced when CSV write to `tmp/` fails (disk full,
+    /// sandbox issue). Rare, but better than silently swallowing
+    /// the error and giving the user a no-op tap.
+    @State private var exportErrorMessage: String?
+
     init(
         viewModel: ChartsViewModel,
         selectedItemID: String?,
@@ -102,6 +123,24 @@ struct RecordsSheet: View {
             }
         } message: { _ in
             Text("charts.records.delete.confirm.message")
+        }
+        // System share sheet, presented imperatively from the
+        // share-button tap-handler. Conditionally instantiating
+        // `ShareSheet` only when `exportURL != nil` avoids the
+        // empty-items flash on dismissal.
+        .sheet(isPresented: $isShareSheetPresented) {
+            if let exportURL {
+                ShareSheet(items: [exportURL])
+            }
+        }
+        .alert(
+            "common.error",
+            isPresented: exportErrorBinding,
+            presenting: exportErrorMessage
+        ) { _ in
+            Button("common.ok", role: .cancel) { exportErrorMessage = nil }
+        } message: { message in
+            Text(verbatim: message)
         }
     }
 
@@ -273,56 +312,99 @@ struct RecordsSheet: View {
 
     // MARK: - Share / CSV export (C50)
 
-    /// Toolbar leading: `ShareLink` over a lazily-built
-    /// `ChartsCSVDocument`. Disabled when the current slice is
-    /// empty — there's nothing useful to share, and a no-op
-    /// share-sheet would be a dead tap target.
+    /// Toolbar leading: a plain `Button` whose tap-handler builds the
+    /// CSV, writes it to `tmp/`, then presents `UIActivityViewController`
+    /// via `.sheet`.
     ///
-    /// We deliberately keep the share affordance icon-only
-    /// (`square.and.arrow.up`) — the system share-sheet picker
-    /// then renders the document name in its preview, so the user
-    /// sees what they're sharing without us double-labelling it
-    /// in the toolbar.
-    @ViewBuilder
+    /// **Why not `ShareLink + Transferable`?** The earlier C50
+    /// implementation used `ShareLink(item: ChartsCSVDocument, preview:)`
+    /// with a `Transferable` conformance. SwiftUI's ShareLink eagerly
+    /// evaluates the Transferable representation when the link appears
+    /// in a toolbar inside a sheet, and that eager evaluation triggered
+    /// an infinite SwiftUI body re-render loop on iOS 26 simulator —
+    /// `EXC_BAD_ACCESS code=2` (stack overflow, hundreds of repeated
+    /// `RecordsSheet.body` / `shareButton.getter` frames in the trace).
+    /// The Button + imperative share-sheet path below side-steps the
+    /// loop entirely: nothing happens until the user actually taps.
+    ///
+    /// Disabled state: faded glyph (Apple Mail empty-mailbox pattern)
+    /// when the current slice has no records — the affordance stays
+    /// visible so the user understands "share lives here once you
+    /// have data".
     private var shareButton: some View {
         let records = viewModel.recordsForSheet(selectedItemID: selectedItemID)
         let isEnabled = !records.isEmpty
-        ShareLink(
-            item: csvDocument(for: records),
-            preview: SharePreview(
-                Text("charts.records.export.label"),
-                image: Image(systemName: "tablecells")
-            )
-        ) {
+        return Button {
+            handleShareTap(records: records)
+        } label: {
             Image(systemName: "square.and.arrow.up")
                 .accessibilityLabel(Text("charts.records.export.label"))
         }
         .disabled(!isEnabled)
-        // Soft fade rather than full-disabled greyout — the share
-        // glyph still reads as "share will be here once you have
-        // records", same affordance Apple Mail uses for its
-        // toolbar buttons in empty mailboxes.
         .opacity(isEnabled ? 1.0 : 0.4)
     }
 
-    /// Builds the `Transferable` document on demand. Cheap — just
-    /// runs the pure `ChartsCSVExporter.format(...)` over the
-    /// already-derived `records` slice. The actual disk write is
-    /// deferred to the moment the user picks a share destination
-    /// (see `ChartsCSVDocument.transferRepresentation`).
-    private func csvDocument(for records: [Record]) -> ChartsCSVDocument {
-        let csv = ChartsCSVExporter.format(
-            records: records,
-            catalogs: viewModel.appCatalogs,
-            customDrinkTypes: viewModel.customDrinkTypes,
-            customDrinkSizes: viewModel.customDrinkSizes,
-            calendar: viewModel.calendar,
-            includeBOM: true
+    /// Tap-handler for the share button. Synchronously: formats the
+    /// CSV, writes it to a temp file, stashes the URL in `@State`,
+    /// flips the share-sheet presentation flag. All work runs on
+    /// the main actor — CSV bodies in the Free scope are tiny
+    /// (a few KB even for hundreds of records) so blocking the
+    /// main thread for the duration is invisible.
+    ///
+    /// Errors land in `exportErrorMessage`, which drives an alert
+    /// on the sheet itself. The most plausible failure is sandbox
+    /// / disk-full on the simulator — vanishingly rare in practice
+    /// but better surfaced than silently swallowed.
+    private func handleShareTap(records: [Record]) {
+        let document = ChartsCSVDocument(
+            csv: ChartsCSVExporter.format(
+                records: records,
+                catalogs: viewModel.appCatalogs,
+                customDrinkTypes: viewModel.customDrinkTypes,
+                customDrinkSizes: viewModel.customDrinkSizes,
+                calendar: viewModel.calendar,
+                includeBOM: true
+            ),
+            suggestedFilename: ChartsCSVDocument.suggestedFilename(
+                now: viewModel.now(),
+                calendar: viewModel.calendar
+            )
         )
-        let filename = ChartsCSVDocument.suggestedFilename(
-            now: viewModel.now(),
-            calendar: viewModel.calendar
+        do {
+            exportURL = try document.writeToTemporaryDirectory()
+            isShareSheetPresented = true
+        } catch {
+            exportErrorMessage = error.localizedDescription
+        }
+    }
+
+    private var exportErrorBinding: Binding<Bool> {
+        Binding(
+            get: { exportErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { exportErrorMessage = nil }
+            }
         )
-        return ChartsCSVDocument(csv: csv, suggestedFilename: filename)
+    }
+}
+
+// MARK: - UIActivityViewController bridge
+
+/// Thin `UIViewControllerRepresentable` wrapper around
+/// `UIActivityViewController` so SwiftUI can present the system
+/// share sheet via plain `.sheet(isPresented:)`. Items are
+/// captured at construction time — typically a single `URL` to a
+/// freshly-written temp CSV.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {
+        // Items are immutable for the lifetime of one share. If the
+        // user taps share twice, SwiftUI tears down + remakes this
+        // controller, so there's nothing to update here.
     }
 }

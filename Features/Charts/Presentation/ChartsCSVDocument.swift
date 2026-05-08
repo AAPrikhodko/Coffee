@@ -1,61 +1,56 @@
 import Foundation
-import CoreTransferable
-import UniformTypeIdentifiers
 
-/// `Transferable` wrapper around a CSV string for the C50 share-sheet.
+/// Plain value-type wrapper around a CSV body + its suggested filename.
 ///
-/// Why `Transferable` (and not a raw URL passed to `ShareLink`)?
+/// **Why not `Transferable`?** Earlier C50 attempted to use SwiftUI
+/// `ShareLink(item: ChartsCSVDocument)` with a `Transferable`
+/// conformance + `FileRepresentation`. That triggered an infinite
+/// SwiftUI body re-render → `EXC_BAD_ACCESS code=2` (stack overflow)
+/// at sheet open on iOS 26 simulator. Root cause was eager evaluation
+/// of the Transferable representation by `ShareLink` when it lives
+/// inside a sheet's toolbar — every body render tried to materialise
+/// the preview, which read observable state on the VM, which
+/// re-triggered body. Replacing the Transferable + ShareLink path
+/// with a plain `Button` → `UIActivityViewController` (in
+/// `RecordsSheet`) bypasses the eager-evaluation loop entirely.
 ///
-/// - **Lazy file write.** `FileRepresentation`'s closure runs **only**
-///   when the user actually invokes a share destination (Mail, Files,
-///   AirDrop, …). If we built a `URL` upfront and handed it to
-///   `ShareLink(item: url)`, every body re-render of the records
-///   sheet would re-write `tmp/coffee-records-…csv` to disk —
-///   noticeable on large slices and pointless until share is tapped.
-/// - **Stable suggested filename.** `.suggestedFileName` lets us name
-///   the temp file once (`coffee-records-2026-05-08.csv`) and have
-///   that name flow through to Mail subject, Files saver dialog, and
-///   AirDrop receiver. The system can't infer that from a URL alone
-///   because `tmp/` paths use random uuids by default.
-/// - **`UTType.commaSeparatedText`** identifies the payload to every
-///   recipient: Mail attaches with the right MIME, Files saves with
-///   `.csv` extension, Numbers/Excel auto-open it.
+/// The struct now does two things only:
 ///
-/// The struct itself is a plain value — a `String` plus a filename.
-/// Construction is cheap; the heavyweight CSV work is already done by
-/// `ChartsCSVExporter.format(...)` upstream and the result is
-/// captured here as-is.
-struct ChartsCSVDocument: Transferable {
+/// 1. Carry the raw CSV body and its suggested filename together.
+/// 2. Write itself to a temp file on demand (`writeToTemporaryDirectory()`),
+///    returning the URL the share-sheet hands to recipients.
+///
+/// Both responsibilities are intentionally synchronous and side-effect-
+/// free until `writeToTemporaryDirectory()` is called — the value can
+/// be constructed and held in `@State` without touching disk.
+struct ChartsCSVDocument {
 
-    /// Full CSV body, BOM-prefixed when the producer asked for it.
-    /// We don't sanitise here — the exporter is the only construction
-    /// site and is already RFC 4180 compliant.
+    /// Full CSV body. BOM-prefixed when produced by
+    /// `ChartsCSVExporter.format(includeBOM: true)`.
     let csv: String
 
-    /// Filename the share-sheet suggests to the recipient. Format:
-    /// `coffee-records-{yyyy-MM-dd}.csv`. The date is the moment of
-    /// share, not the period boundaries — the period (and any
-    /// active filters / sector) is already encoded in the sheet's
-    /// recap header at the moment the user taps share, and embedding
-    /// it in the filename would produce noisy strings like
-    /// `coffee-records-thisMonth-Espresso-US-2026-05-08.csv`.
+    /// Filename surfaced to the recipient (Mail subject, Files saver,
+    /// AirDrop receiver). Format: `coffee-records-{yyyy-MM-dd}.csv`.
     let suggestedFilename: String
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .commaSeparatedText) { document in
-            let url = FileManager.default
-                .temporaryDirectory
-                .appendingPathComponent(document.suggestedFilename)
-            // Best-effort cleanup of an old file with the same name
-            // from a previous share in the same calendar day. Same
-            // filename → same suggested name → otherwise the
-            // recipient sees a stale snapshot if the previous file
-            // wasn't moved out of `tmp/`.
-            try? FileManager.default.removeItem(at: url)
-            try document.csv.write(to: url, atomically: true, encoding: .utf8)
-            return SentTransferredFile(url)
-        }
-        .suggestedFileName { $0.suggestedFilename }
+    /// Writes the CSV body to `FileManager.default.temporaryDirectory`
+    /// under `suggestedFilename` and returns the resulting URL. Any
+    /// existing file at the same path is removed first — same suggested
+    /// filename across two consecutive shares in the same calendar day
+    /// would otherwise serve the recipient a stale snapshot.
+    ///
+    /// Synchronous on purpose: callers (the share button tap-handler)
+    /// run on the main actor and the CSV bodies are tiny in the Free
+    /// scope (a few KB even for hundreds of records). If the dataset
+    /// ever grows enough to matter, push the write off-main inside a
+    /// `Task.detached`.
+    func writeToTemporaryDirectory() throws -> URL {
+        let url = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(suggestedFilename)
+        try? FileManager.default.removeItem(at: url)
+        try csv.write(to: url, atomically: true, encoding: .utf8)
+        return url
     }
 }
 
