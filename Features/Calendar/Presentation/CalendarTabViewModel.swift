@@ -52,10 +52,10 @@ public final class CalendarTabViewModel {
     private let recordRepository: any RecordRepository
     private let userDrinkTypeRepository: any UserDrinkTypeRepository
     /// Earliest selectable / displayable instant for this user.
-    /// Exposed (rather than kept private) so the `UICalendarView`
-    /// bridge in `CalendarMonthGridView` can size its
-    /// `availableDateRange` without touching the VM's internals
-    /// via reflection.
+    /// Exposed (rather than kept private) so the SwiftUI custom
+    /// grid (`CalendarMonthGrid`, polish v3) can disable cells
+    /// before the registration day directly without going
+    /// through reflection.
     public let registeredAt: Date
     /// Calendar used for **all** date arithmetic in the tab — month
     /// boundaries, day buckets, navigation bounds. Held here so
@@ -223,10 +223,10 @@ public final class CalendarTabViewModel {
     }
 
     /// Jumps to the month containing `month`, clamped to
-    /// `[registrationMonth, nowMonth]`. Used by the inline
-    /// year/month picker exposed by `UICalendarView` (D18) and by
-    /// the bridge when the user taps a day in an adjacent month
-    /// (auto-switch the visible month, legacy parity).
+    /// `[registrationMonth, nowMonth]`. Used by the wheel-picker
+    /// sheet (`CalendarMonthYearPickerSheet`, polish v3) for fast
+    /// many-month jumps, and reusable for any future flow that
+    /// wants to focus a specific month (deep-link, share-link).
     ///
     /// Selection clears for the same reason as
     /// `goToPreviousMonth()` — keeping a selection from the
@@ -250,15 +250,15 @@ public final class CalendarTabViewModel {
     /// - Tapping a day that **is** currently selected → deselect
     ///   (toggle to `nil`). Matches Apple Calendar.app and the
     ///   legacy `CalendarTabView` behaviour from `ce50ddc`.
-    /// - Passing `nil` → deselect explicitly. Used by the bridge
-    ///   when `UICalendarView` reports a `nil` selection (e.g.
-    ///   when month changes via the inline picker).
+    /// - Passing `nil` → deselect explicitly. Used by
+    ///   `goToPreviousMonth` / `goToNextMonth` / `jumpTo(month:)`
+    ///   to clear stale selections when the month frame changes.
     ///
     /// We deliberately accept any `Date` (not just one inside
-    /// `displayedMonth`) — the bridge may report a tap on an
-    /// adjacent-month day; pairing this with `jumpTo(month:)` lets
-    /// the caller handle the auto-switch UX without us coupling
-    /// to it here.
+    /// `displayedMonth`) — future flows (deep-link, share, search)
+    /// might select a day from a different month. Pairing this
+    /// with `jumpTo(month:)` lets the caller handle the
+    /// auto-switch UX without coupling logic in here.
     public func selectDay(_ day: Date?) {
         guard let day else {
             selectedDay = nil
@@ -341,10 +341,9 @@ public final class CalendarTabViewModel {
 
     // MARK: - View helpers
 
-    /// Read-only access for the bridge — `UICalendarView` needs
-    /// `now` to flag today's cell with the system blue numeral.
-    /// Going through the VM (rather than `Date()`) keeps tests
-    /// hermetic.
+    /// Read-only access for the UI layer — needed to flag today's
+    /// cell and to gate future days. Going through the VM (rather
+    /// than reading `Date()` from the view) keeps tests hermetic.
     public func now() -> Date { clock() }
 
     // MARK: - Private helpers

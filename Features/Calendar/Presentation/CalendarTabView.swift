@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// Top-level Calendar tab (C54 + C55).
+/// Top-level Calendar tab (C54 + C55 + polish v3 = revert D17).
 ///
 /// Layout, top-down:
 ///
-/// 1. **Native month grid** (`CalendarMonthGridView`, C54) — fixed
-///    height so the layout doesn't reflow when the user pages
-///    between months.
+/// 1. **Custom SwiftUI month grid** (`CalendarMonthGrid`, polish
+///    v3) — sized by its content, not pinned to a `.frame(height:)`.
+///    Replaced the C54 `UICalendarView`-bridge after three failed
+///    attempts to tame its preferred-size behaviour and decoration
+///    layout glitches. Visual still mirrors Apple Calendar.app.
 /// 2. **Day-detail header** — date title + plural-aware record
 ///    count, when a day is selected.
 /// 3. **Day-detail body** — newest-first `List` of `ChartsRecordRow`
@@ -89,19 +91,13 @@ struct CalendarTabView: View {
     // MARK: - Grid
 
     private var grid: some View {
-        // Fixed 300pt frame (C55 polish v2). `sizeThatFits` was
-        // tried in v1 but `UICalendarView` doesn't honour the
-        // `.fittingSizeLevel` priority — it reports its preferred
-        // (large) intrinsic height regardless, so the grid puffed
-        // up to fill whatever space the VStack offered (~600pt
-        // observed on iPhone 17). 300pt = ~30pt weekday header +
-        // 6 rows × ~45pt; at this height UICalendarView is forced
-        // to compact its row spacing, eliminating the oversized
-        // numeral↔dot vertical gaps. 5-week months get a touch
-        // more breathing room; accepted tradeoff.
-        CalendarMonthGridView(viewModel: viewModel)
-            .frame(height: 300)
-            .padding(.horizontal, AppSpacing.md)
+        // C55 polish v3: custom SwiftUI grid sized by its content
+        // (no `.frame(height:)` needed). 6×7 LazyVGrid layout sums
+        // to ≈300pt (≈40pt month header + ≈25pt weekday header +
+        // 6 × ≈44pt cells), independent of `displayedMonth` so
+        // navigating between months doesn't reflow the day list
+        // below.
+        CalendarMonthGrid(viewModel: viewModel)
     }
 
     // MARK: - Day section
