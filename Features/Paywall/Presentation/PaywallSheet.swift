@@ -113,6 +113,8 @@ struct PaywallSheet: View {
             return kind.localizedLimitReached(current: current, limit: limit)
         case .photoLimitReached(let limit, let current):
             return "paywall.context.limit.photos \(current) \(limit)"
+        case .pdfExportRequiresPremium:
+            return "paywall.context.pdfExport"
         }
     }
 

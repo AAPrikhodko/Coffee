@@ -22,6 +22,15 @@ public enum BlockReason: Equatable, Sendable {
     /// `Record.maxPhotoCount` (10) — see `EntitlementsService` impls.
     /// Same `current >= limit` invariant as `customLimitReached`.
     case photoLimitReached(limit: Int, current: Int)
+
+    /// User tried to export a PDF report on a Free plan. Unlike the
+    /// quota-style cases above this one carries no numeric payload —
+    /// it's a binary tier gate (Premium-only feature). Modelled as a
+    /// distinct `BlockReason` rather than a generic
+    /// `.featureRequiresPremium(...)` so the paywall sheet can pull
+    /// feature-specific copy ("Export branded PDF reports") without
+    /// switching on a stringly-typed feature id.
+    case pdfExportRequiresPremium
 }
 
 // MARK: - Check result
@@ -85,6 +94,13 @@ public protocol EntitlementsService: Sendable {
     /// another photo to the draft and by the photos picker `+`
     /// before kicking off camera / library flow.
     func canAddPhoto(currentCount: Int) -> EntitlementCheck
+
+    /// Single seam called by the records sheet's share menu before
+    /// launching the PDF render. `.allowed` for Premium, `.blocked`
+    /// for Free. Phase-plan D11 pins **CSV → Free**, **PDF → Premium**:
+    /// CSV stays available regardless of this check, only the PDF
+    /// menu item gates on the result.
+    func canExportPDF() -> EntitlementCheck
 }
 
 // MARK: - Free
@@ -136,6 +152,13 @@ public struct FreeEntitlementsService: EntitlementsService {
         }
         return .allowed
     }
+
+    /// Free users see the PDF menu row but it presents `PaywallSheet`
+    /// with `.pdfExportRequiresPremium` context. The CSV row in the
+    /// same menu remains tappable — see C50 for that path.
+    public func canExportPDF() -> EntitlementCheck {
+        .blocked(.pdfExportRequiresPremium)
+    }
 }
 
 // MARK: - Premium
@@ -173,4 +196,6 @@ public struct PremiumEntitlementsService: EntitlementsService {
         }
         return .allowed
     }
+
+    public func canExportPDF() -> EntitlementCheck { .allowed }
 }

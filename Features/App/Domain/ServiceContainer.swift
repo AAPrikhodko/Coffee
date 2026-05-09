@@ -162,15 +162,35 @@ public final class ServiceContainer {
             userDrinkTypeRepository: FirestoreUserDrinkTypeRepository(),
             userDrinkSizeRepository: FirestoreUserDrinkSizeRepository(),
             userPlaceTypeRepository: FirestoreUserPlaceTypeRepository(),
-            // Free for everyone until StoreKit lands in C35.x. We
-            // ship the production behaviour from day one rather than
-            // a debug-only Premium override — keeps the App Store
-            // build bit-identical to what we test daily, and the
-            // paywall path always exercised.
-            entitlementsService: FreeEntitlementsService(),
+            // Production stays Free for every user until StoreKit
+            // lands in C35.x — the App Store build always exercises
+            // the real paywall path. Locally in DEBUG we override to
+            // Premium so we can develop / smoke-test Premium-only
+            // features (Phase 4 PDF export → C51, future periods
+            // overlay) end-to-end without manually toggling DI for
+            // every iteration. The flip is gated on `#if DEBUG`
+            // alone so a Release build can never ship with the
+            // override accidentally enabled.
+            entitlementsService: Self.developmentEntitlementsService(),
             photoUploadService: LiveStoragePhotoUploadService(),
             chartsPreferences: UserDefaultsChartsPreferences()
         )
+    }
+
+    /// Returns the entitlements implementation used by the live
+    /// container. DEBUG builds get `PremiumEntitlementsService`
+    /// so internal builds can exercise Premium-gated features
+    /// (PDF export, future period-comparison overlays). Release
+    /// builds stay on `FreeEntitlementsService` until the
+    /// StoreKit-backed implementation lands in C35.x. The choice
+    /// of static helper (rather than inlining the `#if`) keeps
+    /// the call site at line 174 readable as a single value.
+    private static func developmentEntitlementsService() -> any EntitlementsService {
+        #if DEBUG
+        return PremiumEntitlementsService()
+        #else
+        return FreeEntitlementsService()
+        #endif
     }
 
     #if DEBUG

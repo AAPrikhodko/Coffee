@@ -133,4 +133,21 @@ final class EntitlementsServiceTests: XCTestCase {
             .blocked(.photoLimitReached(limit: Record.maxPhotoCount, current: Record.maxPhotoCount))
         )
     }
+
+    // MARK: - PDF export (C51a)
+
+    func test_free_canExportPDF_isBlockedAsPremiumGate() {
+        // Phase-plan D11: PDF report is Premium-only. Free must
+        // emit the dedicated `.pdfExportRequiresPremium` reason so
+        // the records sheet share menu can route to the paywall
+        // with the right context copy.
+        XCTAssertEqual(
+            FreeEntitlementsService().canExportPDF(),
+            .blocked(.pdfExportRequiresPremium)
+        )
+    }
+
+    func test_premium_canExportPDF_isAllowed() {
+        XCTAssertEqual(PremiumEntitlementsService().canExportPDF(), .allowed)
+    }
 }

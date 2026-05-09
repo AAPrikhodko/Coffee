@@ -6082,6 +6082,23 @@
         }
       }
     },
+    "paywall.context.pdfExport" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Branded PDF reports are a Premium feature."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Брендированные PDF-отчёты доступны в Premium."
+          }
+        }
+      }
+    },
     "paywall.cta.comingSoon" : {
       "extractionState" : "manual",
       "localizations" : {
