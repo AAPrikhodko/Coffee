@@ -89,14 +89,18 @@ struct CalendarTabView: View {
     // MARK: - Grid
 
     private var grid: some View {
-        // No fixed `.frame(height:)` — `CalendarMonthGridView`
-        // reports its intrinsic height through `sizeThatFits`, so
-        // the grid auto-sizes to its content (≈280pt for 5-week
-        // months, ≈320pt for 6-week months at default Dynamic
-        // Type) and the day-detail list below gets every spare
-        // point. The 5↔6-week height jump is a known accepted
-        // tradeoff (see C55 polish v1 notes).
+        // Fixed 300pt frame (C55 polish v2). `sizeThatFits` was
+        // tried in v1 but `UICalendarView` doesn't honour the
+        // `.fittingSizeLevel` priority — it reports its preferred
+        // (large) intrinsic height regardless, so the grid puffed
+        // up to fill whatever space the VStack offered (~600pt
+        // observed on iPhone 17). 300pt = ~30pt weekday header +
+        // 6 rows × ~45pt; at this height UICalendarView is forced
+        // to compact its row spacing, eliminating the oversized
+        // numeral↔dot vertical gaps. 5-week months get a touch
+        // more breathing room; accepted tradeoff.
         CalendarMonthGridView(viewModel: viewModel)
+            .frame(height: 300)
             .padding(.horizontal, AppSpacing.md)
     }
 

@@ -89,37 +89,6 @@ struct CalendarMonthGridView: UIViewRepresentable {
         return calendarView
     }
 
-    /// Lets `UICalendarView` report its own intrinsic height to
-    /// SwiftUI (C55 polish v1).
-    ///
-    /// Without this hook SwiftUI defaults to "use whatever height
-    /// the parent proposes", so we had to pin `.frame(height: 380)`
-    /// in `CalendarTabView` — which forced UICalendarView to
-    /// **expand** to fill 380pt, producing oversized vertical
-    /// spacing between numerals and decorations (the issue from the
-    /// C55 manual smoke). With `sizeThatFits` returning the
-    /// auto-layout-computed height, the grid sizes itself to the
-    /// minimum it needs — typically ~280pt for a 5-week month and
-    /// ~320pt for a 6-week month at default Dynamic Type. The day-
-    /// detail list below gets that ~60-100pt back.
-    ///
-    /// The 30-40pt height jump on month switch (5↔6 weeks) is the
-    /// same compromise Apple Calendar.app accepts on iPhone — kept
-    /// here intentionally per user feedback in the C55 polish thread.
-    func sizeThatFits(
-        _ proposal: ProposedViewSize,
-        uiView: UICalendarView,
-        context: Context
-    ) -> CGSize? {
-        let width = proposal.width ?? UIScreen.main.bounds.width
-        let fitted = uiView.systemLayoutSizeFitting(
-            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        )
-        return CGSize(width: width, height: fitted.height)
-    }
-
     func updateUIView(_ calendarView: UICalendarView, context: Context) {
         let coordinator = context.coordinator
 
@@ -392,12 +361,20 @@ final class CalendarDotRowView: UIView {
     /// overflow indicator reads as secondary information.
     private static let overflowFontSize: CGFloat = 8
 
-    init(dotCount: Int, hasOverflow: Bool, dotColor: UIColor) {
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        backgroundColor = .clear
+    /// Pre-computed natural width (set once in `init`). Returned
+    /// verbatim from `intrinsicContentSize` so the value is stable
+    /// and independent of the auto-layout pass — see the C55
+    /// polish v2 notes below for why this matters.
+    private let computedWidth: CGFloat
 
+    init(dotCount: Int, hasOverflow: Bool, dotColor: UIColor) {
         let clamped = max(0, min(dotCount, CalendarMonthData.maxDots))
+
+        // First pass: build the visual subviews and accumulate
+        // the natural width. We need `computedWidth` set before
+        // `super.init`, so we lay out into a temporary array and
+        // attach the subviews after.
+        var pendingViews: [UIView] = []
         var x: CGFloat = 0
 
         for _ in 0..<clamped {
@@ -407,7 +384,7 @@ final class CalendarDotRowView: UIView {
             dot.backgroundColor = dotColor
             dot.layer.cornerRadius = Self.dotSize / 2
             dot.layer.cornerCurve = .circular
-            addSubview(dot)
+            pendingViews.append(dot)
             x += Self.dotSize + Self.dotSpacing
         }
 
@@ -420,14 +397,17 @@ final class CalendarDotRowView: UIView {
             overflow.textColor = dotColor
             overflow.sizeToFit()
             overflow.frame.origin = CGPoint(x: x, y: -1)
-            addSubview(overflow)
+            pendingViews.append(overflow)
             x += overflow.frame.width
         } else if clamped > 0 {
             // Trim the trailing spacing we added after the last dot.
             x -= Self.dotSpacing
         }
 
-        frame.size = CGSize(width: max(x, 1), height: Self.dotSize)
+        self.computedWidth = max(x, 1)
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        for view in pendingViews { addSubview(view) }
     }
 
     @available(*, unavailable)
@@ -435,7 +415,21 @@ final class CalendarDotRowView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Stable intrinsic size (C55 polish v2).
+    ///
+    /// Earlier we returned `CGSize(width: bounds.width, ...)` —
+    /// classic UIKit anti-pattern. When `UICalendarView` rebuilt
+    /// the day cell on selection (`reloadDecorations` of the
+    /// neighbouring days as the focus ring moves), the freshly-
+    /// instantiated `CalendarDotRowView` had `bounds == .zero` at
+    /// the moment auto-layout queried `intrinsicContentSize`, so
+    /// it reported width 0. UIKit then sized the decoration view
+    /// to 0 and our absolute-`frame.origin.x` subviews stuck to
+    /// the leading edge of a zero-width container — visually the
+    /// dots "jumped left". Returning a constant computed in `init`
+    /// (independent of bounds) keeps the dots centred under the
+    /// numeral across every reload.
     override var intrinsicContentSize: CGSize {
-        CGSize(width: bounds.width, height: bounds.height)
+        CGSize(width: computedWidth, height: Self.dotSize)
     }
 }
