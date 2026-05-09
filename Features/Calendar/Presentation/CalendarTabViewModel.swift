@@ -1,0 +1,357 @@
+import Foundation
+import Observation
+
+/// View-model for the Calendar tab (C53).
+///
+/// Responsibilities
+/// ----------------
+///
+/// 1. Observe `RecordRepository.observeAll()` so the heatmap and the
+///    day-detail list re-render the moment a record is added /
+///    edited / deleted on this device or another.
+/// 2. Own the calendar navigation state — `displayedMonth` (always
+///    normalised to the first instant of a month in the view's
+///    calendar) and `selectedDay` (always normalised to
+///    `calendar.startOfDay`).
+/// 3. Enforce navigation bounds: the user cannot pan earlier than
+///    the month containing `registeredAt` and cannot pan into the
+///    future. Today is always reachable; future months are not.
+/// 4. Expose two derived projections, both computed from the live
+///    `records` snapshot:
+///    - `daysData` → per-day decoration dictionary for the month
+///      grid (heatmap dots + dominant drink type).
+///    - `recordsForSelectedDay()` → flat newest-first list for the
+///      day-detail section under the grid.
+/// 5. Surface `deleteRecord(_:)` so the day-detail row swipe action
+///    can remove records without bouncing through another VM. Errors
+///    map to `CalendarError` for the top-level banner.
+///
+/// What this VM intentionally does *not* do
+/// ----------------------------------------
+///
+/// - **No persistence of `displayedMonth` or `selectedDay`.**
+///   Apple's Calendar.app and Health open on "today" every launch —
+///   we follow the same convention. Persisting either would make
+///   "open the app on May 9 and see April" very easy to ship by
+///   accident.
+/// - **No FX / measure / groupBy state.** The Calendar tab is a
+///   chronological lens, not an analytical one — those concerns
+///   belong to `ChartsViewModel`.
+/// - **No optimistic local mutation on delete.** Like
+///   `ChartsViewModel.deleteRecord`, we trust `observeAll()` to push
+///   the new snapshot once the repo confirms. Optimistic removal
+///   would race with the live stream and risk re-appearing rows
+///   when the snapshot lands.
+@MainActor
+@Observable
+public final class CalendarTabViewModel {
+
+    // MARK: - Dependencies (immutable)
+
+    private let recordRepository: any RecordRepository
+    private let registeredAt: Date
+    /// Calendar used for **all** date arithmetic in the tab — month
+    /// boundaries, day buckets, navigation bounds. Held here so
+    /// `daysData` and the UI layer share one authority and never
+    /// disagree on `firstWeekday` / time zone.
+    public let calendar: Calendar
+    private let clock: @Sendable () -> Date
+
+    // MARK: - State
+
+    /// Live snapshot from `observeAll()`. Sorted by repository
+    /// (no guarantee of order — derived projections sort
+    /// themselves where it matters).
+    public private(set) var records: [Record] = []
+
+    /// Currently displayed month, **normalised to the first
+    /// instant of that month** in `calendar`. Mutated only via
+    /// `goToPreviousMonth()` / `goToNextMonth()` / `jumpTo(month:)`
+    /// so we have a single point that can clamp to bounds.
+    public private(set) var displayedMonth: Date
+
+    /// Currently selected day, **normalised to
+    /// `calendar.startOfDay`**, or `nil` when the user is in
+    /// "month overview" mode (no day-detail panel). The initial
+    /// value is today so the first frame shows today's records
+    /// without the user having to tap.
+    public private(set) var selectedDay: Date?
+
+    /// `true` until the first `observeAll()` snapshot arrives.
+    /// The view shows a skeleton until then so the empty-state
+    /// graphic doesn't blink before populated data lands.
+    public private(set) var isLoading: Bool = true
+
+    /// Top-level error banner state (mirrors `ChartsViewModel`'s
+    /// pattern). Cleared by the user via `dismissTopLevelError()`.
+    public private(set) var topLevelError: CalendarError?
+
+    // MARK: - Init
+
+    /// - Parameters:
+    ///   - registeredAt: User's account creation date — the floor
+    ///     for backwards navigation. Comes from
+    ///     `UserProfile.createdAt`.
+    ///   - recordRepository: Source of truth for records.
+    ///   - clock: Test seam.
+    ///   - calendar: Test seam — controls `firstWeekday`, time
+    ///     zone, and DST behaviour for every derived projection.
+    public init(
+        registeredAt: Date,
+        recordRepository: any RecordRepository,
+        clock: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
+    ) {
+        self.registeredAt = registeredAt
+        self.recordRepository = recordRepository
+        self.clock = clock
+        self.calendar = calendar
+
+        let now = clock()
+        // Initial displayedMonth = month of "now" (always within
+        // bounds — registeredAt ≤ now is a system invariant).
+        self.displayedMonth = Self.startOfMonth(for: now, calendar: calendar)
+        // Default selection: today. Lets the day-detail list show
+        // something on first frame without an extra tap. The user
+        // can deselect via the second-tap toggle (matches Apple
+        // Calendar.app's deselect-on-second-tap pattern).
+        self.selectedDay = calendar.startOfDay(for: now)
+    }
+
+    // MARK: - Lifecycle
+
+    private var hasStarted = false
+
+    /// Idempotent entry point. The view calls it from `.task`.
+    /// Subsequent calls are a no-op — re-entering the tab shouldn't
+    /// spawn a second observer.
+    public func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+
+        for await snapshot in recordRepository.observeAll() {
+            records = snapshot
+            // Flip `isLoading` only on the first emission. Live
+            // refreshes after the initial load aren't "loading"
+            // and shouldn't re-show the skeleton.
+            if isLoading { isLoading = false }
+        }
+    }
+
+    public func dismissTopLevelError() {
+        topLevelError = nil
+    }
+
+    // MARK: - Navigation
+
+    /// True when at least the previous month is partially within
+    /// `[registeredAtMonth, nowMonth]`. Disables the back chevron
+    /// at the registration month so the user can't pan into a
+    /// blank period.
+    public var canGoToPreviousMonth: Bool {
+        let registeredMonth = Self.startOfMonth(for: registeredAt, calendar: calendar)
+        return displayedMonth > registeredMonth
+    }
+
+    /// True when at least the next month would land at or before
+    /// the current month. Future months are never reachable —
+    /// they'd have no records by definition and the heatmap would
+    /// be uniformly empty, which is a confusing UI.
+    public var canGoToNextMonth: Bool {
+        let nowMonth = Self.startOfMonth(for: clock(), calendar: calendar)
+        return displayedMonth < nowMonth
+    }
+
+    /// Pans one month back. No-op (and no haptic) when
+    /// `canGoToPreviousMonth == false`. Selection clears — Apple
+    /// Calendar.app deselects when the user pages between months
+    /// because keeping a selection from a different month under a
+    /// new grid is disorienting.
+    public func goToPreviousMonth() {
+        guard canGoToPreviousMonth else { return }
+        guard let previous = calendar.date(byAdding: .month, value: -1, to: displayedMonth) else { return }
+        displayedMonth = Self.startOfMonth(for: previous, calendar: calendar)
+        selectedDay = nil
+    }
+
+    /// Pans one month forward. No-op when `canGoToNextMonth == false`.
+    public func goToNextMonth() {
+        guard canGoToNextMonth else { return }
+        guard let next = calendar.date(byAdding: .month, value: 1, to: displayedMonth) else { return }
+        displayedMonth = Self.startOfMonth(for: next, calendar: calendar)
+        selectedDay = nil
+    }
+
+    /// Jumps to the month containing `month`, clamped to
+    /// `[registrationMonth, nowMonth]`. Used by the inline
+    /// year/month picker exposed by `UICalendarView` (D18) and by
+    /// the bridge when the user taps a day in an adjacent month
+    /// (auto-switch the visible month, legacy parity).
+    ///
+    /// Selection clears for the same reason as
+    /// `goToPreviousMonth()` — keeping a selection from the
+    /// previous month under a freshly-jumped grid is confusing.
+    public func jumpTo(month: Date) {
+        let registeredMonth = Self.startOfMonth(for: registeredAt, calendar: calendar)
+        let nowMonth = Self.startOfMonth(for: clock(), calendar: calendar)
+        let target = Self.startOfMonth(for: month, calendar: calendar)
+        let clamped = max(registeredMonth, min(target, nowMonth))
+        guard clamped != displayedMonth else { return }
+        displayedMonth = clamped
+        selectedDay = nil
+    }
+
+    // MARK: - Selection
+
+    /// Day-tap behaviour:
+    ///
+    /// - Tapping a day that **is not** currently selected → select
+    ///   it (start-of-day in the view's calendar).
+    /// - Tapping a day that **is** currently selected → deselect
+    ///   (toggle to `nil`). Matches Apple Calendar.app and the
+    ///   legacy `CalendarTabView` behaviour from `ce50ddc`.
+    /// - Passing `nil` → deselect explicitly. Used by the bridge
+    ///   when `UICalendarView` reports a `nil` selection (e.g.
+    ///   when month changes via the inline picker).
+    ///
+    /// We deliberately accept any `Date` (not just one inside
+    /// `displayedMonth`) — the bridge may report a tap on an
+    /// adjacent-month day; pairing this with `jumpTo(month:)` lets
+    /// the caller handle the auto-switch UX without us coupling
+    /// to it here.
+    public func selectDay(_ day: Date?) {
+        guard let day else {
+            selectedDay = nil
+            return
+        }
+        let normalised = calendar.startOfDay(for: day)
+        if let current = selectedDay, calendar.isDate(current, inSameDayAs: normalised) {
+            selectedDay = nil
+        } else {
+            selectedDay = normalised
+        }
+    }
+
+    // MARK: - Derived data
+
+    /// Per-day decoration data for `displayedMonth`. Recomputed on
+    /// every read because both `records` and `displayedMonth` are
+    /// observed properties — SwiftUI invalidates the view that
+    /// reads `daysData` only when one of those actually changes.
+    /// Keeping it as a computed property (vs cached `let`) avoids
+    /// the cache-invalidation bookkeeping with negligible cost
+    /// (≤ a few thousand records, single O(N) pass).
+    public var daysData: [Date: CalendarDayData] {
+        CalendarMonthData.compute(
+            records: records,
+            displayedMonth: displayedMonth,
+            registeredAt: registeredAt,
+            now: clock(),
+            calendar: calendar
+        )
+    }
+
+    /// Records for `selectedDay`, sorted **newest first**.
+    /// Returns `[]` when no day is selected — the day-detail panel
+    /// reads this to decide between "show list" / "show empty
+    /// state" / "hide entirely". Same defensive filtering as
+    /// `CalendarMonthData.compute` (`>= registeredAt`, `<= now`)
+    /// so a dirty repo doesn't surface impossible rows under the
+    /// list.
+    public func recordsForSelectedDay() -> [Record] {
+        guard let day = selectedDay else { return [] }
+        let dayStart = calendar.startOfDay(for: day)
+        guard let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
+        let registeredDayStart = calendar.startOfDay(for: registeredAt)
+        let now = clock()
+
+        return records
+            .filter { record in
+                guard
+                    record.date >= dayStart,
+                    record.date < dayEnd
+                else { return false }
+                if record.date < registeredDayStart { return false }
+                if record.date > now { return false }
+                return true
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    // MARK: - Mutations
+
+    /// Deletes a record by id. Mirrors `ChartsViewModel.deleteRecord`:
+    /// the live `observeAll()` stream pushes a fresh snapshot once
+    /// the repo confirms, so we do **not** optimistically pop the
+    /// row locally.
+    ///
+    /// Idempotent at the repository level — calling delete twice
+    /// for the same id (e.g. a stale row from a list that hasn't
+    /// rebuilt yet) is a no-op rather than an error.
+    public func deleteRecord(_ record: Record) async {
+        do {
+            try await recordRepository.delete(id: record.id)
+            // observeAll() will fire and update `records` shortly.
+        } catch let error as RecordRepositoryError {
+            topLevelError = CalendarError(repositoryError: error)
+        } catch {
+            topLevelError = .underlying(String(describing: error))
+        }
+    }
+
+    // MARK: - View helpers
+
+    /// Read-only access for the bridge — `UICalendarView` needs
+    /// `now` to flag today's cell with the system blue numeral.
+    /// Going through the VM (rather than `Date()`) keeps tests
+    /// hermetic.
+    public func now() -> Date { clock() }
+
+    // MARK: - Private helpers
+
+    /// First instant of the month containing `date` in the supplied
+    /// calendar. Static so the initialiser (which can't yet read
+    /// instance properties) can call it safely.
+    private static func startOfMonth(for date: Date, calendar: Calendar) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? date
+    }
+}
+
+// MARK: - CalendarError
+
+/// User-visible failures the Calendar screen may render. Lives
+/// next to the VM (mirrors `ChartsError`) — we deliberately don't
+/// share with `ChartsError` because adding an FX-specific case to
+/// `CalendarError` would be wrong, and adding a calendar-specific
+/// case to `ChartsError` would be equally wrong. Two small enums
+/// beat one bloated one.
+public enum CalendarError: Error, Equatable, Sendable {
+
+    /// Repository unreachable on first read with no offline cache.
+    case offline
+
+    /// Backend rejected the read or write (security rules
+    /// regression). Surfaced as its own case so future regressions
+    /// don't silently fall through to `.underlying`.
+    case permissionDenied
+
+    /// Anything else.
+    case underlying(String)
+
+    init(repositoryError: RecordRepositoryError) {
+        switch repositoryError {
+        case .notFound:
+            // Delete on an already-deleted row — see comment in
+            // `deleteRecord(_:)`. We log it as `.underlying` so the
+            // banner copy is generic; a happy-path no-op is the
+            // correct UX response.
+            self = .underlying("notFound on delete")
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .underlying(let underlying):
+            self = .underlying(String(describing: underlying))
+        }
+    }
+}
