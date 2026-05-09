@@ -132,7 +132,15 @@ struct CalendarMonthGrid: View {
                     viewModel.jumpTo(month: newMonth)
                 }
             )
-            .presentationDetents([.medium])
+            // C55 polish v5 P3: tightened to a custom 280pt detent.
+            // `.medium` (≈420pt) left ~180pt of empty padding
+            // above and below the wheels — visually wasteful for a
+            // pure two-wheel control. 280pt = 196pt wheels +
+            // 44pt nav toolbar + ~40pt breathing. Drag indicator
+            // surfaced because shorter sheets benefit from a
+            // visible affordance.
+            .presentationDetents([.height(280)])
+            .presentationDragIndicator(.visible)
             // C55 polish v4 P4: solid cream background instead of
             // the default `.regularMaterial`. Material blur looks
             // cottony on top of our warm cream content; an opaque
@@ -435,11 +443,17 @@ struct CalendarDayCell: View {
     }
 
     private func dotColor(for data: CalendarDayData) -> Color {
-        // Selected day uses the inverse text color so dots stay
-        // visible on the brand-fill ring; everywhere else, the
-        // dominant drink type's accent.
-        if isSelected { return Color.app.textOnBrand }
-        return AppPalette.drinkColor(token: data.dominantDrinkTypeID ?? "")
+        // C55 polish v5 P2: always use the dominant drink type's
+        // accent — including for the selected day. Earlier we
+        // mapped selected → `textOnBrand` thinking the dots sat
+        // *inside* the brand-fill ring; in fact the dot row is a
+        // sibling of the ZStack (see `body`), rendered on the
+        // cream tab background, where `textOnBrand` becomes
+        // cream-on-cream and the dots vanish. Apple Calendar.app
+        // doesn't recolour event dots on selection either —
+        // selection is conveyed by the numeral pill, the dots
+        // remain a stable "what kind of day was this".
+        AppPalette.drinkColor(token: data.dominantDrinkTypeID ?? "")
     }
 
     private var accessibilityLabel: String {

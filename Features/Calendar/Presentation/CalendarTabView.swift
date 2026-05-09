@@ -194,6 +194,16 @@ struct CalendarTabView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            // C55 polish v5 P1: zero out the inset-grouped section
+            // top spacing. Default is ~8pt above the first section,
+            // which made `daySection` jitter by 2-4pt when the body
+            // swapped between `EmptyState` (no list spacing) and
+            // `List` (with the spacing) — `addCoffeeCTA` then moved
+            // by the same delta because it lives in
+            // `.safeAreaInset(.bottom)` and follows parent height.
+            // With `.listSectionSpacing(0)` both branches anchor at
+            // the same y-offset.
+            .listSectionSpacing(0)
             .scrollContentBackground(.hidden)
         }
     }
