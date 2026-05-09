@@ -122,7 +122,12 @@ struct CalendarTabView: View {
     @ViewBuilder
     private var daySection: some View {
         if let day = viewModel.selectedDay {
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            // C55 polish v5.2: spacing 0 between header and the
+            // List below. AppSpacing.xs (4pt) added a visible gap
+            // on top of the List's own card insets — together they
+            // read as "too much air" between "Friday, May 8" and
+            // the first row.
+            VStack(alignment: .leading, spacing: 0) {
                 dayHeader(date: day)
                 dayBody(date: day)
             }
@@ -156,58 +161,69 @@ struct CalendarTabView: View {
     @ViewBuilder
     private func dayBody(date: Date) -> some View {
         let records = viewModel.recordsForSelectedDay()
-        // C55 polish v5.1 P1 (final): unify the container.
+        // C55 polish v5.2 P1 (final-final): always render the same
+        // List — empty-state moves into an `.overlay`.
         //
-        // Previously `dayBody` swapped between an `EmptyState`
-        // (plain VStack) and a `List(.insetGrouped)`. `List` carries
-        // a stack of internal insets that `EmptyState` doesn't have:
-        // section spacing, scroll-bounce padding, scroll-content
-        // bottom safe-area inset added by `UICollectionView`. On
-        // simulator they round to 0; on a real iPhone (especially
-        // a Pro with home indicator) they sum to a visible 2-4pt
-        // delta in the parent VStack height, which `addCoffeeCTA`
-        // (sitting in `.safeAreaInset(.bottom)`) then mirrored.
+        // - polish v5.1 unified the container by stuffing EmptyState
+        //   as a row inside the List. That fixed the device-only
+        //   CTA jitter, but EmptyState was inside scroll content,
+        //   so its 320pt minHeight let it be dragged under the
+        //   header / under the bottom CTA. We need it stationary.
+        // - polish v5.2 keeps the List as a stable
+        //   geometry-anchor (so the safe-area CTA still doesn't
+        //   bounce) and lifts EmptyState out of scrollable content
+        //   into a non-scrollable `.overlay` of the List itself.
+        //   The overlay sits on the visible viewport and centers
+        //   independently of any drag.
         //
-        // Fix: render both branches inside the **same** List —
-        // empty-state is a special row that hides separators /
-        // background / row insets and centres itself on a fixed
-        // minHeight. Container geometry is now identical in both
-        // cases, so there is no delta left to bounce.
+        // When `records.isEmpty`, the List has zero rows — its
+        // visible canvas is a quiet cream background, the overlay
+        // shows the friendly EmptyState centered in the same
+        // canvas, and the CTA below stays put because the parent
+        // VStack height is still defined by the List.
         List {
             Section {
-                if records.isEmpty {
-                    EmptyState(
-                        "calendar.dayDetail.empty.title",
-                        icon: .coffee
+                ForEach(records) { record in
+                    ChartsRecordRow(
+                        record: record,
+                        catalogs: appCatalogs,
+                        customDrinkTypes: viewModel.customDrinkTypes
                     )
-                    .frame(maxWidth: .infinity, minHeight: 320)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets())
-                } else {
-                    ForEach(records) { record in
-                        ChartsRecordRow(
-                            record: record,
-                            catalogs: appCatalogs,
-                            customDrinkTypes: viewModel.customDrinkTypes
-                        )
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                recordPendingDeletion = record
-                            } label: {
-                                Label("common.delete", systemImage: "trash")
-                            }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            recordPendingDeletion = record
+                        } label: {
+                            Label("common.delete", systemImage: "trash")
                         }
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
-        // Zero the inset-grouped 8pt top section spacing — kept from
-        // polish v5; the unified container makes it cosmetic now,
-        // but no reason to give it back.
         .listSectionSpacing(0)
+        // Zero out any top scroll-content margin that the
+        // List's underlying UICollectionView still inherits on
+        // device (helps tighten the header → first-row gap).
+        .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
+        .overlay {
+            if records.isEmpty {
+                ZStack {
+                    // Cover the empty List background — even with
+                    // scrollContentBackground(.hidden) the empty
+                    // canvas can briefly flash the ListBackground
+                    // when reloading. Painting cream guarantees
+                    // EmptyState reads on the same surface as the
+                    // rest of the tab.
+                    Color.app.background
+                    EmptyState(
+                        "calendar.dayDetail.empty.title",
+                        icon: .coffee
+                    )
+                }
+                .allowsHitTesting(false)
+            }
+        }
     }
 
     // MARK: - Sticky CTA
