@@ -156,27 +156,35 @@ struct CalendarTabView: View {
     @ViewBuilder
     private func dayBody(date: Date) -> some View {
         let records = viewModel.recordsForSelectedDay()
-        if records.isEmpty {
-            // Friendly empty-state — no need for an inline CTA, the
-            // sticky "Add coffee" bottom button is already visible
-            // and pre-fills the date the user just tapped. No
-            // bottom padding here: the parent's `safeAreaInset`
-            // (P1) already accounts for the CTA's footprint.
-            EmptyState(
-                "calendar.dayDetail.empty.title",
-                description: "calendar.dayDetail.empty.description",
-                icon: .coffee
-            )
-        } else {
-            // `List` for two reasons: (a) `.swipeActions` only works
-            // inside a `List` / `Form`, and (b) it gives us a free
-            // scroll for long days without nesting another scroll
-            // view inside an outer `ScrollView`. SwiftUI extends
-            // its scroll content area into the safe-area inset
-            // automatically, so the last row sits clear of the CTA
-            // without any manual `safeAreaInset` here.
-            List {
-                Section {
+        // C55 polish v5.1 P1 (final): unify the container.
+        //
+        // Previously `dayBody` swapped between an `EmptyState`
+        // (plain VStack) and a `List(.insetGrouped)`. `List` carries
+        // a stack of internal insets that `EmptyState` doesn't have:
+        // section spacing, scroll-bounce padding, scroll-content
+        // bottom safe-area inset added by `UICollectionView`. On
+        // simulator they round to 0; on a real iPhone (especially
+        // a Pro with home indicator) they sum to a visible 2-4pt
+        // delta in the parent VStack height, which `addCoffeeCTA`
+        // (sitting in `.safeAreaInset(.bottom)`) then mirrored.
+        //
+        // Fix: render both branches inside the **same** List —
+        // empty-state is a special row that hides separators /
+        // background / row insets and centres itself on a fixed
+        // minHeight. Container geometry is now identical in both
+        // cases, so there is no delta left to bounce.
+        List {
+            Section {
+                if records.isEmpty {
+                    EmptyState(
+                        "calendar.dayDetail.empty.title",
+                        icon: .coffee
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 320)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+                } else {
                     ForEach(records) { record in
                         ChartsRecordRow(
                             record: record,
@@ -193,19 +201,13 @@ struct CalendarTabView: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
-            // C55 polish v5 P1: zero out the inset-grouped section
-            // top spacing. Default is ~8pt above the first section,
-            // which made `daySection` jitter by 2-4pt when the body
-            // swapped between `EmptyState` (no list spacing) and
-            // `List` (with the spacing) — `addCoffeeCTA` then moved
-            // by the same delta because it lives in
-            // `.safeAreaInset(.bottom)` and follows parent height.
-            // With `.listSectionSpacing(0)` both branches anchor at
-            // the same y-offset.
-            .listSectionSpacing(0)
-            .scrollContentBackground(.hidden)
         }
+        .listStyle(.insetGrouped)
+        // Zero the inset-grouped 8pt top section spacing — kept from
+        // polish v5; the unified container makes it cosmetic now,
+        // but no reason to give it back.
+        .listSectionSpacing(0)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Sticky CTA

@@ -2562,23 +2562,6 @@
         }
       }
     },
-    "calendar.dayDetail.empty.description" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap Add coffee below to log one for this day."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нажми «Добавить кофе» внизу, чтобы записать для этого дня."
-          }
-        }
-      }
-    },
     "calendar.dayDetail.empty.title" : {
       "extractionState" : "manual",
       "localizations" : {
