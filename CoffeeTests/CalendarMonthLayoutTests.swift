@@ -1,18 +1,22 @@
 import XCTest
 @testable import Coffee
 
-/// Pure-core tests for `CalendarMonthLayout` (C55 polish v3).
+/// Pure-core tests for `CalendarMonthLayout` (C55 polish v3 + v5.3).
 ///
 /// `CalendarMonthGrid` reads `gridDays(for:calendar:)` once per body
-/// to lay out 42 cells; getting the leading-blanks count off by one
-/// shifts the entire month visually. These tests pin the boundary
-/// behaviour we care about most:
+/// to lay out 28 / 35 / 42 cells (4 / 5 / 6 rows respectively).
+/// Getting the leading-blanks count off by one shifts the entire
+/// month visually. These tests pin the boundary behaviour we care
+/// about most:
 ///
-/// - Always 42 slots out, regardless of month length / DST.
+/// - Slot count is always a multiple of 7, in `[28, 42]` (polish v5.3
+///   moved from a pinned 42 to dynamic row count to kill an empty
+///   trailing row floating below short months).
 /// - First non-nil slot equals start-of-month.
 /// - Leading blank count matches `(weekdayOf1st - firstWeekday + 7) % 7`
 ///   for both Sunday-first and Monday-first calendars.
-/// - Trailing blanks fill the row out to 42.
+/// - Trailing whole-week-of-`nil`s are trimmed; partially-filled
+///   rows keep their inner blanks.
 /// - `orderedWeekdaySymbols` rotates correctly to `firstWeekday`.
 final class CalendarMonthLayoutTests: XCTestCase {
 
@@ -37,10 +41,46 @@ final class CalendarMonthLayoutTests: XCTestCase {
 
     // MARK: - gridDays
 
-    func test_gridDays_alwaysReturns42Slots() {
+    /// Across every month of 2026, the slot count must:
+    /// (a) be a multiple of 7 (whole rows only),
+    /// (b) sit in `[28, 42]` (between 4 and 6 rows).
+    /// Polish v5.3 invariant.
+    func test_gridDays_returnsMultipleOfSeven_inRange28To42() {
+        for firstWeekday in [1, 2] {                            // Sun- and Mon-first calendars
+            let calendar = gregorian(firstWeekday: firstWeekday)
+            for month in 1...12 {
+                let slots = CalendarMonthLayout.gridDays(
+                    for: date(2026, month, 15, in: calendar),
+                    calendar: calendar
+                )
+                XCTAssertEqual(
+                    slots.count % 7, 0,
+                    "month \(month) firstWeekday \(firstWeekday): count \(slots.count) must be a multiple of 7"
+                )
+                XCTAssertGreaterThanOrEqual(slots.count, 28, "month \(month) firstWeekday \(firstWeekday): minimum 4 rows")
+                XCTAssertLessThanOrEqual(slots.count, 42, "month \(month) firstWeekday \(firstWeekday): maximum 6 rows")
+            }
+        }
+    }
+
+    /// April 2026 with Mon-first calendar fits exactly in 5 rows
+    /// (3 blanks + 30 days + 2 blanks = 35 slots). This was the
+    /// "огромный промежуток" case in the polish v5.3 smoke screenshot:
+    /// the old fixed-42 layout floated an empty 6th row beneath it.
+    func test_gridDays_april2026_mondayFirst_returnsFiveRows() {
         let calendar = gregorian(firstWeekday: 2)
-        let slots = CalendarMonthLayout.gridDays(for: date(2026, 5, 15, in: calendar), calendar: calendar)
-        XCTAssertEqual(slots.count, 42)
+        let slots = CalendarMonthLayout.gridDays(for: date(2026, 4, 1, in: calendar), calendar: calendar)
+        XCTAssertEqual(slots.count, 35, "April 2026 Mon-first should occupy 5 rows")
+    }
+
+    /// August 2026 with Mon-first calendar starts on a Saturday:
+    /// 5 leading blanks + 31 days = 36 cells, padded to 42 (1 row of
+    /// trailing blanks survives the trim because the suffix-7 mix
+    /// includes Aug 31, so trim stops there).
+    func test_gridDays_august2026_mondayFirst_returnsSixRows() {
+        let calendar = gregorian(firstWeekday: 2)
+        let slots = CalendarMonthLayout.gridDays(for: date(2026, 8, 1, in: calendar), calendar: calendar)
+        XCTAssertEqual(slots.count, 42, "August 2026 Mon-first should need 6 rows")
     }
 
     /// May 2026 starts on a Friday. With Sunday-first calendar (US),
@@ -85,16 +125,18 @@ final class CalendarMonthLayoutTests: XCTestCase {
     }
 
     /// February 2026 = 28 days, starts on Sunday. With Sunday-first
-    /// calendar 28 days fit on 4 rows (4×7=28) → 28 day slots, 14
-    /// trailing blanks, no leading blanks.
-    func test_gridDays_feb2026_sundayFirst_noLeadingBlanks() {
+    /// calendar 28 days fit on **exactly** 4 rows (4×7=28) — no
+    /// leading blanks, no trailing blanks. Polish v5.3 trims the two
+    /// previously-empty trailing rows (slots 28..41) entirely; the
+    /// returned array is exactly 28 dates, all non-nil.
+    func test_gridDays_feb2026_sundayFirst_returnsExactlyFourRows() {
         let calendar = gregorian(firstWeekday: 1)
         let slots = CalendarMonthLayout.gridDays(for: date(2026, 2, 1, in: calendar), calendar: calendar)
+        XCTAssertEqual(slots.count, 28, "Feb 2026 Sun-first packs exactly into 4 rows")
         XCTAssertNotNil(slots[0])
         XCTAssertEqual(calendar.component(.day, from: slots[0]!), 1)
-        // Slots 28..41 must be trailing blanks.
-        for i in 28..<42 {
-            XCTAssertNil(slots[i], "slot \(i) should be a trailing blank")
+        for (i, slot) in slots.enumerated() {
+            XCTAssertNotNil(slot, "slot \(i) should be a concrete date — no blanks in this layout")
         }
     }
 

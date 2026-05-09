@@ -122,12 +122,12 @@ struct CalendarTabView: View {
     @ViewBuilder
     private var daySection: some View {
         if let day = viewModel.selectedDay {
-            // C55 polish v5.2: spacing 0 between header and the
-            // List below. AppSpacing.xs (4pt) added a visible gap
-            // on top of the List's own card insets — together they
-            // read as "too much air" between "Friday, May 8" and
-            // the first row.
-            VStack(alignment: .leading, spacing: 0) {
+            // C55 polish v5.3: restored `AppSpacing.xs` (4pt). v5.2
+            // shrank this to 0 because I misread "5-я строка" in
+            // the smoke note as the 5th *list* row; the user meant
+            // the 5th *grid* row, where the actual gap was the
+            // empty 6th calendar row (fixed in `gridDays`).
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
                 dayHeader(date: day)
                 dayBody(date: day)
             }

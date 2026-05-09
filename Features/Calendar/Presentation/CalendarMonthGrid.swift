@@ -14,34 +14,46 @@ import SwiftUI
 /// rows) without rendering anything.
 public enum CalendarMonthLayout {
 
-    /// Number of cells in a fully-padded month grid: 6 weeks × 7 days.
-    /// We always render six rows so `displayedMonth` swaps don't
-    /// reflow the layout vertically — accepted tradeoff per the
-    /// C55 polish v3 thread (Apple Calendar.app jumps row count
-    /// between 5- and 6-week months on iPhone too).
-    public static let gridSlotCount = 42
+    /// Maximum cell count when a month spans the full 6 weeks
+    /// (e.g. May 2026 starting Friday with 31 days). The actual
+    /// returned grid trims to 4 / 5 / 6 rows depending on the
+    /// shape of `month` — see `gridDays(for:calendar:)`.
+    public static let maxGridSlotCount = 42
 
-    /// 42 `Date?` slots representing the visible grid for `month`.
-    /// `nil` for cells before the 1st of `month` and after the
-    /// month's last day. Bucket dates are normalised to
-    /// `calendar.startOfDay`.
+    /// 28, 35 **or** 42 `Date?` slots representing the visible
+    /// grid for `month`. `nil` for cells before the 1st of `month`
+    /// and after the month's last day. Bucket dates are normalised
+    /// to `calendar.startOfDay`.
     ///
     /// Algorithm:
     ///  1. Resolve start-of-month → its weekday → number of leading
     ///     blanks (gap between `firstWeekday` and that weekday).
-    ///  2. Walk forward day-by-day for `range(of: .day, in: .month)`
-    ///     count, populating concrete dates.
-    ///  3. Pad trailing blanks until total == 42.
+    ///  2. Allocate 42 slots, walk forward day-by-day populating
+    ///     concrete dates.
+    ///  3. Trim any trailing whole-week of `nil`s. February non-leap
+    ///     years aligned with `firstWeekday` collapse to 28 slots
+    ///     (4 rows); typical short months land at 35 (5 rows);
+    ///     long-spanning months stay at 42 (6 rows).
     ///
-    /// Always returns 42 elements. On a degenerate calendar it
-    /// returns `[nil] * 42` rather than throwing — the caller is a
-    /// SwiftUI view and would render an empty grid anyway.
+    /// **Why dynamic.** C55 polish v3 originally pinned the grid to
+    /// 42 slots "for visual stability" — but that left an empty
+    /// 6th row floating below 5-row months (e.g. April 2026), a
+    /// ~48pt visual gap that the user reported as "огромный
+    /// промежуток". Apple Calendar.app on iPhone is dynamic too;
+    /// the grid height pulses on month swap, animated via
+    /// `CalendarMonthGrid.body`'s `.snappy` modifier. Accepted
+    /// tradeoff in polish v5.3.
+    ///
+    /// Always returns ≥ 28 slots and a multiple of 7 (the count
+    /// is the row total × 7). Returns `[nil] * 28` on a degenerate
+    /// calendar rather than throwing — the caller is a SwiftUI
+    /// view and would render an empty grid anyway.
     public static func gridDays(for month: Date, calendar: Calendar) -> [Date?] {
         guard
             let monthInterval = calendar.dateInterval(of: .month, for: month),
             let dayRange = calendar.range(of: .day, in: .month, for: month)
         else {
-            return Array(repeating: nil, count: gridSlotCount)
+            return Array(repeating: nil, count: 28)
         }
 
         let firstOfMonth = monthInterval.start
@@ -53,12 +65,21 @@ public enum CalendarMonthLayout {
         // on Sunday → 6 leading blanks).
         let leadingBlanks = (monthFirstWeekday - firstWeekday + 7) % 7
 
-        var slots: [Date?] = Array(repeating: nil, count: gridSlotCount)
+        var slots: [Date?] = Array(repeating: nil, count: maxGridSlotCount)
         for offset in 0..<dayRange.count {
             let slotIndex = leadingBlanks + offset
-            guard slotIndex < gridSlotCount else { break }
+            guard slotIndex < maxGridSlotCount else { break }
             slots[slotIndex] = calendar.date(byAdding: .day, value: offset, to: firstOfMonth)
                 .map { calendar.startOfDay(for: $0) }
+        }
+
+        // Trim trailing whole-week-of-`nil`s. Loop guards on
+        // `> 7` so we never collapse below a single visible row,
+        // which would render as "no calendar" and confuse users.
+        // In practice the minimum is 28 (4 rows): only February
+        // non-leap years aligned with `firstWeekday` reach it.
+        while slots.count > 7, slots.suffix(7).allSatisfy({ $0 == nil }) {
+            slots.removeLast(7)
         }
         return slots
     }
@@ -233,8 +254,14 @@ struct CalendarMonthGrid: View {
         let todayStart = calendar.startOfDay(for: now)
         let daysData = viewModel.daysData
 
+        // Iterate over `slots.indices` (not the constant `42`) so
+        // the grid renders only the rows the month actually needs
+        // — 28 / 35 / 42 cells for 4 / 5 / 6 rows respectively
+        // (polish v5.3). Empty trailing slots within a partially-
+        // filled row still render as `Color.clear` placeholders to
+        // keep weekday columns aligned.
         return LazyVGrid(columns: Self.columns, spacing: AppSpacing.xs) {
-            ForEach(0..<CalendarMonthLayout.gridSlotCount, id: \.self) { idx in
+            ForEach(slots.indices, id: \.self) { idx in
                 if let date = slots[idx] {
                     CalendarDayCell(
                         date: date,
