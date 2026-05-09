@@ -122,12 +122,13 @@ struct CalendarTabView: View {
     @ViewBuilder
     private var daySection: some View {
         if let day = viewModel.selectedDay {
-            // C55 polish v5.3: restored `AppSpacing.xs` (4pt). v5.2
-            // shrank this to 0 because I misread "5-я строка" in
-            // the smoke note as the 5th *list* row; the user meant
-            // the 5th *grid* row, where the actual gap was the
-            // empty 6th calendar row (fixed in `gridDays`).
-            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            // C55 polish v5.4: bumped `xs` (4pt) → `sm` (8pt). 4pt
+            // visually merged the dayHeader baseline with the first
+            // record's text; 8pt restores a clear breathing line
+            // between the date title and the list while still
+            // staying tight relative to the inset-card chrome
+            // beneath.
+            VStack(alignment: .leading, spacing: AppSpacing.sm) {
                 dayHeader(date: day)
                 dayBody(date: day)
             }
