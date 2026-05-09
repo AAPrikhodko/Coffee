@@ -102,6 +102,10 @@ public struct RootView: View {
                     preferences: container.chartsPreferences,
                     baseCurrencyCode: profile.baseCurrencyCode
                 ),
+                calendarViewModel: CalendarTabViewModel(
+                    registeredAt: profile.createdAt,
+                    recordRepository: container.recordRepository
+                ),
                 user: user,
                 profile: profile,
                 addRecordServices: HomeAddRecordServices(

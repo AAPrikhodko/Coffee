@@ -49,7 +49,12 @@ public final class CalendarTabViewModel {
     // MARK: - Dependencies (immutable)
 
     private let recordRepository: any RecordRepository
-    private let registeredAt: Date
+    /// Earliest selectable / displayable instant for this user.
+    /// Exposed (rather than kept private) so the `UICalendarView`
+    /// bridge in `CalendarMonthGridView` can size its
+    /// `availableDateRange` without touching the VM's internals
+    /// via reflection.
+    public let registeredAt: Date
     /// Calendar used for **all** date arithmetic in the tab — month
     /// boundaries, day buckets, navigation bounds. Held here so
     /// `daysData` and the UI layer share one authority and never

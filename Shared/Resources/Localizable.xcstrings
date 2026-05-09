@@ -2541,6 +2541,23 @@
         }
       }
     },
+    "calendar.dayDetail.noRecords" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No records this day"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет записей за этот день"
+          }
+        }
+      }
+    },
     "calendar.placeholder.title" : {
       "extractionState" : "manual",
       "localizations" : {

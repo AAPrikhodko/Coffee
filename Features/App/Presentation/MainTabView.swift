@@ -21,6 +21,7 @@ struct MainTabView: View {
 
     let homeViewModel: HomeViewModel
     let chartsViewModel: ChartsViewModel
+    let calendarViewModel: CalendarTabViewModel
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
@@ -32,6 +33,7 @@ struct MainTabView: View {
     init(
         homeViewModel: HomeViewModel,
         chartsViewModel: ChartsViewModel,
+        calendarViewModel: CalendarTabViewModel,
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
@@ -40,6 +42,7 @@ struct MainTabView: View {
     ) {
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
+        self.calendarViewModel = calendarViewModel
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
@@ -70,16 +73,11 @@ struct MainTabView: View {
                 }
                 .tag(Tab.charts)
 
-            ComingSoonPlaceholderView(
-                navigationTitleKey: "tab.calendar.title",
-                titleKey: "calendar.placeholder.title",
-                descriptionKey: "calendar.placeholder.description",
-                icon: .tabCalendar
-            )
-            .tabItem {
-                Label("tab.calendar.title", app: .tabCalendar)
-            }
-            .tag(Tab.calendar)
+            CalendarTabView(viewModel: calendarViewModel)
+                .tabItem {
+                    Label("tab.calendar.title", app: .tabCalendar)
+                }
+                .tag(Tab.calendar)
 
             ComingSoonPlaceholderView(
                 navigationTitleKey: "tab.geoMap.title",
