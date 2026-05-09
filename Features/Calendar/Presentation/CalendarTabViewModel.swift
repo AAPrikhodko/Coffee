@@ -48,7 +48,9 @@ public final class CalendarTabViewModel {
 
     // MARK: - Dependencies (immutable)
 
+    private let userID: String
     private let recordRepository: any RecordRepository
+    private let userDrinkTypeRepository: any UserDrinkTypeRepository
     /// Earliest selectable / displayable instant for this user.
     /// Exposed (rather than kept private) so the `UICalendarView`
     /// bridge in `CalendarMonthGridView` can size its
@@ -68,6 +70,13 @@ public final class CalendarTabViewModel {
     /// (no guarantee of order — derived projections sort
     /// themselves where it matters).
     public private(set) var records: [Record] = []
+
+    /// Live snapshot of the user's custom drink types. Drives the
+    /// emoji glyph + display name used by `ChartsRecordRow` for
+    /// records that reference a `userDefined` drink. Updated by an
+    /// independent `observe(userID:)` loop so the day-detail list
+    /// reflects renames / additions immediately.
+    public private(set) var customDrinkTypes: [UserDrinkType] = []
 
     /// Currently displayed month, **normalised to the first
     /// instant of that month** in `calendar`. Mutated only via
@@ -94,21 +103,30 @@ public final class CalendarTabViewModel {
     // MARK: - Init
 
     /// - Parameters:
+    ///   - userID: Authenticated user. Scopes the custom drink
+    ///     types observer.
     ///   - registeredAt: User's account creation date — the floor
     ///     for backwards navigation. Comes from
     ///     `UserProfile.createdAt`.
     ///   - recordRepository: Source of truth for records.
+    ///   - userDrinkTypeRepository: Live source for the user's
+    ///     custom drink types; used by `ChartsRecordRow` (C55) to
+    ///     render emoji + display name for `userDefined` drinks.
     ///   - clock: Test seam.
     ///   - calendar: Test seam — controls `firstWeekday`, time
     ///     zone, and DST behaviour for every derived projection.
     public init(
+        userID: String,
         registeredAt: Date,
         recordRepository: any RecordRepository,
+        userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current
     ) {
+        self.userID = userID
         self.registeredAt = registeredAt
         self.recordRepository = recordRepository
+        self.userDrinkTypeRepository = userDrinkTypeRepository
         self.clock = clock
         self.calendar = calendar
 
@@ -134,12 +152,29 @@ public final class CalendarTabViewModel {
         guard !hasStarted else { return }
         hasStarted = true
 
+        // Observe records and custom drink types in parallel. Same
+        // pattern as `ChartsViewModel.start()` — both streams live
+        // for the lifetime of the tab; `await` on the structured
+        // group keeps them alive until the parent task is cancelled
+        // (tab destruction / sign-out).
+        async let recordsLoop: Void = observeRecords()
+        async let drinkTypesLoop: Void = observeCustomDrinkTypes()
+        _ = await (recordsLoop, drinkTypesLoop)
+    }
+
+    private func observeRecords() async {
         for await snapshot in recordRepository.observeAll() {
             records = snapshot
             // Flip `isLoading` only on the first emission. Live
             // refreshes after the initial load aren't "loading"
             // and shouldn't re-show the skeleton.
             if isLoading { isLoading = false }
+        }
+    }
+
+    private func observeCustomDrinkTypes() async {
+        for await snapshot in userDrinkTypeRepository.observe(userID: userID) {
+            customDrinkTypes = snapshot
         }
     }
 

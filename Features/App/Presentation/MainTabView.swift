@@ -28,6 +28,15 @@ struct MainTabView: View {
     /// Threaded into `ChartsView` so `RecordsSheet`'s export menu
     /// can lock the PDF row for Free users (C51d).
     let entitlementsService: any EntitlementsService
+    /// System catalog. Threaded into `CalendarTabView` (C55) so
+    /// `ChartsRecordRow` in the day-detail list can resolve drink
+    /// type names + SF Symbols.
+    let appCatalogs: AppCatalogs
+    /// C55: factory for the AddRecord sheet that the Calendar tab
+    /// presents on "Add coffee" tap. Built in `RootView` so it can
+    /// capture `homeViewModel.makeAddRecordViewModel(...)` together
+    /// with the shared `services` bundle.
+    let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel
     let onSignOut: () -> Void
 
     init(
@@ -38,6 +47,8 @@ struct MainTabView: View {
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
         entitlementsService: any EntitlementsService,
+        appCatalogs: AppCatalogs,
+        makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void
     ) {
         self.homeViewModel = homeViewModel
@@ -47,6 +58,8 @@ struct MainTabView: View {
         self.profile = profile
         self.addRecordServices = addRecordServices
         self.entitlementsService = entitlementsService
+        self.appCatalogs = appCatalogs
+        self.makeCalendarAddRecord = makeCalendarAddRecord
         self.onSignOut = onSignOut
     }
 
@@ -73,11 +86,15 @@ struct MainTabView: View {
                 }
                 .tag(Tab.charts)
 
-            CalendarTabView(viewModel: calendarViewModel)
-                .tabItem {
-                    Label("tab.calendar.title", app: .tabCalendar)
-                }
-                .tag(Tab.calendar)
+            CalendarTabView(
+                viewModel: calendarViewModel,
+                appCatalogs: appCatalogs,
+                makeAddRecordViewModel: makeCalendarAddRecord
+            )
+            .tabItem {
+                Label("tab.calendar.title", app: .tabCalendar)
+            }
+            .tag(Tab.calendar)
 
             ComingSoonPlaceholderView(
                 navigationTitleKey: "tab.geoMap.title",

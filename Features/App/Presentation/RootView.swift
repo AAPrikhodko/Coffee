@@ -79,52 +79,94 @@ public struct RootView: View {
             .transition(.opacity)
 
         case .main(let user, let profile):
-            MainTabView(
-                homeViewModel: HomeViewModel(
-                    userID: user.id,
-                    registeredAt: profile.createdAt,
-                    recordRepository: container.recordRepository,
-                    fxService: container.fxService,
-                    appCatalogs: container.appCatalogs,
-                    baseCurrencyCode: profile.baseCurrencyCode,
-                    userDrinkTypeRepository: container.userDrinkTypeRepository,
-                    userDrinkSizeRepository: container.userDrinkSizeRepository,
-                    userPlaceTypeRepository: container.userPlaceTypeRepository
-                ),
-                chartsViewModel: ChartsViewModel(
-                    userID: user.id,
-                    registeredAt: profile.createdAt,
-                    recordRepository: container.recordRepository,
-                    userDrinkSizeRepository: container.userDrinkSizeRepository,
-                    userDrinkTypeRepository: container.userDrinkTypeRepository,
-                    fxService: container.fxService,
-                    appCatalogs: container.appCatalogs,
-                    preferences: container.chartsPreferences,
-                    baseCurrencyCode: profile.baseCurrencyCode
-                ),
-                calendarViewModel: CalendarTabViewModel(
-                    registeredAt: profile.createdAt,
-                    recordRepository: container.recordRepository
-                ),
-                user: user,
-                profile: profile,
-                addRecordServices: HomeAddRecordServices(
-                    geocodingService: container.geocodingService,
-                    currentLocationProvider: container.currentLocationProvider,
-                    placeSearchService: container.placeSearchService,
-                    nearbyPOIService: container.nearbyPOIService,
-                    recentPlacesRepository: container.recentPlacesRepository,
-                    fallbackCoordinates: HomeFallbackCoordinates.forCountry(profile.countryCode),
-                    entitlementsService: container.entitlementsService,
-                    photoUploadService: container.photoUploadService
-                ),
-                entitlementsService: container.entitlementsService,
-                onSignOut: {
-                    Task { await router.signOut() }
-                }
-            )
-            .transition(.opacity)
+            mainTab(user: user, profile: profile)
+                .transition(.opacity)
         }
+    }
+
+    // MARK: - Main destination
+
+    /// Builds the post-auth tab container.
+    ///
+    /// Why a function (vs inline in `content`)
+    /// ----------------------------------------
+    ///
+    /// Three view-models + the `HomeAddRecordServices` bundle + the
+    /// `makeCalendarAddRecord` closure all reference each other
+    /// (the closure captures `homeVM` and `services`), so they
+    /// have to be declared as `let`s in the same lexical scope.
+    /// `@ViewBuilder` doesn't accept `let`-then-View bodies — a
+    /// plain method does, and returning a single concrete
+    /// `MainTabView` keeps the `some View` opaque return type
+    /// stable.
+    @MainActor
+    private func mainTab(user: AuthUser, profile: UserProfile) -> some View {
+        let homeVM = HomeViewModel(
+            userID: user.id,
+            registeredAt: profile.createdAt,
+            recordRepository: container.recordRepository,
+            fxService: container.fxService,
+            appCatalogs: container.appCatalogs,
+            baseCurrencyCode: profile.baseCurrencyCode,
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository
+        )
+        let chartsVM = ChartsViewModel(
+            userID: user.id,
+            registeredAt: profile.createdAt,
+            recordRepository: container.recordRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            fxService: container.fxService,
+            appCatalogs: container.appCatalogs,
+            preferences: container.chartsPreferences,
+            baseCurrencyCode: profile.baseCurrencyCode
+        )
+        let calendarVM = CalendarTabViewModel(
+            userID: user.id,
+            registeredAt: profile.createdAt,
+            recordRepository: container.recordRepository,
+            userDrinkTypeRepository: container.userDrinkTypeRepository
+        )
+        let services = HomeAddRecordServices(
+            geocodingService: container.geocodingService,
+            currentLocationProvider: container.currentLocationProvider,
+            placeSearchService: container.placeSearchService,
+            nearbyPOIService: container.nearbyPOIService,
+            recentPlacesRepository: container.recentPlacesRepository,
+            fallbackCoordinates: HomeFallbackCoordinates.forCountry(profile.countryCode),
+            entitlementsService: container.entitlementsService,
+            photoUploadService: container.photoUploadService
+        )
+        // C55: Calendar's "Add coffee" CTA. We hand `CalendarTabView`
+        // a closure rather than the raw factory + services so the
+        // call site (`AddRecordView` sheet) can stay one-arg short
+        // and we don't widen the view's surface with three more
+        // dependencies.
+        let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel = { date in
+            var draft = AddRecordDraft()
+            draft.date = date
+            return homeVM.makeAddRecordViewModel(
+                services: services,
+                initialDraft: draft,
+                onSubmitted: nil
+            )
+        }
+        return MainTabView(
+            homeViewModel: homeVM,
+            chartsViewModel: chartsVM,
+            calendarViewModel: calendarVM,
+            user: user,
+            profile: profile,
+            addRecordServices: services,
+            entitlementsService: container.entitlementsService,
+            appCatalogs: container.appCatalogs,
+            makeCalendarAddRecord: makeCalendarAddRecord,
+            onSignOut: {
+                Task { await router.signOut() }
+            }
+        )
     }
 
     // MARK: - Helpers

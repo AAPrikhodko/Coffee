@@ -340,6 +340,7 @@ public final class HomeViewModel {
     /// "+ New record".
     public func makeAddRecordViewModel(
         services: HomeAddRecordServices,
+        initialDraft: AddRecordDraft = .init(),
         onSubmitted: (@MainActor (Record) -> Void)? = nil
     ) -> AddRecordViewModel {
         AddRecordViewModel(
@@ -359,6 +360,7 @@ public final class HomeViewModel {
             nearbyPOIService: services.nearbyPOIService,
             recentPlacesRepository: services.recentPlacesRepository,
             fallbackCoordinates: services.fallbackCoordinates,
+            initialDraft: initialDraft,
             onSubmitted: onSubmitted,
             clock: clock
         )

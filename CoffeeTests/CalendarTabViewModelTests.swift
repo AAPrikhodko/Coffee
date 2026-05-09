@@ -30,6 +30,7 @@ final class CalendarTabViewModelTests: XCTestCase {
     ) -> (vm: CalendarTabViewModel, repo: RecordRepositoryMock) {
         let repo = RecordRepositoryMock(seed: records, clock: { now })
         let vm = CalendarTabViewModel(
+            userID: "u1",
             registeredAt: registeredAt,
             recordRepository: repo,
             clock: { now },
