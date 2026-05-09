@@ -133,6 +133,11 @@ struct CalendarMonthGrid: View {
                 }
             )
             .presentationDetents([.medium])
+            // C55 polish v4 P4: solid cream background instead of
+            // the default `.regularMaterial`. Material blur looks
+            // cottony on top of our warm cream content; an opaque
+            // background reads cleanly behind the wheel pickers.
+            .presentationBackground(Color.app.background)
         }
         .animation(.snappy(duration: 0.22), value: viewModel.displayedMonth)
         .animation(.snappy(duration: 0.18), value: viewModel.selectedDay)
@@ -514,7 +519,11 @@ struct CalendarMonthYearPickerSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, AppSpacing.lg)
-            .navigationTitle("calendar.monthPicker.title")
+            // C55 polish v4 P6: no navigation title — the two
+            // wheels speak for themselves, and Apple Calendar.app's
+            // own inline year/month picker has no title either. We
+            // keep `.navigationBarTitleDisplayMode(.inline)` only to
+            // pin the toolbar items at compact height.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

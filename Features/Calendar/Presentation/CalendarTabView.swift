@@ -54,14 +54,31 @@ struct CalendarTabView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: AppSpacing.lg) {
+            VStack(spacing: AppSpacing.sm) {
                 grid
                 daySection
             }
             .background(Color.app.background.ignoresSafeArea())
             .navigationTitle("tab.calendar.title")
-            .toolbar(.visible, for: .navigationBar)
-            .overlay(alignment: .bottom) { addCoffeeCTA }
+            // C55 polish v4 P3: inline title (consistency with Home
+            // and Charts). Default `.large` was binding to a
+            // non-existent outer `ScrollView`, which caused
+            // pull-down on the inner List to drag the title and
+            // misalign the static grid above. `.inline` keeps the
+            // title in the navbar where it belongs and removes
+            // every connection to scroll offset.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbarContent }
+            .safeAreaInset(edge: .bottom) {
+                // C55 polish v4 P1: CTA via `.safeAreaInset(.bottom)`
+                // instead of `.overlay(.bottom)`. SwiftUI now treats
+                // the button's height as part of the safe area, so
+                // every child (List, EmptyState, grid) is
+                // automatically pushed up clear of it — no more
+                // hand-rolled `padding(.bottom, 88)` and
+                // `safeAreaInset` workarounds inside `dayBody`.
+                addCoffeeCTA
+            }
             .task { await viewModel.start() }
             .alert(
                 // Reused from C49 — copy is generic ("Delete this
@@ -142,19 +159,22 @@ struct CalendarTabView: View {
         if records.isEmpty {
             // Friendly empty-state — no need for an inline CTA, the
             // sticky "Add coffee" bottom button is already visible
-            // and pre-fills the date the user just tapped.
+            // and pre-fills the date the user just tapped. No
+            // bottom padding here: the parent's `safeAreaInset`
+            // (P1) already accounts for the CTA's footprint.
             EmptyState(
                 "calendar.dayDetail.empty.title",
                 description: "calendar.dayDetail.empty.description",
                 icon: .coffee
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, ctaSafeAreaPadding)
         } else {
             // `List` for two reasons: (a) `.swipeActions` only works
             // inside a `List` / `Form`, and (b) it gives us a free
             // scroll for long days without nesting another scroll
-            // view inside an outer `ScrollView`.
+            // view inside an outer `ScrollView`. SwiftUI extends
+            // its scroll content area into the safe-area inset
+            // automatically, so the last row sits clear of the CTA
+            // without any manual `safeAreaInset` here.
             List {
                 Section {
                     ForEach(records) { record in
@@ -175,21 +195,10 @@ struct CalendarTabView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            // Bottom inset so the sticky CTA never overlaps the
-            // last row when the list is fully scrolled. Matches the
-            // bottom padding the CTA itself uses.
-            .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: ctaSafeAreaPadding)
-            }
         }
     }
 
     // MARK: - Sticky CTA
-
-    /// Distance from the screen-bottom edge where the CTA pill
-    /// renders. Lists / EmptyState push their own bottom padding
-    /// to this value so content never disappears under the button.
-    private var ctaSafeAreaPadding: CGFloat { 88 }
 
     private var addCoffeeCTA: some View {
         AppButton.primary(
@@ -202,6 +211,27 @@ struct CalendarTabView: View {
         .padding(.horizontal, AppSpacing.lg)
         .padding(.bottom, AppSpacing.lg)
         .accessibilityIdentifier("calendar.addCoffee")
+    }
+
+    // MARK: - Toolbar (P5)
+
+    /// "Today" jump button — Apple Calendar.app pattern. Disabled
+    /// when already on (now-month, today) so the affordance dims
+    /// out instead of being a no-op tap.
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                viewModel.goToToday()
+                let generator = UIImpactFeedbackGenerator(style: .light)
+                generator.impactOccurred()
+            } label: {
+                Text("calendar.action.today")
+                    .fontWeight(.semibold)
+            }
+            .disabled(!viewModel.canGoToToday)
+            .accessibilityIdentifier("calendar.today")
+        }
     }
 
     // MARK: - Actions

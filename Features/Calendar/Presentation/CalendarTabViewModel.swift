@@ -222,6 +222,40 @@ public final class CalendarTabViewModel {
         selectedDay = nil
     }
 
+    /// `true` when at least one of (a) the displayed month differs
+    /// from now-month, or (b) today is not currently selected.
+    /// Drives the disabled state of the toolbar "Today" button so
+    /// it dims out when the user is already exactly on today —
+    /// no point in offering an action that wouldn't change state.
+    public var canGoToToday: Bool {
+        let now = clock()
+        let nowMonth = Self.startOfMonth(for: now, calendar: calendar)
+        let todayStart = calendar.startOfDay(for: now)
+        if displayedMonth != nowMonth { return true }
+        if let selected = selectedDay,
+           calendar.isDate(selected, inSameDayAs: todayStart) {
+            return false
+        }
+        return true
+    }
+
+    /// Snaps `displayedMonth` to the now-month and selects today.
+    /// Unlike `selectDay(today)`, this is **not** a toggle — calling
+    /// it always lands on (now-month, today) regardless of prior
+    /// selection. Powers the toolbar "Today" button (C55 polish v4).
+    public func goToToday() {
+        let now = clock()
+        let nowMonth = Self.startOfMonth(for: now, calendar: calendar)
+        let todayStart = calendar.startOfDay(for: now)
+        if displayedMonth != nowMonth {
+            displayedMonth = nowMonth
+        }
+        // Direct assignment, not selectDay() — selectDay would
+        // toggle to nil if today is already the selected day, which
+        // is the exact opposite of what "Today" should mean.
+        selectedDay = todayStart
+    }
+
     /// Jumps to the month containing `month`, clamped to
     /// `[registrationMonth, nowMonth]`. Used by the wheel-picker
     /// sheet (`CalendarMonthYearPickerSheet`, polish v3) for fast

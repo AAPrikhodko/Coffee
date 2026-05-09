@@ -209,6 +209,56 @@ final class CalendarTabViewModelTests: XCTestCase {
         XCTAssertEqual(vm.displayedMonth, before)
     }
 
+    // MARK: - goToToday (C55 polish v4)
+
+    /// Default state: VM opens on now-month with today already
+    /// selected → no work for the Today button to do.
+    func test_canGoToToday_falseOnInitialDefault() {
+        let (vm, _) = makeVM()
+        XCTAssertFalse(vm.canGoToToday)
+    }
+
+    /// User panned away from now-month → Today is the obvious
+    /// shortcut back, button should enable.
+    func test_canGoToToday_trueAfterPanningBack() {
+        let (vm, _) = makeVM()
+        vm.goToPreviousMonth()
+        XCTAssertTrue(vm.canGoToToday)
+    }
+
+    /// Same month, but the user toggled the today selection off →
+    /// Today is still actionable (re-selecting today is a state
+    /// change).
+    func test_canGoToToday_trueWhenTodayDeselectedSameMonth() {
+        let (vm, _) = makeVM()
+        vm.selectDay(nil)
+        XCTAssertTrue(vm.canGoToToday)
+    }
+
+    /// `goToToday` is **not** a toggle. Calling it from the
+    /// already-on-today state is a no-op shape (today stays
+    /// selected), which is the opposite of `selectDay(today)`.
+    func test_goToToday_doesNotToggleSelectionAway() {
+        let (vm, _) = makeVM()
+        // Defensive: today is selected by default.
+        XCTAssertNotNil(vm.selectedDay)
+        vm.goToToday()
+        XCTAssertNotNil(vm.selectedDay, "today must remain selected")
+        XCTAssertTrue(Self.calendar.isDate(vm.selectedDay!, inSameDayAs: Self.now))
+    }
+
+    /// From any other month + any selection (or none),
+    /// `goToToday()` lands on (now-month, today) regardless.
+    func test_goToToday_snapsBothMonthAndSelection() {
+        let (vm, _) = makeVM()
+        vm.goToPreviousMonth()      // away from now-month
+        vm.selectDay(date(2026, 4, 5))  // arbitrary other-day selection
+        vm.goToToday()
+        XCTAssertEqual(vm.displayedMonth, startOfMonth(Self.now))
+        XCTAssertNotNil(vm.selectedDay)
+        XCTAssertTrue(Self.calendar.isDate(vm.selectedDay!, inSameDayAs: Self.now))
+    }
+
     // MARK: - jumpTo
 
     func test_jumpTo_normalisesToMonthStart() {
