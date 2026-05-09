@@ -89,14 +89,14 @@ struct CalendarTabView: View {
     // MARK: - Grid
 
     private var grid: some View {
-        // `UICalendarView` reports its own intrinsic height once it
-        // measures the visible month, but `UIViewRepresentable`
-        // doesn't propagate that to SwiftUI's layout pass — without
-        // a frame hint the grid collapses to ~0pt on first render.
-        // 380pt fits a 6-row month (the longest layout) at default
-        // dynamic-type without scrolling internally.
+        // No fixed `.frame(height:)` — `CalendarMonthGridView`
+        // reports its intrinsic height through `sizeThatFits`, so
+        // the grid auto-sizes to its content (≈280pt for 5-week
+        // months, ≈320pt for 6-week months at default Dynamic
+        // Type) and the day-detail list below gets every spare
+        // point. The 5↔6-week height jump is a known accepted
+        // tradeoff (see C55 polish v1 notes).
         CalendarMonthGridView(viewModel: viewModel)
-            .frame(height: 380)
             .padding(.horizontal, AppSpacing.md)
     }
 

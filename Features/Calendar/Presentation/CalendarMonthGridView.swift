@@ -89,6 +89,37 @@ struct CalendarMonthGridView: UIViewRepresentable {
         return calendarView
     }
 
+    /// Lets `UICalendarView` report its own intrinsic height to
+    /// SwiftUI (C55 polish v1).
+    ///
+    /// Without this hook SwiftUI defaults to "use whatever height
+    /// the parent proposes", so we had to pin `.frame(height: 380)`
+    /// in `CalendarTabView` — which forced UICalendarView to
+    /// **expand** to fill 380pt, producing oversized vertical
+    /// spacing between numerals and decorations (the issue from the
+    /// C55 manual smoke). With `sizeThatFits` returning the
+    /// auto-layout-computed height, the grid sizes itself to the
+    /// minimum it needs — typically ~280pt for a 5-week month and
+    /// ~320pt for a 6-week month at default Dynamic Type. The day-
+    /// detail list below gets that ~60-100pt back.
+    ///
+    /// The 30-40pt height jump on month switch (5↔6 weeks) is the
+    /// same compromise Apple Calendar.app accepts on iPhone — kept
+    /// here intentionally per user feedback in the C55 polish thread.
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        uiView: UICalendarView,
+        context: Context
+    ) -> CGSize? {
+        let width = proposal.width ?? UIScreen.main.bounds.width
+        let fitted = uiView.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        )
+        return CGSize(width: width, height: fitted.height)
+    }
+
     func updateUIView(_ calendarView: UICalendarView, context: Context) {
         let coordinator = context.coordinator
 
@@ -146,23 +177,49 @@ struct CalendarMonthGridView: UIViewRepresentable {
     // MARK: - Static helpers
 
     /// `availableDateRange` for the underlying `UICalendarView`.
-    /// Half-open semantics from the VM (registeredAt-month start to
-    /// now-month start) get expanded to include the entirety of the
-    /// "now" month, so the user can still tap days in the current
-    /// month near month-end (which `>= now` would otherwise exclude).
-    /// `UICalendarView`'s `availableDateRange` clamps by day, not
-    /// hour, so we don't have to pin to "now-the-instant".
+    ///
+    /// Why the upper bound is `.distantFuture` (C55 polish v1)
+    /// -------------------------------------------------------
+    ///
+    /// `availableDateRange` is one knob that gates **two** things at
+    /// once: which months the swipe-between-months / inline picker
+    /// can navigate to, and which days the user can tap. Earlier we
+    /// pinned `end` to end-of-current-month, which gave us future-day
+    /// gating "for free" — but it also forbade swiping into next
+    /// month, which felt limiting (the user wanted to peek ahead at
+    /// future weeks even if no records can land there yet).
+    ///
+    /// We split the two concerns:
+    ///
+    /// - **Navigation:** open through `.distantFuture` so the
+    ///   month-paging gesture and the inline year/month picker can
+    ///   reach any future month. The user usually swipes 1–2 months
+    ///   forward, sees the empty grid, and stops on their own.
+    /// - **Per-day gating:** `Coordinator.dateSelection(_:canSelectDate:)`
+    ///   returns `false` for `date > startOfDay(now)`. UICalendarView
+    ///   then dims those cells automatically — the same visual
+    ///   treatment we get for free on the "before registeredAt" side
+    ///   of the floor.
     static func availableDateRange(for viewModel: CalendarTabViewModel) -> DateInterval {
         let calendar = viewModel.calendar
-        let now = viewModel.now()
         // Floor at start-of-day(registeredAt) so the registration day
         // itself is selectable.
         let start = calendar.startOfDay(for: viewModel.registeredAt)
-        // Ceiling at end-of-month(now) — the native swipe gesture
-        // works at month granularity.
-        let nowMonth = calendar.dateInterval(of: .month, for: now)?.end
-            ?? now.addingTimeInterval(86_400)
-        return DateInterval(start: start, end: nowMonth)
+        return DateInterval(start: start, end: .distantFuture)
+    }
+
+    /// `true` iff `date` is on or before today (in the VM's calendar).
+    /// Drives `Coordinator.dateSelection(_:canSelectDate:)` so the
+    /// future-day dim treatment stays in one place — same predicate
+    /// would be used by any custom decoration logic that needs to
+    /// distinguish "tap-able past" from "preview future".
+    static func isSelectable(date: Date, viewModel: CalendarTabViewModel) -> Bool {
+        let calendar = viewModel.calendar
+        let startOfToday = calendar.startOfDay(for: viewModel.now())
+        // `date` arrives from `Calendar.date(from: dateComponents)`,
+        // which is always start-of-day, so `<=` admits today and
+        // rejects every day strictly after today.
+        return date <= startOfToday
     }
 
     static func dateComponentsForMonth(_ date: Date, calendar: Calendar) -> DateComponents {
@@ -250,6 +307,23 @@ extension CalendarMonthGridView {
                 return
             }
             viewModel.selectDay(date)
+        }
+
+        /// C55 polish v1 — gate future days. `availableDateRange`
+        /// is open through `.distantFuture` (so the user can swipe
+        /// into next month and peek), but every individual day
+        /// strictly after today reports `false` here. UICalendarView
+        /// renders those cells dimmed and ignores taps, exactly
+        /// like the "before registeredAt" floor on the other side.
+        func dateSelection(
+            _ selection: UICalendarSelectionSingleDate,
+            canSelectDate dateComponents: DateComponents?
+        ) -> Bool {
+            guard let dateComponents,
+                  let date = viewModel.calendar.date(from: dateComponents) else {
+                return false
+            }
+            return CalendarMonthGridView.isSelectable(date: date, viewModel: viewModel)
         }
 
         // MARK: Visible-month tracking
