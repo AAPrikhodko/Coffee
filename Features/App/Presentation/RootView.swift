@@ -114,6 +114,7 @@ public struct RootView: View {
                     entitlementsService: container.entitlementsService,
                     photoUploadService: container.photoUploadService
                 ),
+                entitlementsService: container.entitlementsService,
                 onSignOut: {
                     Task { await router.signOut() }
                 }

@@ -1092,6 +1092,107 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertEqual(rows.map(\.id), [unknown.id])
     }
 
+    // MARK: - C51d — pdfReport wiring
+
+    /// `pdfReport(...)` must hand `ChartsPDFReport.build(...)` the
+    /// same record set that `recordsForSheet(...)` would return.
+    /// Otherwise the badge count, the sheet rows, and the PDF
+    /// records section drift apart — exactly the data-mismatch
+    /// the share path is supposed to prevent.
+    func test_pdfReport_recordsMatchSheetWithoutSelection() async {
+        let inside = [
+            record(date: date(2026, 4, 5)),
+            record(date: date(2026, 4, 10)),
+            record(date: date(2026, 4, 20))
+        ]
+        let outside = record(date: date(2026, 3, 5))
+        let (vm, _, _, _, _, _) = makeVM(records: inside + [outside])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        vm.setPeriod(.thisMonth)
+
+        let report = vm.pdfReport(
+            selectedItemID: nil,
+            locale: Locale(identifier: "en_US"),
+            documentTitle: "Coffee Report"
+        )
+        let sheetRows = vm.recordsForSheet(selectedItemID: nil)
+        XCTAssertEqual(report.records.count, sheetRows.count)
+        XCTAssertEqual(report.records.count, 3)
+    }
+
+    /// With a sector selected, the PDF must narrow to the same
+    /// bucket the sheet shows. Identical invariant to
+    /// `recordsForSheet`'s selected-bucket test, but applied to
+    /// the PDF builder.
+    func test_pdfReport_recordsRespectSelection() async {
+        let espressoA = record(drinkTypeID: "espresso", date: date(2026, 4, 5))
+        let espressoB = record(drinkTypeID: "espresso", date: date(2026, 4, 6))
+        let americano = record(drinkTypeID: "americano", date: date(2026, 4, 7))
+        let (vm, _, _, _, _, _) = makeVM(records: [espressoA, espressoB, americano])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        vm.setPeriod(.thisMonth)
+        vm.setMeasure(.cups)
+
+        let report = vm.pdfReport(
+            selectedItemID: "espresso",
+            locale: Locale(identifier: "en_US"),
+            documentTitle: "Coffee Report"
+        )
+        XCTAssertEqual(report.records.count, 2)
+    }
+
+    /// Active filter chips must surface as `activeFilterTexts` so
+    /// the cover page recap reads the same as the on-screen chip
+    /// strip (and the records sheet's recap header).
+    func test_pdfReport_activeFiltersFlowToCover() async {
+        let usEspresso = record(drinkTypeID: "espresso", date: date(2026, 4, 5), country: "US")
+        let ruEspresso = record(drinkTypeID: "espresso", date: date(2026, 4, 6), country: "RU")
+        let (vm, _, _, _, _, _) = makeVM(records: [usEspresso, ruEspresso])
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        vm.setPeriod(.thisMonth)
+        vm.applyFilter(ChartsFilter(kind: .country, value: "US"))
+
+        let report = vm.pdfReport(
+            selectedItemID: nil,
+            locale: Locale(identifier: "en_US"),
+            documentTitle: "Coffee Report"
+        )
+        XCTAssertEqual(report.activeFilterTexts.count, 1)
+        // Resolver prepends the flag emoji as `display.leading`.
+        // We check substring rather than exact equality to keep the
+        // test resilient to flag-rendering tweaks.
+        XCTAssertTrue(
+            report.activeFilterTexts.first?.contains("United States") == true,
+            "expected US filter to surface; got \(report.activeFilterTexts)"
+        )
+    }
+
+    /// `documentTitle` should pass straight through — the VM is
+    /// not allowed to override what the call-site supplies.
+    func test_pdfReport_documentTitlePassesThrough() async {
+        let (vm, _, _, _, _, _) = makeVM(records: [record(date: date(2026, 4, 5))])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        vm.setPeriod(.thisMonth)
+
+        let report = vm.pdfReport(
+            selectedItemID: nil,
+            locale: Locale(identifier: "en_US"),
+            documentTitle: "My Custom Title"
+        )
+        XCTAssertEqual(report.documentTitle, "My Custom Title")
+    }
+
     /// `deleteRecord` removes the row from the live snapshot. The
     /// `observeAll()` stream re-emits, `recompute()` fires, and
     /// the next `recordsForSheet` call returns the smaller set.

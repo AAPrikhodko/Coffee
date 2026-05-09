@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import SwiftUI
+import UIKit
 
 /// Drives the Charts tab.
 ///
@@ -384,6 +386,101 @@ public final class ChartsViewModel {
             activeFilters: activeFilters,
             selection: selection
         )
+    }
+
+    // MARK: - PDF report (C51d)
+
+    /// Builds a render-ready `ChartsPDFReport` for the **same slice**
+    /// the records sheet is showing — same `period × activeFilters
+    /// × selectedItemID` as `recordsForSheet(...)`. Threading the
+    /// data through the pure-core `ChartsPDFReport.build(...)` keeps
+    /// the renderer (`ChartsPDFRenderer`) decoupled from the live
+    /// view-model graph.
+    ///
+    /// `documentTitle` and `locale` are caller-supplied so the call
+    /// site (a SwiftUI view) can pin them to `String(localized:)` /
+    /// `Locale.current` at the point of the share tap, rather than
+    /// us reading process-wide state from inside the VM.
+    ///
+    /// `groupItemDisplayName` is wired from `filterDisplayResolver`
+    /// — the same closure the recap header uses, so the breakdown
+    /// table in the PDF reads identically to the on-screen filter
+    /// chips and donut tooltips.
+    public func pdfReport(
+        selectedItemID: String?,
+        locale: Locale,
+        documentTitle: String
+    ) -> ChartsPDFReport {
+        let resolver = filterDisplayResolver
+        let activeFilterTexts: [String] = activeFilters.map { filter in
+            let display = resolver.display(filter)
+            if let leading = display.leading, !leading.isEmpty {
+                return "\(leading) \(display.title)"
+            }
+            return display.title
+        }
+        let displayNameForGroupItem: (ChartsGroupItem) -> String = { item in
+            // Mirror the recap-header resolution path: nil
+            // `filterValue` → "Other" bucket; otherwise hand off
+            // to the display resolver under the right `Kind`.
+            guard let filterValue = item.filterValue else {
+                return String(localized: "charts.donut.selected.unknown", locale: locale)
+            }
+            let kind: ChartsFilter.Kind
+            switch self.stats.groupBy {
+            case .drinkType: kind = .drinkType
+            case .country:   kind = .country
+            case .city:      kind = .city
+            }
+            let display = resolver.display(ChartsFilter(kind: kind, value: filterValue))
+            if let leading = display.leading, !leading.isEmpty {
+                return "\(leading) \(display.title)"
+            }
+            return display.title
+        }
+        return ChartsPDFReport.build(
+            records: recordsForSheet(selectedItemID: selectedItemID),
+            stats: stats,
+            previousStats: previousStats,
+            activeFilterTexts: activeFilterTexts,
+            period: period,
+            registeredAt: registeredAt,
+            now: clock(),
+            catalogs: appCatalogs,
+            customDrinkTypes: customDrinkTypes,
+            customDrinkSizes: customDrinkSizes,
+            calendar: calendar,
+            locale: locale,
+            documentTitle: documentTitle,
+            groupItemDisplayName: displayNameForGroupItem
+        )
+    }
+
+    /// Snapshot of the current donut chart for embedding into the
+    /// PDF cover page. Pure-presentation: builds the same SwiftUI
+    /// view the hero card renders, hands it to `ImageRenderer`, and
+    /// returns a 3×-scale `UIImage` (so the 240pt PDF cell stays
+    /// crisp on Retina print previews).
+    ///
+    /// Returns `nil` when there's nothing to draw — an empty slice,
+    /// or `ImageRenderer` fails to materialise (rare; usually a
+    /// missing window scene). The renderer treats that the same as
+    /// "skip the donut section", so a nil here just compresses the
+    /// cover page; it never blocks the export.
+    @MainActor
+    public func donutSnapshotForPDF() -> UIImage? {
+        guard !stats.items.isEmpty else { return nil }
+        let donut = ChartsDonutChart(
+            items: stats.items,
+            selectedItemID: nil,
+            onSelectionChange: { _ in },
+            centerIconName: nil
+        )
+        .frame(width: 360, height: 360)
+        let renderer = ImageRenderer(content: donut)
+        renderer.scale = 3
+        renderer.proposedSize = .init(width: 360, height: 360)
+        return renderer.uiImage
     }
 
     /// Deletes a record. Idempotent — `RecordRepository.delete(id:)`

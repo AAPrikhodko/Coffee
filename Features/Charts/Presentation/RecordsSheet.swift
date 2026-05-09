@@ -46,6 +46,12 @@ struct RecordsSheet: View {
 
     let locale: Locale
 
+    /// Entitlements gate (C51d). PDF export is Premium-only — the
+    /// menu shows a `lock.fill` icon next to "Export as PDF" when
+    /// `canExportPDF()` is blocked, and a tap routes to
+    /// `PaywallSheet` instead of running the export.
+    let entitlementsService: any EntitlementsService
+
     @Environment(\.dismiss) private var dismiss
 
     /// Pending deletion candidate. Set when the user swipes a row
@@ -68,18 +74,27 @@ struct RecordsSheet: View {
     /// flash on its way out.
     @State private var isShareSheetPresented: Bool = false
 
-    /// Surfaced when CSV write to `tmp/` fails (disk full,
+    /// Surfaced when CSV / PDF write to `tmp/` fails (disk full,
     /// sandbox issue). Rare, but better than silently swallowing
     /// the error and giving the user a no-op tap.
     @State private var exportErrorMessage: String?
 
+    /// Drives presentation of `PaywallSheet` when a Free user taps
+    /// "Export as PDF". `nil` = paywall hidden; non-nil = the
+    /// `BlockReason` that triggered it (today only
+    /// `.pdfExportRequiresPremium`, but typed as the enum so we
+    /// can route future Premium gates here without rewiring).
+    @State private var paywallBlock: BlockReason?
+
     init(
         viewModel: ChartsViewModel,
         selectedItemID: String?,
+        entitlementsService: any EntitlementsService,
         locale: Locale = .current
     ) {
         self.viewModel = viewModel
         self.selectedItemID = selectedItemID
+        self.entitlementsService = entitlementsService
         self.locale = locale
     }
 
@@ -90,7 +105,7 @@ struct RecordsSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        shareButton
+                        exportMenu
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
@@ -141,6 +156,17 @@ struct RecordsSheet: View {
             Button("common.ok", role: .cancel) { exportErrorMessage = nil }
         } message: { message in
             Text(verbatim: message)
+        }
+        // Paywall sheet (C51d). Shown when a Free user taps
+        // "Export as PDF". `BlockReason` isn't `Identifiable` so we
+        // route it through a derived `Bool` binding; the body still
+        // captures the most recently assigned `paywallBlock` value.
+        .sheet(isPresented: paywallPresentedBinding) {
+            if let paywallBlock {
+                PaywallSheet(block: paywallBlock) {
+                    self.paywallBlock = nil
+                }
+            }
         }
     }
 
@@ -310,32 +336,69 @@ struct RecordsSheet: View {
         )
     }
 
-    // MARK: - Share / CSV export (C50)
+    // MARK: - Export menu (CSV C50 + PDF C51d)
 
-    /// Toolbar leading: a plain `Button` whose tap-handler builds the
-    /// CSV, writes it to `tmp/`, then presents `UIActivityViewController`
-    /// via `.sheet`.
+    /// Toolbar leading: a `Menu` with two destinations — CSV and PDF.
+    /// CSV is always available (Free tier feature); PDF is gated
+    /// behind `EntitlementsService.canExportPDF()` and gets a
+    /// `lock.fill` icon next to the row when blocked.
+    ///
+    /// **Why a Menu (not two separate icons)?** Two icons in a
+    /// toolbar implies two separate operations of equal weight; in
+    /// practice "share" is one user intent ("get this data out of
+    /// the app") and the format is a sub-decision. Folding both
+    /// formats under a single `square.and.arrow.up` glyph also
+    /// matches how Apple groups CSV / PDF / PNG exports in apps
+    /// like Numbers and Reminders.
     ///
     /// **Why not `ShareLink + Transferable`?** The earlier C50
-    /// implementation used `ShareLink(item: ChartsCSVDocument, preview:)`
-    /// with a `Transferable` conformance. SwiftUI's ShareLink eagerly
-    /// evaluates the Transferable representation when the link appears
-    /// in a toolbar inside a sheet, and that eager evaluation triggered
-    /// an infinite SwiftUI body re-render loop on iOS 26 simulator —
-    /// `EXC_BAD_ACCESS code=2` (stack overflow, hundreds of repeated
-    /// `RecordsSheet.body` / `shareButton.getter` frames in the trace).
-    /// The Button + imperative share-sheet path below side-steps the
-    /// loop entirely: nothing happens until the user actually taps.
+    /// implementation used `ShareLink` with a `Transferable`
+    /// conformance, which eagerly evaluated the representation in
+    /// the toolbar and triggered an infinite SwiftUI body re-render
+    /// loop on iOS 26 simulator (`EXC_BAD_ACCESS code=2`). Both
+    /// menu items below run imperatively from `Button` taps, build
+    /// the document on the spot, and present
+    /// `UIActivityViewController` through `.sheet` — nothing
+    /// happens until the user actually taps.
     ///
-    /// Disabled state: faded glyph (Apple Mail empty-mailbox pattern)
-    /// when the current slice has no records — the affordance stays
-    /// visible so the user understands "share lives here once you
-    /// have data".
-    private var shareButton: some View {
+    /// Disabled state: when there are no records to export, both
+    /// menu items go inactive and the menu glyph fades (Apple Mail
+    /// empty-mailbox pattern) — the affordance stays visible so
+    /// the user understands "share lives here once you have data".
+    private var exportMenu: some View {
         let records = viewModel.recordsForSheet(selectedItemID: selectedItemID)
         let isEnabled = !records.isEmpty
-        return Button {
-            handleShareTap(records: records)
+        let canExportPDF = entitlementsService.canExportPDF()
+        return Menu {
+            Button {
+                handleExportCSV(records: records)
+            } label: {
+                Label("charts.records.export.csv", systemImage: "tablecells")
+            }
+            Button {
+                handleExportPDF(records: records, check: canExportPDF)
+            } label: {
+                if case .blocked = canExportPDF {
+                    // SwiftUI Menu can render two systemImages per
+                    // row out of the box — we put the format glyph
+                    // on the leading edge (consistent with the CSV
+                    // row above) and bake the lock into the title
+                    // text via `\(Image(systemName:))` so it sits
+                    // visually next to the label.
+                    Label {
+                        HStack(spacing: AppSpacing.xs) {
+                            Text("charts.records.export.pdf")
+                            Image(systemName: "lock.fill")
+                                .imageScale(.small)
+                                .foregroundStyle(Color.app.brandPrimary)
+                        }
+                    } icon: {
+                        Image(systemName: "doc.richtext")
+                    }
+                } else {
+                    Label("charts.records.export.pdf", systemImage: "doc.richtext")
+                }
+            }
         } label: {
             Image(systemName: "square.and.arrow.up")
                 .accessibilityLabel(Text("charts.records.export.label"))
@@ -344,18 +407,11 @@ struct RecordsSheet: View {
         .opacity(isEnabled ? 1.0 : 0.4)
     }
 
-    /// Tap-handler for the share button. Synchronously: formats the
-    /// CSV, writes it to a temp file, stashes the URL in `@State`,
-    /// flips the share-sheet presentation flag. All work runs on
-    /// the main actor — CSV bodies in the Free scope are tiny
-    /// (a few KB even for hundreds of records) so blocking the
-    /// main thread for the duration is invisible.
-    ///
-    /// Errors land in `exportErrorMessage`, which drives an alert
-    /// on the sheet itself. The most plausible failure is sandbox
-    /// / disk-full on the simulator — vanishingly rare in practice
-    /// but better surfaced than silently swallowed.
-    private func handleShareTap(records: [Record]) {
+    /// Builds the CSV from the current slice, writes it to `tmp/`,
+    /// and presents the system share sheet. Synchronous on main —
+    /// CSV bodies in the Free scope are a few KB even for hundreds
+    /// of records, blocking the main thread is invisible.
+    private func handleExportCSV(records: [Record]) {
         let document = ChartsCSVDocument(
             csv: ChartsCSVExporter.format(
                 records: records,
@@ -378,11 +434,73 @@ struct RecordsSheet: View {
         }
     }
 
+    /// Builds the PDF — but only if the user is entitled. Free →
+    /// route to `PaywallSheet(.pdfExportRequiresPremium)` instead
+    /// of running the export. Premium → snapshot the donut via
+    /// `ImageRenderer`, build the render-ready
+    /// `ChartsPDFReport`, hand both to `ChartsPDFRenderer`, write
+    /// the PDF bytes to `tmp/`, and present the system share sheet.
+    ///
+    /// PDF rendering is heavier than CSV (donut snapshot +
+    /// per-page text drawing) but still measured in tens of ms for
+    /// a few hundred records — synchronous on main is fine; if
+    /// profiling ever surfaces a stutter we'll move it to a
+    /// background actor (renderer is `nonisolated`, only the
+    /// donut snapshot needs the main actor).
+    @MainActor
+    private func handleExportPDF(records: [Record], check: EntitlementCheck) {
+        if case .blocked(let reason) = check {
+            paywallBlock = reason
+            return
+        }
+        let report = viewModel.pdfReport(
+            selectedItemID: selectedItemID,
+            locale: locale,
+            documentTitle: String(localized: "charts.records.export.pdf.documentTitle", locale: locale)
+        )
+        let donut = viewModel.donutSnapshotForPDF()
+        let pdfData = ChartsPDFRenderer.render(report: report, donutImage: donut)
+        let filename = pdfFilename(now: viewModel.now(), calendar: viewModel.calendar)
+        do {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+            // Best-effort cleanup of a previous export with the
+            // same suggested name (same calendar day → same name).
+            try? FileManager.default.removeItem(at: url)
+            try pdfData.write(to: url, options: .atomic)
+            exportURL = url
+            isShareSheetPresented = true
+        } catch {
+            exportErrorMessage = error.localizedDescription
+        }
+        _ = records // signature parity with CSV; PDF builds via VM
+    }
+
+    /// `coffee-records-{yyyy-MM-dd}.pdf` — same convention as the
+    /// CSV filename so the recipient sees a sibling pair when
+    /// both formats end up in the Files app.
+    private func pdfFilename(now: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return "coffee-records-\(formatter.string(from: now)).pdf"
+    }
+
     private var exportErrorBinding: Binding<Bool> {
         Binding(
             get: { exportErrorMessage != nil },
             set: { isPresented in
                 if !isPresented { exportErrorMessage = nil }
+            }
+        )
+    }
+
+    private var paywallPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { paywallBlock != nil },
+            set: { isPresented in
+                if !isPresented { paywallBlock = nil }
             }
         )
     }

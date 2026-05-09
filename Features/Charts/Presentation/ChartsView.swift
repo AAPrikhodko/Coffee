@@ -21,6 +21,10 @@ struct ChartsView: View {
 
     @Bindable var viewModel: ChartsViewModel
 
+    /// Entitlements gate (C51d). Threaded through to `RecordsSheet`
+    /// so the export menu can lock the PDF row for Free users.
+    let entitlementsService: any EntitlementsService
+
     /// Period sheet (C44) presentation flag. Lives on the view because
     /// it's a pure UI affordance — the view-model has no business
     /// knowing whether a modal is on screen, only what `period` value
@@ -117,7 +121,8 @@ struct ChartsView: View {
             .sheet(isPresented: $isRecordsSheetPresented) {
                 RecordsSheet(
                     viewModel: viewModel,
-                    selectedItemID: selectedItemID
+                    selectedItemID: selectedItemID,
+                    entitlementsService: entitlementsService
                 )
             }
         }

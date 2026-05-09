@@ -24,6 +24,9 @@ struct MainTabView: View {
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
+    /// Threaded into `ChartsView` so `RecordsSheet`'s export menu
+    /// can lock the PDF row for Free users (C51d).
+    let entitlementsService: any EntitlementsService
     let onSignOut: () -> Void
 
     init(
@@ -32,6 +35,7 @@ struct MainTabView: View {
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
+        entitlementsService: any EntitlementsService,
         onSignOut: @escaping () -> Void
     ) {
         self.homeViewModel = homeViewModel
@@ -39,6 +43,7 @@ struct MainTabView: View {
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
+        self.entitlementsService = entitlementsService
         self.onSignOut = onSignOut
     }
 
@@ -56,7 +61,10 @@ struct MainTabView: View {
             }
             .tag(Tab.home)
 
-            ChartsView(viewModel: chartsViewModel)
+            ChartsView(
+                viewModel: chartsViewModel,
+                entitlementsService: entitlementsService
+            )
                 .tabItem {
                     Label("tab.charts.title", app: .tabCharts)
                 }
