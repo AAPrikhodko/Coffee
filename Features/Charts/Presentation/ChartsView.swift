@@ -71,32 +71,63 @@ struct ChartsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(
-                    spacing: AppSpacing.lg,
-                    pinnedViews: [.sectionHeaders]
-                ) {
-                    Section {
-                        scrollBody
-                            .padding(.bottom, AppSpacing.xxl)
-                            .opacity(contentCrossfade)
-                            .onChange(of: viewModel.period) { _, _ in
-                                runPeriodCrossfade()
-                            }
-                    } header: {
-                        stickyHeader
+            // Charts polish v2: scroll-lock pattern matching the
+            // Calendar tab.
+            //
+            // Previously `ChartsView` was one big ScrollView with a
+            // pinned section header (filter chips only). That left
+            // the hero card scrolling away under the user's thumb
+            // mid-analysis, and there was no anchor for "what am I
+            // looking at right now". Calendar already established
+            // the inverse pattern (fixed grid + scrolling list +
+            // sticky CTA); this aligns Charts to the same shape:
+            //
+            //   - inline nav title (`.inline`, no large→small
+            //     animation)
+            //   - sticky top section: chips → switchers → hero
+            //     card → groupBy
+            //   - scroll-lock divider (`AppDivider`) marks where
+            //     the static chrome ends
+            //   - scrollable body: only the items list
+            //   - no bottom CTA — Charts is read-only, the user
+            //     adds records from Home / Calendar
+            //
+            // The cross-fade and pull-to-refresh both move down
+            // onto the items scroll area, so visual feedback fires
+            // exactly where the data refresh happens.
+            VStack(spacing: 0) {
+                stickyChrome
+                AppDivider()
+                ScrollView {
+                    ChartsItemListSection(
+                        items: viewModel.stats.items,
+                        measure: viewModel.stats.measure,
+                        baseCurrencyCode: viewModel.stats.baseCurrencyCode,
+                        groupBy: viewModel.stats.groupBy,
+                        activeFilters: viewModel.activeFilters,
+                        isChainExhausted: viewModel.availableGroupBys.isEmpty,
+                        resolver: viewModel.filterDisplayResolver,
+                        selectedItemID: selectedItemID,
+                        onApplyFilter: viewModel.applyFilter,
+                        onClearFilters: viewModel.clearFilters
+                    )
+                    .padding(.top, AppSpacing.md)
+                    .padding(.bottom, AppSpacing.xxl)
+                    .opacity(contentCrossfade)
+                    .onChange(of: viewModel.period) { _, _ in
+                        runPeriodCrossfade()
                     }
                 }
+                .scrollDismissesKeyboard(.immediately)
+                .refreshable {
+                    await viewModel.refreshFXSnapshot()
+                }
             }
-            .scrollDismissesKeyboard(.immediately)
-            .background(Color.app.backgroundSecondary)
+            .background(Color.app.backgroundSecondary.ignoresSafeArea())
             .navigationTitle("tab.charts.title")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .task {
                 await viewModel.start()
-            }
-            .refreshable {
-                await viewModel.refreshFXSnapshot()
             }
             .alert(
                 "charts.error.fxOffline.title",
@@ -128,62 +159,17 @@ struct ChartsView: View {
         }
     }
 
-    // MARK: - Sticky header
+    // MARK: - Sticky chrome (Charts polish v2)
 
-    /// Always present in C46 — the period chip pins on top so it's
-    /// reachable even after the user scrolls past the chart card.
-    /// The chip is visually distinct (chevron.down trailing) from
-    /// the removable filter chips that follow it.
-    private var stickyHeader: some View {
-        ChartsFilterChipsRow(
-            periodPresentation: viewModel.periodChipPresentation,
-            filters: viewModel.activeFilters,
-            resolver: viewModel.filterDisplayResolver,
-            onTapPeriod: { isPeriodSheetPresented = true },
-            onRemove: viewModel.removeFilter
-        )
-        .padding(.vertical, AppSpacing.sm)
-        .background(.bar)
-        .overlay(alignment: .bottom) {
-            AppDivider()
-        }
-    }
-
-    // MARK: - Scroll content
-
-    @ViewBuilder
-    private var scrollBody: some View {
-        VStack(spacing: AppSpacing.lg) {
-            // D5 (polish v2.2): measure switcher moves **above** the
-            // hero card. Reading order top-to-bottom now matches
-            // user intent — pick what to look at first, then see
-            // the number. Apple Stocks / Health follow the same
-            // pattern (segment header, then chart).
-            //
-            // **C47:** chart-type switcher (Pie / Bar) sits in the
-            // same row to the right of the measure switcher.
-            // Two configuration axes share one row, separated by a
-            // fixed flexible gap — Apple Wallet Statements does
-            // the same with Filter / Sort. Both are `.iconOnly`
-            // segmented controls; on small phones SwiftUI shrinks
-            // them gracefully without spilling a row.
-            HStack(spacing: AppSpacing.md) {
-                ChartsMeasureSwitcher(
-                    measure: Binding(
-                        get: { viewModel.measure },
-                        set: { viewModel.setMeasure($0) }
-                    )
-                )
-                ChartsChartTypeSwitcher(
-                    chartType: Binding(
-                        get: { viewModel.chartType },
-                        set: { viewModel.setChartType($0) }
-                    )
-                )
-                .frame(maxWidth: 96)
-            }
-            .padding(.horizontal, AppSpacing.lg)
-
+    /// Everything above the items list. Stays fixed at the top of
+    /// the tab while the items list scrolls beneath it. Reading
+    /// order top → bottom: filter chips → measure / chart type
+    /// switchers → hero card (donut / bar carousel) → groupBy
+    /// pill + counter.
+    private var stickyChrome: some View {
+        VStack(spacing: AppSpacing.md) {
+            chipsRow
+            switchersRow
             ChartsHeroCard(
                 stats: viewModel.stats,
                 previousStats: viewModel.previousStats,
@@ -198,50 +184,81 @@ struct ChartsView: View {
                 onCommitPeriod: { viewModel.setPeriod($0) },
                 onTapRecordsBadge: { isRecordsSheetPresented = true }
             )
-
-            // D8 (polish v2.2): GroupBy pill stays on the left, with
-            // a `Spacer` and a tertiary counter on the right ("8
-            // видов кофе" / "8 coffee types"). The counter answers
-            // "how many groups am I looking at?" without claiming
-            // the same prominence as the picker.
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
-                ChartsGroupBySelector(
-                    groupBy: viewModel.groupBy,
-                    availableGroupBys: viewModel.availableGroupBys,
-                    onSelect: { _ = viewModel.setGroupBy($0) }
-                )
-                Spacer(minLength: AppSpacing.xs)
-                if !viewModel.stats.items.isEmpty {
-                    Text(groupCounterKey(
-                        groupBy: viewModel.groupBy,
-                        count: viewModel.stats.items.count
-                    ))
-                        .font(.app.footnote)
-                        .foregroundStyle(Color.app.textTertiary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .accessibilityLabel(Text(groupCounterKey(
-                            groupBy: viewModel.groupBy,
-                            count: viewModel.stats.items.count
-                        )))
-                }
-            }
-            .padding(.horizontal, AppSpacing.lg)
-
-            ChartsItemListSection(
-                items: viewModel.stats.items,
-                measure: viewModel.stats.measure,
-                baseCurrencyCode: viewModel.stats.baseCurrencyCode,
-                groupBy: viewModel.stats.groupBy,
-                activeFilters: viewModel.activeFilters,
-                isChainExhausted: viewModel.availableGroupBys.isEmpty,
-                resolver: viewModel.filterDisplayResolver,
-                selectedItemID: selectedItemID,
-                onApplyFilter: viewModel.applyFilter,
-                onClearFilters: viewModel.clearFilters
-            )
+            groupByRow
         }
         .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.md)
+        .background(Color.app.backgroundSecondary)
+    }
+
+    /// Filter chips strip (period chip + removable filter chips).
+    /// The period chip is visually distinct (chevron.down trailing)
+    /// from the removable filter chips so the user can tell apart
+    /// "open period sheet" from "remove this filter".
+    private var chipsRow: some View {
+        ChartsFilterChipsRow(
+            periodPresentation: viewModel.periodChipPresentation,
+            filters: viewModel.activeFilters,
+            resolver: viewModel.filterDisplayResolver,
+            onTapPeriod: { isPeriodSheetPresented = true },
+            onRemove: viewModel.removeFilter
+        )
+    }
+
+    /// D5 + C47 (polish v2.2 / C47 thread): measure switcher on
+    /// the left, chart type switcher on the right of the same
+    /// row. Two configuration axes share one row so the user
+    /// sees both controls without paging between sheets — Apple
+    /// Wallet Statements uses this Filter / Sort row pattern.
+    /// Both are `.iconOnly` segmented controls; SwiftUI shrinks
+    /// them gracefully on small phones without spilling.
+    private var switchersRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            ChartsMeasureSwitcher(
+                measure: Binding(
+                    get: { viewModel.measure },
+                    set: { viewModel.setMeasure($0) }
+                )
+            )
+            ChartsChartTypeSwitcher(
+                chartType: Binding(
+                    get: { viewModel.chartType },
+                    set: { viewModel.setChartType($0) }
+                )
+            )
+            .frame(maxWidth: 96)
+        }
+        .padding(.horizontal, AppSpacing.lg)
+    }
+
+    /// D8 (polish v2.2): GroupBy pill on the left, tertiary
+    /// counter on the right ("8 видов кофе" / "8 coffee types").
+    /// The counter answers "how many groups am I looking at?"
+    /// without claiming the same prominence as the picker.
+    private var groupByRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+            ChartsGroupBySelector(
+                groupBy: viewModel.groupBy,
+                availableGroupBys: viewModel.availableGroupBys,
+                onSelect: { _ = viewModel.setGroupBy($0) }
+            )
+            Spacer(minLength: AppSpacing.xs)
+            if !viewModel.stats.items.isEmpty {
+                Text(groupCounterKey(
+                    groupBy: viewModel.groupBy,
+                    count: viewModel.stats.items.count
+                ))
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .accessibilityLabel(Text(groupCounterKey(
+                        groupBy: viewModel.groupBy,
+                        count: viewModel.stats.items.count
+                    )))
+            }
+        }
+        .padding(.horizontal, AppSpacing.lg)
     }
 
     // MARK: - Carousel neighbour wiring (C48 polish v1)
