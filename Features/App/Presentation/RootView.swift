@@ -129,6 +129,12 @@ public struct RootView: View {
             recordRepository: container.recordRepository,
             userDrinkTypeRepository: container.userDrinkTypeRepository
         )
+        let geoMapVM = GeoMapTabViewModel(
+            userID: user.id,
+            registeredAt: profile.createdAt,
+            recordRepository: container.recordRepository,
+            userDrinkTypeRepository: container.userDrinkTypeRepository
+        )
         let services = HomeAddRecordServices(
             geocodingService: container.geocodingService,
             currentLocationProvider: container.currentLocationProvider,
@@ -157,6 +163,7 @@ public struct RootView: View {
             homeViewModel: homeVM,
             chartsViewModel: chartsVM,
             calendarViewModel: calendarVM,
+            geoMapViewModel: geoMapVM,
             user: user,
             profile: profile,
             addRecordServices: services,

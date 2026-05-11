@@ -2,11 +2,9 @@ import SwiftUI
 
 /// Top-level tab container for the authenticated app.
 ///
-/// The four planned destinations (Home, Charts, Calendar, GeoMap) are
-/// seated from Phase 4 kickoff, even though only Home has shipped UI
-/// at this point. Charts / Calendar / GeoMap render
-/// `ComingSoonPlaceholderView`s; the moment a phase replaces a
-/// placeholder with its real view, no other code needs to change.
+/// All four destinations (Home, Charts, Calendar, GeoMap) ship a
+/// real view as of C59. The constructor surface stays narrow —
+/// the view models are built in `RootView` and threaded in here.
 ///
 /// The view models for Home and the AddRecord services are created
 /// in `RootView` and passed in here, so we don't widen
@@ -22,6 +20,10 @@ struct MainTabView: View {
     let homeViewModel: HomeViewModel
     let chartsViewModel: ChartsViewModel
     let calendarViewModel: CalendarTabViewModel
+    /// C59: GeoMap tab VM. Replaces the `ComingSoonPlaceholderView`
+    /// for the GeoMap tab — Locations mode now ships, Countries +
+    /// Stats land in C61–C64.
+    let geoMapViewModel: GeoMapTabViewModel
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
@@ -43,6 +45,7 @@ struct MainTabView: View {
         homeViewModel: HomeViewModel,
         chartsViewModel: ChartsViewModel,
         calendarViewModel: CalendarTabViewModel,
+        geoMapViewModel: GeoMapTabViewModel,
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
@@ -54,6 +57,7 @@ struct MainTabView: View {
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
         self.calendarViewModel = calendarViewModel
+        self.geoMapViewModel = geoMapViewModel
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
@@ -96,16 +100,11 @@ struct MainTabView: View {
             }
             .tag(Tab.calendar)
 
-            ComingSoonPlaceholderView(
-                navigationTitleKey: "tab.geoMap.title",
-                titleKey: "geoMap.placeholder.title",
-                descriptionKey: "geoMap.placeholder.description",
-                icon: .tabGeoMap
-            )
-            .tabItem {
-                Label("tab.geoMap.title", app: .tabGeoMap)
-            }
-            .tag(Tab.geoMap)
+            GeoMapTabView(viewModel: geoMapViewModel)
+                .tabItem {
+                    Label("tab.geoMap.title", app: .tabGeoMap)
+                }
+                .tag(Tab.geoMap)
         }
         .tint(Color.app.brandPrimary)
     }
