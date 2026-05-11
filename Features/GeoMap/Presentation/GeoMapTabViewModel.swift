@@ -1,0 +1,349 @@
+import Foundation
+import Observation
+
+/// View-model for the GeoMap tab (C58 — Phase 6 Domain → Presentation
+/// bridge between the live records stream and the C59–C65 UI layers).
+///
+/// Responsibilities
+/// ----------------
+///
+/// 1. Observe `RecordRepository.observeAll()` and re-derive the four
+///    pure-core projections (`pins`, `stats`, `countryAggregates`)
+///    on every snapshot. Computed-property reads, not cached
+///    properties — same approach `CalendarTabViewModel.daysData`
+///    takes; SwiftUI only re-evaluates when `records` actually
+///    changes.
+/// 2. Own the **map mode** (`selectedMode: GeoMapMode`) and the
+///    three sheet selections (record / country / stats) so the
+///    GeoMap-tab `body` can drive every navigation surface from
+///    one set of bindings.
+/// 3. Surface `deleteRecord(_:)` for the swipe action shared by the
+///    pin-tap sheet (C60) and the country-tap sheet (C62). Like
+///    `ChartsViewModel` / `CalendarTabViewModel` we do **not**
+///    optimistically pop the row — the live stream re-publishes
+///    once the repo confirms.
+/// 4. Provide `recordsForCountry(_:)` so the country-tap sheet
+///    (C62) has a stable, deterministic newest-first slice without
+///    re-implementing the filter at the view layer.
+///
+/// What this VM intentionally does *not* do
+/// ----------------------------------------
+///
+/// - **No FX / measure / Money conversion.** The StatsOverlay (C63)
+///   and the basic GeoStats sheet (C63) only show counts, cities,
+///   countries — none of those need FX. The full GeoStats sheet
+///   (C64) will pull `FXSnapshot` itself when it ships, identical
+///   to how the Charts hero pulls FX.
+/// - **No camera / region state.** Initial zoom-to-fit and pin-tap
+///   focus are presentation concerns owned by `LocationsMapView`
+///   (C59) and `CountriesMapView` (C61). The VM exposes the data;
+///   the UI layer maps it onto a `MapCameraPosition`.
+/// - **No country-geometry loading.** That's a one-time
+///   `CountryGeometryRepository.loadAll()` call held as `@State`
+///   inside `CountriesMapView` (C61) — VM stays focused on records.
+/// - **No edit-flow.** Phase 6 ships delete-only swipe (D34
+///   call-out → "See record" → swipe), matching the C49 / C55
+///   pattern. The cross-tab edit chain is its own future C-checkpoint
+///   (see "Edit Record (cross-tab)" debt in `phase-status.md`).
+@MainActor
+@Observable
+public final class GeoMapTabViewModel {
+
+    // MARK: - Dependencies (immutable)
+
+    private let userID: String
+    private let recordRepository: any RecordRepository
+    private let userDrinkTypeRepository: any UserDrinkTypeRepository
+    /// Earliest selectable instant for this user. Not used by the
+    /// pure-core aggregates today (they take `now` only) but the UI
+    /// layer needs it for the empty-state copy ("You've been with us
+    /// since {Month Year}") and for guard-railing the pre-filled
+    /// AddRecord flow on the country-tap CTA.
+    public let registeredAt: Date
+    public let calendar: Calendar
+    private let clock: @Sendable () -> Date
+
+    // MARK: - Live state
+
+    /// Live snapshot from `observeAll()`. Order is repository-defined;
+    /// derived projections sort themselves where it matters (e.g.
+    /// `recordsForCountry` returns newest-first).
+    public private(set) var records: [Record] = []
+
+    /// Live snapshot of the user's custom drink types — same source
+    /// `CalendarTabViewModel` reads. Powers callout (C60) /
+    /// country-sheet (C62) drink-type labels for `userDefined` IDs
+    /// without bouncing through `AppCatalogs`. Updated by an
+    /// independent `observe(userID:)` loop so renames land
+    /// immediately.
+    public private(set) var customDrinkTypes: [UserDrinkType] = []
+
+    /// `true` until the first `observeAll()` snapshot arrives. The
+    /// view shows a skeleton / muted map until the first frame so
+    /// the empty-state CTA doesn't blink before populated data.
+    public private(set) var isLoading: Bool = true
+
+    /// Top-level banner state. Mirrors
+    /// `CalendarTabViewModel.topLevelError` / `ChartsViewModel`'s
+    /// pattern. Cleared via `dismissTopLevelError()`.
+    public private(set) var topLevelError: GeoMapError?
+
+    // MARK: - Navigation state (sheet drivers)
+
+    /// Currently displayed map mode (Locations vs Countries). Default
+    /// is `.locations` because pin-on-map is the single-most-recognised
+    /// "where I drank coffee" affordance, even for first-time users
+    /// who haven't visited multiple countries yet.
+    public var selectedMode: GeoMapMode = .locations
+
+    /// `nil` when no record is presented. Setting a non-nil value
+    /// drives the per-record bottom sheet (C60). Identifiable, so
+    /// the view binds via `.sheet(item:)`.
+    public var selectedRecord: Record?
+
+    /// `nil` when no country sheet is open. Set to a wrapper
+    /// `CountrySelection(iso: "FR")` to drive the country-tap sheet
+    /// (C62). The wrapper makes it `Identifiable` for `.sheet(item:)`.
+    public var selectedCountry: CountrySelection?
+
+    /// `true` when the full `GeoStatsSheet` (C64) is presented.
+    /// Driven from the StatsOverlay tap (C63).
+    public var isStatsSheetPresented: Bool = false
+
+    // MARK: - Init
+
+    /// - Parameters:
+    ///   - userID: Authenticated user. Scopes the custom drink types
+    ///     observer.
+    ///   - registeredAt: From `UserProfile.createdAt`. Used by the
+    ///     UI layer (empty-state copy, AddRecord pre-fill bounds).
+    ///   - recordRepository: Source of truth for records.
+    ///   - userDrinkTypeRepository: Live source for custom drink
+    ///     types — needed by callout / sheet labels.
+    ///   - clock: Test seam for `now`-based future-record defence
+    ///     in the pure aggregators.
+    ///   - calendar: Test seam (calendar-day boundaries for
+    ///     `recordsForCountry`).
+    public init(
+        userID: String,
+        registeredAt: Date,
+        recordRepository: any RecordRepository,
+        userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
+        clock: @escaping @Sendable () -> Date = Date.init,
+        calendar: Calendar = .current
+    ) {
+        self.userID = userID
+        self.registeredAt = registeredAt
+        self.recordRepository = recordRepository
+        self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.clock = clock
+        self.calendar = calendar
+    }
+
+    // MARK: - Lifecycle
+
+    private var hasStarted = false
+
+    /// Idempotent entry point. The view calls it from `.task`.
+    /// Subsequent calls are a no-op — re-entering the tab shouldn't
+    /// spawn a second observer.
+    public func start() async {
+        guard !hasStarted else { return }
+        hasStarted = true
+
+        // Same parallel-loops shape as `CalendarTabViewModel.start()`
+        // and `ChartsViewModel.start()` — both streams live for the
+        // tab's lifetime, structured concurrency keeps them tied to
+        // the parent task so tab destruction / sign-out cancels both.
+        async let recordsLoop: Void = observeRecords()
+        async let drinkTypesLoop: Void = observeCustomDrinkTypes()
+        _ = await (recordsLoop, drinkTypesLoop)
+    }
+
+    private func observeRecords() async {
+        for await snapshot in recordRepository.observeAll() {
+            records = snapshot
+            // Flip `isLoading` only on the first emission. Live
+            // refreshes after the initial load aren't "loading" and
+            // shouldn't re-show the skeleton.
+            if isLoading { isLoading = false }
+        }
+    }
+
+    private func observeCustomDrinkTypes() async {
+        for await snapshot in userDrinkTypeRepository.observe(userID: userID) {
+            customDrinkTypes = snapshot
+        }
+    }
+
+    public func dismissTopLevelError() {
+        topLevelError = nil
+    }
+
+    // MARK: - Mode + sheet bindings
+
+    /// Single mutator for the mode pill (D29). Centralising it in a
+    /// method (rather than letting the view bind directly) gives us
+    /// one place to clear sheet state when the mode changes — a
+    /// `selectedCountry` from Countries mode shouldn't survive a
+    /// switch to Locations.
+    public func setMode(_ mode: GeoMapMode) {
+        guard mode != selectedMode else { return }
+        selectedMode = mode
+        // Drop cross-mode sheet state so the user doesn't open
+        // Locations and immediately see a leftover Countries sheet
+        // popping up.
+        selectedCountry = nil
+        selectedRecord = nil
+    }
+
+    /// Presents the per-record sheet for `record` (C60). Pass `nil`
+    /// to dismiss. Centralised so the view doesn't directly poke at
+    /// `selectedRecord`.
+    public func presentRecord(_ record: Record?) {
+        selectedRecord = record
+    }
+
+    /// Presents the country-tap sheet for `iso`. ISO is uppercased
+    /// to mirror the canonical form the polygon renderer keys by;
+    /// passing `"fr"` and `"FR"` resolves to the same sheet.
+    public func presentCountry(iso: String?) {
+        guard let iso = iso?.trimmingCharacters(in: .whitespacesAndNewlines), !iso.isEmpty else {
+            selectedCountry = nil
+            return
+        }
+        selectedCountry = CountrySelection(iso: iso.uppercased())
+    }
+
+    public func presentStatsSheet() {
+        isStatsSheetPresented = true
+    }
+
+    public func dismissStatsSheet() {
+        isStatsSheetPresented = false
+    }
+
+    // MARK: - Derived projections
+
+    /// Pin projection of `records`. Records without coordinates are
+    /// dropped via `GeoMapPin.from(_:)` returning `nil`. Computed
+    /// (not cached) — same reasoning as
+    /// `CalendarTabViewModel.daysData`: re-runs only when `records`
+    /// observably changes, and an O(N) compactMap over a few-thousand
+    /// rows is comfortably under one frame.
+    public var pins: [GeoMapPin] {
+        records.compactMap(GeoMapPin.from)
+    }
+
+    /// Overlay roll-up (C63). Recomputed on every read.
+    public var stats: GeoMapStats {
+        GeoMapStats.compute(records: records, now: clock())
+    }
+
+    /// Per-ISO aggregate dictionary used by the heatmap (C61) and
+    /// the country-tap sheet (C62). Same recompute semantics.
+    public var countryAggregates: [String: GeoMapCountryAggregate] {
+        GeoMapCountryAggregate.compute(records: records, now: clock())
+    }
+
+    // MARK: - Country slice
+
+    /// Newest-first list of records belonging to `iso`. Same
+    /// defensive future-date filter the pure aggregators apply, so
+    /// a dirty repo can't surface impossible rows in the country
+    /// sheet. ISO matching is uppercase-canonical to mirror the
+    /// `Place.init` write-side normalisation.
+    public func recordsForCountry(iso: String) -> [Record] {
+        let target = iso
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        guard !target.isEmpty else { return [] }
+        let now = clock()
+        return records
+            .filter { record in
+                guard record.date <= now else { return false }
+                guard let code = record.place.countryCode?.uppercased(), !code.isEmpty else {
+                    return false
+                }
+                return code == target
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    // MARK: - Mutations
+
+    /// Deletes a record by id. Mirrors the pattern in
+    /// `CalendarTabViewModel.deleteRecord` and `ChartsViewModel`:
+    /// `observeAll()` republishes after the repo confirms, so we do
+    /// NOT optimistically pop the row locally.
+    ///
+    /// Idempotent at the repository level — re-deleting an already-
+    /// deleted id is a no-op (the repository contract).
+    public func deleteRecord(_ record: Record) async {
+        do {
+            try await recordRepository.delete(id: record.id)
+            // Live stream pushes the new snapshot.
+        } catch let error as RecordRepositoryError {
+            topLevelError = GeoMapError(repositoryError: error)
+        } catch {
+            topLevelError = .underlying(String(describing: error))
+        }
+    }
+
+    // MARK: - View helpers
+
+    /// Read-only `now` access for the UI (e.g. "X days since first
+    /// sip" copy in the StatsOverlay). Going through the VM keeps
+    /// tests hermetic — `clock()` is the test seam.
+    public func now() -> Date { clock() }
+}
+
+// MARK: - CountrySelection
+
+/// Identifiable wrapper around an ISO code so the GeoMap view can
+/// drive the country-tap sheet via `.sheet(item:)`. Living next to
+/// the VM keeps the binding contract local.
+public struct CountrySelection: Identifiable, Equatable, Hashable, Sendable {
+    public let iso: String
+    public var id: String { iso }
+
+    public init(iso: String) {
+        self.iso = iso.uppercased()
+    }
+}
+
+// MARK: - GeoMapError
+
+/// User-visible failures the GeoMap screen may render. Lives next to
+/// the VM (mirrors `CalendarError` and `ChartsError`) — separate enum
+/// from those because the tabs surface different copy / banners.
+public enum GeoMapError: Error, Equatable, Sendable {
+
+    /// Repository unreachable on first read with no offline cache.
+    case offline
+
+    /// Backend rejected the read or write (security rules
+    /// regression). Surfaced as its own case so future regressions
+    /// don't silently fall through to `.underlying`.
+    case permissionDenied
+
+    /// Anything else.
+    case underlying(String)
+
+    init(repositoryError: RecordRepositoryError) {
+        switch repositoryError {
+        case .notFound:
+            // Delete on an already-deleted row — see comment in
+            // `deleteRecord(_:)`. We log it as `.underlying` so the
+            // banner copy is generic; a happy-path no-op is the
+            // correct UX response.
+            self = .underlying("notFound on delete")
+        case .permissionDenied:
+            self = .permissionDenied
+        case .offline:
+            self = .offline
+        case .underlying(let underlying):
+            self = .underlying(String(describing: underlying))
+        }
+    }
+}
