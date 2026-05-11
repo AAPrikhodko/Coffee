@@ -1,14 +1,23 @@
 import Foundation
 import MapKit
 
-/// `MKAnnotation` wrapper around a `GeoMapPin`. Keeping the bridging
-/// in its own file (rather than letting `LocationsMapView` carry it
-/// inline) lets the cluster-view subclass talk in `CoffeePinAnnotation`
-/// directly when introspecting members for E1 dominant-drink tinting.
+/// `MKAnnotation` wrapper around a `GeoMapPin` + pre-resolved
+/// callout copy.
 ///
-/// `NSObject` because MapKit's annotation registry is `NSObject`-based
-/// and any non-NSObject conformance would need an opaque wrapper at
-/// every call site.
+/// Why pre-resolved strings (and not late lookup at tap time)
+/// ----------------------------------------------------------
+///
+/// MapKit only renders an annotation's `title` / `subtitle` from the
+/// values it had at `viewFor(annotation:)` registration. Computing
+/// them on-demand inside the delegate would require us to mutate
+/// the annotation post-registration and rebroadcast via KVO, which
+/// MapKit handles inconsistently across platforms. Building the
+/// strings up-front on the VM thread keeps the callout instant on
+/// tap.
+///
+/// `NSObject` because MapKit's annotation registry is `NSObject`-
+/// based and any non-NSObject conformance would need an opaque
+/// wrapper at every call site.
 public final class CoffeePinAnnotation: NSObject, MKAnnotation {
 
     /// Pure-domain payload. Read by the annotation view to render
@@ -29,26 +38,44 @@ public final class CoffeePinAnnotation: NSObject, MKAnnotation {
     /// stream pushes a new snapshot).
     public let coordinate: CLLocationCoordinate2D
 
-    /// Pin title surfaced in the system callout fallback. The full
-    /// custom callout lives in C60 — for C59 v1 (no tap handler
-    /// yet) the system callout never opens, but having the title
-    /// populated keeps VoiceOver labels reasonable from day one.
+    /// Top callout line — resolved drink-type display name (C60).
+    /// `MKAnnotation.title` is a read-only `String?` protocol
+    /// requirement; surfacing it as a stored property is the
+    /// canonical UIKit pattern.
     public let title: String?
 
-    /// Pin subtitle (city / country). Same VoiceOver rationale.
+    /// Bottom callout line — `place.name · city` style. C60.
     public let subtitle: String?
 
-    public init(pin: GeoMapPin) {
-        self.pin = pin
-        self.coordinate = pin.coordinates.clCoordinate
-        if let city = pin.cityName, !city.isEmpty {
-            self.title = city
-        } else if let country = pin.countryCode {
-            self.title = country
-        } else {
-            self.title = nil
-        }
-        self.subtitle = pin.countryCode
+    public init(display: GeoMapPinDisplay) {
+        self.pin = display.pin
+        self.coordinate = display.pin.coordinates.clCoordinate
+        self.title = display.title
+        self.subtitle = display.subtitle
         super.init()
+    }
+}
+
+// MARK: - Refresh fingerprint
+
+extension CoffeePinAnnotation {
+
+    /// Stable signature of the visual state this annotation depends
+    /// on. Coordinator compares it across re-syncs to decide whether
+    /// the existing annotation can be kept (no rebuild) or replaced
+    /// (when the user e.g. renamed a custom drink type and the
+    /// callout title is stale).
+    ///
+    /// Coordinates aren't part of the fingerprint — coordinate
+    /// changes go through their own diff branch (annotations move,
+    /// they don't get rebuilt).
+    public var refreshFingerprint: String {
+        // Compose a small string. Stringly-typed but cheap to
+        // compare; alternative would be a hashable struct, but the
+        // diff loop only needs equality, not order.
+        let titlePart = title ?? ""
+        let subtitlePart = subtitle ?? ""
+        let photoPart = pin.hasPhoto ? "1" : "0"
+        return "\(pin.drinkTypeID)|\(titlePart)|\(subtitlePart)|\(photoPart)"
     }
 }

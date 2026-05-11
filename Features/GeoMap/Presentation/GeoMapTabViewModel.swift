@@ -296,6 +296,22 @@ public final class GeoMapTabViewModel {
     /// sip" copy in the StatsOverlay). Going through the VM keeps
     /// tests hermetic — `clock()` is the test seam.
     public func now() -> Date { clock() }
+
+    /// O(N) lookup by id — primary call site is the pin/cluster
+    /// callout (C60) translating a `GeoMapPin.id` back into the full
+    /// `Record` for the bottom sheet. N is records-count (a few
+    /// thousand max for realistic coffee histories), well under one
+    /// frame; no need for a sidecar index dictionary.
+    public func record(byID id: UUID) -> Record? {
+        records.first { $0.id == id }
+    }
+
+    /// Convenience that combines `record(byID:)` + `presentRecord(_:)`
+    /// — the C60 pin-tap callback fires with a `pin.id`, this is the
+    /// single line the view layer wants to call.
+    public func presentRecord(byID id: UUID) {
+        selectedRecord = record(byID: id)
+    }
 }
 
 // MARK: - CountrySelection

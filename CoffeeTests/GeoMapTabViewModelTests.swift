@@ -328,6 +328,54 @@ final class GeoMapTabViewModelTests: XCTestCase {
         XCTAssertEqual(slice.first?.id, r1.id)
     }
 
+    // MARK: - record(byID:) / presentRecord(byID:)
+
+    func test_recordByID_returnsRecord_whenIDMatches() async {
+        let r1 = record(place: place(cityName: "Paris", countryCode: "FR"))
+        let r2 = record(place: place(cityName: "Lyon", countryCode: "FR"))
+        let (vm, _) = makeVM(records: [r1, r2])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 2 }
+
+        let found = vm.record(byID: r2.id)
+        XCTAssertEqual(found?.id, r2.id)
+    }
+
+    func test_recordByID_returnsNil_whenIDUnknown() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        XCTAssertNil(vm.record(byID: UUID()))
+    }
+
+    func test_presentRecordByID_setsSelectedRecord_whenFound() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id)
+        XCTAssertEqual(vm.selectedRecord?.id, r.id)
+    }
+
+    func test_presentRecordByID_unknownID_clearsSelection() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(r) // pre-set
+        XCTAssertNotNil(vm.selectedRecord)
+        vm.presentRecord(byID: UUID())
+        XCTAssertNil(vm.selectedRecord)
+    }
+
     // MARK: - Delete
 
     func test_deleteRecord_callsRepo_andLiveStreamRemovesFromList() async {

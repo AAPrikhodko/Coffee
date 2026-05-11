@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Root view of the GeoMap tab (C59 v1).
+/// Root view of the GeoMap tab (C59 → C60).
 ///
-/// What's wired in C59
-/// -------------------
+/// What's wired
+/// ------------
 ///
+/// **C59:**
 /// - `LocationsMapView` (UIKit-bridged `MKMapView` with
 ///   `MKClusterAnnotation` clustering — see file doc).
 /// - VM lifecycle (`.task { await viewModel.start() }`) so the
@@ -13,32 +14,35 @@ import SwiftUI
 ///   pattern Calendar / Charts settled on in their polish v2 /
 ///   v4 passes.
 ///
-/// What's deliberately deferred (and to which checkpoint)
-/// ------------------------------------------------------
+/// **C60:**
+/// - Pin callouts with drink display name + place line + Apple
+///   `detailDisclosure` chevron — `LocationsMapView` builds the
+///   pin display strings via `GeoMapPinDisplay.build(...)` so the
+///   bridge stays declarative.
+/// - Bottom sheet (`RecordDetailSheet`) bound to
+///   `viewModel.selectedRecord` — opens on the disclosure tap and
+///   surfaces the full record (photo gallery, drink, place,
+///   date / price / rating, note) plus a destructive Delete with
+///   confirm alert. Live-stream removal closes the sheet by id.
 ///
-/// - **C60** — pin / cluster tap → Apple-Maps-style callout +
-///   bottom sheet for the record. E2 camera-badge ships here.
+/// What's deliberately deferred
+/// ----------------------------
+///
 /// - **C61** — Countries mode (overlay polygons + heatmap fill).
 /// - **C62** — Country-tap sheet (records grouped by city / CTA
 ///   for unvisited countries).
 /// - **C63** — Floating StatsOverlay + tap → basic GeoStatsSheet.
 /// - **C64** — Full GeoStatsSheet (top-5 podiums, first/last sip).
-/// - **C65** — Floating Add coffee CTA, mode-switcher pill, empty
-///   state, E3 long-press → "Add coffee here", and integration
-///   into `MainTabView` replacing `ComingSoonPlaceholderView`
-///   for the GeoMap tab.
-///
-/// In C59 we **do** integrate into `MainTabView` already (it's
-/// trivial), but only Locations mode is reachable — there's no
-/// mode switcher yet. That's intentional: the user can already
-/// see their pins clustered on a real map, which is the single
-/// most expensive de-risking step of Phase 6.
+/// - **C65** — Floating Add coffee CTA, mode-switcher pill,
+///   empty state, E3 long-press → "Add coffee here".
 public struct GeoMapTabView: View {
 
     @State private var viewModel: GeoMapTabViewModel
+    private let appCatalogs: AppCatalogs
 
-    public init(viewModel: GeoMapTabViewModel) {
+    public init(viewModel: GeoMapTabViewModel, appCatalogs: AppCatalogs) {
         self._viewModel = State(initialValue: viewModel)
+        self.appCatalogs = appCatalogs
     }
 
     public var body: some View {
@@ -46,13 +50,55 @@ public struct GeoMapTabView: View {
             // Single-mode rendering for now. C61 will add the
             // Countries `Map { MapPolygon }` branch and C65 the
             // mode switcher pill that toggles between them.
-            LocationsMapView(pins: viewModel.pins)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle("tab.geoMap.title")
-                .navigationBarTitleDisplayMode(.inline)
+            LocationsMapView(
+                displays: pinDisplays,
+                onPresentRecord: { id in
+                    viewModel.presentRecord(byID: id)
+                }
+            )
+            .ignoresSafeArea(edges: .bottom)
+            .navigationTitle("tab.geoMap.title")
+            .navigationBarTitleDisplayMode(.inline)
         }
         .task {
             await viewModel.start()
+        }
+        // C60: per-record bottom sheet driver. `Identifiable`
+        // binding means SwiftUI auto-dismisses when the live
+        // stream removes the record id (post-delete or external
+        // sync), without us having to flip a `@State Bool`.
+        .sheet(item: $viewModel.selectedRecord) { record in
+            RecordDetailSheet(
+                record: record,
+                catalogs: appCatalogs,
+                customDrinkTypes: viewModel.customDrinkTypes,
+                onDelete: { record in
+                    await viewModel.deleteRecord(record)
+                },
+                onClose: {
+                    viewModel.presentRecord(nil)
+                }
+            )
+        }
+    }
+
+    /// Build the presentation projection in one pass over the live
+    /// snapshots. O(N · M) at worst (N pins × M custom drinks),
+    /// but in practice M is single-digit and N a few thousand —
+    /// well under one frame, and recomputed only when SwiftUI
+    /// observes a change in `viewModel.records` /
+    /// `viewModel.customDrinkTypes`.
+    private var pinDisplays: [GeoMapPinDisplay] {
+        let records = viewModel.records
+        let customs = viewModel.customDrinkTypes
+        let recordByID = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+        return viewModel.pins.map { pin in
+            GeoMapPinDisplay.build(
+                pin: pin,
+                record: recordByID[pin.id],
+                catalogs: appCatalogs,
+                customDrinkTypes: customs
+            )
         }
     }
 }

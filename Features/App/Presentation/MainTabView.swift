@@ -100,7 +100,7 @@ struct MainTabView: View {
             }
             .tag(Tab.calendar)
 
-            GeoMapTabView(viewModel: geoMapViewModel)
+            GeoMapTabView(viewModel: geoMapViewModel, appCatalogs: appCatalogs)
                 .tabItem {
                     Label("tab.geoMap.title", app: .tabGeoMap)
                 }
