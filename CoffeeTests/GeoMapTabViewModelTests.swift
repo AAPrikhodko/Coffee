@@ -95,7 +95,7 @@ final class GeoMapTabViewModelTests: XCTestCase {
 
     func test_init_noSheetsPresented() {
         let (vm, _) = makeVM()
-        XCTAssertNil(vm.selectedRecord)
+        XCTAssertNil(vm.recordsSheetSelection)
         XCTAssertNil(vm.selectedCountry)
         XCTAssertFalse(vm.isStatsSheetPresented)
         XCTAssertNil(vm.topLevelError)
@@ -153,35 +153,149 @@ final class GeoMapTabViewModelTests: XCTestCase {
         XCTAssertEqual(vm.selectedMode, .countries)
     }
 
-    func test_setMode_sameMode_isNoOp() {
-        let (vm, _) = makeVM()
-        let r = Record.fixture(date: Self.now, place: place())
-        vm.presentRecord(r)
-        // selectedRecord should NOT clear when mode hasn't changed.
+    func test_setMode_sameMode_isNoOp() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id)
+        // recordsSheetSelection should NOT clear when mode hasn't changed.
         vm.setMode(.locations)
-        XCTAssertNotNil(vm.selectedRecord)
+        XCTAssertNotNil(vm.recordsSheetSelection)
     }
 
-    func test_setMode_clearsCrossModeSheets() {
-        let (vm, _) = makeVM()
-        let r = Record.fixture(date: Self.now, place: place())
-        vm.presentRecord(r)
+    func test_setMode_clearsCrossModeSheets() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id)
         vm.presentCountry(iso: "FR")
 
         vm.setMode(.countries)
-        XCTAssertNil(vm.selectedRecord, "Switching modes must drop pin sheet.")
+        XCTAssertNil(vm.recordsSheetSelection, "Switching modes must drop records sheet.")
         XCTAssertNil(vm.selectedCountry, "Switching modes must drop country sheet.")
     }
 
     // MARK: - Sheet presentation
 
-    func test_presentRecord_setsAndClearsSelection() {
-        let (vm, _) = makeVM()
-        let r = Record.fixture(date: Self.now, place: place())
-        vm.presentRecord(r)
-        XCTAssertEqual(vm.selectedRecord?.id, r.id)
-        vm.presentRecord(nil)
-        XCTAssertNil(vm.selectedRecord)
+    func test_presentRecordByID_thenDismiss_clearsSelection() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id)
+        XCTAssertEqual(vm.recordsSheetSelection?.recordIDs, [r.id])
+
+        vm.dismissRecordsSheet()
+        XCTAssertNil(vm.recordsSheetSelection)
+    }
+
+    func test_presentRecordsByIDs_setsSelection_withAllAliveIDs() async {
+        let r1 = record(place: place(cityName: "Paris"))
+        let r2 = record(place: place(cityName: "Lyon"))
+        let (vm, _) = makeVM(records: [r1, r2])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 2 }
+
+        vm.presentRecords(byIDs: [r1.id, r2.id])
+        XCTAssertEqual(Set(vm.recordsSheetSelection?.recordIDs ?? []), Set([r1.id, r2.id]))
+    }
+
+    func test_presentRecordsByIDs_filtersOutUnknownIDs() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        let ghost = UUID()
+        vm.presentRecords(byIDs: [r.id, ghost])
+        XCTAssertEqual(vm.recordsSheetSelection?.recordIDs, [r.id])
+    }
+
+    func test_presentRecordsByIDs_allUnknown_clearsSelection() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id) // pre-set
+        XCTAssertNotNil(vm.recordsSheetSelection)
+
+        vm.presentRecords(byIDs: [UUID(), UUID()])
+        XCTAssertNil(vm.recordsSheetSelection)
+    }
+
+    func test_recordsForCurrentSheet_returnsNewestFirst() async {
+        let earlier = Self.now.addingTimeInterval(-86_400)
+        let later = Self.now.addingTimeInterval(-60)
+        let r1 = record(place: place(), date: earlier)
+        let r2 = record(place: place(), date: later)
+        let (vm, _) = makeVM(records: [r1, r2])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 2 }
+
+        vm.presentRecords(byIDs: [r1.id, r2.id])
+        let slice = vm.recordsForCurrentSheet()
+        XCTAssertEqual(slice.map(\.id), [r2.id, r1.id])
+    }
+
+    func test_recordsForCurrentSheet_skipsDeletedIDs() async {
+        let r1 = record(place: place())
+        let r2 = record(place: place())
+        let (vm, repo) = makeVM(records: [r1, r2])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 2 }
+
+        vm.presentRecords(byIDs: [r1.id, r2.id])
+        try? await repo.delete(id: r1.id)
+        await waitUntil { vm.records.count == 1 }
+
+        let slice = vm.recordsForCurrentSheet()
+        XCTAssertEqual(slice.map(\.id), [r2.id])
+    }
+
+    func test_cleanupRecordsSheetIfEmpty_dismissesWhenAllMembersDeleted() async {
+        let r = record(place: place())
+        let (vm, repo) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id)
+        XCTAssertNotNil(vm.recordsSheetSelection)
+
+        try? await repo.delete(id: r.id)
+        await waitUntil { vm.recordsSheetSelection == nil }
+    }
+
+    func test_recordsSheetSelection_freshIDPerCall() async {
+        let r = record(place: place())
+        let (vm, _) = makeVM(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.records.count == 1 }
+
+        vm.presentRecord(byID: r.id)
+        let firstID = vm.recordsSheetSelection?.id
+        vm.presentRecord(byID: r.id)
+        let secondID = vm.recordsSheetSelection?.id
+
+        XCTAssertNotNil(firstID)
+        XCTAssertNotNil(secondID)
+        XCTAssertNotEqual(firstID, secondID,
+                          "Each presentRecord call must mint a fresh wrapper id so SwiftUI rebuilds the sheet.")
     }
 
     func test_presentCountry_uppercasesISO() {
@@ -352,7 +466,7 @@ final class GeoMapTabViewModelTests: XCTestCase {
         XCTAssertNil(vm.record(byID: UUID()))
     }
 
-    func test_presentRecordByID_setsSelectedRecord_whenFound() async {
+    func test_presentRecordByID_setsSelection_whenFound() async {
         let r = record(place: place())
         let (vm, _) = makeVM(records: [r])
         let task = Task { await vm.start() }
@@ -360,7 +474,7 @@ final class GeoMapTabViewModelTests: XCTestCase {
         await waitUntil { vm.records.count == 1 }
 
         vm.presentRecord(byID: r.id)
-        XCTAssertEqual(vm.selectedRecord?.id, r.id)
+        XCTAssertEqual(vm.recordsSheetSelection?.recordIDs, [r.id])
     }
 
     func test_presentRecordByID_unknownID_clearsSelection() async {
@@ -370,10 +484,10 @@ final class GeoMapTabViewModelTests: XCTestCase {
         defer { task.cancel() }
         await waitUntil { vm.records.count == 1 }
 
-        vm.presentRecord(r) // pre-set
-        XCTAssertNotNil(vm.selectedRecord)
+        vm.presentRecord(byID: r.id) // pre-set
+        XCTAssertNotNil(vm.recordsSheetSelection)
         vm.presentRecord(byID: UUID())
-        XCTAssertNil(vm.selectedRecord)
+        XCTAssertNil(vm.recordsSheetSelection)
     }
 
     // MARK: - Delete

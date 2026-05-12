@@ -1,7 +1,8 @@
 import SwiftUI
 import MapKit
 
-/// SwiftUI bridge for the Locations mode of the GeoMap tab (C59 + C60).
+/// SwiftUI bridge for the Locations mode of the GeoMap tab
+/// (C59 + C60 + C60 polish v1).
 ///
 /// Why a UIKit bridge (and not pure SwiftUI `Map(position:)`)
 /// ----------------------------------------------------------
@@ -14,11 +15,11 @@ import MapKit
 /// bridge. Countries mode (C61) stays pure SwiftUI because polygon
 /// overlays don't need clustering at all.
 ///
-/// What's wired in C59 → C60
-/// -------------------------
+/// What's wired (after C60 polish v1)
+/// ----------------------------------
 ///
-/// - **Diff** annotations against `displays` on every body
-///   re-render (cheap O(N+M) reconcile by `pin.id` + fingerprint).
+/// - **Diff** annotations against `pins` on every body re-render
+///   (cheap O(N+M) reconcile by `pin.id` + fingerprint).
 /// - **`MKMarkerAnnotationView`** for individual pins, tinted via
 ///   `AppPalette.drinkColor(token:)` (E1).
 /// - **`MKMarkerAnnotationView` cluster** glyph showing count
@@ -26,56 +27,68 @@ import MapKit
 ///   neutral brand).
 /// - **User-location dot** via `mapView.showsUserLocation = true`
 ///   (E4).
-/// - **First non-empty `displays` snapshot** triggers `zoomToFit`
-///   once; later snapshots don't auto-recenter (the user's pan /
-///   zoom wins after the first frame, matching Apple Maps).
-/// - **C60: callout on pin tap** — Apple's standard balloon shows
-///   `display.title` + `display.subtitle` with a system
-///   `detailDisclosure` chevron on the right. Tapping the chevron
-///   fires `onPresentRecord(pin.id)`, opening the bottom sheet.
-/// - **C60: E2 camera-badge** — pins whose underlying record has at
-///   least one photo (`pin.hasPhoto`) get a 12pt `camera.fill`
-///   subview pinned to the top-right of the marker, so the user
-///   can scan a cluster of pins for "where are my photo memories"
-///   at a glance without opening every callout.
-///
-/// What's deliberately deferred
-/// ----------------------------
-///
-/// - **Cluster tap → custom callout** — clusters use MapKit's
-///   built-in zoom-in behaviour (tap → camera animates to the
-///   cluster's bounding box, members spread). No need to override
-///   for a clean Apple-Maps-style UX.
-/// - **Apple-Maps-style detail callout** with photo thumbnail
-///   inline. The standard MKMarker callout is good enough for v1
-///   and avoids tangling with `UIHostingConfiguration` inside a
-///   `MKAnnotationView` (which has its own quirks). A polish step
-///   can swap it for a hosting-controller callout later if smoke
-///   reveals demand.
-/// - **E3 long-press → "Add coffee here"** — lives in C65 next to
-///   the floating CTA so both Add-coffee paths are wired together.
-/// - **Initial-zoom fallbacks** (D33: user location → world view
-///   when `displays.isEmpty`). For now we just stay on MapKit's
-///   default region when there are no pins. Empty-state polish
-///   ships in C65.
+/// - **First non-empty `pins` snapshot** triggers `zoomToFit`
+///   once; later snapshots don't auto-recenter.
+/// - **Pin tap → directly opens the records sheet** (C60 polish
+///   v1 chose "no callout"). MapKit selects the annotation, we
+///   deselect immediately and call `onPresentRecord(pin.id)`.
+/// - **Cluster tap → animated zoom-in** to the cluster's
+///   bounding rect when the members are spatially separable;
+///   when the members share (near-)identical coordinates (GPS
+///   overlap) we fall back to `onPresentClusterRecords([id])` so
+///   the records sheet opens with all of them.
+/// - **E2 camera-badge** — pins whose underlying record has at
+///   least one photo (`pin.hasPhoto`) get a 16pt cream-bordered
+///   `camera.fill` subview pinned to the top-right of the
+///   marker (round head, not the teardrop tail).
+/// - **Imperative actions** (recenter to fit all, center on user
+///   location, swap map style) — parent SwiftUI view drives them
+///   via increment-counter triggers (`recenterTrigger`,
+///   `centerOnUserTrigger`) and the `mapStyle` binding. See the
+///   `Coordinator.applyTriggersIfChanged` helper.
 public struct LocationsMapView: UIViewRepresentable {
 
-    /// Pre-resolved pin + callout copy. Built in `GeoMapTabView`
-    /// (where `appCatalogs` and `customDrinkTypes` are in scope)
-    /// so this view stays single-purpose: render the bridge.
-    private let displays: [GeoMapPinDisplay]
+    /// Live snapshot of pins. Built in `GeoMapTabView` from
+    /// `viewModel.pins` (which itself derives from records).
+    private let pins: [GeoMapPin]
 
-    /// Disclosure-tap callback — fires with the underlying
-    /// `GeoMapPin.id`. Wire this to
-    /// `viewModel.presentRecord(byID:)`.
+    /// Single-record sheet driver. Fires with the underlying
+    /// `GeoMapPin.id` on pin tap.
     private let onPresentRecord: (UUID) -> Void
 
+    /// Multi-record sheet driver. Fires with the cluster's member
+    /// pin ids when cluster members can't be visually separated
+    /// any further (GPS-overlap fallback).
+    private let onPresentClusterRecords: ([UUID]) -> Void
+
+    /// Imperative "fit all pins" trigger. Parent SwiftUI view
+    /// increments the counter to request an animated `setRegion`
+    /// to the bounding box of all pins.
+    private let recenterTrigger: Int
+
+    /// Imperative "center on user location" trigger. Same
+    /// increment-counter contract; fires only when the user has
+    /// granted location permission and `mapView.userLocation`
+    /// has a real coordinate.
+    private let centerOnUserTrigger: Int
+
+    /// Live binding for the standard / hybrid map style toggle.
+    private let mapStyle: GeoMapStyle
+
     public init(
-        displays: [GeoMapPinDisplay],
-        onPresentRecord: @escaping (UUID) -> Void
+        pins: [GeoMapPin],
+        mapStyle: GeoMapStyle,
+        recenterTrigger: Int,
+        centerOnUserTrigger: Int,
+        onPresentRecord: @escaping (UUID) -> Void,
+        onPresentClusterRecords: @escaping ([UUID]) -> Void
     ) {
-        self.displays = displays
+        self.pins = pins
+        self.mapStyle = mapStyle
+        self.recenterTrigger = recenterTrigger
+        self.centerOnUserTrigger = centerOnUserTrigger
         self.onPresentRecord = onPresentRecord
+        self.onPresentClusterRecords = onPresentClusterRecords
     }
 
     // MARK: - UIViewRepresentable
@@ -84,25 +97,14 @@ public struct LocationsMapView: UIViewRepresentable {
         let mapView = MKMapView()
         mapView.delegate = context.coordinator
 
-        // Standard map config matches Apple Maps default. We turn
-        // off pitch + rotation so the map stays glyph-readable
-        // without users discovering the gestures by accident.
+        // Standard map config matches Apple Maps default. Pitch /
+        // rotation off keep glyphs readable without users
+        // discovering the gestures by accident.
         mapView.isPitchEnabled = false
         mapView.isRotateEnabled = false
 
-        // Drop traffic / POIs — the user's own pins are the focus.
-        let config = MKStandardMapConfiguration(elevationStyle: .flat)
-        config.pointOfInterestFilter = .excludingAll
-        config.showsTraffic = false
-        mapView.preferredConfiguration = config
-        mapView.showsBuildings = false
-
-        // E4: user-location dot. Permission was already requested in
-        // Phase 1's PermissionsFlow, and Info.plist's
-        // NSLocationWhenInUseUsageDescription is configured. If the
-        // user denied location, MapKit silently shows nothing —
-        // that's the desired behaviour (we don't hassle them with
-        // a banner here).
+        // E4: user-location dot. If the user denied location,
+        // MapKit silently shows nothing — no banner, no nag.
         mapView.showsUserLocation = true
 
         // Annotation view registration — Apple's recommended
@@ -117,20 +119,60 @@ public struct LocationsMapView: UIViewRepresentable {
             forAnnotationViewWithReuseIdentifier: CoffeeClusterAnnotationView.reuseIdentifier
         )
 
+        applyMapStyle(mapStyle, to: mapView)
+        context.coordinator.lastAppliedStyle = mapStyle
+
         return mapView
     }
 
     public func updateUIView(_ mapView: MKMapView, context: Context) {
-        // Forward the latest callback every frame — `@escaping`
+        // Forward the latest callbacks every frame — `@escaping`
         // captures stay fresh because the parent rebuilds them on
-        // each VM publish. Equivalent to assigning a `@State` on a
-        // SwiftUI Map's tap modifier.
+        // each VM publish.
         context.coordinator.onPresentRecord = onPresentRecord
-        context.coordinator.sync(displays: displays, mapView: mapView)
+        context.coordinator.onPresentClusterRecords = onPresentClusterRecords
+        context.coordinator.sync(pins: pins, mapView: mapView)
+
+        if context.coordinator.lastAppliedStyle != mapStyle {
+            applyMapStyle(mapStyle, to: mapView)
+            context.coordinator.lastAppliedStyle = mapStyle
+        }
+
+        context.coordinator.applyTriggersIfChanged(
+            recenter: recenterTrigger,
+            centerOnUser: centerOnUserTrigger,
+            pins: pins,
+            mapView: mapView
+        )
     }
 
     public func makeCoordinator() -> Coordinator {
         Coordinator()
+    }
+
+    // MARK: - Map style
+
+    /// Swap `preferredConfiguration` to the requested style.
+    /// Standard + hybrid are the two iOS-Maps-style options users
+    /// recognise — terrain / satellite-only would add little for
+    /// a coffee log. POI/traffic stay off in both modes so the
+    /// user's own pins are never visually drowned.
+    private func applyMapStyle(_ style: GeoMapStyle, to mapView: MKMapView) {
+        let config: MKMapConfiguration
+        switch style {
+        case .standard:
+            let standard = MKStandardMapConfiguration(elevationStyle: .flat)
+            standard.pointOfInterestFilter = .excludingAll
+            standard.showsTraffic = false
+            config = standard
+        case .hybrid:
+            let hybrid = MKHybridMapConfiguration(elevationStyle: .flat)
+            hybrid.pointOfInterestFilter = .excludingAll
+            hybrid.showsTraffic = false
+            config = hybrid
+        }
+        mapView.preferredConfiguration = config
+        mapView.showsBuildings = false
     }
 
     // MARK: - Coordinator
@@ -140,51 +182,35 @@ public struct LocationsMapView: UIViewRepresentable {
     /// per-render state lives here.
     public final class Coordinator: NSObject, MKMapViewDelegate {
 
-        /// Replaced every frame from `updateUIView`. Storage on the
-        /// Coordinator instead of capturing in delegate closures
-        /// because UIKit delegate methods are protocol-shaped, not
-        /// closure-shaped — there's no per-call seam to inject the
-        /// latest binding.
         var onPresentRecord: ((UUID) -> Void) = { _ in }
+        var onPresentClusterRecords: (([UUID]) -> Void) = { _ in }
 
-        /// Fast id → annotation index for the diff pass. Letting
-        /// MapKit re-add annotations every frame would re-trigger
-        /// drop animations; diffing keeps the visual stable.
+        /// Fast id → annotation index for the diff pass.
         private var annotationsByID: [UUID: CoffeePinAnnotation] = [:]
 
-        /// `false` until we've fitted the camera to the first
-        /// non-empty display set. Subsequent updates leave the
-        /// camera alone — the user's manual pan / zoom outranks
-        /// auto-fit, the same way Apple Maps doesn't snap you back
-        /// to your current location after you've moved the camera.
+        /// `false` until the first non-empty `pins` snapshot
+        /// fires `setRegion`. Subsequent updates leave the camera
+        /// alone — manual pan / zoom outranks auto-fit.
         private var hasPerformedInitialZoom = false
 
-        /// Reconciles `mapView.annotations` with `displays`:
-        ///
-        /// 1. Insert any pin whose id is new.
-        /// 2. **Replace** any pin whose `refreshFingerprint`
-        ///    changed — covers callout-string changes (custom
-        ///    drink rename, place name update) and the
-        ///    `hasPhoto` flag flipping.
-        /// 3. Move any pin whose coordinate changed (rare, but
-        ///    handled for completeness).
-        /// 4. Remove any annotation whose id is no longer in
-        ///    `displays` (record deleted).
-        /// 5. Trigger `zoomToFit` once on the first non-empty
-        ///    snapshot.
-        ///
-        /// Cost: O(N + M) where N = current annotations and M =
-        /// new displays. With ≤ a few thousand pins this runs in
-        /// well under a frame.
-        @MainActor
-        func sync(displays: [GeoMapPinDisplay], mapView: MKMapView) {
-            let incomingByID = Dictionary(uniqueKeysWithValues: displays.map { ($0.pin.id, $0) })
+        /// Last trigger values seen — Coordinator reacts only when
+        /// the parent's counter has incremented since last frame.
+        private var lastRecenterTrigger: Int = 0
+        private var lastCenterOnUserTrigger: Int = 0
 
-            // 1. + 2. + 3. Insert / refresh / move.
+        var lastAppliedStyle: GeoMapStyle = .standard
+
+        /// Reconciles `mapView.annotations` with `pins`: insert
+        /// new ids, replace stale fingerprints, move on coordinate
+        /// change, remove orphans. Trigger `zoomToFit` once on the
+        /// first non-empty snapshot.
+        @MainActor
+        func sync(pins: [GeoMapPin], mapView: MKMapView) {
+            let incomingByID = Dictionary(uniqueKeysWithValues: pins.map { ($0.id, $0) })
+
             var added: [CoffeePinAnnotation] = []
-            for display in displays {
-                let pin = display.pin
-                let candidate = CoffeePinAnnotation(display: display)
+            for pin in pins {
+                let candidate = CoffeePinAnnotation(pin: pin)
                 if let existing = annotationsByID[pin.id] {
                     let coordinateChanged =
                         existing.coordinate.latitude != pin.coordinates.latitude
@@ -192,15 +218,10 @@ public struct LocationsMapView: UIViewRepresentable {
                     let fingerprintChanged =
                         existing.refreshFingerprint != candidate.refreshFingerprint
                     if coordinateChanged || fingerprintChanged {
-                        // Rebuild rather than mutate — title /
-                        // subtitle are `let`s for KVO simplicity,
-                        // and annotations are cheap to recreate.
                         mapView.removeAnnotation(existing)
                         annotationsByID[pin.id] = candidate
                         added.append(candidate)
                     }
-                    // else: identical pin, no-op (preserves the
-                    // current selection / callout state).
                 } else {
                     annotationsByID[pin.id] = candidate
                     added.append(candidate)
@@ -210,7 +231,6 @@ public struct LocationsMapView: UIViewRepresentable {
                 mapView.addAnnotations(added)
             }
 
-            // 4. Remove annotations no longer in `displays`.
             var removed: [CoffeePinAnnotation] = []
             for (id, annotation) in annotationsByID where incomingByID[id] == nil {
                 annotationsByID.removeValue(forKey: id)
@@ -220,10 +240,9 @@ public struct LocationsMapView: UIViewRepresentable {
                 mapView.removeAnnotations(removed)
             }
 
-            // 5. First-frame zoom-to-fit.
-            if !hasPerformedInitialZoom, !displays.isEmpty {
+            if !hasPerformedInitialZoom, !pins.isEmpty {
                 hasPerformedInitialZoom = true
-                let region = Self.regionFitting(displays: displays)
+                let region = Self.regionFitting(pins: pins)
                 mapView.setRegion(region, animated: false)
             }
         }
@@ -234,8 +253,6 @@ public struct LocationsMapView: UIViewRepresentable {
             _ mapView: MKMapView,
             viewFor annotation: MKAnnotation
         ) -> MKAnnotationView? {
-            // User-location dot — let MapKit render the system blue
-            // pulse; we only customise our own annotations.
             if annotation is MKUserLocation { return nil }
 
             if let cluster = annotation as? MKClusterAnnotation {
@@ -259,33 +276,113 @@ public struct LocationsMapView: UIViewRepresentable {
             return nil
         }
 
-        /// C60: tap on the right `detailDisclosure` chevron in the
-        /// callout opens the per-record bottom sheet. Cluster
-        /// callouts don't surface a disclosure — clusters tap-to-
-        /// zoom natively.
+        /// C60 polish v1: pin / cluster tap router. Pin → directly
+        /// opens the records sheet (no callout). Cluster → animated
+        /// zoom-in if members are spatially separable, otherwise
+        /// fall back to a multi-record sheet (GPS-overlap case).
         public func mapView(
             _ mapView: MKMapView,
-            annotationView view: MKAnnotationView,
-            calloutAccessoryControlTapped control: UIControl
+            didSelect annotation: MKAnnotation
         ) {
-            guard let coffeePin = view.annotation as? CoffeePinAnnotation else { return }
-            // Deselect first so MapKit closes the callout on the
-            // way out — otherwise it lingers behind the sheet
-            // until the user taps elsewhere on the map.
-            mapView.deselectAnnotation(coffeePin, animated: true)
-            onPresentRecord(coffeePin.pin.id)
+            // Always deselect immediately so a second tap on the
+            // same annotation re-fires didSelect (MapKit otherwise
+            // suppresses the second hit on a still-selected
+            // annotation).
+            mapView.deselectAnnotation(annotation, animated: false)
+
+            if let pin = annotation as? CoffeePinAnnotation {
+                onPresentRecord(pin.pin.id)
+                return
+            }
+
+            if let cluster = annotation as? MKClusterAnnotation {
+                handleClusterTap(cluster, mapView: mapView)
+                return
+            }
         }
 
-        // MARK: - Initial zoom helpers
+        /// Apple Maps / Find My pattern: tapping a cluster zooms
+        /// the camera to the cluster's bounding rect with padding
+        /// so the members visually spread. When members already
+        /// share (near-)identical coordinates (the user logged
+        /// many coffees at the same café — same GPS pin) further
+        /// zoom can't separate them, so we open the records sheet
+        /// instead.
+        ///
+        /// Threshold: a cluster whose bounding circle is < 100m
+        /// across is treated as a GPS-overlap. At that radius
+        /// (~ a city block) the markers would still overlap at
+        /// any reasonable zoom, so the sheet is the better
+        /// affordance.
+        private func handleClusterTap(_ cluster: MKClusterAnnotation, mapView: MKMapView) {
+            let coffeePins = cluster.memberAnnotations.compactMap { $0 as? CoffeePinAnnotation }
+            guard !coffeePins.isEmpty else { return }
+
+            let coords = coffeePins.map(\.coordinate)
+            let span = boundingSpanMeters(coords)
+
+            if span.width < 100 && span.height < 100 {
+                // GPS-overlap fallback — zoom can't help, open
+                // the records sheet for the whole cluster.
+                onPresentClusterRecords(coffeePins.map(\.pin.id))
+            } else {
+                // Spatially separable — animate camera to fit
+                // the members with comfortable padding so the
+                // markers visibly spread.
+                let mapRect = mapRect(for: coords).insetBy(
+                    // Slight outward padding so the spread
+                    // markers don't end up flush against the
+                    // map edges.
+                    dx: -span.width * 0.3,
+                    dy: -span.height * 0.3
+                )
+                mapView.setVisibleMapRect(
+                    mapRect,
+                    edgePadding: UIEdgeInsets(top: 80, left: 40, bottom: 120, right: 40),
+                    animated: true
+                )
+            }
+        }
+
+        // MARK: - Imperative trigger handling
+
+        @MainActor
+        func applyTriggersIfChanged(
+            recenter: Int,
+            centerOnUser: Int,
+            pins: [GeoMapPin],
+            mapView: MKMapView
+        ) {
+            if recenter != lastRecenterTrigger {
+                lastRecenterTrigger = recenter
+                if !pins.isEmpty {
+                    let region = Self.regionFitting(pins: pins)
+                    mapView.setRegion(region, animated: true)
+                }
+            }
+            if centerOnUser != lastCenterOnUserTrigger {
+                lastCenterOnUserTrigger = centerOnUser
+                let userCoord = mapView.userLocation.coordinate
+                if CLLocationCoordinate2DIsValid(userCoord),
+                   userCoord.latitude != 0 || userCoord.longitude != 0 {
+                    let region = MKCoordinateRegion(
+                        center: userCoord,
+                        latitudinalMeters: 1_500,
+                        longitudinalMeters: 1_500
+                    )
+                    mapView.setRegion(region, animated: true)
+                }
+            }
+        }
+
+        // MARK: - Geometry helpers
 
         /// Computes a region that fits every pin with a small
         /// padding factor (1.4×). Single-pin case falls back to a
         /// 1km-wide span so the user sees neighbourhood context
         /// rather than a globe-zoom default.
-        static func regionFitting(displays: [GeoMapPinDisplay]) -> MKCoordinateRegion {
-            precondition(!displays.isEmpty, "regionFitting requires at least one display")
-
-            let pins = displays.map(\.pin)
+        static func regionFitting(pins: [GeoMapPin]) -> MKCoordinateRegion {
+            precondition(!pins.isEmpty, "regionFitting requires at least one pin")
 
             if pins.count == 1, let only = pins.first {
                 return MKCoordinateRegion(
@@ -297,7 +394,6 @@ public struct LocationsMapView: UIViewRepresentable {
 
             let lats = pins.map(\.coordinates.latitude)
             let lons = pins.map(\.coordinates.longitude)
-            // Force-unwrap is safe — non-empty checked above.
             let minLat = lats.min()!
             let maxLat = lats.max()!
             let minLon = lons.min()!
@@ -306,15 +402,75 @@ public struct LocationsMapView: UIViewRepresentable {
                 latitude: (minLat + maxLat) / 2,
                 longitude: (minLon + maxLon) / 2
             )
-            // 1.4× padding factor mirrors what Apple Maps applies
-            // to "show all" actions; degrees-based span is fine for
-            // the world / continent scales we operate at — the
-            // curvature error is well under one pixel of pan.
             let span = MKCoordinateSpan(
                 latitudeDelta: max(maxLat - minLat, 0.05) * 1.4,
                 longitudeDelta: max(maxLon - minLon, 0.05) * 1.4
             )
             return MKCoordinateRegion(center: center, span: span)
+        }
+
+        /// Bounding `MKMapRect` for an array of coordinates.
+        /// Used by `handleClusterTap` to compute zoom-to-fit
+        /// camera rect for cluster members.
+        private func mapRect(for coords: [CLLocationCoordinate2D]) -> MKMapRect {
+            guard let first = coords.first else { return MKMapRect.null }
+            var rect = MKMapRect(origin: MKMapPoint(first), size: MKMapSize(width: 0, height: 0))
+            for c in coords.dropFirst() {
+                let point = MKMapPoint(c)
+                let pointRect = MKMapRect(origin: point, size: MKMapSize(width: 0, height: 0))
+                rect = rect.union(pointRect)
+            }
+            return rect
+        }
+
+        /// Approximate width/height of a coordinate cloud, in
+        /// meters. Used to decide "spread" vs "GPS overlap" in
+        /// `handleClusterTap`. Apple recommends going through
+        /// `CLLocation.distance(from:)` rather than degrees-to-
+        /// meters approximations because it handles latitude
+        /// shrinkage near the poles correctly.
+        private func boundingSpanMeters(_ coords: [CLLocationCoordinate2D]) -> CGSize {
+            guard coords.count >= 2 else { return .zero }
+            let lats = coords.map(\.latitude)
+            let lons = coords.map(\.longitude)
+            let minLat = lats.min()!, maxLat = lats.max()!
+            let minLon = lons.min()!, maxLon = lons.max()!
+            let avgLat = (minLat + maxLat) / 2
+
+            let height = CLLocation(latitude: minLat, longitude: avgLat)
+                .distance(from: CLLocation(latitude: maxLat, longitude: avgLat))
+            let width = CLLocation(latitude: avgLat, longitude: minLon)
+                .distance(from: CLLocation(latitude: avgLat, longitude: maxLon))
+            return CGSize(width: width, height: height)
+        }
+    }
+}
+
+// MARK: - Map style enum
+
+/// Two iOS-Maps-style modes the GeoMap toggle exposes (D-N7 in
+/// C60 polish v1). Lives next to `LocationsMapView` because both
+/// halves of the binding live there too.
+public enum GeoMapStyle: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case standard
+    case hybrid
+
+    public var id: String { rawValue }
+
+    /// SF Symbol surfaced in the toolbar toggle. `map` for the
+    /// flat standard view, `globe.americas.fill` for the hybrid
+    /// (satellite + roads) view — same symbols Apple Maps uses.
+    public var symbolName: String {
+        switch self {
+        case .standard: return "map"
+        case .hybrid:   return "globe.americas.fill"
+        }
+    }
+
+    public var localizationKey: String {
+        switch self {
+        case .standard: return "geoMap.style.standard"
+        case .hybrid:   return "geoMap.style.hybrid"
         }
     }
 }
@@ -326,15 +482,14 @@ public struct LocationsMapView: UIViewRepresentable {
 /// `MKMarkerAnnotationView` (vs raw `MKAnnotationView`) gives us
 /// Apple's standard balloon shape, drop animation, and selection
 /// halo for free — we only customise tint + glyph + add a small
-/// camera badge subview when the record has photos (E2).
+/// camera badge subview when the record has photos (E2). After
+/// C60 polish v1 the callout is suppressed entirely
+/// (`canShowCallout = false`), so tap routing is delegated to
+/// the Coordinator's `mapView(_:didSelect:)`.
 final class CoffeePinAnnotationView: MKMarkerAnnotationView {
 
     static let reuseIdentifier: String = "CoffeePinAnnotationView"
 
-    /// Pinned to the top-right of the marker bubble when the pin's
-    /// record has at least one photo (E2). Built lazily on first
-    /// use; toggled visible / hidden in `configure()` so dequeued
-    /// views don't carry stale state from a previous pin.
     private lazy var cameraBadgeView: UIImageView = {
         let symbol = UIImage(
             systemName: "camera.fill",
@@ -344,8 +499,6 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
         imageView.tintColor = UIColor(AppPalette.brandPrimary)
         imageView.contentMode = .center
         imageView.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
-        // Cream badge background with a subtle ring so the camera
-        // glyph stays legible against any drink-coloured marker.
         imageView.backgroundColor = UIColor(AppPalette.background)
         imageView.layer.cornerRadius = 8
         imageView.layer.borderColor = UIColor(AppPalette.background).cgColor
@@ -361,7 +514,6 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        // Cluster opt-in.
         clusteringIdentifier = CoffeePinAnnotation.clusteringIdentifier
         addSubview(cameraBadgeView)
         // Marker bubble is roughly 32×40pt. The badge sits at the
@@ -376,37 +528,27 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
         fatalError("init(coder:) not implemented")
     }
 
-    /// Reset state for the dequeue cycle — Apple's docs explicitly
-    /// recommend overriding this on annotation views to avoid
-    /// stale visual state when MapKit recycles a view from a
-    /// previous annotation.
     override func prepareForReuse() {
         super.prepareForReuse()
         cameraBadgeView.isHidden = true
-        rightCalloutAccessoryView = nil
-        leftCalloutAccessoryView = nil
     }
 
     private func configure() {
         guard let coffeePin = annotation as? CoffeePinAnnotation else { return }
 
-        // E1: per-drink-type tint. Falls back to brandPrimary via
-        // `AppPalette.drinkColor(token:)`'s default branch (returns
-        // `brandAccent`) for unknown / custom drink ids — that's
-        // the same fallback policy Charts donut uses.
+        // E1: per-drink-type tint. Falls back to brandAccent via
+        // `AppPalette.drinkColor(token:)`'s default branch for
+        // unknown / custom drink ids.
         markerTintColor = UIColor(AppPalette.drinkColor(token: coffeePin.pin.drinkTypeID))
         glyphImage = UIImage(systemName: "cup.and.saucer.fill")
 
-        // Standard MapKit balloon already pops with a drop
-        // animation when `animatesWhenAdded == true` — keep that.
         animatesWhenAdded = true
 
-        // C60: enable the standard MKMarker callout. The right
-        // disclosure chevron tells the user "tap me for more"; we
-        // route that tap into the bottom sheet via the Coordinator
-        // delegate method.
-        canShowCallout = true
-        rightCalloutAccessoryView = UIButton(type: .detailDisclosure)
+        // C60 polish v1: NO CALLOUT. The standard MKMarker
+        // balloon is suppressed; tap routes through the
+        // Coordinator's `mapView(_:didSelect:)` directly to
+        // the records sheet.
+        canShowCallout = false
 
         // E2: camera badge for pins whose record carries photos.
         cameraBadgeView.isHidden = !coffeePin.pin.hasPhoto
@@ -417,12 +559,10 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
 
 /// Cluster view — shown by MapKit when overlapping
 /// `CoffeePinAnnotation`s collapse together at the current zoom.
-///
-/// Tint policy mirrors E1: when every member of the cluster
-/// shares a single `drinkTypeID`, we tint the cluster with that
-/// drink's accent so the user reads "10 espressos in the same
-/// area" at a glance. Mixed clusters fall back to the neutral
-/// brand colour.
+/// Tint policy mirrors E1 for single-drink-type clusters; mixed
+/// clusters fall back to the neutral brand colour. Tap is wired
+/// in the Coordinator: animated zoom-in by default, fallback to
+/// the multi-record sheet when members share GPS coordinates.
 final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
 
     static let reuseIdentifier: String = "CoffeeClusterAnnotationView"
@@ -444,11 +584,6 @@ final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
     private func configure() {
         guard let cluster = annotation as? MKClusterAnnotation else { return }
 
-        // Pull every member that's a CoffeePinAnnotation. MapKit's
-        // own cluster builder only ever folds matching
-        // clusteringIdentifier annotations, so in practice
-        // `memberAnnotations` is 100% CoffeePinAnnotations — we
-        // still compactMap defensively.
         let coffeePins = cluster.memberAnnotations.compactMap { $0 as? CoffeePinAnnotation }
         let drinkTypeIDs = Set(coffeePins.map(\.pin.drinkTypeID))
 
@@ -458,15 +593,9 @@ final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
             markerTintColor = UIColor(AppPalette.brandPrimary)
         }
 
-        // MarkerAnnotationView automatically shows the count
-        // glyph "N" for clusters; no need to override `glyphText`.
         glyphImage = UIImage(systemName: "cup.and.saucer.fill")
 
         animatesWhenAdded = true
-        // Cluster tap → MapKit's built-in zoom-in. No callout:
-        // there's no single record to surface, and the standard
-        // zoom-explosion is the affordance the user expects from
-        // Apple Maps / Find My.
         canShowCallout = false
     }
 }

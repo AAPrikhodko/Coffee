@@ -1,19 +1,21 @@
 import Foundation
 import MapKit
 
-/// `MKAnnotation` wrapper around a `GeoMapPin` + pre-resolved
-/// callout copy.
+/// `MKAnnotation` wrapper around a `GeoMapPin` (C59 + C60 polish v1).
 ///
-/// Why pre-resolved strings (and not late lookup at tap time)
-/// ----------------------------------------------------------
+/// Why no title / subtitle
+/// -----------------------
 ///
-/// MapKit only renders an annotation's `title` / `subtitle` from the
-/// values it had at `viewFor(annotation:)` registration. Computing
-/// them on-demand inside the delegate would require us to mutate
-/// the annotation post-registration and rebroadcast via KVO, which
-/// MapKit handles inconsistently across platforms. Building the
-/// strings up-front on the VM thread keeps the callout instant on
-/// tap.
+/// Phase 6 chose **"pin without callout"** as the C60 polish v1 UX:
+/// tap on a pin opens the records-sheet directly, with no
+/// intermediate floating bubble. That removes the standard MapKit
+/// callout from the entire interaction, so this annotation is
+/// pure data — coordinate + pin payload, no string accessors.
+///
+/// Returning `nil` for `title`/`subtitle` is explicit (the protocol
+/// is `String?`-typed); MapKit treats it as "no callout text" and
+/// pairs that with our `canShowCallout = false` on the annotation
+/// view to keep the balloon entirely suppressed.
 ///
 /// `NSObject` because MapKit's annotation registry is `NSObject`-
 /// based and any non-NSObject conformance would need an opaque
@@ -38,20 +40,9 @@ public final class CoffeePinAnnotation: NSObject, MKAnnotation {
     /// stream pushes a new snapshot).
     public let coordinate: CLLocationCoordinate2D
 
-    /// Top callout line — resolved drink-type display name (C60).
-    /// `MKAnnotation.title` is a read-only `String?` protocol
-    /// requirement; surfacing it as a stored property is the
-    /// canonical UIKit pattern.
-    public let title: String?
-
-    /// Bottom callout line — `place.name · city` style. C60.
-    public let subtitle: String?
-
-    public init(display: GeoMapPinDisplay) {
-        self.pin = display.pin
-        self.coordinate = display.pin.coordinates.clCoordinate
-        self.title = display.title
-        self.subtitle = display.subtitle
+    public init(pin: GeoMapPin) {
+        self.pin = pin
+        self.coordinate = pin.coordinates.clCoordinate
         super.init()
     }
 }
@@ -60,22 +51,18 @@ public final class CoffeePinAnnotation: NSObject, MKAnnotation {
 
 extension CoffeePinAnnotation {
 
-    /// Stable signature of the visual state this annotation depends
-    /// on. Coordinator compares it across re-syncs to decide whether
-    /// the existing annotation can be kept (no rebuild) or replaced
-    /// (when the user e.g. renamed a custom drink type and the
-    /// callout title is stale).
+    /// Stable signature of the visual state this annotation
+    /// depends on. Coordinator compares it across re-syncs to
+    /// decide whether the existing annotation can be kept (no
+    /// rebuild) or replaced (when the user e.g. flipped the
+    /// `hasPhoto` flag by uploading a photo).
     ///
     /// Coordinates aren't part of the fingerprint — coordinate
     /// changes go through their own diff branch (annotations move,
-    /// they don't get rebuilt).
+    /// they don't get rebuilt). drinkTypeID is included because
+    /// the marker is tinted by it (E1).
     public var refreshFingerprint: String {
-        // Compose a small string. Stringly-typed but cheap to
-        // compare; alternative would be a hashable struct, but the
-        // diff loop only needs equality, not order.
-        let titlePart = title ?? ""
-        let subtitlePart = subtitle ?? ""
         let photoPart = pin.hasPhoto ? "1" : "0"
-        return "\(pin.drinkTypeID)|\(titlePart)|\(subtitlePart)|\(photoPart)"
+        return "\(pin.drinkTypeID)|\(photoPart)"
     }
 }

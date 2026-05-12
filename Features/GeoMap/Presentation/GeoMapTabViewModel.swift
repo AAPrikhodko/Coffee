@@ -96,10 +96,15 @@ public final class GeoMapTabViewModel {
     /// who haven't visited multiple countries yet.
     public var selectedMode: GeoMapMode = .locations
 
-    /// `nil` when no record is presented. Setting a non-nil value
-    /// drives the per-record bottom sheet (C60). Identifiable, so
-    /// the view binds via `.sheet(item:)`.
-    public var selectedRecord: Record?
+    /// `nil` when no records sheet is open. Set to a wrapper to
+    /// drive the unified records bottom sheet (C60 polish v1 —
+    /// pin tap → 1 record, cluster GPS-overlap fallback → N
+    /// records). Identifiable, so the view binds via
+    /// `.sheet(item:)`. The wrapper's id is a fresh `UUID()` per
+    /// selection instance so a live-stream re-emit (post-delete
+    /// of one cluster member) doesn't cause SwiftUI to re-present
+    /// the sheet.
+    public var recordsSheetSelection: GeoMapRecordsSelection?
 
     /// `nil` when no country sheet is open. Set to a wrapper
     /// `CountrySelection(iso: "FR")` to drive the country-tap sheet
@@ -167,6 +172,22 @@ public final class GeoMapTabViewModel {
             // refreshes after the initial load aren't "loading" and
             // shouldn't re-show the skeleton.
             if isLoading { isLoading = false }
+            // If every record bound to the open records-sheet was
+            // deleted under us, dismiss the sheet — otherwise the
+            // user sees an empty list with no rows to tap.
+            cleanupRecordsSheetIfEmpty()
+        }
+    }
+
+    /// Drops `recordsSheetSelection` when none of its member
+    /// `recordIDs` survive in the latest snapshot. Called on every
+    /// records-stream emit; safe to call when the sheet isn't open
+    /// (early-returns).
+    private func cleanupRecordsSheetIfEmpty() {
+        guard let selection = recordsSheetSelection else { return }
+        let anyAlive = selection.recordIDs.contains { record(byID: $0) != nil }
+        if !anyAlive {
+            recordsSheetSelection = nil
         }
     }
 
@@ -194,14 +215,35 @@ public final class GeoMapTabViewModel {
         // Locations and immediately see a leftover Countries sheet
         // popping up.
         selectedCountry = nil
-        selectedRecord = nil
+        recordsSheetSelection = nil
     }
 
-    /// Presents the per-record sheet for `record` (C60). Pass `nil`
-    /// to dismiss. Centralised so the view doesn't directly poke at
-    /// `selectedRecord`.
-    public func presentRecord(_ record: Record?) {
-        selectedRecord = record
+    /// Opens the records sheet with `recordIDs` rendered in
+    /// newest-first order. Use the single-id flavour for pin
+    /// taps and the multi-id flavour for cluster taps that
+    /// fall back to the sheet (GPS-overlap case in
+    /// `LocationsMapView`). Pass `nil` to
+    /// `recordsSheetSelection` directly via the binding to
+    /// dismiss.
+    public func presentRecord(byID id: UUID) {
+        guard record(byID: id) != nil else {
+            recordsSheetSelection = nil
+            return
+        }
+        recordsSheetSelection = GeoMapRecordsSelection(recordIDs: [id])
+    }
+
+    public func presentRecords(byIDs ids: [UUID]) {
+        let alive = ids.filter { record(byID: $0) != nil }
+        guard !alive.isEmpty else {
+            recordsSheetSelection = nil
+            return
+        }
+        recordsSheetSelection = GeoMapRecordsSelection(recordIDs: alive)
+    }
+
+    public func dismissRecordsSheet() {
+        recordsSheetSelection = nil
     }
 
     /// Presents the country-tap sheet for `iso`. ISO is uppercased
@@ -297,20 +339,53 @@ public final class GeoMapTabViewModel {
     /// tests hermetic — `clock()` is the test seam.
     public func now() -> Date { clock() }
 
-    /// O(N) lookup by id — primary call site is the pin/cluster
-    /// callout (C60) translating a `GeoMapPin.id` back into the full
-    /// `Record` for the bottom sheet. N is records-count (a few
-    /// thousand max for realistic coffee histories), well under one
-    /// frame; no need for a sidecar index dictionary.
+    /// O(N) lookup by id — primary call site is the records-sheet
+    /// (C60) resolving the `GeoMapPin.id` it was opened with into
+    /// the full `Record` row. N is records-count (a few thousand
+    /// max for realistic coffee histories), well under one frame;
+    /// no need for a sidecar index dictionary.
     public func record(byID id: UUID) -> Record? {
         records.first { $0.id == id }
     }
 
-    /// Convenience that combines `record(byID:)` + `presentRecord(_:)`
-    /// — the C60 pin-tap callback fires with a `pin.id`, this is the
-    /// single line the view layer wants to call.
-    public func presentRecord(byID id: UUID) {
-        selectedRecord = record(byID: id)
+    /// Live, newest-first slice of records currently bound to the
+    /// records sheet. Returns an empty array (which the sheet
+    /// treats as "auto-dismiss") when every id was deleted out
+    /// from under it.
+    public func recordsForCurrentSheet() -> [Record] {
+        guard let selection = recordsSheetSelection else { return [] }
+        let alive = selection.recordIDs.compactMap { record(byID: $0) }
+        return alive.sorted { $0.date > $1.date }
+    }
+}
+
+// MARK: - GeoMapRecordsSelection
+
+/// Identifiable wrapper around the list of `Record.id`s currently
+/// driving the unified records sheet (C60 polish v1).
+///
+/// Why a wrapper (and a fresh `id` per instance)
+/// ---------------------------------------------
+///
+/// SwiftUI's `.sheet(item:)` re-presents the sheet whenever
+/// `item.id` changes. We deliberately mint a fresh `UUID()` per
+/// `presentRecord(byID:)` / `presentRecords(byIDs:)` call, so:
+///
+/// - Two consecutive taps on the *same* pin produce two distinct
+///   selection ids — SwiftUI rebuilds the sheet (the delete
+///   confirm state resets, `isDeleting` flags clear).
+/// - A live-stream re-emit *without* a new tap (e.g. one cluster
+///   member was deleted; the records list is now shorter) leaves
+///   the wrapper id untouched — the sheet stays mounted, swipe
+///   actions don't get cancelled mid-gesture.
+public struct GeoMapRecordsSelection: Identifiable, Equatable, Sendable {
+
+    public let id: UUID
+    public let recordIDs: [UUID]
+
+    public init(recordIDs: [UUID]) {
+        self.id = UUID()
+        self.recordIDs = recordIDs
     }
 }
 
