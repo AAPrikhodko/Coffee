@@ -76,7 +76,7 @@ public struct GeoMapTabView: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        ZStack(alignment: .bottom) {
             // Single-mode rendering for now. C61 will add the
             // Countries `Map { MapPolygon }` branch and C65 the
             // mode switcher pill that toggles between them.
@@ -94,8 +94,8 @@ public struct GeoMapTabView: View {
             )
             .ignoresSafeArea()
 
-            floatingActionStack
-                .padding(.trailing, AppSpacing.md)
+            bottomActionBar
+                .padding(.horizontal, AppSpacing.md)
                 .padding(.bottom, AppSpacing.md)
         }
         // C60 polish v1: full-screen map. The standard navbar
@@ -125,79 +125,96 @@ public struct GeoMapTabView: View {
         }
     }
 
-    // MARK: - Floating action stack
+    // MARK: - Bottom action bar
 
-    /// Vertical stack of floating action buttons, bottom-right
-    /// over the map. Order from top to bottom is the canonical
-    /// Apple Maps order — quick actions sit closest to the
-    /// thumb, infrequent ones (style, fit-all) further up.
+    /// Horizontal row of floating round buttons over the map —
+    /// same shape and material as the AddRecord map preview
+    /// (`LocationDetailMapView.bottomBar`). Map style on the
+    /// left (frequency: low — set once and forget), the
+    /// camera-centric pair on the right (used often).
     ///
-    /// Why `.regularMaterial` background (not solid)
-    /// ---------------------------------------------
+    /// Why round 48×48 `.ultraThinMaterial` circles (not the
+    /// earlier capsule)
+    /// --------------------------------------------------------
     ///
-    /// Apple's own MapKit overlays (compass, scale, location
-    /// arrow) all use `regularMaterial` — it adapts to the
-    /// underlying map content (light buildings vs dark ocean)
-    /// without us having to thread dynamic colours through.
-    private var floatingActionStack: some View {
-        VStack(spacing: AppSpacing.xs) {
+    /// The user picked the AddRecord pattern as the canonical
+    /// look for floating map controls in this app. Keeping both
+    /// surfaces visually identical means the user reads the
+    /// buttons as "the same kind of thing" wherever they appear.
+    /// Apple Maps itself uses round translucent circles for
+    /// floating actions (compass, location arrow, 3D tilt) —
+    /// the capsule was a one-off departure that didn't earn
+    /// its place.
+    private var bottomActionBar: some View {
+        HStack(spacing: AppSpacing.md) {
             mapStyleButton
-            centerOnUserButton
-            fitAllButton
+            Spacer()
+            HStack(spacing: AppSpacing.sm) {
+                centerOnUserButton
+                fitAllButton
+            }
         }
-        .padding(AppSpacing.xxs)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.regularMaterial)
-                .shadow(color: Color.black.opacity(0.10), radius: 8, x: 0, y: 2)
-        )
     }
 
     private var mapStyleButton: some View {
-        Button {
+        roundButton(
+            symbolName: mapStyle.symbolName,
+            accessibilityKey: "geoMap.actions.mapStyle.a11y",
+            isEnabled: true
+        ) {
             withAnimation(.snappy(duration: 0.20)) {
                 mapStyle = (mapStyle == .standard) ? .hybrid : .standard
             }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        } label: {
-            Image(systemName: mapStyle.symbolName)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text("geoMap.actions.mapStyle.a11y"))
         .accessibilityValue(Text(mapStyle.localizationKey))
     }
 
     private var centerOnUserButton: some View {
-        Button {
+        roundButton(
+            symbolName: "location.fill",
+            accessibilityKey: "geoMap.actions.centerOnMe.a11y",
+            isEnabled: true
+        ) {
             centerOnUserTrigger &+= 1
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        } label: {
-            Image(systemName: "location.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text("geoMap.actions.centerOnMe.a11y"))
     }
 
     private var fitAllButton: some View {
-        Button {
+        roundButton(
+            symbolName: "scope",
+            accessibilityKey: "geoMap.actions.fitAll.a11y",
+            isEnabled: !viewModel.pins.isEmpty
+        ) {
             recenterTrigger &+= 1
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        } label: {
-            Image(systemName: "scope")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(viewModel.pins.isEmpty
-                                 ? Color.app.textTertiary
-                                 : Color.app.brandPrimary)
-                .frame(width: 40, height: 40)
-                .contentShape(Rectangle())
         }
-        .disabled(viewModel.pins.isEmpty)
-        .accessibilityLabel(Text("geoMap.actions.fitAll.a11y"))
+    }
+
+    /// Round 48×48 `.ultraThinMaterial` circle — exact mirror of
+    /// `LocationDetailMapView.roundButton(...)` so the AddRecord
+    /// map preview and the GeoMap tab share one visual idiom.
+    /// Reproduced here (instead of imported) because the helper
+    /// in `LocationDetailMapView` is `private`; consolidation
+    /// into the design system (`MapFloatingButton`) is queued as
+    /// its own polish step alongside `SwipeableListRow`.
+    private func roundButton(
+        symbolName: String,
+        accessibilityKey: LocalizedStringKey,
+        isEnabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbolName)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(isEnabled ? Color.app.brandPrimary : Color.app.textTertiary)
+                .frame(width: 48, height: 48)
+                .background(.ultraThinMaterial, in: Circle())
+                .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(accessibilityKey)
     }
 }

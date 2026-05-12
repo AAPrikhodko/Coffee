@@ -515,6 +515,16 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         clusteringIdentifier = CoffeePinAnnotation.clusteringIdentifier
+        // CRITICAL for clustering. `MKMarkerAnnotationView`
+        // defaults to `displayPriority = .required`, which
+        // makes MapKit treat every marker as "must be shown
+        // standalone" and silently disables `clusteringIdentifier`.
+        // Apple's MapKit "Photo Walks" sample sets `.defaultLow`
+        // on cluster-able pins so MapKit can fold overlapping
+        // ones together — without this line our pins render
+        // individually no matter how close they sit, which is
+        // the behaviour we hit before C60 polish v1.1.
+        displayPriority = .defaultLow
         addSubview(cameraBadgeView)
         // Marker bubble is roughly 32×40pt. The badge sits at the
         // top-right of the bubble (i.e. on the round head, not on
@@ -594,6 +604,12 @@ final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
         }
 
         glyphImage = UIImage(systemName: "cup.and.saucer.fill")
+
+        // Counterpart to the pin's `.defaultLow` — clusters must
+        // always be visible. Apple's MapKit clustering sample sets
+        // `.required` on the cluster view so MapKit never drops
+        // it in favour of a competing standalone pin.
+        displayPriority = .required
 
         animatesWhenAdded = true
         canShowCallout = false
