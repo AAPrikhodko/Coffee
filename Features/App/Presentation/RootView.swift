@@ -159,6 +159,20 @@ public struct RootView: View {
                 onSubmitted: nil
             )
         }
+        // C62: GeoMap's "Add coffee in {Country}" CTA on the
+        // unvisited country detail sheet. No-arg in v1 — the
+        // country-prefill plumbing into the AddRecord place
+        // picker is a future polish that lands together with
+        // C65's long-press → "Add coffee here" (both share
+        // the same "pre-position the place picker from a map
+        // gesture" mechanism).
+        let makeGeoMapAddRecord: @MainActor () -> AddRecordViewModel = {
+            homeVM.makeAddRecordViewModel(
+                services: services,
+                initialDraft: AddRecordDraft(),
+                onSubmitted: nil
+            )
+        }
         return MainTabView(
             homeViewModel: homeVM,
             chartsViewModel: chartsVM,
@@ -171,6 +185,7 @@ public struct RootView: View {
             appCatalogs: container.appCatalogs,
             countryGeometryRepository: container.countryGeometryRepository,
             makeCalendarAddRecord: makeCalendarAddRecord,
+            makeGeoMapAddRecord: makeGeoMapAddRecord,
             onSignOut: {
                 Task { await router.signOut() }
             }

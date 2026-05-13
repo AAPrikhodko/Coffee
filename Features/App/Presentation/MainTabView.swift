@@ -45,6 +45,12 @@ struct MainTabView: View {
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
     /// with the shared `services` bundle.
     let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel
+    /// C62: factory for the AddRecord sheet that the GeoMap tab
+    /// presents on the country-detail sheet's "Add coffee in
+    /// {Country}" CTA (unvisited-state branch). No args today
+    /// — full country-prefill is deferred to a follow-up
+    /// polish (see `CountryDetailSheet` doc).
+    let makeGeoMapAddRecord: @MainActor () -> AddRecordViewModel
     let onSignOut: () -> Void
 
     init(
@@ -59,6 +65,7 @@ struct MainTabView: View {
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
+        makeGeoMapAddRecord: @escaping @MainActor () -> AddRecordViewModel,
         onSignOut: @escaping () -> Void
     ) {
         self.homeViewModel = homeViewModel
@@ -72,6 +79,7 @@ struct MainTabView: View {
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
         self.makeCalendarAddRecord = makeCalendarAddRecord
+        self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.onSignOut = onSignOut
     }
 
@@ -111,7 +119,8 @@ struct MainTabView: View {
             GeoMapTabView(
                 viewModel: geoMapViewModel,
                 appCatalogs: appCatalogs,
-                countryGeometryRepository: countryGeometryRepository
+                countryGeometryRepository: countryGeometryRepository,
+                makeAddRecord: makeGeoMapAddRecord
             )
                 .tabItem {
                     Label("tab.geoMap.title", app: .tabGeoMap)

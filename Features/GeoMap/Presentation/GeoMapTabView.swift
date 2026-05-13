@@ -61,6 +61,23 @@ public struct GeoMapTabView: View {
     /// session-static catalogue.
     private let countryGeometryRepository: any CountryGeometryRepository
 
+    /// C62: factory for the AddRecord sheet that the country
+    /// detail sheet's "Add coffee in {Country}" CTA presents
+    /// (unvisited-state branch). Built in `RootView` so it can
+    /// capture `homeViewModel.makeAddRecordViewModel(...)` with
+    /// the shared `services` bundle — same shape `MainTabView`
+    /// uses for `makeCalendarAddRecord`.
+    ///
+    /// **No country-prefill in v1.** The closure takes no args
+    /// today; full pre-fill of `place.countryCode` requires a
+    /// `prefilledCountryHint` plumb-through into the
+    /// AddRecord place picker (which currently demands
+    /// non-optional `coordinates + address`). That refactor
+    /// lands together with C65's long-press → "Add coffee
+    /// here" since both share the same "pre-position the place
+    /// picker from a map gesture" use case.
+    private let makeAddRecord: @MainActor () -> AddRecordViewModel
+
     /// Map style binding lives here (not in the VM) because it's
     /// pure UI state — VM-tests have no stake in it, and the
     /// representable owns its own coordinator copy via the
@@ -77,14 +94,23 @@ public struct GeoMapTabView: View {
     /// Same shape for "center on user location".
     @State private var centerOnUserTrigger: Int = 0
 
+    /// Drives the AddRecord sheet presented from the country
+    /// detail sheet's CTA. `nil` ⇒ no sheet. Same lazy-build
+    /// pattern Calendar uses (`addRecordViewModel` lives on
+    /// the view, not the VM, so the draft seed is captured at
+    /// tap time).
+    @State private var addRecordViewModel: AddRecordViewModel?
+
     public init(
         viewModel: GeoMapTabViewModel,
         appCatalogs: AppCatalogs,
-        countryGeometryRepository: any CountryGeometryRepository
+        countryGeometryRepository: any CountryGeometryRepository,
+        makeAddRecord: @escaping @MainActor () -> AddRecordViewModel
     ) {
         self._viewModel = State(initialValue: viewModel)
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
+        self.makeAddRecord = makeAddRecord
     }
 
     public var body: some View {
@@ -148,6 +174,60 @@ public struct GeoMapTabView: View {
                 }
             )
         }
+        // C62: country detail sheet. Open from a polygon tap
+        // in Countries mode (`CountriesMapView` → `onCountryTap`
+        // → `viewModel.presentCountry(iso:)`). Renders either
+        // the visited list or the unvisited CTA based on
+        // whether the VM has an aggregate for this ISO.
+        .sheet(item: $viewModel.selectedCountry) { selection in
+            CountryDetailSheet(
+                iso: selection.iso,
+                aggregate: viewModel.countryAggregates[selection.iso],
+                records: viewModel.recordsForCountry(iso: selection.iso),
+                catalogs: appCatalogs,
+                customDrinkTypes: viewModel.customDrinkTypes,
+                onDelete: { record in
+                    await viewModel.deleteRecord(record)
+                },
+                onAddCoffee: {
+                    presentAddRecord()
+                }
+            )
+        }
+        // AddRecord sheet driven by the country sheet's CTA.
+        // `Identifiable` binding means dismiss happens
+        // automatically when `addRecordViewModel = nil`.
+        .sheet(item: $addRecordViewModel) { vm in
+            AddRecordView(viewModel: vm)
+        }
+    }
+
+    // MARK: - Add coffee CTA
+
+    /// Two-step transition out of the country sheet into the
+    /// AddRecord sheet:
+    ///
+    /// 1. Drop `selectedCountry` so the country detail sheet
+    ///    starts dismissing.
+    /// 2. After a short delay (matching the system sheet-
+    ///    dismissal animation), build a fresh AddRecord VM and
+    ///    bind it — SwiftUI then animates the AddRecord sheet
+    ///    in from the bottom.
+    ///
+    /// The brief sleep avoids the SwiftUI quirk where rebinding
+    /// `.sheet(item:)` while another sheet is mid-dismiss can
+    /// cause the new sheet to flash in late or not at all on
+    /// some iOS versions. Same pattern legacy
+    /// `View/Tabs/GeoMap/GeoMapTabView.swift` used; modern
+    /// SwiftUI sheet stacking is friendlier than legacy iOS,
+    /// but the explicit delay keeps the transition smooth
+    /// across the iOS 17.4 / 18 mix our supported devices run.
+    private func presentAddRecord() {
+        viewModel.selectedCountry = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            addRecordViewModel = makeAddRecord()
+        }
     }
 
     // MARK: - Map content (mode-conditional)
@@ -178,7 +258,10 @@ public struct GeoMapTabView: View {
         case .countries:
             CountriesMapView(
                 aggregates: viewModel.countryAggregates,
-                repository: countryGeometryRepository
+                repository: countryGeometryRepository,
+                onCountryTap: { iso in
+                    viewModel.presentCountry(iso: iso)
+                }
             )
         }
     }

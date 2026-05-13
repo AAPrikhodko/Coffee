@@ -50,15 +50,22 @@ import MapKit
 ///    antimeridian-crossing countries like Russia correctly,
 ///    unlike a naïve lat/lon min/max — see `applyInitialCamera`
 ///    rationale). Otherwise falls back to a wide world view.
-/// 5. **Tap routing — deferred to C62.** This view is render-only
-///    in C61. C62 will add a `MapReader` + `convert(_:from:)` +
-///    point-in-polygon check to wire country taps to the
-///    country-detail sheet.
+/// 5. **Tap routing (C62).** SwiftUI Map has no per-`MapPolygon`
+///    `.onTapGesture`, so we wrap the map in a `MapReader`,
+///    convert the tap's local screen point into a
+///    `CLLocationCoordinate2D`, and run `CountryHitTest` over the
+///    cached `[CountryGeometry]` to resolve an ISO. Hit-test is
+///    pure-core (lives in `Features/GeoMap/Domain`), so this
+///    view stays a thin shim. The resolved ISO is handed to the
+///    parent via `onCountryTap` — `GeoMapTabView` routes it into
+///    `viewModel.presentCountry(iso:)` to drive the country
+///    detail sheet.
 public struct CountriesMapView: View {
 
     /// Per-ISO aggregates from the view-model. Drives heatmap
-    /// intensity (and, in C62, will gate which polygons are
-    /// tappable).
+    /// intensity. Doesn't gate hit-testing (D-C62 — unvisited
+    /// countries are tappable too, with a different sheet
+    /// branch).
     private let aggregates: [String: GeoMapCountryAggregate]
 
     /// Repository handle. Held by the view (not a `@State`-owned
@@ -66,6 +73,11 @@ public struct CountriesMapView: View {
     /// the actor caches across appearances — wrapping it in a
     /// view-model would be ceremony for nothing.
     private let repository: any CountryGeometryRepository
+
+    /// Callback fired on every tap that resolves to a known ISO.
+    /// `nil` when the tap lands in open ocean / unmapped
+    /// territory — the parent treats that as "do nothing".
+    private let onCountryTap: (String) -> Void
 
     /// One-shot loaded snapshot. `nil` until first load resolves;
     /// empty `[]` if the load throws (we render an empty world
@@ -91,40 +103,71 @@ public struct CountriesMapView: View {
 
     public init(
         aggregates: [String: GeoMapCountryAggregate],
-        repository: any CountryGeometryRepository
+        repository: any CountryGeometryRepository,
+        onCountryTap: @escaping (String) -> Void
     ) {
         self.aggregates = aggregates
         self.repository = repository
+        self.onCountryTap = onCountryTap
     }
 
     public var body: some View {
-        Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
-            ForEach(geometries) { country in
-                let bucket = aggregates[country.id]?.heatmapBucket
-                ForEach(Array(country.polygons.enumerated()), id: \.offset) { _, ring in
-                    MapPolygon(coordinates: ring.map(\.clCoordinate))
-                        .foregroundStyle(fillColor(for: bucket))
-                        .stroke(strokeColor(for: bucket), lineWidth: strokeWidth(for: bucket))
+        // C62: MapReader gives us `proxy.convert(_:from:)` to map
+        // a screen-space tap into a `CLLocationCoordinate2D`.
+        // SwiftUI Map's `MapPolygon` doesn't support per-shape
+        // tap gestures, so the gesture lives on the whole Map
+        // and we hit-test via `CountryHitTest`.
+        MapReader { proxy in
+            Map(position: $cameraPosition, interactionModes: [.pan, .zoom]) {
+                ForEach(geometries) { country in
+                    let bucket = aggregates[country.id]?.heatmapBucket
+                    ForEach(Array(country.polygons.enumerated()), id: \.offset) { _, ring in
+                        MapPolygon(coordinates: ring.map(\.clCoordinate))
+                            .foregroundStyle(fillColor(for: bucket))
+                            .stroke(strokeColor(for: bucket), lineWidth: strokeWidth(for: bucket))
+                    }
                 }
             }
-        }
-        // C61 polish v1: `emphasis: .muted` is Apple's native
-        // overlay-presentation style — desaturates land and water
-        // colors, dims city/country labels to barely-visible gray,
-        // matches the look Health app uses for activity-heatmap
-        // overlays. With C61 polish v2 we paint every country on
-        // top of this base anyway, so the muted land color stops
-        // mattering for landmasses, but `.muted` still buys us a
-        // uniform desaturated ocean (instead of bathymetry-tinted
-        // depth blues) and dimmed labels.
-        .mapStyle(
-            .standard(
-                elevation: .flat,
-                emphasis: .muted,
-                pointsOfInterest: .excludingAll,
-                showsTraffic: false
+            // C61 polish v1: `emphasis: .muted` is Apple's native
+            // overlay-presentation style — desaturates land and water
+            // colors, dims city/country labels to barely-visible gray,
+            // matches the look Health app uses for activity-heatmap
+            // overlays. With C61 polish v2 we paint every country on
+            // top of this base anyway, so the muted land color stops
+            // mattering for landmasses, but `.muted` still buys us a
+            // uniform desaturated ocean (instead of bathymetry-tinted
+            // depth blues) and dimmed labels.
+            .mapStyle(
+                .standard(
+                    elevation: .flat,
+                    emphasis: .muted,
+                    pointsOfInterest: .excludingAll,
+                    showsTraffic: false
+                )
             )
-        )
+            // Tap detection.
+            //
+            // Why `.simultaneousGesture` (not plain `.gesture`)
+            // -------------------------------------------------
+            //
+            // SwiftUI `Map` recognises pan, pinch and double-tap
+            // internally. Adding a `.gesture(SpatialTap)` would
+            // win exclusively and break those native interactions.
+            // `.simultaneousGesture` lets our tap fire **alongside**
+            // the map's own recognisers — single tap goes through
+            // to us, drag/pinch keep working as before.
+            //
+            // `SpatialTapGesture` (vs plain `TapGesture`) gives us
+            // the tap's `.location` in the chosen coordinate space,
+            // which we feed into `proxy.convert(_:from:)` to project
+            // it back into world coordinates.
+            .simultaneousGesture(
+                SpatialTapGesture(coordinateSpace: .local)
+                    .onEnded { event in
+                        handleTap(at: event.location, proxy: proxy)
+                    }
+            )
+        }
         .overlay {
             // C61 polish v2: loading overlay during the first
             // 1.96 MB JSON parse. Eager preload in
@@ -144,6 +187,28 @@ public struct CountriesMapView: View {
             // visited yet).
             applyInitialCamera()
         }
+    }
+
+    // MARK: - Tap handling (C62)
+
+    /// Converts the screen-space tap location into a world
+    /// coordinate via `MapProxy.convert(_:from:)` and runs
+    /// `CountryHitTest` to resolve an ISO. On a hit we light a
+    /// gentle haptic (consistency with the mode-switcher and
+    /// other map-side controls) and call up to the parent
+    /// callback. Misses are silent — the user just sees no
+    /// sheet, which is the right "no-op on open ocean" UX.
+    private func handleTap(at point: CGPoint, proxy: MapProxy) {
+        guard !isLoading, !geometries.isEmpty else { return }
+        guard let clCoord = proxy.convert(point, from: .local) else { return }
+
+        let coord = Location.Coordinates(clCoord)
+        guard let iso = CountryHitTest.resolveCountry(at: coord, in: geometries) else {
+            return
+        }
+
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        onCountryTap(iso)
     }
 
     /// Dismissable overlay shown while the bundled JSON parses.
