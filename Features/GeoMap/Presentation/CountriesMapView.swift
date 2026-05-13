@@ -98,7 +98,24 @@ public struct CountriesMapView: View {
                 }
             }
         }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll, showsTraffic: false))
+        // C61 polish v1: `emphasis: .muted` is Apple's native
+        // overlay-presentation style — desaturates land and water
+        // colors, dims city/country labels to barely-visible gray,
+        // matches the look Health app uses for activity-heatmap
+        // overlays. Without it, full-color terrain + city labels
+        // compete with the brand-tinted heatmap and the user reads
+        // "lots of unrelated colors" instead of "intensity of my
+        // visits". `pointsOfInterest: .excludingAll` already kills
+        // POI markers (cafes, museums) — `.muted` handles the rest
+        // of the chrome that has no API to hide individually.
+        .mapStyle(
+            .standard(
+                elevation: .flat,
+                emphasis: .muted,
+                pointsOfInterest: .excludingAll,
+                showsTraffic: false
+            )
+        )
         // C61 ships the bottom action bar from `GeoMapTabView`
         // unchanged — recenter / map-style toggle / center-on-me
         // still make sense in Countries mode (recenter just

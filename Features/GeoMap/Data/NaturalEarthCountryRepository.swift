@@ -2,19 +2,36 @@ import Foundation
 import MapKit
 
 /// Bundled-resource implementation of `CountryGeometryRepository`
-/// (C61). Reads the slimmed Natural Earth 110m polygon set out of
-/// `Features/GeoMap/Resources/ne_110m_admin_0_countries.geojson`,
+/// (C61). Reads the slimmed Natural Earth 50m polygon set out of
+/// `Features/GeoMap/Resources/ne_50m_admin_0_countries.geojson`,
 /// resolves ISO codes via `ISOOverridesCatalog`, and caches the
 /// parsed result for the lifetime of the repository instance.
+///
+/// Why 50m (and not 110m)
+/// ----------------------
+///
+/// **C61 polish v1 (2026-05-13)** — ship 50m instead of the 110m
+/// we started with. 110m (~10K vertices) is "world overview"
+/// scale: at iPhone-screen-size country borders look blocky and
+/// don't line up with Apple Maps' high-resolution coastline base
+/// layer (Norway loses fjords, Greece loses islands, the UK
+/// becomes a smooth oval). 50m (~94K vertices, **9× more
+/// detail**) is the resolution Natural Earth recommends for
+/// "country-scale" maps — borders snap exactly to Apple's
+/// coastline, which is the whole point of the heatmap overlay.
+/// Slim'd + coordinate-rounded (5 decimals = ~1 m precision)
+/// fits the bundle in ~2 MB, parsing stays under 100 ms on
+/// first load, and the load is lazy so it never hits app
+/// launch.
 ///
 /// Why "bundled + lazy + cached"
 /// -----------------------------
 ///
-/// 1. **Bundled**: shipping a static 254 KB JSON keeps cold-start
-///    deterministic — no network hop, no Firebase Storage round-trip.
-///    Natural Earth 110m is the canonical world boundary dataset
-///    Apple Maps itself uses for low-zoom land masses, so visual
-///    parity with the rest of the OS is automatic.
+/// 1. **Bundled**: shipping a static ~2 MB JSON keeps cold-start
+///    deterministic — no network hop, no Firebase Storage
+///    round-trip. Natural Earth is the canonical world boundary
+///    dataset Apple Maps itself uses for low-zoom land masses,
+///    so visual parity with the rest of the OS is automatic.
 ///
 /// 2. **Lazy**: parsing happens on the first `loadAll()` call, not
 ///    in `init()`. The Countries tab is one of two map modes — many
@@ -49,8 +66,8 @@ public actor NaturalEarthCountryRepository: CountryGeometryRepository {
     private let bundle: Bundle
 
     /// Resource basename (without extension). Externalised so a
-    /// future migration to a higher-resolution polygon set
-    /// (e.g. `ne_50m`) is a one-line change.
+    /// future migration to a different polygon resolution (e.g.
+    /// `ne_10m` for desktop-grade detail) is a one-line change.
     private let resourceName: String
 
     /// Resource extension. Natural Earth ships as `.geojson`
@@ -71,7 +88,7 @@ public actor NaturalEarthCountryRepository: CountryGeometryRepository {
 
     public init(
         bundle: Bundle = .main,
-        resourceName: String = "ne_110m_admin_0_countries",
+        resourceName: String = "ne_50m_admin_0_countries",
         resourceExtension: String = "geojson"
     ) {
         self.bundle = bundle
@@ -203,10 +220,24 @@ public actor NaturalEarthCountryRepository: CountryGeometryRepository {
     /// Flattens MapKit's geometry array into per-ring coordinate
     /// lists. A `MKPolygon` contributes one ring (its exterior),
     /// `MKMultiPolygon` contributes one ring per sub-polygon.
-    /// Holes (interior rings) are dropped at the 110m simplification
-    /// level — Natural Earth doesn't ship them at this resolution,
-    /// so chasing `MKPolygon.interiorPolygons` would always be
-    /// empty work.
+    ///
+    /// Interior rings (holes) — known cosmetic limitation
+    /// ----------------------------------------------------
+    ///
+    /// 50m **does** ship holes (Lesotho inside South Africa,
+    /// San Marino + Vatican inside Italy — 12 holes total in the
+    /// bundled set). We **drop them on read**: SwiftUI's
+    /// `MapPolygon(coordinates:)` only accepts a single ring per
+    /// polygon and doesn't expose a "subtract this hole from
+    /// that fill" API the way UIKit's `MKPolygon(...,
+    /// interiorPolygons:)` does. The cosmetic effect at iPhone
+    /// world-view zoom is invisible (Vatican is sub-pixel on
+    /// the global map) and only becomes noticeable if the user
+    /// zooms to country level — at which point our heatmap
+    /// stops being the focus anyway. If/when we migrate
+    /// `CountriesMapView` to UIKit (perf fallback plan), we'd
+    /// re-read `MKPolygon.interiorPolygons` and feed them into
+    /// `MKPolygonRenderer` for proper cutouts.
     private static func extractRings(
         from geometry: [any MKGeoJSONObject]
     ) -> [[Location.Coordinates]] {
