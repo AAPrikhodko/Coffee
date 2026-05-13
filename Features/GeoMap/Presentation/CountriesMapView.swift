@@ -302,17 +302,30 @@ public struct CountriesMapView: View {
         }
     }
 
-    /// Border between countries — single uniform colour so the
-    /// land plane reads as one continuous surface broken only
-    /// by country lines. Slightly heavier on visited polygons
-    /// so the heatmap edges stay crisp against neighbours.
+    /// Border between countries — single uniform thin black
+    /// stroke for both visited and non-visited polygons. The
+    /// previous palette used `borderSubtle` over a beige
+    /// `backgroundSecondary` fill — same hue, same lightness,
+    /// effectively invisible. Apple's own overlay maps
+    /// (Health regions, Find My country borders) use a uniform
+    /// dark hairline at ~`black.opacity(0.20)` regardless of
+    /// the underlying fill: the **fill** carries the semantic
+    /// signal (brand-tint vs neutral), the **stroke** just
+    /// separates one country from the next. Going uniform here
+    /// keeps the chrome simple and avoids the "two-line edge"
+    /// effect that mismatched per-bucket strokes produce when
+    /// a visited country sits next to a non-visited one.
+    ///
+    /// `.opacity(0.22)` works in both light and dark mode:
+    /// in light mode it sits as a soft charcoal hairline over
+    /// beige; in dark mode it dissolves into a barely-visible
+    /// shadow over the dark fill, which is exactly what Apple
+    /// Maps does in dark.
     private func strokeColor(for bucket: GeoMapCountryAggregate.HeatmapBucket?) -> Color {
-        bucket != nil
-            ? Color.white.opacity(0.65)
-            : Color.app.borderSubtle.opacity(0.6)
+        Color.black.opacity(0.22)
     }
 
     private func strokeWidth(for bucket: GeoMapCountryAggregate.HeatmapBucket?) -> CGFloat {
-        bucket != nil ? 0.7 : 0.4
+        0.5
     }
 }
