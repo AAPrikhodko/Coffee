@@ -169,6 +169,7 @@ public struct RootView: View {
             addRecordServices: services,
             entitlementsService: container.entitlementsService,
             appCatalogs: container.appCatalogs,
+            countryGeometryRepository: container.countryGeometryRepository,
             makeCalendarAddRecord: makeCalendarAddRecord,
             onSignOut: {
                 Task { await router.signOut() }

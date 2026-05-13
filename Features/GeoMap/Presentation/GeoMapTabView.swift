@@ -53,6 +53,13 @@ public struct GeoMapTabView: View {
 
     @State private var viewModel: GeoMapTabViewModel
     private let appCatalogs: AppCatalogs
+    /// Source of country polygons for the Countries-mode renderer
+    /// (C61). Held by the view rather than threaded through the
+    /// VM because (a) loads are session-immutable, (b) the actor
+    /// caches across tab/mode toggles, (c) VM keeps a clean
+    /// "records-only" surface — same call we make for any other
+    /// session-static catalogue.
+    private let countryGeometryRepository: any CountryGeometryRepository
 
     /// Map style binding lives here (not in the VM) because it's
     /// pure UI state — VM-tests have no stake in it, and the
@@ -70,33 +77,35 @@ public struct GeoMapTabView: View {
     /// Same shape for "center on user location".
     @State private var centerOnUserTrigger: Int = 0
 
-    public init(viewModel: GeoMapTabViewModel, appCatalogs: AppCatalogs) {
+    public init(
+        viewModel: GeoMapTabViewModel,
+        appCatalogs: AppCatalogs,
+        countryGeometryRepository: any CountryGeometryRepository
+    ) {
         self._viewModel = State(initialValue: viewModel)
         self.appCatalogs = appCatalogs
+        self.countryGeometryRepository = countryGeometryRepository
     }
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            // Single-mode rendering for now. C61 will add the
-            // Countries `Map { MapPolygon }` branch and C65 the
-            // mode switcher pill that toggles between them.
-            LocationsMapView(
-                pins: viewModel.pins,
-                mapStyle: mapStyle,
-                recenterTrigger: recenterTrigger,
-                centerOnUserTrigger: centerOnUserTrigger,
-                onPresentRecord: { id in
-                    viewModel.presentRecord(byID: id)
-                },
-                onPresentClusterRecords: { ids in
-                    viewModel.presentRecords(byIDs: ids)
-                }
-            )
-            .ignoresSafeArea()
+            mapContent
+                .ignoresSafeArea()
 
-            bottomActionBar
-                .padding(.horizontal, AppSpacing.md)
-                .padding(.bottom, AppSpacing.md)
+            VStack(spacing: AppSpacing.sm) {
+                modeSwitcher
+                if viewModel.selectedMode == .locations {
+                    // Map-style / centre-on-me / fit-all only
+                    // make sense in Locations (Countries mode
+                    // uses a fixed flat standard map style and
+                    // its own visited-bbox initial camera). C65
+                    // will revisit per-mode chrome alongside the
+                    // floating Add CTA and empty state.
+                    bottomActionBar
+                }
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.bottom, AppSpacing.md)
         }
         // C60 polish v1: full-screen map. The standard navbar
         // would split the screen at the top edge and steal real
@@ -123,6 +132,82 @@ public struct GeoMapTabView: View {
                 }
             )
         }
+    }
+
+    // MARK: - Map content (mode-conditional)
+
+    /// Switches between the two map renderers based on
+    /// `viewModel.selectedMode`. Locations carries clustering
+    /// + camera triggers; Countries carries heatmap + lazy
+    /// polygon load. Wrapped in `@ViewBuilder` so SwiftUI
+    /// rebuilds the underlying map when the mode toggles
+    /// (tearing down `MKMapView` is intentional — the two
+    /// modes are different MapKit contexts).
+    @ViewBuilder
+    private var mapContent: some View {
+        switch viewModel.selectedMode {
+        case .locations:
+            LocationsMapView(
+                pins: viewModel.pins,
+                mapStyle: mapStyle,
+                recenterTrigger: recenterTrigger,
+                centerOnUserTrigger: centerOnUserTrigger,
+                onPresentRecord: { id in
+                    viewModel.presentRecord(byID: id)
+                },
+                onPresentClusterRecords: { ids in
+                    viewModel.presentRecords(byIDs: ids)
+                }
+            )
+        case .countries:
+            CountriesMapView(
+                aggregates: viewModel.countryAggregates,
+                repository: countryGeometryRepository
+            )
+        }
+    }
+
+    // MARK: - Mode switcher (C61 — temporary, polished pill in C65)
+
+    /// Plain `Picker(.segmented)` over `GeoMapMode`. **This is
+    /// intentionally minimal** — C65 replaces it with the
+    /// floating Apple Maps-style mode pill (D29 from the kickoff)
+    /// alongside the Add-coffee CTA and empty state. Shipping a
+    /// segmented control here in C61 means the user can actually
+    /// see the work without us bundling C65 prematurely.
+    ///
+    /// Why glass-material capsule background
+    /// -------------------------------------
+    ///
+    /// Sits flush over the map, so `.ultraThinMaterial` keeps it
+    /// readable in both light and dark map styles without the
+    /// segmented-picker's default opaque rectangle drawing a hard
+    /// chrome edge over the world.
+    private var modeSwitcher: some View {
+        Picker("", selection: modeBinding) {
+            ForEach(GeoMapMode.allCases) { mode in
+                Label(LocalizedStringKey(mode.localizationKey), systemImage: mode.symbolName)
+                    .tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
+        .padding(4)
+        .background(.ultraThinMaterial, in: Capsule())
+        .accessibilityLabel("geoMap.mode.switcher.a11y")
+    }
+
+    /// Routes selection through `viewModel.setMode(_:)` so the VM
+    /// can clear cross-mode sheet state (records sheet, country
+    /// sheet) on toggle — same contract Calendar / Charts use for
+    /// their state-clearing setters.
+    private var modeBinding: Binding<GeoMapMode> {
+        Binding(
+            get: { viewModel.selectedMode },
+            set: { newValue in
+                viewModel.setMode(newValue)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        )
     }
 
     // MARK: - Bottom action bar

@@ -34,6 +34,12 @@ struct MainTabView: View {
     /// `ChartsRecordRow` in the day-detail list can resolve drink
     /// type names + SF Symbols.
     let appCatalogs: AppCatalogs
+    /// C61: source of country polygons for the GeoMap Countries
+    /// mode. Threaded straight through to `GeoMapTabView` because
+    /// the load is lazy (first `.task` on Countries mode) — no
+    /// reason to instantiate a per-tab view-model wrapper around
+    /// it. `Sendable` actor, safe to share across views.
+    let countryGeometryRepository: any CountryGeometryRepository
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
@@ -51,6 +57,7 @@ struct MainTabView: View {
         addRecordServices: HomeAddRecordServices,
         entitlementsService: any EntitlementsService,
         appCatalogs: AppCatalogs,
+        countryGeometryRepository: any CountryGeometryRepository,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void
     ) {
@@ -63,6 +70,7 @@ struct MainTabView: View {
         self.addRecordServices = addRecordServices
         self.entitlementsService = entitlementsService
         self.appCatalogs = appCatalogs
+        self.countryGeometryRepository = countryGeometryRepository
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.onSignOut = onSignOut
     }
@@ -100,7 +108,11 @@ struct MainTabView: View {
             }
             .tag(Tab.calendar)
 
-            GeoMapTabView(viewModel: geoMapViewModel, appCatalogs: appCatalogs)
+            GeoMapTabView(
+                viewModel: geoMapViewModel,
+                appCatalogs: appCatalogs,
+                countryGeometryRepository: countryGeometryRepository
+            )
                 .tabItem {
                     Label("tab.geoMap.title", app: .tabGeoMap)
                 }

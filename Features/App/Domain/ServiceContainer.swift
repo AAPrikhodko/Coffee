@@ -76,6 +76,13 @@ public final class ServiceContainer {
     /// single JSON key in `UserDefaults`; preview/test bindings
     /// keep state in-memory.
     public let chartsPreferences: ChartsPreferences
+    /// Country polygon source for the Phase 6 GeoMap Countries
+    /// mode (C61). Live binding lazy-loads the bundled Natural
+    /// Earth 110m GeoJSON the first time the Countries mode is
+    /// opened; preview / test wiring use an in-memory empty
+    /// repository (Countries view degrades to "no polygons" copy,
+    /// which is the desirable preview state).
+    public let countryGeometryRepository: CountryGeometryRepository
 
     // MARK: - Init
 
@@ -100,7 +107,8 @@ public final class ServiceContainer {
         userPlaceTypeRepository: UserPlaceTypeRepository,
         entitlementsService: EntitlementsService,
         photoUploadService: PhotoUploadService,
-        chartsPreferences: ChartsPreferences
+        chartsPreferences: ChartsPreferences,
+        countryGeometryRepository: CountryGeometryRepository
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -123,6 +131,7 @@ public final class ServiceContainer {
         self.entitlementsService = entitlementsService
         self.photoUploadService = photoUploadService
         self.chartsPreferences = chartsPreferences
+        self.countryGeometryRepository = countryGeometryRepository
     }
 
     // MARK: - Factories
@@ -173,7 +182,8 @@ public final class ServiceContainer {
             // override accidentally enabled.
             entitlementsService: Self.developmentEntitlementsService(),
             photoUploadService: LiveStoragePhotoUploadService(),
-            chartsPreferences: UserDefaultsChartsPreferences()
+            chartsPreferences: UserDefaultsChartsPreferences(),
+            countryGeometryRepository: NaturalEarthCountryRepository()
         )
     }
 
@@ -218,7 +228,8 @@ public final class ServiceContainer {
             userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
             entitlementsService: FreeEntitlementsService(),
             photoUploadService: PhotoUploadServiceMock(),
-            chartsPreferences: InMemoryChartsPreferences()
+            chartsPreferences: InMemoryChartsPreferences(),
+            countryGeometryRepository: InMemoryCountryGeometryRepository()
         )
     }
     #endif
