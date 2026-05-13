@@ -116,6 +116,22 @@ public struct GeoMapTabView: View {
         .task {
             await viewModel.start()
         }
+        // C61 polish v2: eager preload of country polygons.
+        // The bundled JSON is ~2 MB and takes 100-300 ms to parse
+        // through `MKGeoJSONDecoder` on first read. By kicking
+        // the load off the moment the GeoMap tab opens — even
+        // before the user thinks about toggling to Countries —
+        // we ensure the parse is almost always finished by the
+        // time the toggle happens, avoiding the "blank map for a
+        // second" effect. The repository actor caches, so this is
+        // a free no-op on subsequent openings of the tab.
+        // `.utility` priority because we don't want to compete
+        // with the real-time records stream the VM kicked off
+        // above. `try?` because if the load fails the live view
+        // will surface the error itself via `loadError`.
+        .task(priority: .utility) {
+            _ = try? await countryGeometryRepository.loadAll()
+        }
         // Unified records sheet — pin tap (1 record) and cluster
         // GPS-overlap fallback (N records) both drive this. The
         // `Identifiable` wrapper means SwiftUI auto-dismisses on

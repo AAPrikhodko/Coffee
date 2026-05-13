@@ -27,19 +27,29 @@ import MapKit
 ///    `CountryGeometryRepository` — first appear triggers the
 ///    one-shot parse on a background priority `Task`. Subsequent
 ///    appears (mode toggle, tab switch) reuse the cached array.
-/// 2. **Heatmap rendering** — every visited country (one with an
-///    aggregate in `aggregates[iso]`) emits a `MapPolygon` per
-///    ring tinted by `HeatmapBucket` → `brandPrimary.opacity(...)`.
-/// 3. **Non-visited countries** ship as a thin stroke only (no
-///    fill). The standard Apple Maps base layer already paints
-///    land masses in muted neutral; adding our own fill on top
-///    of all 177 polygons would compete with the heatmap. The
-///    stroke-only approach mirrors Apple Health Activity rings:
-///    inactive = invisible, active = bright.
+///    `GeoMapTabView` also kicks off an **eager preload** so by
+///    the time the user toggles to Countries the parse is
+///    already done — see `GeoMapTabView.task`.
+/// 2. **Heatmap rendering** — every country (visited or not)
+///    emits a `MapPolygon` per ring. Visited countries get
+///    `brandPrimary.opacity(.35/.65/.95)` by `HeatmapBucket`;
+///    **non-visited countries get a flat neutral grey fill**
+///    (C61 polish v2, replicating the legacy two-tone look).
+///    Painting all 233 countries instead of just visited gives
+///    the user a clean two-tone map: brand-tinted heatmap on
+///    top of a uniform grey landmass, with no underlying
+///    Apple Maps elevation/biome colors competing with the
+///    heatmap signal. Cost is acceptable (94K total vertices).
+/// 3. **Loading overlay** (C61 polish v2) — `.ultraThinMaterial`
+///    sheet with `ProgressView` + localised hint while the
+///    1.96 MB JSON parses on the first appearance. Without
+///    this the user stares at a half-rendered map for ~100-300 ms
+///    after toggling to Countries.
 /// 4. **Initial camera** — when the user has visited countries,
-///    fits a region around their bounding box. Otherwise falls
-///    back to a wide world view. UX-mirroring of
-///    `LocationsMapView.zoomToFit`.
+///    fits an `MKMapRect.union` of their polygons (handles
+///    antimeridian-crossing countries like Russia correctly,
+///    unlike a naïve lat/lon min/max — see `applyInitialCamera`
+///    rationale). Otherwise falls back to a wide world view.
 /// 5. **Tap routing — deferred to C62.** This view is render-only
 ///    in C61. C62 will add a `MapReader` + `convert(_:from:)` +
 ///    point-in-polygon check to wire country taps to the
@@ -102,12 +112,11 @@ public struct CountriesMapView: View {
         // overlay-presentation style — desaturates land and water
         // colors, dims city/country labels to barely-visible gray,
         // matches the look Health app uses for activity-heatmap
-        // overlays. Without it, full-color terrain + city labels
-        // compete with the brand-tinted heatmap and the user reads
-        // "lots of unrelated colors" instead of "intensity of my
-        // visits". `pointsOfInterest: .excludingAll` already kills
-        // POI markers (cafes, museums) — `.muted` handles the rest
-        // of the chrome that has no API to hide individually.
+        // overlays. With C61 polish v2 we paint every country on
+        // top of this base anyway, so the muted land color stops
+        // mattering for landmasses, but `.muted` still buys us a
+        // uniform desaturated ocean (instead of bathymetry-tinted
+        // depth blues) and dimmed labels.
         .mapStyle(
             .standard(
                 elevation: .flat,
@@ -116,12 +125,17 @@ public struct CountriesMapView: View {
                 showsTraffic: false
             )
         )
-        // C61 ships the bottom action bar from `GeoMapTabView`
-        // unchanged — recenter / map-style toggle / center-on-me
-        // still make sense in Countries mode (recenter just
-        // re-runs `fitToVisitedCountries` since pins aren't on
-        // screen). Keeping the system in one place avoids a
-        // mode-specific overlay matrix.
+        .overlay {
+            // C61 polish v2: loading overlay during the first
+            // 1.96 MB JSON parse. Eager preload in
+            // `GeoMapTabView.task` makes this rare in practice
+            // (parse usually finishes while the user is in Pins
+            // mode), but it's the safety net for the "switch to
+            // Countries immediately on first tab open" path.
+            if isLoading {
+                loadingOverlay
+            }
+        }
         .task(id: geometryFingerprint) {
             await loadIfNeeded()
             // Once we know the geometries + which are visited,
@@ -130,6 +144,26 @@ public struct CountriesMapView: View {
             // visited yet).
             applyInitialCamera()
         }
+    }
+
+    /// Dismissable overlay shown while the bundled JSON parses.
+    /// `.ultraThinMaterial` + brand-tinted ProgressView so it sits
+    /// well over both light and dark map styles. Subtitle
+    /// localised because this is a user-visible string (rare path,
+    /// but still — no English fallbacks shipping in production).
+    private var loadingOverlay: some View {
+        VStack(spacing: AppSpacing.sm) {
+            ProgressView()
+                .tint(Color.app.brandPrimary)
+            Text("geoMap.countries.loading")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.vertical, AppSpacing.md)
+        .background(.ultraThinMaterial, in: AppShape.lg)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("geoMap.countries.loading")
     }
 
     // MARK: - Loading
@@ -162,54 +196,105 @@ public struct CountriesMapView: View {
 
     // MARK: - Initial camera
 
+    /// Fits the camera to the union of all visited countries'
+    /// polygons. Falls back to a world view when nothing is
+    /// visited yet.
+    ///
+    /// Why MKMapRect (and not raw lat/lon min/max)
+    /// -------------------------------------------
+    ///
+    /// **C61 polish v2 — antimeridian fix.** The naïve approach
+    /// (compute `min/max` of lat & lon over polygon vertices,
+    /// average for centre) silently breaks for countries that
+    /// span the antimeridian (180° E ↔ -180° W). Russia is the
+    /// canonical case: its vertices range from ~27°E (Kaliningrad)
+    /// to ~169°W (Chukotka), so naïve `(min + max) / 2` gives a
+    /// centre at ~0° longitude (London) and a span of ~358°
+    /// (entire globe), which MapKit then clamps in some way that
+    /// doesn't show "all of Russia".
+    ///
+    /// `MKMapPoint` lives in projected (Mercator) coordinates,
+    /// not raw lat/lon. Converting each vertex through
+    /// `MKMapPoint(coordinate:)` and unioning their tiny
+    /// zero-sized rects produces a single `MKMapRect` that
+    /// correctly wraps around the antimeridian — Russia's
+    /// projected X spans monotonically from Kaliningrad to
+    /// Chukotka with no -180/+180 discontinuity.
+    ///
+    /// `MapCameraPosition.rect(_:)` is iOS 17's native way to
+    /// say "fit this map rect in the viewport with sensible
+    /// inset", so we don't have to manually convert back to a
+    /// `MKCoordinateRegion`.
     private func applyInitialCamera() {
-        let visited = aggregates.keys
-        let visitedRings = geometries
-            .filter { visited.contains($0.id) }
-            .flatMap(\.polygons)
-            .flatMap { $0 }
+        let visitedISO = Set(aggregates.keys)
+        let visitedGeometries = geometries.filter { visitedISO.contains($0.id) }
 
-        guard !visitedRings.isEmpty else {
-            // No visited countries yet — keep the wide automatic
-            // world view. Apple's `.automatic` picks a sensible
-            // global frame on iPhone aspect ratios.
+        guard !visitedGeometries.isEmpty else {
             withAnimation(.easeInOut(duration: 0.4)) {
                 cameraPosition = .automatic
             }
             return
         }
 
-        let lats = visitedRings.map(\.latitude)
-        let lons = visitedRings.map(\.longitude)
-        guard let minLat = lats.min(),
-              let maxLat = lats.max(),
-              let minLon = lons.min(),
-              let maxLon = lons.max() else {
+        let unionRect = visitedGeometries
+            .flatMap(\.polygons)
+            .flatMap { $0 }
+            .reduce(MKMapRect.null) { partial, coord in
+                let mapPoint = MKMapPoint(coord.clCoordinate)
+                let pointRect = MKMapRect(
+                    origin: mapPoint,
+                    size: MKMapSize(width: 0, height: 0)
+                )
+                return partial.union(pointRect)
+            }
+
+        guard !unionRect.isNull, unionRect.size.width > 0, unionRect.size.height > 0 else {
+            withAnimation(.easeInOut(duration: 0.4)) {
+                cameraPosition = .automatic
+            }
             return
         }
 
-        let center = CLLocationCoordinate2D(
-            latitude: (minLat + maxLat) / 2,
-            longitude: (minLon + maxLon) / 2
-        )
-        let span = MKCoordinateSpan(
-            latitudeDelta: max(maxLat - minLat, 5) * 1.4,
-            longitudeDelta: max(maxLon - minLon, 5) * 1.4
-        )
-        let region = MKCoordinateRegion(center: center, span: span)
+        // Pad by 15% on each side so the polygons don't touch
+        // the screen edge. `insetBy` with negative deltas
+        // *expands* the rect.
+        let padX = -unionRect.size.width * 0.15
+        let padY = -unionRect.size.height * 0.15
+        let paddedRect = unionRect.insetBy(dx: padX, dy: padY)
+
         withAnimation(.easeInOut(duration: 0.4)) {
-            cameraPosition = .region(region)
+            cameraPosition = .rect(paddedRect)
         }
     }
 
     // MARK: - Heatmap palette
 
-    /// Maps the cups bucket to a brand-tinted fill (D35).
-    /// Non-visited countries (`bucket == nil`) get `Color.clear`
-    /// so the standard map's land color shows through — no
-    /// per-polygon fill compete with the heatmap signal.
+    /// Two-tone palette (C61 polish v2, replicating legacy):
+    ///
+    /// - **Visited countries**: brand-tinted fill at three
+    ///   opacities (`.low → .35`, `.medium → .65`, `.high → .95`)
+    ///   so the user reads the heatmap intensity at a glance.
+    ///   Cups thresholds for the buckets live in
+    ///   `GeoMapCountryAggregate.HeatmapBucket`.
+    ///
+    /// - **Non-visited countries**: a flat neutral grey
+    ///   (`backgroundSecondary`) — opaque enough to fully cover
+    ///   the underlying Apple Maps biome / elevation tints, so
+    ///   landmasses read as a uniform neutral plane regardless
+    ///   of climate or terrain. This is what legacy did with
+    ///   `UIColor.systemGray.withAlphaComponent(1)` and is what
+    ///   makes the heatmap signal pop.
+    ///
+    /// Painting all 233 countries (instead of just visited) is
+    /// the single change that turns the map into a clean two-tone
+    /// surface. The performance cost (94K total vertices through
+    /// SwiftUI MapPolygon) is acceptable on iPhone-class GPUs;
+    /// the UIKit fallback plan in phase-status remains in place
+    /// if a real-device smoke surfaces hitching.
     private func fillColor(for bucket: GeoMapCountryAggregate.HeatmapBucket?) -> Color {
-        guard let bucket else { return .clear }
+        guard let bucket else {
+            return Color.app.backgroundSecondary
+        }
         switch bucket {
         case .low:    return Color.app.brandPrimary.opacity(0.35)
         case .medium: return Color.app.brandPrimary.opacity(0.65)
@@ -217,17 +302,17 @@ public struct CountriesMapView: View {
         }
     }
 
-    /// Stroke color. Visited countries get a thin white outline
-    /// so neighbouring high-bucket countries don't bleed into
-    /// each other; non-visited get a barely-there neutral stroke
-    /// to remind the user the map is interactive (these polygons
-    /// are still tap targets in C62).
+    /// Border between countries — single uniform colour so the
+    /// land plane reads as one continuous surface broken only
+    /// by country lines. Slightly heavier on visited polygons
+    /// so the heatmap edges stay crisp against neighbours.
     private func strokeColor(for bucket: GeoMapCountryAggregate.HeatmapBucket?) -> Color {
-        guard bucket != nil else { return Color.black.opacity(0.12) }
-        return Color.white.opacity(0.55)
+        bucket != nil
+            ? Color.white.opacity(0.65)
+            : Color.app.borderSubtle.opacity(0.6)
     }
 
     private func strokeWidth(for bucket: GeoMapCountryAggregate.HeatmapBucket?) -> CGFloat {
-        bucket != nil ? 0.6 : 0.3
+        bucket != nil ? 0.7 : 0.4
     }
 }

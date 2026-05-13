@@ -5342,6 +5342,23 @@
         }
       }
     },
+    "geoMap.countries.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading map…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка карты…"
+          }
+        }
+      }
+    },
     "geoMap.cluster.menu.zoomIn" : {
       "extractionState" : "manual",
       "localizations" : {
