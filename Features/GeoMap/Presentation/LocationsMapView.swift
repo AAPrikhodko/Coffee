@@ -261,6 +261,21 @@ public struct LocationsMapView: UIViewRepresentable {
                     for: cluster
                 )
                 view.annotation = cluster
+                // C60 polish v1.3: wire long-press context menu
+                // callbacks on every dequeue. Routes "Show
+                // records" through the same `onPresentClusterRecords`
+                // path tap-on-GPS-overlap uses, and "Zoom in"
+                // through `handleClusterTap` so the menu's zoom
+                // path stays in lock-step with the tap default.
+                if let clusterView = view as? CoffeeClusterAnnotationView {
+                    clusterView.onShowRecords = { [weak self] ids in
+                        self?.onPresentClusterRecords(ids)
+                    }
+                    clusterView.onZoomIn = { [weak self, weak mapView] cluster in
+                        guard let self, let mapView else { return }
+                        self.handleClusterTap(cluster, mapView: mapView)
+                    }
+                }
                 return view
             }
 
@@ -596,9 +611,39 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
 /// clusters fall back to the neutral brand colour. Tap is wired
 /// in the Coordinator: animated zoom-in by default, fallback to
 /// the multi-record sheet when members share GPS coordinates.
-final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
+///
+/// C60 polish v1.3 — **long-press → context menu** with two
+/// actions:
+/// - **Show N records** — opens the unified records sheet for
+///   every member of the cluster (the affordance the user can't
+///   reach via tap when members are spread across a continent /
+///   country and zoom-in would take many steps).
+/// - **Zoom in** — same animated zoom-to-fit as a single tap
+///   (kept in the menu for symmetry / discoverability and as a
+///   one-handed alternative once the menu is up).
+///
+/// Tap remains the Apple Maps canon (`single tap = zoom`); the
+/// long-press menu is the iOS-native escape hatch for "give me
+/// the list right now" without requiring 3–5 sequential zoom
+/// taps. `UIContextMenuInteraction` is the same primitive Apple
+/// Maps "Mark My Location" uses on annotation views, so the
+/// haptic + preview behaviour matches user expectations.
+final class CoffeeClusterAnnotationView: MKMarkerAnnotationView, UIContextMenuInteractionDelegate {
 
     static let reuseIdentifier: String = "CoffeeClusterAnnotationView"
+
+    /// Populated by `Coordinator.mapView(_:viewFor:)` on every
+    /// dequeue so the menu's "Show records" action can fire the
+    /// same `onPresentClusterRecords` callback the Coordinator
+    /// uses for tap-on-GPS-overlap clusters.
+    var onShowRecords: (([UUID]) -> Void)?
+
+    /// Populated by `Coordinator.mapView(_:viewFor:)` on every
+    /// dequeue. Routes the "Zoom in" action through the same
+    /// `handleClusterTap` path the Coordinator uses for a single
+    /// tap, so the two affordances stay in sync (separable →
+    /// animated zoom; GPS-overlap → records sheet fallback).
+    var onZoomIn: ((MKClusterAnnotation) -> Void)?
 
     override var annotation: MKAnnotation? {
         didSet { configure() }
@@ -606,12 +651,78 @@ final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        // C60 polish v1.3: native long-press context menu. Apple
+        // Maps "Mark My Location" pattern — a single
+        // `UIContextMenuInteraction` per annotation view, system
+        // handles haptic + preview animation, no custom gesture
+        // recogniser needed.
+        addInteraction(UIContextMenuInteraction(delegate: self))
         configure()
     }
 
     @available(*, unavailable)
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) not implemented")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        // Drop stale callbacks captured by the previous bind
+        // before MapKit hands the view back through the pool.
+        // The Coordinator re-installs fresh closures on the next
+        // `viewFor(annotation:)` call.
+        onShowRecords = nil
+        onZoomIn = nil
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let cluster = annotation as? MKClusterAnnotation else { return nil }
+        let coffeePins = cluster.memberAnnotations.compactMap { $0 as? CoffeePinAnnotation }
+        guard !coffeePins.isEmpty else { return nil }
+
+        // Snapshot the values we'll need inside the deferred
+        // action provider — `self` references in there would
+        // race with prepareForReuse if the user dismisses and
+        // re-presents the menu while MapKit is reusing views.
+        let pinIDs = coffeePins.map(\.pin.id)
+        let count = pinIDs.count
+        let onShow = onShowRecords
+        let onZoom = onZoomIn
+
+        return UIContextMenuConfiguration(
+            identifier: nil,
+            // No preview — we want the slim two-action menu, not
+            // a full annotation-preview sheet (which Apple Maps
+            // reserves for POI annotations with rich content).
+            previewProvider: nil
+        ) { _ in
+            let showTitle = String(
+                format: NSLocalizedString(
+                    "geoMap.cluster.menu.showRecords %lld",
+                    comment: "Cluster long-press menu — list all member records"
+                ),
+                count
+            )
+            let showAction = UIAction(
+                title: showTitle,
+                image: UIImage(systemName: "list.bullet")
+            ) { _ in
+                onShow?(pinIDs)
+            }
+            let zoomAction = UIAction(
+                title: NSLocalizedString(
+                    "geoMap.cluster.menu.zoomIn",
+                    comment: "Cluster long-press menu — animated zoom-in"
+                ),
+                image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")
+            ) { _ in
+                onZoom?(cluster)
+            }
+            return UIMenu(title: "", children: [showAction, zoomAction])
+        }
     }
 
     private func configure() {
