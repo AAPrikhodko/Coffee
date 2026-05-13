@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1).
+/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63).
 ///
 /// What's wired
 /// ------------
@@ -37,17 +37,28 @@ import SwiftUI
 ///   over `[Record.id]`), with `List + ChartsRecordRow` plus
 ///   swipe-to-delete with confirm.
 ///
+/// **C63 (current):**
+/// - **`StatsOverlayPill`** — floating top-center "Geo Stats"
+///   pill (D30). Shows three at-a-glance counters
+///   (cups · cities · countries) with a chevron affordance;
+///   tap opens the basic stats sheet. Hidden when the user
+///   has zero records (D36 promo card lands in C65).
+/// - **`BasicGeoStatsSheet`** — `.medium`-only bottom sheet
+///   with three metric tiles + favourite city highlight.
+///   Background interaction enabled so the user can keep
+///   panning the map under the sheet.
+///
 /// What's deliberately deferred
 /// ----------------------------
 ///
-/// - **C60 polish v1.1** — cluster reassemble bug (members
-///   re-folded incorrectly after partial off-screen pan-out)
-///   needs a live debug session.
-/// - **C61** — Countries mode (overlay polygons + heatmap fill).
-/// - **C62** — Country-tap sheet.
-/// - **C63 / C64** — StatsOverlay + GeoStatsSheet.
-/// - **C65** — Floating Add-coffee CTA, mode-switcher pill,
-///   empty state, E3 long-press → "Add coffee here".
+/// - **C64** — Full GeoStatsSheet (`.large`): top-5 countries
+///   with flags, top-5 cities, first/last sip timeline, drink-
+///   type breakdown, FX-aware spend total. The "See full stats"
+///   button that opens it lands in `BasicGeoStatsSheet` at the
+///   same time.
+/// - **C65** — Floating Add-coffee CTA, mode-switcher pill
+///   replacement, empty-state promo card, E3 long-press →
+///   "Add coffee here".
 /// - **Search** — own future C-checkpoint after C61–C65 ship.
 public struct GeoMapTabView: View {
 
@@ -114,24 +125,39 @@ public struct GeoMapTabView: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .bottom) {
+        ZStack {
             mapContent
                 .ignoresSafeArea()
 
-            VStack(spacing: AppSpacing.sm) {
-                modeSwitcher
-                if viewModel.selectedMode == .locations {
-                    // Map-style / centre-on-me / fit-all only
-                    // make sense in Locations (Countries mode
-                    // uses a fixed flat standard map style and
-                    // its own visited-bbox initial camera). C65
-                    // will revisit per-mode chrome alongside the
-                    // floating Add CTA and empty state.
-                    bottomActionBar
+            // C63: floating "Geo Stats" pill at the top of the map.
+            // Lives in the topmost ZStack layer so it sits above the
+            // map but below modal sheets. Hidden when the user has
+            // zero records (D36's promo card lands in C65).
+            VStack(spacing: 0) {
+                if viewModel.stats.totalCups > 0 {
+                    StatsOverlayPill(stats: viewModel.stats) {
+                        viewModel.presentStatsSheet()
+                    }
+                    .padding(.top, AppSpacing.sm)
                 }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.bottom, AppSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .top)
+
+            // Bottom chrome — mode switcher always; map-style /
+            // centre-on-me / fit-all in Locations mode only (Countries
+            // mode has fixed flat style + its own visited-bbox camera).
+            VStack {
+                Spacer(minLength: 0)
+                VStack(spacing: AppSpacing.sm) {
+                    modeSwitcher
+                    if viewModel.selectedMode == .locations {
+                        bottomActionBar
+                    }
+                }
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.bottom, AppSpacing.md)
+            }
         }
         // C60 polish v1: full-screen map. The standard navbar
         // would split the screen at the top edge and steal real
@@ -199,6 +225,16 @@ public struct GeoMapTabView: View {
         // automatically when `addRecordViewModel = nil`.
         .sheet(item: $addRecordViewModel) { vm in
             AddRecordView(viewModel: vm)
+        }
+        // C63: basic GeoStats sheet (`.medium` only). Triggered
+        // by the `StatsOverlayPill` tap. The full GeoStats sheet
+        // (top-5 countries, drink breakdown, FX-aware spend)
+        // ships in C64 and is reached from a "See full stats"
+        // button this sheet will gain at the same time.
+        .sheet(isPresented: $viewModel.isStatsSheetPresented) {
+            BasicGeoStatsSheet(stats: viewModel.stats) {
+                viewModel.dismissStatsSheet()
+            }
         }
     }
 
