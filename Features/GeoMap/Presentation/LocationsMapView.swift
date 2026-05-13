@@ -546,6 +546,22 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
     private func configure() {
         guard let coffeePin = annotation as? CoffeePinAnnotation else { return }
 
+        // C60 polish v1.2: re-apply clustering setup on EVERY
+        // annotation bind. `MKMapView` reuses annotation views
+        // through a pool; `super.prepareForReuse()` (and possibly
+        // private MapKit-internal paths) can reset
+        // `displayPriority` back to `.required`, which silently
+        // disables `clusteringIdentifier`. Setting these here —
+        // not only in `init()` — mirrors Apple's "Photo Walks"
+        // MapKit sample, which assigns them in the annotation
+        // setter on every bind. Without this, a sub-cluster that
+        // panned out of the viewport (or any pin re-rendered by
+        // a `setRegion(animated:)` recenter call) loses its
+        // clustering identity and shows up as a stand-alone pin
+        // with a single record on tap.
+        clusteringIdentifier = CoffeePinAnnotation.clusteringIdentifier
+        displayPriority = .defaultLow
+
         // E1: per-drink-type tint. Falls back to brandAccent via
         // `AppPalette.drinkColor(token:)`'s default branch for
         // unknown / custom drink ids.
@@ -559,6 +575,13 @@ final class CoffeePinAnnotationView: MKMarkerAnnotationView {
         // Coordinator's `mapView(_:didSelect:)` directly to
         // the records sheet.
         canShowCallout = false
+
+        // C60 polish v1.2: hide MapKit's auto-generated text
+        // labels under the marker. Pins have no title/subtitle
+        // anyway, but explicit `.hidden` is documented and keeps
+        // behaviour identical across iPad / iPhone size classes.
+        titleVisibility = .hidden
+        subtitleVisibility = .hidden
 
         // E2: camera badge for pins whose record carries photos.
         cameraBadgeView.isHidden = !coffeePin.pin.hasPhoto
@@ -613,5 +636,16 @@ final class CoffeeClusterAnnotationView: MKMarkerAnnotationView {
 
         animatesWhenAdded = true
         canShowCallout = false
+
+        // C60 polish v1.2: suppress MapKit's auto-generated
+        // "<count>" title and "+N more" subtitle text labels
+        // under the cluster bubble. The count is already drawn
+        // by `MKMarkerAnnotationView` as a badge on top of the
+        // bubble itself, so the under-marker labels are pure
+        // duplication / noise. The user explicitly asked for
+        // "without subtitles" and called out the "+5 more"
+        // string as confusing.
+        titleVisibility = .hidden
+        subtitleVisibility = .hidden
     }
 }
