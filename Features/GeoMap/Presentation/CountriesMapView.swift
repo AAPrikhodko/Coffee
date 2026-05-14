@@ -45,11 +45,14 @@ import MapKit
 ///    1.96 MB JSON parses on the first appearance. Without
 ///    this the user stares at a half-rendered map for ~100-300 ms
 ///    after toggling to Countries.
-/// 4. **Initial camera** — when the user has visited countries,
-///    fits an `MKMapRect.union` of their polygons (handles
-///    antimeridian-crossing countries like Russia correctly,
-///    unlike a naïve lat/lon min/max — see `applyInitialCamera`
-///    rationale). Otherwise falls back to a wide world view.
+/// 4. **Initial camera** — `.automatic` (MapKit auto-fits the
+///    rendered content to a stable world view). Three earlier
+///    iterations tried to algorithmically fit the camera to the
+///    bounding rect of visited countries (raw `MKMapRect.union`,
+///    `AntimeridianFit` largest-gap, largest-ring filter), each
+///    broke a real user case — see the doc-comment above
+///    `applyInitialCamera()` for the full rationale and why we
+///    rolled back to `.automatic` in polish v3.2.
 /// 5. **Tap routing (C62).** SwiftUI Map has no per-`MapPolygon`
 ///    `.onTapGesture`, so we wrap the map in a `MapReader`,
 ///    convert the tap's local screen point into a
@@ -280,161 +283,63 @@ public struct CountriesMapView: View {
 
     // MARK: - Initial camera
 
-    /// Fits the camera to the bounding box of all visited
-    /// countries' polygons. Falls back to a world view when
-    /// nothing is visited yet.
+    /// Resets the camera to MapKit's `.automatic` content-aware
+    /// view.
     ///
-    /// Why `AntimeridianFit` (and not raw `MKMapRect.union`)
-    /// -----------------------------------------------------
+    /// Why `.automatic` (and not a "fit visited countries" rect)
+    /// ---------------------------------------------------------
     ///
-    /// **C64 polish v2 — antimeridian fix v2.** C61 polish v2
-    /// shipped a per-vertex `MKMapRect.union` reduce, on the
-    /// theory that projected `MKMapPoint` coords would wrap
-    /// monotonically and the union would land in the right place.
-    /// In practice `MKMapRect.union` is **not antimeridian-aware**:
-    /// when one vertex is at projected X = 1.0% (a Diomede
-    /// island) and another at X = 99.5% (mainland Chukotka), the
-    /// union grows to span 0.0-100.0% of the world (Russia
-    /// "wraps the wrong way" through Greenwich), exactly the
-    /// "Western Europe + sliver of Russia" symptom the user
-    /// reported again.
+    /// **C64 polish v3.2 — algorithmic camera-fit rolled back.**
+    /// Three iterations tried to algorithmically fit the camera to
+    /// the bounding rect of visited countries:
     ///
-    /// `AntimeridianFit.boundingRect(for:)` is the **largest-gap**
-    /// algorithm: sort all longitudes, find the largest empty arc,
-    /// and use its complement as the bounding span. For Russia
-    /// this picks the natural ~190° arc from Kaliningrad east to
-    /// Diomede; the resulting `MKMapRect` is encoded with
-    /// `origin.x + width > MKMapSize.world.width` — MapKit's
-    /// native "this rect wraps the antimeridian" representation —
-    /// and `MapCameraPosition.rect(_:)` fits it correctly.
+    /// 1. **C61 polish v2** — raw `MKMapRect.union` reduce over
+    ///    all vertices. Failed for Russia because `MKMapRect.union`
+    ///    is not antimeridian-aware: Diomede islands at projected
+    ///    `x ≈ 0` and Chukotka at `x ≈ worldWidth` made the union
+    ///    span the whole world the wrong way ("Western Europe +
+    ///    sliver of Russia" symptom).
     ///
-    /// The function lives in `Features/GeoMap/Domain` so the
-    /// algorithm is unit-testable without booting MapKit/SwiftUI.
-    /// See `AntimeridianFitTests`.
+    /// 2. **C64 polish v2** — pure-core `AntimeridianFit` largest-
+    ///    gap algorithm. Correct for Russia in isolation, but as
+    ///    soon as the user had visited a country with far-flung
+    ///    overseas territories (France: Guadeloupe -61°W +
+    ///    Réunion +55°E) the algorithm picked an east arc from
+    ///    Guadeloupe → Eurasia → Diomede ≈ 252° wide.
+    ///    Mathematically correct minimal-enclosing arc, visually
+    ///    a near-world view that made the actual mainlands read
+    ///    as tiny dots.
+    ///
+    /// 3. **C64 polish v3.1** — `AntimeridianFit` + filter to
+    ///    "largest ring per country" before fitting. Solved the
+    ///    overseas-territories blow-up on paper but smoke
+    ///    confirmed the camera still came out unhelpful in the
+    ///    user's France + Russia + Slovenia case.
+    ///
+    /// **Decision (polish v3.2):** roll the algorithmic camera
+    /// fit back to `.automatic`. MapKit auto-fits the visible
+    /// content (all 233 country polygons we render) to a stable
+    /// world view. The user's "show me where I've been" intent
+    /// is served by:
+    ///
+    /// - The **brand-tinted heatmap** itself — visited countries
+    ///   are visually obvious against the neutral grey landmass,
+    ///   even at world zoom.
+    /// - **Manual pan / zoom** for exploration — the natural
+    ///   Apple Maps interaction.
+    /// - The **recenter `scope` button** in the Countries-mode
+    ///   action bar — animates back to `.automatic` if the user
+    ///   wants to "go home" after panning.
+    ///
+    /// `AntimeridianFit` and its 7-test suite stay in the codebase
+    /// at `Features/GeoMap/Domain/AntimeridianFit.swift`. The
+    /// algorithm is correct and documented; we keep it for a
+    /// future "smart fit" attempt (see the `Countries camera fit`
+    /// debt in `phase-status.md` for the open design directions).
+    /// Currently unused from production code paths.
     private func applyInitialCamera() {
-        let visitedISO = Set(aggregates.keys)
-        let visitedGeometries = geometries.filter { visitedISO.contains($0.id) }
-
-        // C64 polish v3 — diagnostic prints (Q4).
-        // Conditional-compiled so the chatter doesn't ship in
-        // Release builds. Keep until the user confirms the camera
-        // fits Russia + France + Slovenia correctly, then strip.
-        #if DEBUG
-        print("📷 [CountriesMapView] applyInitialCamera()")
-        print("   aggregates.keys:    \(visitedISO.sorted())")
-        print("   matched geometries: \(visitedGeometries.map(\.id).sorted())")
-        if visitedISO.count != visitedGeometries.count {
-            let missing = visitedISO.subtracting(visitedGeometries.map(\.id))
-            print("   ⚠️ ISO present in aggregates but missing in geometries: \(missing.sorted())")
-        }
-        #endif
-
-        guard !visitedGeometries.isEmpty else {
-            #if DEBUG
-            print("   ↪️ no visited geometries → falling back to .automatic")
-            #endif
-            withAnimation(.easeInOut(duration: 0.4)) {
-                cameraPosition = .automatic
-            }
-            return
-        }
-
-        // C64 polish v3.1 — largest-ring camera fit
-        // -----------------------------------------
-        //
-        // Polish v2 + v3 fed **all** vertices of each visited
-        // country into `AntimeridianFit`. For countries with
-        // far-flung overseas territories or antimeridian outliers
-        // (France: Guadeloupe -61° + Réunion +55°; Russia:
-        // Diomede islands at -180°/+180°), this exploded the
-        // bounding rect to ~252° wide → camera zoomed so far out
-        // the actual mainlands read as tiny dots.
-        //
-        // Camera fit policy (v3.1): for each visited country, use
-        // **only the polygon ring with the most vertices** (proxy
-        // for "the biggest landmass"). Dropping smaller rings
-        // strips overseas territories without us having to know
-        // their ISO subdivisions or land area. Russia keeps its
-        // mainland (one big ~6000-vertex ring) and loses Diomede;
-        // France keeps Hexagon and loses Caribbean / Indian Ocean
-        // overseas; archipelago nations like Indonesia would lose
-        // smaller islands in the camera fit but **the heatmap
-        // still paints every ring** (this filter applies *only*
-        // to the bounding-box calculation).
-        //
-        // Trade-offs we explicitly accept:
-        // - User who logged a coffee in Hawaii while based in
-        //   California won't see Hawaii in the initial camera.
-        //   Manual pan/zoom + the recenter button still cover
-        //   that case.
-        // - If a country's "largest ring" itself crosses the
-        //   antimeridian (a rare future case — none in our test
-        //   data), `AntimeridianFit` still handles it correctly
-        //   downstream.
-        let allCoords: [Location.Coordinates] = visitedGeometries
-            .compactMap { country in
-                country.polygons.max(by: { $0.count < $1.count })
-            }
-            .flatMap { $0 }
-
-        #if DEBUG
-        print("   filtered to largest ring per country: \(allCoords.count) verts (was \(visitedGeometries.flatMap(\.polygons).flatMap { $0 }.count))")
-        #endif
-
-        #if DEBUG
-        let lons = allCoords.map(\.longitude)
-        let lats = allCoords.map(\.latitude)
-        let lonMin = lons.min() ?? 0
-        let lonMax = lons.max() ?? 0
-        let latMin = lats.min() ?? 0
-        let latMax = lats.max() ?? 0
-        print("   total verts: \(allCoords.count)")
-        print("   raw lon range: [\(String(format: "%.2f", lonMin)), \(String(format: "%.2f", lonMax))]")
-        print("   raw lat range: [\(String(format: "%.2f", latMin)), \(String(format: "%.2f", latMax))]")
-        // Per-country sample to confirm whether overseas territories
-        // explode the bounding box (e.g. France's overseas regions).
-        for country in visitedGeometries {
-            let countryLons = country.polygons.flatMap { $0 }.map(\.longitude)
-            let countryLats = country.polygons.flatMap { $0 }.map(\.latitude)
-            let cMinLon = countryLons.min() ?? 0
-            let cMaxLon = countryLons.max() ?? 0
-            let cMinLat = countryLats.min() ?? 0
-            let cMaxLat = countryLats.max() ?? 0
-            print("   • \(country.id): lon [\(String(format: "%.2f", cMinLon)), \(String(format: "%.2f", cMaxLon))]  lat [\(String(format: "%.2f", cMinLat)), \(String(format: "%.2f", cMaxLat))]  rings: \(country.polygons.count)  verts: \(countryLons.count)")
-        }
-        #endif
-
-        guard let bounding = AntimeridianFit.boundingRect(for: allCoords),
-              bounding.size.width > 0,
-              bounding.size.height > 0 else {
-            #if DEBUG
-            print("   ↪️ AntimeridianFit returned nil/zero → falling back to .automatic")
-            #endif
-            withAnimation(.easeInOut(duration: 0.4)) {
-                cameraPosition = .automatic
-            }
-            return
-        }
-
-        #if DEBUG
-        let worldWidth = MKMapSize.world.width
-        let originLonDeg = bounding.origin.x / worldWidth * 360.0 - 180.0
-        let widthDeg = bounding.size.width / worldWidth * 360.0
-        let endLonDeg = originLonDeg + widthDeg
-        let wraps = bounding.origin.x + bounding.size.width > worldWidth
-        print("   AntimeridianFit rect: originLon=\(String(format: "%.2f", originLonDeg))°  widthDeg=\(String(format: "%.2f", widthDeg))°  endLon=\(String(format: "%.2f", endLonDeg))°  wraps=\(wraps)")
-        #endif
-
-        // Pad by 15% on each side so the polygons don't touch
-        // the screen edge. `insetBy` with negative deltas
-        // *expands* the rect; the wrap-encoded form (origin.x +
-        // width > worldWidth) is preserved by `insetBy`.
-        let padX = -bounding.size.width * 0.15
-        let padY = -bounding.size.height * 0.15
-        let paddedRect = bounding.insetBy(dx: padX, dy: padY)
-
         withAnimation(.easeInOut(duration: 0.4)) {
-            cameraPosition = .rect(paddedRect)
+            cameraPosition = .automatic
         }
     }
 
