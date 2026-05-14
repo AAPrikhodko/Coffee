@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64).
+/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64 → C64 polish v1).
 ///
 /// What's wired
 /// ------------
@@ -44,16 +44,22 @@ import SwiftUI
 ///   tap opens the GeoStats sheet. Hidden when the user has
 ///   zero records (D36 promo card lands in C65).
 ///
-/// **C64 (current):**
-/// - **`GeoStatsSheet`** — unified `.medium`-only bottom sheet
-///   replacing the C63 interim `BasicGeoStatsSheet`. Carries
-///   the three headline tiles (now with label-only captions
-///   so the number isn't echoed in small text), the top-5
-///   cities leaderboard, the top-5 countries leaderboard, and
-///   a "X of 195 countries" coverage line. Country rows are
-///   tappable and drill into the C62 `CountryDetailSheet` via
-///   `presentCountryFromStats(iso:)` so two sheets never
-///   stack mid-transition.
+/// **C64 + C64 polish v1 (current):**
+/// - **`GeoStatsSheet`** — unified `.medium`-only bottom sheet.
+///   Polish v1 retunes the layout around a narrative-first
+///   shape: hero phrase at the top ("You've visited N
+///   countries, M cities and drunk K cups of coffee!" with
+///   `.contentTransition(.numericText)` count-up), two
+///   toggleable lens-tiles (Cities / Countries — Cups was
+///   removed because it has no meaningful own leaderboard),
+///   hint copy ("Tap a metric to see top stats"), and a
+///   slide-down leaderboard reveal scoped to the active lens.
+///   Top-3 entries get 🥇🥈🥉 medals, ranks 4–5 get a faded
+///   numeric label. Coverage line ("X of 195 countries") is
+///   shown only when the Countries lens is active. **Country
+///   drill-down was removed** — leaderboard rows are pure-info,
+///   the existing polygon-tap entry point in Countries mode
+///   already covers "see records in this country".
 /// - **`GeoMapTopLists` pure-core** computes both leaderboards
 ///   from the records snapshot. Lives next to `GeoMapStats`;
 ///   recomputed on every body re-eval the same way (cost is
@@ -69,6 +75,10 @@ import SwiftUI
 ///   GeoStats sheet stays compact and geo-only.
 /// - **City drill-down** — there is no `CityDetailSheet`;
 ///   city rows are read-only data.
+/// - **Per-noun plural correctness for the hero phrase at
+///   exact-1 counts** — the v1 phrase uses genitive Russian /
+///   plain English plural; correct for ≥2 and tolerable at 1.
+///   Tracked in the `home-insights` polish window.
 /// - **C65** — Floating Add-coffee CTA, mode-switcher pill
 ///   replacement, empty-state promo card, E3 long-press →
 ///   "Add coffee here".
@@ -239,19 +249,16 @@ public struct GeoMapTabView: View {
         .sheet(item: $addRecordViewModel) { vm in
             AddRecordView(viewModel: vm)
         }
-        // C64: unified `GeoStatsSheet` (`.medium` only). Replaces
-        // the C63 interim `BasicGeoStatsSheet`. Triggered by the
-        // `StatsOverlayPill` tap; the country-row drill-down
-        // bounces through `presentCountryFromStats(iso:)` so we
-        // can dismiss this sheet before opening the
-        // `CountryDetailSheet` (avoids two-sheets-stacked).
+        // C64 (+ polish v1): unified `GeoStatsSheet` (`.medium`).
+        // Triggered by the `StatsOverlayPill` tap. After the
+        // polish-v1 retune the country-row drill-down was removed
+        // — leaderboard rows are pure-info, so no
+        // `presentCountryFromStats` bounce is needed and the only
+        // callback the sheet needs is `onClose`.
         .sheet(isPresented: $viewModel.isStatsSheetPresented) {
             GeoStatsSheet(
                 stats: viewModel.stats,
                 topLists: viewModel.topLists,
-                onCountryTap: { iso in
-                    presentCountryFromStats(iso: iso)
-                },
                 onClose: { viewModel.dismissStatsSheet() }
             )
         }
@@ -282,35 +289,6 @@ public struct GeoMapTabView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             addRecordViewModel = makeAddRecord()
-        }
-    }
-
-    // MARK: - Country drill-down from GeoStats
-
-    /// Bridges the C64 GeoStats top-countries leaderboard tap into
-    /// the existing C62 `CountryDetailSheet`. Same two-step shape
-    /// as `presentAddRecord` — drop the source sheet, wait for
-    /// the system dismiss animation to finish, then open the
-    /// destination sheet.
-    ///
-    /// Why route through here (and not call
-    /// `viewModel.presentCountry(iso:)` directly from
-    /// `GeoStatsSheet`)
-    /// ----------------------------------------------------
-    ///
-    /// Flipping `selectedCountry` while `isStatsSheetPresented`
-    /// is still `true` makes SwiftUI try to mount the country
-    /// sheet on top of the dismissing stats sheet. The result
-    /// varies by iOS minor: missed mount, late mount, or a
-    /// half-second flash where both surfaces are simultaneously
-    /// in transition. The 350 ms gap mirrors the system sheet
-    /// dismiss animation length and is the same value the
-    /// AddRecord chain already uses.
-    private func presentCountryFromStats(iso: String) {
-        viewModel.dismissStatsSheet()
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            viewModel.presentCountry(iso: iso)
         }
     }
 

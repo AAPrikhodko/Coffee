@@ -5686,6 +5686,74 @@
         }
       }
     },
+    "geoMap.stats.empty.cities" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cities to rank yet — add a record with a city to see your top."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нет городов в рейтинге — добавьте запись с городом, чтобы увидеть топ."
+          }
+        }
+      }
+    },
+    "geoMap.stats.empty.countries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No countries to rank yet — add a record with a location to see your top."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нет стран в рейтинге — добавьте запись с местом, чтобы увидеть топ."
+          }
+        }
+      }
+    },
+    "geoMap.stats.hero.phrase %lld %lld %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've visited %1$lld countries, %2$lld cities and drunk %3$lld cups of coffee!"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы посетили %1$lld стран, %2$lld городов и выпили %3$lld чашек кофе!"
+          }
+        }
+      }
+    },
+    "geoMap.stats.hint.tapToSeeTop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a metric to see top stats"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите на метрику, чтобы увидеть топ"
+          }
+        }
+      }
+    },
     "geoMap.stats.overlay.a11y %lld %lld %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5754,40 +5822,6 @@
         }
       }
     },
-    "geoMap.stats.section.topCities" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Top cities"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Топ городов"
-          }
-        }
-      }
-    },
-    "geoMap.stats.section.topCountries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Top countries"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Топ стран"
-          }
-        }
-      }
-    },
     "geoMap.stats.sheet.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5835,23 +5869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Страны"
-          }
-        }
-      }
-    },
-    "geoMap.stats.tile.cups.label" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cups"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кружки"
           }
         }
       }
