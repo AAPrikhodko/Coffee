@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64 → C64 polish v1 → v2 → v3 → v3.1 → v3.2 → C65a).
+/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64 → C64 polish v1 → v2 → v3 → v3.1 → v3.2 → C65a → C65b).
 ///
 /// What's wired
 /// ------------
@@ -79,7 +79,6 @@ import SwiftUI
 ///   exact-1 counts** — the v1 phrase uses genitive Russian /
 ///   plain English plural; correct for ≥2 and tolerable at 1.
 ///   Tracked in the `home-insights` polish window.
-/// - **C65b** — Floating Add-coffee CTA in Pins mode (D37).
 /// - **C65c** — `AddRecordPrefill` value-type + E3 long-press
 ///   on map + country prefill from CountryDetailSheet CTA
 ///   (closes the `GeoMap country prefill в AddRecord` debt by
@@ -91,7 +90,7 @@ import SwiftUI
 ///   promo card over the map would crowd a surface the user
 ///   wants to stay map-first.
 ///
-/// **C65a (current):**
+/// **C65a:**
 /// - **`GeoMapModeSwitcherPill`** — Apple Wallet / iOS Maps-style
 ///   icon-only capsule with two chips (Pins · Countries) and a
 ///   `matchedGeometryEffect` brand-tinted highlight that slides
@@ -100,6 +99,26 @@ import SwiftUI
 ///   when re-tapping the active chip). `.snappy(0.22)` —
 ///   matches the GeoStats tile-toggle so both surfaces feel
 ///   like one product.
+///
+/// **C65b (current):**
+/// - **Floating Add coffee CTA** (D37) — primary 56×56pt
+///   brand-tinted circle with a white `plus` glyph, anchored
+///   bottom-trailing above the mode switcher pill. **Pins mode
+///   only**: Countries has its own "Add coffee in {Country}"
+///   flow via `CountryDetailSheet`. `medium` haptic on tap
+///   (heavier than the `light` haptic the secondary
+///   `roundButton` controls use — reinforces the "primary CTA"
+///   hierarchy). Solid brand fill (not `.ultraThinMaterial`) so
+///   the button reads the same on light and dark map styles
+///   without a material-blur dependency. Asymmetric transition
+///   on mode switch (scale + fade insertion, fade-only removal)
+///   so the FAB doesn't pop awkwardly when leaving Countries.
+/// - **`presentAddRecord()` smart delay** — when called from
+///   the country sheet's CTA (`selectedCountry != nil`) it
+///   waits 350 ms for the system sheet-dismissal animation;
+///   when called from the floating CTA (no sheet open) the
+///   delay is skipped and AddRecord opens on the next runloop
+///   turn.
 public struct GeoMapTabView: View {
 
     @State private var viewModel: GeoMapTabViewModel
@@ -221,19 +240,41 @@ public struct GeoMapTabView: View {
             }
             .frame(maxWidth: .infinity, alignment: .top)
 
-            // Bottom chrome — mode switcher always; mode-specific
-            // action bar below it.
+            // Bottom chrome — floating Add CTA (Pins only) above
+            // mode switcher above mode-specific action bar.
             //
-            // - **Locations**: full bar (map-style toggle ·
-            //   centre-on-me · fit-all-pins). All three are
-            //   relevant to the pin-on-map browsing model.
-            // - **Countries** (C64 polish v2 — Q6): only a single
-            //   "fit visited countries" `scope` button.
-            //   Map-style is irrelevant (Countries pins itself to
-            //   `.flat` for the heatmap to read), centre-on-me
-            //   doesn't fit the "where you've been" lens.
+            // - **Floating Add CTA** (C65b — D37): primary 56pt
+            //   brand-tinted circle with a `plus` glyph,
+            //   right-aligned. Only in Pins mode — Countries has
+            //   its own "Add coffee in {Country}" flow via the
+            //   country detail sheet's CTA.
+            // - **Mode switcher** (C65a — D29): icon-only capsule
+            //   pill, centred.
+            // - **Locations action bar**: full bar (map-style
+            //   toggle · centre-on-me · fit-all-pins). All three
+            //   are relevant to the pin-on-map browsing model.
+            // - **Countries action bar** (C64 polish v2 — Q6):
+            //   only a single "fit visited countries" `scope`
+            //   button. Map-style is irrelevant (Countries pins
+            //   itself to `.flat` for the heatmap to read),
+            //   centre-on-me doesn't fit the "where you've been"
+            //   lens.
             VStack {
                 Spacer(minLength: 0)
+                if viewModel.selectedMode == .locations {
+                    HStack {
+                        Spacer()
+                        floatingAddCoffeeButton
+                    }
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.bottom, AppSpacing.sm)
+                    .transition(
+                        .asymmetric(
+                            insertion: .scale(scale: 0.6).combined(with: .opacity),
+                            removal: .opacity
+                        )
+                    )
+                }
                 VStack(spacing: AppSpacing.sm) {
                     modeSwitcher
                     switch viewModel.selectedMode {
@@ -246,6 +287,7 @@ public struct GeoMapTabView: View {
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.bottom, AppSpacing.md)
             }
+            .animation(.snappy(duration: 0.22), value: viewModel.selectedMode)
         }
         // C60 polish v1: full-screen map. The standard navbar
         // would split the screen at the top edge and steal real
@@ -361,28 +403,36 @@ public struct GeoMapTabView: View {
 
     // MARK: - Add coffee CTA
 
-    /// Two-step transition out of the country sheet into the
-    /// AddRecord sheet:
+    /// Opens the AddRecord sheet from one of two entry points:
     ///
-    /// 1. Drop `selectedCountry` so the country detail sheet
-    ///    starts dismissing.
-    /// 2. After a short delay (matching the system sheet-
-    ///    dismissal animation), build a fresh AddRecord VM and
-    ///    bind it — SwiftUI then animates the AddRecord sheet
-    ///    in from the bottom.
+    /// 1. **Country detail sheet → "Add coffee in {Country}" CTA**
+    ///    (C62). The country sheet is open; we dismiss it first
+    ///    and wait for the system sheet-dismissal animation to
+    ///    settle before binding `addRecordViewModel`. The brief
+    ///    delay avoids the SwiftUI quirk where rebinding
+    ///    `.sheet(item:)` while another sheet is mid-dismiss can
+    ///    cause the new sheet to flash in late or not at all on
+    ///    some iOS versions.
     ///
-    /// The brief sleep avoids the SwiftUI quirk where rebinding
-    /// `.sheet(item:)` while another sheet is mid-dismiss can
-    /// cause the new sheet to flash in late or not at all on
-    /// some iOS versions. Same pattern legacy
-    /// `View/Tabs/GeoMap/GeoMapTabView.swift` used; modern
-    /// SwiftUI sheet stacking is friendlier than legacy iOS,
-    /// but the explicit delay keeps the transition smooth
-    /// across the iOS 17.4 / 18 mix our supported devices run.
+    /// 2. **Floating Add coffee CTA in Pins mode** (C65b — D37).
+    ///    No sheet is open at tap time, so the 350 ms sleep is
+    ///    skipped — AddRecord opens immediately on the next
+    ///    runloop turn.
+    ///
+    /// Detection is by `selectedCountry != nil` rather than a
+    /// callsite flag so the helper stays a single source of
+    /// truth for "open AddRecord from somewhere on this tab".
+    /// A C65c overload will add an `AddRecordPrefill?` parameter
+    /// once the prefill mechanism lands.
     private func presentAddRecord() {
-        viewModel.selectedCountry = nil
+        let needsDismissalDelay = (viewModel.selectedCountry != nil)
+        if needsDismissalDelay {
+            viewModel.selectedCountry = nil
+        }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
+            if needsDismissalDelay {
+                try? await Task.sleep(for: .milliseconds(350))
+            }
             addRecordViewModel = makeAddRecord()
         }
     }
@@ -542,6 +592,69 @@ public struct GeoMapTabView: View {
             recenterTrigger &+= 1
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
+    }
+
+    // MARK: - Floating Add coffee CTA (C65b — D37)
+
+    /// Primary 56×56pt brand-tinted circle with a white `plus`
+    /// glyph. Right-aligned, sits above the mode switcher pill
+    /// in Pins mode only. Apple Maps' "Directions" CTA pattern:
+    /// solid brand fill (not translucent material) so the user
+    /// reads it as a *primary* action distinct from the
+    /// utility-grey `roundButton` controls in the action bar.
+    ///
+    /// Why 56pt and not 48pt
+    /// ---------------------
+    ///
+    /// 48pt is our secondary `roundButton` size (map style /
+    /// centre-on-me / fit-all). Bumping the primary CTA to 56pt
+    /// (Apple HIG floating-action button) gives the user an
+    /// unambiguous "this is the main thing on this screen"
+    /// affordance even when 5–6 controls live nearby. The
+    /// difference is small in pixels but large in visual
+    /// hierarchy.
+    ///
+    /// Why solid brand fill (not `.ultraThinMaterial`)
+    /// -----------------------------------------------
+    ///
+    /// All other floating chrome on the GeoMap tab uses
+    /// translucent material so it doesn't fight the map for
+    /// attention — but a primary CTA needs to *win* a
+    /// glance-test against the map. A solid `brandPrimary`
+    /// circle with a white glyph reads the same on a tundra
+    /// (white-ish) map and a hybrid (dark) map, with no
+    /// material-blur dependency. `medium` haptic on tap (the
+    /// other map controls use `light`) reinforces the "primary"
+    /// hierarchy.
+    ///
+    /// No reactive hide-when-sheet-is-open
+    /// ------------------------------------
+    ///
+    /// iOS sheets present on top of the map and visually cover
+    /// the FAB anyway. Apple Maps itself keeps its compass /
+    /// 3D / location buttons visible behind half-detent sheets;
+    /// we follow the same convention. Adding reactive hide
+    /// logic for `recordsSheetSelection` / `selectedCountry` /
+    /// `isStatsSheetPresented` would be busywork without UX
+    /// benefit. The button only disappears when the user
+    /// switches *out* of Pins mode (Countries has its own
+    /// per-country CTA flow).
+    private var floatingAddCoffeeButton: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            presentAddRecord()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .background(Color.app.brandPrimary, in: Circle())
+                .shadow(color: .black.opacity(0.20), radius: 6, x: 0, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("geoMap.actions.addCoffee.a11y")
+        .accessibilityHint("geoMap.actions.addCoffee.a11y.hint")
+        .accessibilityAddTraits(.isButton)
     }
 
     /// Countries-mode action bar (C64 polish v2 — Q6). One button:
