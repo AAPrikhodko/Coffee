@@ -47,10 +47,12 @@ struct MainTabView: View {
     let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel
     /// C62: factory for the AddRecord sheet that the GeoMap tab
     /// presents on the country-detail sheet's "Add coffee in
-    /// {Country}" CTA (unvisited-state branch). No args today
-    /// — full country-prefill is deferred to a follow-up
-    /// polish (see `CountryDetailSheet` doc).
-    let makeGeoMapAddRecord: @MainActor () -> AddRecordViewModel
+    /// {Country}" CTA, the Pins-mode floating Add CTA, and the
+    /// E3 long-press → "Add coffee here" entry point (C65b/C65c).
+    /// Takes an optional `AddRecordPrefill` so callers can hint a
+    /// camera anchor: tapped country centroid, long-pressed
+    /// coordinate, or `nil` for the profile-country fallback.
+    let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
     let onSignOut: () -> Void
 
     init(
@@ -65,7 +67,7 @@ struct MainTabView: View {
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
-        makeGeoMapAddRecord: @escaping @MainActor () -> AddRecordViewModel,
+        makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void
     ) {
         self.homeViewModel = homeViewModel

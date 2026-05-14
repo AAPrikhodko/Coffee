@@ -46,6 +46,16 @@ import MapKit
 ///   via increment-counter triggers (`recenterTrigger`,
 ///   `centerOnUserTrigger`) and the `mapStyle` binding. See the
 ///   `Coordinator.applyTriggersIfChanged` helper.
+/// - **E3 long-press on empty map** (C65c) — a
+///   `UILongPressGestureRecognizer` installed on the map view
+///   fires `onLongPressEmptyMap(_:)` with the touched coordinate
+///   when the press lands somewhere with no annotation under it.
+///   Annotation-overlapping presses are intentionally ignored so
+///   we don't shadow the existing C60 cluster context-menu
+///   (`UIContextMenuInteraction` on `CoffeeClusterAnnotationView`)
+///   — the parent decides what to do with the coordinate (current
+///   behaviour: drop a preview pin via `previewLongPressCoordinate`
+///   and present a "Add coffee here?" half-sheet).
 public struct LocationsMapView: UIViewRepresentable {
 
     /// Live snapshot of pins. Built in `GeoMapTabView` from
@@ -75,20 +85,39 @@ public struct LocationsMapView: UIViewRepresentable {
     /// Live binding for the standard / hybrid map style toggle.
     private let mapStyle: GeoMapStyle
 
+    /// E3 long-press callback (C65c). Fired with the
+    /// `Location.Coordinates` underneath the press **only when**
+    /// the press lands on empty map (no annotation hit-tested at
+    /// the touch point). Press-on-cluster falls through to the
+    /// existing C60 context-menu interaction.
+    private let onLongPressEmptyMap: (Location.Coordinates) -> Void
+
+    /// Optional preview annotation coordinate (C65c). When non-`nil`
+    /// the coordinator drops a single `LongPressPreviewAnnotation`
+    /// on the map (brand-tinted "+" marker) so the user sees
+    /// exactly where their long-press landed while the
+    /// confirmation sheet is up. Setting it back to `nil` removes
+    /// the annotation.
+    private let previewLongPressCoordinate: Location.Coordinates?
+
     public init(
         pins: [GeoMapPin],
         mapStyle: GeoMapStyle,
         recenterTrigger: Int,
         centerOnUserTrigger: Int,
+        previewLongPressCoordinate: Location.Coordinates? = nil,
         onPresentRecord: @escaping (UUID) -> Void,
-        onPresentClusterRecords: @escaping ([UUID]) -> Void
+        onPresentClusterRecords: @escaping ([UUID]) -> Void,
+        onLongPressEmptyMap: @escaping (Location.Coordinates) -> Void = { _ in }
     ) {
         self.pins = pins
         self.mapStyle = mapStyle
         self.recenterTrigger = recenterTrigger
         self.centerOnUserTrigger = centerOnUserTrigger
+        self.previewLongPressCoordinate = previewLongPressCoordinate
         self.onPresentRecord = onPresentRecord
         self.onPresentClusterRecords = onPresentClusterRecords
+        self.onLongPressEmptyMap = onLongPressEmptyMap
     }
 
     // MARK: - UIViewRepresentable
@@ -118,6 +147,38 @@ public struct LocationsMapView: UIViewRepresentable {
             CoffeeClusterAnnotationView.self,
             forAnnotationViewWithReuseIdentifier: CoffeeClusterAnnotationView.reuseIdentifier
         )
+        mapView.register(
+            LongPressPreviewAnnotationView.self,
+            forAnnotationViewWithReuseIdentifier: LongPressPreviewAnnotationView.reuseIdentifier
+        )
+
+        // C65c — E3 long-press on empty map. We install our own
+        // `UILongPressGestureRecognizer` instead of relying on
+        // `MKMapView.addOverlay` etc. because:
+        // - The annotation-overlap gate is a hit-test against
+        //   visible MKAnnotationViews; SwiftUI gestures on a
+        //   `MapReader` don't see `MKMapView`'s subview tree.
+        // - Cluster long-press is already wired via
+        //   `UIContextMenuInteraction` on the cluster view itself
+        //   (C60 polish v1.3); UIKit's responder chain naturally
+        //   gives that interaction precedence over a recognizer
+        //   installed on the map view, so the two never fight.
+        let longPress = UILongPressGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleLongPress(_:))
+        )
+        // Apple Maps "Mark My Location" feels right around 0.45 s
+        // — short enough to be discoverable, long enough not to
+        // fire during a sloppy pan-start. Default 0.5 s also works
+        // but 0.45 reads slightly snappier on a real device.
+        longPress.minimumPressDuration = 0.45
+        // Allow pan to take over if the user starts moving — we
+        // only act on `.began`, so a quick drag after press still
+        // lets the gesture recognise but won't open the sheet
+        // because we haven't fired yet (drag → recognizer
+        // cancels). Keep delaysTouchesBegan off so map pan still
+        // feels native.
+        mapView.addGestureRecognizer(longPress)
 
         applyMapStyle(mapStyle, to: mapView)
         context.coordinator.lastAppliedStyle = mapStyle
@@ -131,7 +192,12 @@ public struct LocationsMapView: UIViewRepresentable {
         // each VM publish.
         context.coordinator.onPresentRecord = onPresentRecord
         context.coordinator.onPresentClusterRecords = onPresentClusterRecords
+        context.coordinator.onLongPressEmptyMap = onLongPressEmptyMap
         context.coordinator.sync(pins: pins, mapView: mapView)
+        context.coordinator.syncLongPressPreview(
+            coordinate: previewLongPressCoordinate,
+            mapView: mapView
+        )
 
         if context.coordinator.lastAppliedStyle != mapStyle {
             applyMapStyle(mapStyle, to: mapView)
@@ -184,9 +250,22 @@ public struct LocationsMapView: UIViewRepresentable {
 
         var onPresentRecord: ((UUID) -> Void) = { _ in }
         var onPresentClusterRecords: (([UUID]) -> Void) = { _ in }
+        /// C65c — E3 long-press callback. See parent struct
+        /// docs for empty-map vs annotation hit-test rules.
+        var onLongPressEmptyMap: ((Location.Coordinates) -> Void) = { _ in }
 
         /// Fast id → annotation index for the diff pass.
         private var annotationsByID: [UUID: CoffeePinAnnotation] = [:]
+
+        /// C65c — single live "Add coffee here" preview marker.
+        /// `nil` ⇒ no preview is currently shown. The coordinator
+        /// owns one optional annotation rather than a set because
+        /// only one long-press preview can be active at a time
+        /// (the confirmation sheet is modal w.r.t. further
+        /// long-presses on the underlying map view, so a second
+        /// long-press isn't reachable until the first sheet
+        /// dismisses).
+        private var longPressPreviewAnnotation: LongPressPreviewAnnotation?
 
         /// `false` until the first non-empty `pins` snapshot
         /// fires `setRegion`. Subsequent updates leave the camera
@@ -247,6 +326,84 @@ public struct LocationsMapView: UIViewRepresentable {
             }
         }
 
+        // MARK: - Long-press preview (C65c)
+
+        /// Reconciles the on-map preview pin with the parent's
+        /// `previewLongPressCoordinate` binding. Adds when
+        /// transitioning `nil → coord`, removes when transitioning
+        /// `coord → nil`, repositions when both sides are non-nil
+        /// but the coordinate moved (rare — happens if the user
+        /// long-presses again before dismissing the first sheet).
+        @MainActor
+        func syncLongPressPreview(coordinate: Location.Coordinates?, mapView: MKMapView) {
+            switch (longPressPreviewAnnotation, coordinate) {
+            case (nil, nil):
+                return
+            case let (.some(existing), nil):
+                mapView.removeAnnotation(existing)
+                longPressPreviewAnnotation = nil
+            case let (nil, .some(coord)):
+                let annotation = LongPressPreviewAnnotation(
+                    coordinate: coord.clCoordinate
+                )
+                longPressPreviewAnnotation = annotation
+                mapView.addAnnotation(annotation)
+            case let (.some(existing), .some(coord)):
+                let new = coord.clCoordinate
+                if existing.coordinate.latitude != new.latitude
+                    || existing.coordinate.longitude != new.longitude {
+                    mapView.removeAnnotation(existing)
+                    let replacement = LongPressPreviewAnnotation(coordinate: new)
+                    longPressPreviewAnnotation = replacement
+                    mapView.addAnnotation(replacement)
+                }
+            }
+        }
+
+        /// E3 long-press handler. Fires once per gesture on
+        /// `.began`. Hit-tests the touch point against existing
+        /// annotation views; returns early when one is hit so we
+        /// don't shadow the cluster context-menu interaction.
+        /// Otherwise: light haptic + convert touch → coordinate
+        /// + invoke parent callback.
+        @MainActor
+        @objc func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began,
+                  let mapView = recognizer.view as? MKMapView else {
+                return
+            }
+
+            let touchPoint = recognizer.location(in: mapView)
+
+            // Reject the gesture when it lands on top of any
+            // visible annotation view (pin, cluster, user
+            // location, our own preview marker). Cluster's
+            // context-menu interaction owns that case.
+            if let hit = mapView.hitTest(touchPoint, with: nil),
+               isAnnotationView(hit) {
+                return
+            }
+
+            let coordinate = mapView.convert(touchPoint, toCoordinateFrom: mapView)
+            guard CLLocationCoordinate2DIsValid(coordinate) else { return }
+
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onLongPressEmptyMap(Location.Coordinates(coordinate))
+        }
+
+        /// Walks up `view.superview` until it finds a
+        /// `MKAnnotationView` (or runs out). Used by
+        /// `handleLongPress` to decide whether the touch landed
+        /// on an annotation.
+        private func isAnnotationView(_ view: UIView) -> Bool {
+            var current: UIView? = view
+            while let v = current {
+                if v is MKAnnotationView { return true }
+                current = v.superview
+            }
+            return false
+        }
+
         // MARK: - MKMapViewDelegate
 
         public func mapView(
@@ -254,6 +411,15 @@ public struct LocationsMapView: UIViewRepresentable {
             viewFor annotation: MKAnnotation
         ) -> MKAnnotationView? {
             if annotation is MKUserLocation { return nil }
+
+            if let preview = annotation as? LongPressPreviewAnnotation {
+                let view = mapView.dequeueReusableAnnotationView(
+                    withIdentifier: LongPressPreviewAnnotationView.reuseIdentifier,
+                    for: preview
+                )
+                view.annotation = preview
+                return view
+            }
 
             if let cluster = annotation as? MKClusterAnnotation {
                 let view = mapView.dequeueReusableAnnotationView(
@@ -758,5 +924,73 @@ final class CoffeeClusterAnnotationView: MKMarkerAnnotationView, UIContextMenuIn
         // string as confusing.
         titleVisibility = .hidden
         subtitleVisibility = .hidden
+    }
+}
+
+// MARK: - Long-press preview annotation (C65c — E3)
+
+/// Single transient marker dropped at the user's long-press
+/// location while the "Add coffee here?" confirmation sheet is
+/// up. Lives under its own annotation class so the Coordinator's
+/// `mapView(_:viewFor:)` can route it to a distinct view (and so
+/// `didSelect` can early-return without firing any of the
+/// CoffeePin / cluster paths).
+///
+/// **Not clusterable** — no `clusteringIdentifier` is set on the
+/// annotation view, so MapKit never folds the preview into an
+/// existing cluster even if it lands right on top of one.
+final class LongPressPreviewAnnotation: NSObject, MKAnnotation {
+    /// Direct stored `coordinate` (vs computed) so MapKit-internal
+    /// KVO observers fire correctly when the annotation is added.
+    /// Marked dynamic so `MKAnnotation`'s default subscription
+    /// path picks up the value at insert time.
+    @objc dynamic var coordinate: CLLocationCoordinate2D
+
+    init(coordinate: CLLocationCoordinate2D) {
+        self.coordinate = coordinate
+        super.init()
+    }
+}
+
+/// Annotation view for `LongPressPreviewAnnotation`. Brand-tinted
+/// marker with a `plus` glyph so the affordance reads as "tap to
+/// confirm Add coffee" without needing a label. Higher
+/// `displayPriority` than regular pins so MapKit doesn't elide
+/// the preview if it lands close to other markers; not part of
+/// any cluster identifier so it never folds.
+final class LongPressPreviewAnnotationView: MKMarkerAnnotationView {
+    static let reuseIdentifier: String = "LongPressPreviewAnnotationView"
+
+    override var annotation: MKAnnotation? {
+        didSet { configure() }
+    }
+
+    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        configure()
+    }
+
+    @available(*, unavailable)
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) not implemented")
+    }
+
+    private func configure() {
+        // Brand colour matches the floating Add CTA (C65b) and
+        // the GeoStats pill so the user reads "this preview
+        // belongs to the Add-coffee flow" instantly.
+        markerTintColor = UIColor(AppPalette.brandPrimary)
+        glyphImage = UIImage(systemName: "plus")
+        animatesWhenAdded = true
+        canShowCallout = false
+        // Higher than CoffeePin's .defaultLow so a near-overlap
+        // never elides the preview; not .required because we want
+        // the user to still see the regular pins around it.
+        displayPriority = .defaultHigh
+        titleVisibility = .hidden
+        subtitleVisibility = .hidden
+        // Explicitly opt out of clustering. `nil` is the default
+        // but stating it here documents intent.
+        clusteringIdentifier = nil
     }
 }

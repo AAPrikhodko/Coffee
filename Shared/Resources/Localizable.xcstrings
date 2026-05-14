@@ -5427,6 +5427,40 @@
         }
       }
     },
+    "geoMap.longPress.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add coffee here?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить кофе здесь?"
+          }
+        }
+      }
+    },
+    "geoMap.longPress.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add coffee"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить кофе"
+          }
+        }
+      }
+    },
     "geoMap.country.city.cups %lld" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -142,22 +142,22 @@ public struct GeoMapTabView: View {
     /// session-static catalogue.
     private let countryGeometryRepository: any CountryGeometryRepository
 
-    /// C62: factory for the AddRecord sheet that the country
-    /// detail sheet's "Add coffee in {Country}" CTA presents
-    /// (unvisited-state branch). Built in `RootView` so it can
-    /// capture `homeViewModel.makeAddRecordViewModel(...)` with
+    /// C62 / C65b / C65c: factory for the AddRecord sheet that the
+    /// GeoMap tab presents from any of three entry points
+    /// (country-detail CTA, floating Add CTA in Pins mode, E3
+    /// long-press → "Add coffee here"). Built in `RootView` so it
+    /// can capture `homeViewModel.makeAddRecordViewModel(...)` with
     /// the shared `services` bundle — same shape `MainTabView`
     /// uses for `makeCalendarAddRecord`.
     ///
-    /// **No country-prefill in v1.** The closure takes no args
-    /// today; full pre-fill of `place.countryCode` requires a
-    /// `prefilledCountryHint` plumb-through into the
-    /// AddRecord place picker (which currently demands
-    /// non-optional `coordinates + address`). That refactor
-    /// lands together with C65's long-press → "Add coffee
-    /// here" since both share the same "pre-position the place
-    /// picker from a map gesture" use case.
-    private let makeAddRecord: @MainActor () -> AddRecordViewModel
+    /// **`AddRecordPrefill?` argument** (C65c) — `nil` ⇒
+    /// profile-country fallback; non-`nil` ⇒ override the
+    /// AddRecord VM's `fallbackCoordinates` so the embedded
+    /// detail-map opens centred on the long-pressed point or the
+    /// tapped country bbox-centre. The prefill does **not** seed
+    /// `draft.place` — the user still picks their actual place
+    /// via the existing map flow.
+    private let makeAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
 
     /// Map style binding lives here (not in the VM) because it's
     /// pure UI state — VM-tests have no stake in it, and the
@@ -215,11 +215,24 @@ public struct GeoMapTabView: View {
     /// gratuitous when the mount is fast.
     @State private var isPinsModeMounting: Bool = false
 
+    /// E3 long-press preview state (C65c). `nil` ⇒ no preview /
+    /// no confirmation sheet. Set by the `LocationsMapView`
+    /// long-press callback — the parent owns the state so both
+    /// the on-map preview marker and the SwiftUI confirmation
+    /// sheet stay in lock-step (clearing the state removes the
+    /// pin and dismisses the sheet atomically).
+    ///
+    /// `Identifiable` wrapping is achieved via the local
+    /// `LongPressPreview` value-type (UUID id) so SwiftUI's
+    /// `.sheet(item:)` recognises a fresh long-press as a new
+    /// presentation rather than reusing a stale binding.
+    @State private var longPressPreview: LongPressPreview?
+
     public init(
         viewModel: GeoMapTabViewModel,
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
-        makeAddRecord: @escaping @MainActor () -> AddRecordViewModel
+        makeAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel
     ) {
         self._viewModel = State(initialValue: viewModel)
         self.appCatalogs = appCatalogs
@@ -375,7 +388,7 @@ public struct GeoMapTabView: View {
                     await viewModel.deleteRecord(record)
                 },
                 onAddCoffee: {
-                    presentAddRecord()
+                    presentAddRecordForSelectedCountry()
                 }
             )
         }
@@ -398,6 +411,27 @@ public struct GeoMapTabView: View {
                 onClose: { viewModel.dismissStatsSheet() }
             )
         }
+        // C65c — E3 long-press confirmation sheet. Half-detent
+        // sits over the map without obscuring the dropped preview
+        // pin (`presentationBackgroundInteraction(.enabled(...))`
+        // keeps the underlying map pannable while the sheet is up,
+        // mirroring Apple Maps "Marked Location"). Drag-down
+        // dismiss = cancel = clear preview. Add coffee = forward
+        // the captured coordinate as `AddRecordPrefill`.
+        .sheet(item: $longPressPreview) { preview in
+            AddCoffeeHerePreviewSheet(
+                coordinate: preview.coordinate,
+                onCancel: { longPressPreview = nil },
+                onConfirm: {
+                    presentAddRecord(
+                        prefill: AddRecordPrefill(coordinates: preview.coordinate)
+                    )
+                }
+            )
+            .presentationDetents([.height(280)])
+            .presentationDragIndicator(.visible)
+            .presentationBackgroundInteraction(.enabled(upThrough: .height(280)))
+        }
     }
 
     // MARK: - Pins mounting loader
@@ -419,7 +453,7 @@ public struct GeoMapTabView: View {
 
     // MARK: - Add coffee CTA
 
-    /// Opens the AddRecord sheet from one of two entry points:
+    /// Opens the AddRecord sheet from any of three entry points:
     ///
     /// 1. **Country detail sheet → "Add coffee in {Country}" CTA**
     ///    (C62). The country sheet is open; we dismiss it first
@@ -435,21 +469,53 @@ public struct GeoMapTabView: View {
     ///    skipped — AddRecord opens immediately on the next
     ///    runloop turn.
     ///
-    /// Detection is by `selectedCountry != nil` rather than a
-    /// callsite flag so the helper stays a single source of
-    /// truth for "open AddRecord from somewhere on this tab".
-    /// A C65c overload will add an `AddRecordPrefill?` parameter
-    /// once the prefill mechanism lands.
-    private func presentAddRecord() {
-        let needsDismissalDelay = (viewModel.selectedCountry != nil)
-        if needsDismissalDelay {
-            viewModel.selectedCountry = nil
-        }
+    /// 3. **E3 long-press → "Add coffee here"** (C65c). The
+    ///    long-press confirmation sheet is open; we clear it,
+    ///    apply the same 350 ms dismissal delay, and pass the
+    ///    long-pressed coordinate as `prefill.coordinates` so the
+    ///    AddRecord embedded detail-map opens centred on the
+    ///    exact press point.
+    ///
+    /// Detection of "must wait for sheet to dismiss" looks at
+    /// both `viewModel.selectedCountry` (Countries CTA) and
+    /// `longPressPreview` (E3) — either active sheet triggers the
+    /// settle delay so the new presentation never collides with
+    /// a mid-dismiss animation.
+    private func presentAddRecord(prefill: AddRecordPrefill? = nil) {
+        let isAnotherSheetOpen = (viewModel.selectedCountry != nil) || (longPressPreview != nil)
+        viewModel.selectedCountry = nil
+        longPressPreview = nil
         Task { @MainActor in
-            if needsDismissalDelay {
+            if isAnotherSheetOpen {
                 try? await Task.sleep(for: .milliseconds(350))
             }
-            addRecordViewModel = makeAddRecord()
+            addRecordViewModel = makeAddRecord(prefill)
+        }
+    }
+
+    /// C65c — D-C62.7. Country-CTA wrapper around
+    /// `presentAddRecord(prefill:)`. Resolves the tapped
+    /// country's `CountryGeometry` (cached after the first
+    /// Countries-mode mount), computes the bbox-centre of its
+    /// largest ring via `CountryCentroid.boundingBoxCenter(of:)`,
+    /// and hands the coordinate to AddRecord as a prefill.
+    ///
+    /// Failure modes (geometry not yet loaded, malformed input)
+    /// gracefully fall back to `prefill = nil` ⇒ profile-country
+    /// fallback. The user can always pan the map manually, so
+    /// "no prefill" is a valid degraded state, not an error.
+    private func presentAddRecordForSelectedCountry() {
+        let iso = viewModel.selectedCountry?.iso
+        Task { @MainActor in
+            let centroid: Location.Coordinates? = await {
+                guard let iso else { return nil }
+                let geometries = (try? await countryGeometryRepository.loadAll()) ?? []
+                guard let geometry = geometries.first(where: { $0.id == iso.uppercased() }) else {
+                    return nil
+                }
+                return CountryCentroid.boundingBoxCenter(of: geometry)
+            }()
+            presentAddRecord(prefill: AddRecordPrefill(coordinates: centroid))
         }
     }
 
@@ -471,11 +537,15 @@ public struct GeoMapTabView: View {
                 mapStyle: mapStyle,
                 recenterTrigger: recenterTrigger,
                 centerOnUserTrigger: centerOnUserTrigger,
+                previewLongPressCoordinate: longPressPreview?.coordinate,
                 onPresentRecord: { id in
                     viewModel.presentRecord(byID: id)
                 },
                 onPresentClusterRecords: { ids in
                     viewModel.presentRecords(byIDs: ids)
+                },
+                onLongPressEmptyMap: { coordinate in
+                    longPressPreview = LongPressPreview(coordinate: coordinate)
                 }
             )
             // C64 polish v3 — Q1: real loader for Pins mode in
@@ -826,5 +896,105 @@ private struct GeoMapModeSwitcherPill: View {
         .buttonStyle(.plain)
         .accessibilityLabel(LocalizedStringKey(mode.localizationKey))
         .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+}
+
+// MARK: - Long-press preview value-type (C65c — E3)
+
+/// Identifiable wrapper around a long-pressed coordinate so
+/// SwiftUI's `.sheet(item:)` can drive the "Add coffee here?"
+/// confirmation. The fresh `UUID` per long-press means re-pressing
+/// while the sheet is already up dismisses-and-re-presents (which
+/// is what the user expects: the new pin lands at the new spot,
+/// not the old one).
+struct LongPressPreview: Identifiable, Equatable {
+    let id = UUID()
+    let coordinate: Location.Coordinates
+}
+
+// MARK: - AddCoffeeHerePreviewSheet (C65c — E3)
+
+/// Apple Maps "Marked Location"-style confirmation sheet for the
+/// long-press → "Add coffee here" flow.
+///
+/// Layout
+/// ------
+///
+/// - Brand-tinted `mappin.and.ellipse` icon header (matches the
+///   on-map preview marker so the user reads the two as the same
+///   affordance).
+/// - Localised title + subtitle copy.
+/// - Coordinate readout in compact monospaced digits — the user
+///   can sanity-check they pressed the right spot before
+///   confirming. Uses the standard "lat, lon to 4 decimals"
+///   format (~11 m precision) which is enough to disambiguate
+///   adjacent café blocks without leaking unnecessary GPS noise
+///   into the UI.
+/// - **Primary** "Add coffee" button + **tertiary** "Cancel"
+///   below it (Apple HIG vertical CTA stack — primary on top so
+///   thumb-reach is consistent with iOS sheet conventions).
+///
+/// The sheet itself is non-scrolling and laid out around a
+/// fixed `presentationDetents([.height(280)])`, so the layout
+/// stays stable under Dynamic Type up to xxLarge — beyond that
+/// the title scales while the buttons keep their min-height
+/// (handled by `AppButton`).
+private struct AddCoffeeHerePreviewSheet: View {
+
+    let coordinate: Location.Coordinates
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        VStack(spacing: AppSpacing.lg) {
+            VStack(spacing: AppSpacing.xs) {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(Color.app.brandPrimary)
+                    .padding(.bottom, AppSpacing.xs)
+
+                Text("geoMap.longPress.title")
+                    .font(.app.title3)
+                    .foregroundStyle(Color.app.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text(coordinateReadout)
+                    .font(.app.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+            .padding(.top, AppSpacing.lg)
+
+            VStack(spacing: AppSpacing.sm) {
+                AppButton(
+                    "geoMap.longPress.confirm",
+                    variant: .primary,
+                    size: .medium,
+                    action: onConfirm
+                )
+                AppButton(
+                    "common.cancel",
+                    variant: .tertiary,
+                    size: .medium,
+                    action: onCancel
+                )
+            }
+            .padding(.horizontal, AppSpacing.md)
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color.app.background.ignoresSafeArea())
+    }
+
+    /// Compact "lat, lon" readout, both clamped to 4 decimal
+    /// places (~11 m precision at the equator). 4 dp is the
+    /// classic Apple Maps "Mark My Location" drop-down format —
+    /// precise enough to identify a city block, loose enough not
+    /// to feel like the UI is leaking raw GPS noise.
+    private var coordinateReadout: String {
+        let lat = coordinate.latitude
+        let lon = coordinate.longitude
+        return String(format: "%.4f, %.4f", lat, lon)
     }
 }

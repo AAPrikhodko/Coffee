@@ -338,9 +338,19 @@ public final class HomeViewModel {
     /// Builds a fresh `AddRecordViewModel` wired to the same services
     /// the home screen owns. Called by the view when the user taps
     /// "+ New record".
+    ///
+    /// - Parameter fallbackCoordinatesOverride: optional override for
+    ///   the AddRecord VM's `fallbackCoordinates` — the anchor used by
+    ///   the embedded detail-map's initial camera and the search
+    ///   service's region bias. `nil` (default) ⇒ use
+    ///   `services.fallbackCoordinates` (profile-country centre). Set
+    ///   by GeoMap entry points (C65c) so AddRecord opens centred on
+    ///   the long-pressed point or the tapped country, not on the
+    ///   profile country.
     public func makeAddRecordViewModel(
         services: HomeAddRecordServices,
         initialDraft: AddRecordDraft = .init(),
+        fallbackCoordinatesOverride: Location.Coordinates? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil
     ) -> AddRecordViewModel {
         AddRecordViewModel(
@@ -359,7 +369,7 @@ public final class HomeViewModel {
             placeSearchService: services.placeSearchService,
             nearbyPOIService: services.nearbyPOIService,
             recentPlacesRepository: services.recentPlacesRepository,
-            fallbackCoordinates: services.fallbackCoordinates,
+            fallbackCoordinates: fallbackCoordinatesOverride ?? services.fallbackCoordinates,
             initialDraft: initialDraft,
             onSubmitted: onSubmitted,
             clock: clock

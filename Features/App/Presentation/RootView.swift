@@ -159,17 +159,30 @@ public struct RootView: View {
                 onSubmitted: nil
             )
         }
-        // C62: GeoMap's "Add coffee in {Country}" CTA on the
-        // unvisited country detail sheet. No-arg in v1 — the
-        // country-prefill plumbing into the AddRecord place
-        // picker is a future polish that lands together with
-        // C65's long-press → "Add coffee here" (both share
-        // the same "pre-position the place picker from a map
-        // gesture" mechanism).
-        let makeGeoMapAddRecord: @MainActor () -> AddRecordViewModel = {
+        // C62 / C65b / C65c: every "open AddRecord" entry point on
+        // the GeoMap tab routes through this single factory. The
+        // `AddRecordPrefill?` argument lets the caller hint a useful
+        // initial camera anchor:
+        //
+        // - `nil`      → floating Add CTA in Pins mode (C65b) —
+        //   profile-country fallback, same as Home/Calendar.
+        // - non-`nil`  → either the country-detail sheet CTA (C62 /
+        //   D-C62.7 — coordinates resolved from `CountryGeometry`
+        //   bbox-centre in `GeoMapTabView`) or the E3 long-press →
+        //   "Add coffee here" flow (C65c — exact press coordinate).
+        //
+        // The prefill maps onto the AddRecord VM's `fallbackCoordinates`
+        // (override path), which becomes the detail-map's initial
+        // camera and the place-search region bias. It does **not**
+        // seed `draft.place` — the user still picks their actual
+        // place via the existing map flow (matches spec L164
+        // "страна по умолчанию будет отображаться выбранная" —
+        // *displayed*, not *committed*).
+        let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel = { prefill in
             homeVM.makeAddRecordViewModel(
                 services: services,
                 initialDraft: AddRecordDraft(),
+                fallbackCoordinatesOverride: prefill?.coordinates,
                 onSubmitted: nil
             )
         }
