@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63).
+/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64).
 ///
 /// What's wired
 /// ------------
@@ -37,29 +37,42 @@ import SwiftUI
 ///   over `[Record.id]`), with `List + ChartsRecordRow` plus
 ///   swipe-to-delete with confirm.
 ///
-/// **C63 (current):**
+/// **C63:**
 /// - **`StatsOverlayPill`** — floating top-center "Geo Stats"
 ///   pill (D30). Shows three at-a-glance counters
 ///   (cups · cities · countries) with a chevron affordance;
-///   tap opens the basic stats sheet. Hidden when the user
-///   has zero records (D36 promo card lands in C65).
-/// - **`BasicGeoStatsSheet`** — `.medium`-only bottom sheet
-///   with three metric tiles + favourite city highlight.
-///   Background interaction enabled so the user can keep
-///   panning the map under the sheet.
+///   tap opens the GeoStats sheet. Hidden when the user has
+///   zero records (D36 promo card lands in C65).
+///
+/// **C64 (current):**
+/// - **`GeoStatsSheet`** — unified `.medium`-only bottom sheet
+///   replacing the C63 interim `BasicGeoStatsSheet`. Carries
+///   the three headline tiles (now with label-only captions
+///   so the number isn't echoed in small text), the top-5
+///   cities leaderboard, the top-5 countries leaderboard, and
+///   a "X of 195 countries" coverage line. Country rows are
+///   tappable and drill into the C62 `CountryDetailSheet` via
+///   `presentCountryFromStats(iso:)` so two sheets never
+///   stack mid-transition.
+/// - **`GeoMapTopLists` pure-core** computes both leaderboards
+///   from the records snapshot. Lives next to `GeoMapStats`;
+///   recomputed on every body re-eval the same way (cost is
+///   negligible for realistic histories).
 ///
 /// What's deliberately deferred
 /// ----------------------------
 ///
-/// - **C64** — Full GeoStatsSheet (`.large`): top-5 countries
-///   with flags, top-5 cities, first/last sip timeline, drink-
-///   type breakdown, FX-aware spend total. The "See full stats"
-///   button that opens it lands in `BasicGeoStatsSheet` at the
-///   same time.
+/// - **Drink-type breakdown / FX-aware spend / narrative
+///   insights** — Charts tab handles drink analytics; the
+///   future Home insights surface (see `home-insights` debt
+///   in `phase-status.md`) covers rating-based stories. The
+///   GeoStats sheet stays compact and geo-only.
+/// - **City drill-down** — there is no `CityDetailSheet`;
+///   city rows are read-only data.
 /// - **C65** — Floating Add-coffee CTA, mode-switcher pill
 ///   replacement, empty-state promo card, E3 long-press →
 ///   "Add coffee here".
-/// - **Search** — own future C-checkpoint after C61–C65 ship.
+/// - **Search** — own future C-checkpoint after C65 ships.
 public struct GeoMapTabView: View {
 
     @State private var viewModel: GeoMapTabViewModel
@@ -226,15 +239,21 @@ public struct GeoMapTabView: View {
         .sheet(item: $addRecordViewModel) { vm in
             AddRecordView(viewModel: vm)
         }
-        // C63: basic GeoStats sheet (`.medium` only). Triggered
-        // by the `StatsOverlayPill` tap. The full GeoStats sheet
-        // (top-5 countries, drink breakdown, FX-aware spend)
-        // ships in C64 and is reached from a "See full stats"
-        // button this sheet will gain at the same time.
+        // C64: unified `GeoStatsSheet` (`.medium` only). Replaces
+        // the C63 interim `BasicGeoStatsSheet`. Triggered by the
+        // `StatsOverlayPill` tap; the country-row drill-down
+        // bounces through `presentCountryFromStats(iso:)` so we
+        // can dismiss this sheet before opening the
+        // `CountryDetailSheet` (avoids two-sheets-stacked).
         .sheet(isPresented: $viewModel.isStatsSheetPresented) {
-            BasicGeoStatsSheet(stats: viewModel.stats) {
-                viewModel.dismissStatsSheet()
-            }
+            GeoStatsSheet(
+                stats: viewModel.stats,
+                topLists: viewModel.topLists,
+                onCountryTap: { iso in
+                    presentCountryFromStats(iso: iso)
+                },
+                onClose: { viewModel.dismissStatsSheet() }
+            )
         }
     }
 
@@ -263,6 +282,35 @@ public struct GeoMapTabView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             addRecordViewModel = makeAddRecord()
+        }
+    }
+
+    // MARK: - Country drill-down from GeoStats
+
+    /// Bridges the C64 GeoStats top-countries leaderboard tap into
+    /// the existing C62 `CountryDetailSheet`. Same two-step shape
+    /// as `presentAddRecord` — drop the source sheet, wait for
+    /// the system dismiss animation to finish, then open the
+    /// destination sheet.
+    ///
+    /// Why route through here (and not call
+    /// `viewModel.presentCountry(iso:)` directly from
+    /// `GeoStatsSheet`)
+    /// ----------------------------------------------------
+    ///
+    /// Flipping `selectedCountry` while `isStatsSheetPresented`
+    /// is still `true` makes SwiftUI try to mount the country
+    /// sheet on top of the dismissing stats sheet. The result
+    /// varies by iOS minor: missed mount, late mount, or a
+    /// half-second flash where both surfaces are simultaneously
+    /// in transition. The 350 ms gap mirrors the system sheet
+    /// dismiss animation length and is the same value the
+    /// AddRecord chain already uses.
+    private func presentCountryFromStats(iso: String) {
+        viewModel.dismissStatsSheet()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            viewModel.presentCountry(iso: iso)
         }
     }
 

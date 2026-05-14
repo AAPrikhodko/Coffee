@@ -282,6 +282,17 @@ public final class GeoMapTabViewModel {
         GeoMapStats.compute(records: records, now: clock())
     }
 
+    /// Top-N city / country leaderboards used by the unified
+    /// `GeoStatsSheet` (C64). Recomputed on every read — same
+    /// shape as `stats`. The compute cost is O(C log C) over
+    /// distinct cities + countries, dominated by the dictionary
+    /// fold over records (a few hundred items max for realistic
+    /// histories) → comfortably under one frame even on every
+    /// body re-eval.
+    public var topLists: GeoMapTopLists {
+        GeoMapTopLists.compute(records: records, now: clock())
+    }
+
     /// Per-ISO aggregate dictionary used by the heatmap (C61) and
     /// the country-tap sheet (C62). Same recompute semantics.
     public var countryAggregates: [String: GeoMapCountryAggregate] {
