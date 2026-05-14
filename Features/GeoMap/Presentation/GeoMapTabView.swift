@@ -103,16 +103,27 @@ import SwiftUI
 /// **C65b (current):**
 /// - **Floating Add coffee CTA** (D37) — primary 56×56pt
 ///   brand-tinted circle with a white `plus` glyph, anchored
-///   bottom-trailing above the mode switcher pill. **Pins mode
-///   only**: Countries has its own "Add coffee in {Country}"
-///   flow via `CountryDetailSheet`. `medium` haptic on tap
-///   (heavier than the `light` haptic the secondary
-///   `roundButton` controls use — reinforces the "primary CTA"
-///   hierarchy). Solid brand fill (not `.ultraThinMaterial`) so
-///   the button reads the same on light and dark map styles
-///   without a material-blur dependency. Asymmetric transition
-///   on mode switch (scale + fade insertion, fade-only removal)
-///   so the FAB doesn't pop awkwardly when leaving Countries.
+///   **top-trailing**, sharing the top zone with
+///   `StatsOverlayPill` (which sits top-centre). The pill is
+///   ~200pt wide centred, the FAB is 56pt at the trailing edge
+///   with `AppSpacing.md` inset — they don't overlap
+///   horizontally even at long-locale / large-Dynamic-Type
+///   widths. Both share the same `.padding(.top, AppSpacing.sm)`
+///   so the FAB's top edge aligns with the pill's; the FAB
+///   just hangs ~24pt below it, which reads as an intentional
+///   "primary action sits in the corner" placement (Apple
+///   Photos / Notes "compose" pattern) and clears the entire
+///   bottom chrome strip for the mode switcher + secondary
+///   action bar. **Pins mode only**: Countries has its own
+///   "Add coffee in {Country}" flow via `CountryDetailSheet`.
+///   `medium` haptic on tap (heavier than the `light` haptic
+///   the secondary `roundButton` controls use — reinforces the
+///   "primary CTA" hierarchy). Solid brand fill (not
+///   `.ultraThinMaterial`) so the button reads the same on
+///   light and dark map styles without a material-blur
+///   dependency. Asymmetric transition on mode switch (scale
+///   + fade insertion, fade-only removal) so the FAB doesn't
+///   pop awkwardly when leaving Countries.
 /// - **`presentAddRecord()` smart delay** — when called from
 ///   the country sheet's CTA (`selectedCountry != nil`) it
 ///   waits 350 ms for the system sheet-dismissal animation;
@@ -221,33 +232,52 @@ public struct GeoMapTabView: View {
             mapContent
                 .ignoresSafeArea()
 
-            // C63: floating "Geo Stats" pill at the top of the map.
-            // Lives in the topmost ZStack layer so it sits above the
-            // map but below modal sheets.
+            // Top chrome — `StatsOverlayPill` (C63, centred) +
+            // floating Add CTA (C65b, top-trailing, Pins only).
             //
-            // C64 polish v2 — Q4: pill is **always visible**, even
-            // when both counters are 0. Showing "0 · 0" is honest
-            // and keeps the entry-point to the GeoStats sheet
-            // discoverable; the sheet itself shows a friendly
-            // empty-state copy when there are no records to
-            // aggregate.
+            // - **Geo Stats pill**: always visible, even when both
+            //   counters are 0 — keeps the entry-point to the
+            //   GeoStats sheet discoverable; the sheet shows a
+            //   friendly empty-state copy when records are empty
+            //   (C64 polish v2 — Q4).
+            // - **Floating Add CTA** (C65b — D37): primary 56pt
+            //   brand-tinted circle with a `plus` glyph, anchored
+            //   top-trailing. Pill is centred horizontally and
+            //   ~200pt wide; FAB is 56pt with `AppSpacing.md`
+            //   trailing inset — they share the top edge but
+            //   don't overlap. Pins mode only.
             VStack(spacing: 0) {
-                StatsOverlayPill(stats: viewModel.stats) {
-                    viewModel.presentStatsSheet()
+                ZStack {
+                    HStack {
+                        Spacer(minLength: 0)
+                        StatsOverlayPill(stats: viewModel.stats) {
+                            viewModel.presentStatsSheet()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if viewModel.selectedMode == .locations {
+                        HStack {
+                            Spacer(minLength: 0)
+                            floatingAddCoffeeButton
+                        }
+                        .padding(.trailing, AppSpacing.md)
+                        .transition(
+                            .asymmetric(
+                                insertion: .scale(scale: 0.6).combined(with: .opacity),
+                                removal: .opacity
+                            )
+                        )
+                    }
                 }
                 .padding(.top, AppSpacing.sm)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .top)
+            .animation(.snappy(duration: 0.22), value: viewModel.selectedMode)
 
-            // Bottom chrome — floating Add CTA (Pins only) above
-            // mode switcher above mode-specific action bar.
+            // Bottom chrome — mode switcher above mode-specific
+            // action bar.
             //
-            // - **Floating Add CTA** (C65b — D37): primary 56pt
-            //   brand-tinted circle with a `plus` glyph,
-            //   right-aligned. Only in Pins mode — Countries has
-            //   its own "Add coffee in {Country}" flow via the
-            //   country detail sheet's CTA.
             // - **Mode switcher** (C65a — D29): icon-only capsule
             //   pill, centred.
             // - **Locations action bar**: full bar (map-style
@@ -261,20 +291,6 @@ public struct GeoMapTabView: View {
             //   lens.
             VStack {
                 Spacer(minLength: 0)
-                if viewModel.selectedMode == .locations {
-                    HStack {
-                        Spacer()
-                        floatingAddCoffeeButton
-                    }
-                    .padding(.horizontal, AppSpacing.md)
-                    .padding(.bottom, AppSpacing.sm)
-                    .transition(
-                        .asymmetric(
-                            insertion: .scale(scale: 0.6).combined(with: .opacity),
-                            removal: .opacity
-                        )
-                    )
-                }
                 VStack(spacing: AppSpacing.sm) {
                     modeSwitcher
                     switch viewModel.selectedMode {
