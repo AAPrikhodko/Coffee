@@ -70,6 +70,54 @@ public final class GeoMapTabViewModel {
     /// `recordsForCountry` returns newest-first).
     public private(set) var records: [Record] = []
 
+    /// Pin projection of `records`. Stored (not computed) — see the
+    /// "Why these are stored" note below.
+    public private(set) var pins: [GeoMapPin] = []
+
+    /// Overlay roll-up (C63). Stored (not computed) — see the
+    /// "Why these are stored" note below.
+    public private(set) var stats: GeoMapStats = .empty
+
+    /// Top-N city / country leaderboards used by the unified
+    /// `GeoStatsSheet` (C64). Stored (not computed).
+    public private(set) var topLists: GeoMapTopLists = .empty
+
+    /// Per-ISO aggregate dictionary used by the heatmap (C61) and
+    /// the country-tap sheet (C62). Stored (not computed).
+    public private(set) var countryAggregates: [String: GeoMapCountryAggregate] = [:]
+
+    // Why these are STORED, not computed (C64 polish v3 — perf fix)
+    // -------------------------------------------------------------
+    //
+    // Polish v2 declared `pins / stats / topLists / countryAggregates`
+    // as `var foo { Foo.compute(records: records, now: clock()) }`.
+    // SwiftUI re-evaluates the GeoMap-tab `body` on every observable
+    // mutation (mode toggle, sheet open / close, pill update, even
+    // `presentationDetents` swap), which means each compute fired
+    // again **and** returned a brand-new `[String: Aggregate]`
+    // dictionary instance.
+    //
+    // `CountriesMapView`'s `aggregates` parameter is a Dictionary —
+    // SwiftUI compares by reference identity for non-Equatable
+    // diffing on representable struct inputs. A new instance per
+    // body re-eval = "input changed" = the entire 233-country
+    // `MapPolygon` tree gets re-created on every tick of the live
+    // records stream (and every modal open). MapKit's Metal layer
+    // then allocates fresh buffers per ring — the `Exceeded Metal
+    // Buffer threshold of 50000 with a count of 767K resources`
+    // crash log is exactly that.
+    //
+    // Storing the projections and updating them once per snapshot in
+    // `observeRecords` keeps the dictionary instance stable between
+    // snapshots. SwiftUI now sees the parameter as unchanged and
+    // skips the polygon re-create. Same instance ⇒ no Metal buffer
+    // churn ⇒ no leak.
+    //
+    // Observation tracking still works: writing to a stored property
+    // on an `@Observable` class fires the dependency, so views
+    // reading `vm.stats` re-render exactly when the stats *value*
+    // changes — and only then.
+
     /// Live snapshot of the user's custom drink types — same source
     /// `CalendarTabViewModel` reads. Powers callout (C60) /
     /// country-sheet (C62) drink-type labels for `userDefined` IDs
@@ -167,7 +215,15 @@ public final class GeoMapTabViewModel {
 
     private func observeRecords() async {
         for await snapshot in recordRepository.observeAll() {
+            let now = clock()
             records = snapshot
+            // Recompute the four pure-core projections **once per
+            // snapshot** and cache them in stored properties. See
+            // "Why these are stored" comment above for rationale.
+            pins = snapshot.compactMap(GeoMapPin.from)
+            stats = GeoMapStats.compute(records: snapshot, now: now)
+            topLists = GeoMapTopLists.compute(records: snapshot, now: now)
+            countryAggregates = GeoMapCountryAggregate.compute(records: snapshot, now: now)
             // Flip `isLoading` only on the first emission. Live
             // refreshes after the initial load aren't "loading" and
             // shouldn't re-show the skeleton.
@@ -263,40 +319,6 @@ public final class GeoMapTabViewModel {
 
     public func dismissStatsSheet() {
         isStatsSheetPresented = false
-    }
-
-    // MARK: - Derived projections
-
-    /// Pin projection of `records`. Records without coordinates are
-    /// dropped via `GeoMapPin.from(_:)` returning `nil`. Computed
-    /// (not cached) — same reasoning as
-    /// `CalendarTabViewModel.daysData`: re-runs only when `records`
-    /// observably changes, and an O(N) compactMap over a few-thousand
-    /// rows is comfortably under one frame.
-    public var pins: [GeoMapPin] {
-        records.compactMap(GeoMapPin.from)
-    }
-
-    /// Overlay roll-up (C63). Recomputed on every read.
-    public var stats: GeoMapStats {
-        GeoMapStats.compute(records: records, now: clock())
-    }
-
-    /// Top-N city / country leaderboards used by the unified
-    /// `GeoStatsSheet` (C64). Recomputed on every read — same
-    /// shape as `stats`. The compute cost is O(C log C) over
-    /// distinct cities + countries, dominated by the dictionary
-    /// fold over records (a few hundred items max for realistic
-    /// histories) → comfortably under one frame even on every
-    /// body re-eval.
-    public var topLists: GeoMapTopLists {
-        GeoMapTopLists.compute(records: records, now: clock())
-    }
-
-    /// Per-ISO aggregate dictionary used by the heatmap (C61) and
-    /// the country-tap sheet (C62). Same recompute semantics.
-    public var countryAggregates: [String: GeoMapCountryAggregate] {
-        GeoMapCountryAggregate.compute(records: records, now: clock())
     }
 
     // MARK: - Country slice

@@ -1,59 +1,67 @@
 import SwiftUI
 
-/// Unified GeoStats sheet (C64 + polish v1 + polish v2).
+/// Unified GeoStats sheet (C64 + polish v1 + polish v2 + polish v3).
 ///
-/// C64 polish v2 — what changed and why
+/// C64 polish v3 — what changed and why
 /// ------------------------------------
 ///
-/// Polish v1 shipped a hero **prose phrase** ("You've visited N
-/// countries, M cities and drunk K cups of coffee!") with
-/// `.contentTransition(.numericText())` applied to the whole
-/// `Text`. Manual smoke surfaced two issues:
+/// Polish v2 shipped a "your coffee passport" caption + 3 hero
+/// stat-lines (countries, cities, cups). Manual smoke surfaced
+/// three issues the user wanted fixed:
 ///
-/// 1. The numericText transition cross-faded the **entire**
-///    string (words + digits) on each value change. The user
-///    wanted **slot-machine roll on digits only**.
-/// 2. The single-line prose layout looked busy: words and
-///    numbers in the same flat run, with mid-word line breaks
-///    on smaller widths.
+/// 1. **Hero block was over-engineered.** The 3-line stack
+///    competed with the toggle tiles for the same numbers
+///    (cities + countries appeared *twice* on the same screen).
+///    The user wanted a return to the v1 narrative phrase but
+///    refined: one short sentence at the very top focused on
+///    cups (the number cities/countries don't surface), with
+///    the tile row owning cities and countries. **Cups lives in
+///    the phrase, cities/countries live on the tiles** — every
+///    number has exactly one home in the sheet.
+/// 2. **Coverage line ("X of 195 countries") added clutter.**
+///    Removed entirely — the Countries tile already shows the
+///    number, and the "of 195" denominator turned out to be
+///    less interesting than the leaderboard rows themselves.
+/// 3. **Sheet height jumped between detents.** Polish v2 had
+///    four `.height(N)` detents (default / cities-active /
+///    countries-active / empty), and the system animated the
+///    height swap on every toggle. The user wanted **one fixed
+///    height** sized to fit a fully-expanded leaderboard, so
+///    the sheet doesn't visually grow when a tile is tapped.
+///    Polish v3 lands on a single `.height(660)` detent for
+///    populated states (empty state still gets its own smaller
+///    detent — it's a different content surface entirely).
 ///
-/// Polish v2 splits the hero into two layers:
+/// Layout shape (polish v3)
+/// ------------------------
 ///
-/// - **Title sentence** ("Your coffee passport ☕") — small
-///   uppercase tracked caption, sets the tone.
-/// - **3 stat lines** below it: each row is `[icon] [big number]
-///   [label]`. The number is rendered through `OdometerNumber`
-///   — a custom slot-machine reel that rolls per-digit (units
-///   independently of tens, etc.). Words and numbers no longer
-///   share a `Text`, so the roll is clean.
+/// ```
+/// ╔════════════════════════════════════════╗
+/// ║  Sheet title (nav-bar)            Done ║
+/// ╠════════════════════════════════════════╣
+/// ║                                        ║
+/// ║   "You've drunk N cups of coffee ☕"   ║   ← always at top
+/// ║                                        ║
+/// ║  ┌──────────┐   ┌──────────┐           ║
+/// ║  │ 🏙       │   │ 🌐        │          ║   ← tiles row
+/// ║  │   N      │   │   N      │           ║
+/// ║  │ Cities   │   │ Countries│           ║
+/// ║  └──────────┘   └──────────┘           ║
+/// ║                                        ║
+/// ║  ┌────────────────────────────────────┐║
+/// ║  │ 🥇 Москва                  3 cups  │║   ← active leaderboard
+/// ║  │ 🥈 Париж                   2 cups  │║      (or hint, when none)
+/// ║  │ ...                                │║
+/// ║  └────────────────────────────────────┘║
+/// ║                                        ║
+/// ╚════════════════════════════════════════╝
+/// ```
 ///
-/// Other v2 changes:
-///
-/// - **State-driven `.height(N)` detent.** The sheet auto-resizes
-///   between four known states (empty, default, cities-active,
-///   countries-active) so the entire active leaderboard is
-///   visible without scroll. SwiftUI animates the height change
-///   on detent swap — same beat as the leaderboard slide-down.
-/// - **Empty-state card** replaces hero + tiles + hint when the
-///   user has zero records. Friendly placeholder copy explains
-///   what will appear once they log a coffee with a location.
-/// - **Top-N rows now read "X cup/s"** (`subheadline.regular`,
-///   plural-aware) instead of a bare number. Charts uses
-///   `subheadline.semibold` for similar-looking rows; we go a
-///   notch lighter to keep the leaderboard from competing with
-///   the city / country name.
-///
-/// What stays from v1
-/// ------------------
-///
-/// - 2 toggle tiles (Cities `building.2` / Countries `globe`) —
-///   Cups never had its own honest top-N; its number lives in
-///   the hero.
-/// - Hint copy under tiles ("Tap a metric to see top stats").
-/// - Medals 🥇🥈🥉 for top-3, faded "4." / "5." for the tail.
-/// - Coverage line ("X of 195 countries") only when Countries
-///   lens is active.
-/// - No country drill-down — leaderboard rows are pure-info.
+/// When **no tile is active** the leaderboard slot is replaced
+/// by a vertically-centred hint copy ("Tap a metric to see top
+/// stats") so the empty space below the tiles doesn't feel like
+/// a layout bug. Same fixed height in both states — the only
+/// thing that changes is what fills the lower half.
 struct GeoStatsSheet: View {
 
     let stats: GeoMapStats
@@ -82,166 +90,119 @@ struct GeoStatsSheet: View {
 
     @State private var activeMetric: ActiveMetric?
 
-    // MARK: - Sheet height (state-driven detent, polish v2 / Q3)
+    // MARK: - Sheet height (polish v3 — single fixed detent)
 
-    /// Hand-tuned heights chosen to fit content snugly without
-    /// scrolling at default Dynamic Type. The state-driven detent
-    /// swap is the cleanest way SwiftUI lets us auto-size a sheet
-    /// — `[.height(N)]` rebinds and the system animates the
-    /// height change in the same animation curve as our toggle.
-    /// Future polish could measure content via `PreferenceKey`
-    /// for fully Dynamic-Type-proof sizing, but the four
-    /// hand-tuned values cover ~95% of the realistic range and
-    /// keep the implementation simple.
+    /// **One fixed populated height.** Sized to fit the longest
+    /// realistic leaderboard (5 rows of 56 pt + tiles + phrase
+    /// + paddings + nav bar) with the bottom-row corner radius
+    /// fully visible. Empty state gets its own much smaller
+    /// detent — it's a completely different content surface and
+    /// would look comically empty at the populated height.
+    ///
+    /// Magic numbers:
+    /// - `680 pt` ≈ 80% of an iPhone 16 Pro screen height (852).
+    ///   Slightly more than the polish v2 `640` so the bottom
+    ///   row's `lg`-radius corner is fully visible (the user
+    ///   noticed it was clipped at 640).
+    /// - `360 pt` for the empty state — comfortable card height
+    ///   without crowding the screen.
     private var sheetHeight: CGFloat {
-        if stats.totalCups == 0 { return 320 }
-        switch activeMetric {
-        case .none:       return 360
-        case .cities:     return 620
-        case .countries:  return 640
-        }
+        if stats.totalCups == 0 { return 360 }
+        return 680
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                    if stats.totalCups == 0 {
-                        emptyStateCard
-                    } else {
-                        heroBlock
-                        tilesRow
-                        hintCopy
-
-                        if let active = activeMetric {
-                            topList(for: active)
-                                .transition(
-                                    .asymmetric(
-                                        insertion: .move(edge: .top)
-                                            .combined(with: .opacity),
-                                        removal: .opacity
-                                    )
-                                )
-                        }
-
-                        if activeMetric == .countries {
-                            coverageRow
-                                .transition(.opacity)
-                        }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.app.background)
+                .navigationTitle("geoMap.stats.sheet.title")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("common.done", action: onClose)
+                            .font(.app.bodyEmphasized)
+                            .foregroundStyle(Color.app.brandPrimary)
                     }
                 }
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.top, AppSpacing.md)
-                .padding(.bottom, AppSpacing.lg)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .background(Color.app.background)
-            .navigationTitle("geoMap.stats.sheet.title")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("common.done", action: onClose)
-                        .font(.app.bodyEmphasized)
-                        .foregroundStyle(Color.app.brandPrimary)
-                }
-            }
         }
         .presentationDetents([.height(sheetHeight)])
         .presentationDragIndicator(.visible)
         .presentationBackgroundInteraction(.enabled)
     }
 
-    // MARK: - Empty state (Q4)
+    // MARK: - Content router
 
-    private var emptyStateCard: some View {
-        VStack(spacing: AppSpacing.md) {
-            Image(systemName: "globe.europe.africa.fill")
-                .font(.system(size: 48, weight: .regular))
-                .foregroundStyle(Color.app.brandPrimary.opacity(0.5))
-                .padding(.top, AppSpacing.lg)
+    @ViewBuilder
+    private var content: some View {
+        if stats.totalCups == 0 {
+            emptyStateCard
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.md)
+        } else {
+            populatedContent
+        }
+    }
 
-            Text("geoMap.stats.empty.title")
-                .font(.app.headline)
-                .foregroundStyle(Color.app.textPrimary)
-                .multilineTextAlignment(.center)
+    // MARK: - Populated state (polish v3)
 
-            Text("geoMap.stats.empty.body")
-                .font(.app.subheadline)
-                .foregroundStyle(Color.app.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, AppSpacing.md)
+    /// Three vertical regions:
+    /// - Hero phrase (top, fixed height).
+    /// - Tiles row (under the phrase, fixed height).
+    /// - Bottom slot — either active leaderboard (top-aligned,
+    ///   fills remaining space) or centred hint copy.
+    ///
+    /// `Spacer(minLength: 0)` after the leaderboard's inner
+    /// content keeps the card top-anchored so a 3-row leaderboard
+    /// doesn't drift to the centre; the hint state, in contrast,
+    /// uses `Spacer()` on both sides so the copy sits visually
+    /// between tiles and the bottom edge.
+    private var populatedContent: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.lg) {
+            heroPhrase
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.md)
+
+            tilesRow
+                .padding(.horizontal, AppSpacing.lg)
+
+            bottomSlot
+                .padding(.horizontal, AppSpacing.lg)
                 .padding(.bottom, AppSpacing.lg)
+                .frame(maxHeight: .infinity)
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Hero block (polish v2 — Q1+Q2)
+    // MARK: - Hero phrase (polish v3)
 
-    /// Title sentence + 3 stat lines. Numbers are `OdometerNumber`
-    /// instances so the digit roll is per-cell, not a flat
-    /// cross-fade of the whole string.
-    private var heroBlock: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Text("geoMap.stats.hero.title")
-                .font(.app.caption1.weight(.semibold))
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(Color.app.textSecondary)
-
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                heroLine(
-                    symbolName: "globe",
-                    value: stats.uniqueCountries,
-                    label: "geoMap.stats.tile.countries.label"
-                )
-                heroLine(
-                    symbolName: "building.2",
-                    value: stats.uniqueCities,
-                    label: "geoMap.stats.tile.cities.label"
-                )
-                heroLine(
-                    symbolName: "cup.and.saucer.fill",
-                    value: stats.totalCups,
-                    label: "geoMap.stats.hero.cups"
-                )
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// One row of the hero block. Layout:
-    /// `[24pt brand symbol] [OdometerNumber rounded title] [label]`.
-    /// The label sits to the **right** of the number rather than
-    /// under it because vertical real-estate in `.height(360)` is
-    /// tight; reading direction L → R keeps the parse flow natural.
-    private func heroLine(
-        symbolName: String,
-        value: Int,
-        label: LocalizedStringKey
-    ) -> some View {
-        HStack(spacing: AppSpacing.md) {
-            Image(systemName: symbolName)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .frame(width: 28, alignment: .center)
-
-            OdometerNumber(
-                value: value,
-                font: .system(.title, design: .rounded),
-                weight: .bold,
-                foregroundStyle: Color.app.textPrimary
-            )
-            .frame(minWidth: 56, alignment: .leading)
-
-            Text(label)
-                .font(.app.subheadline)
-                .foregroundStyle(Color.app.textSecondary)
-
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
+    /// The single narrative sentence at the top of the sheet:
+    /// "You've drunk **N cups** of coffee ☕". Cups is the only
+    /// number rendered here (cities + countries get their own
+    /// tile slots below) so the phrase reads naturally without
+    /// duplicating data.
+    ///
+    /// Why **not** an inline `OdometerNumber`
+    /// --------------------------------------
+    ///
+    /// Wrapping the cups digit in an `OdometerNumber` would
+    /// require splitting the localised string into "prefix"
+    /// + "suffix" parts, which destroys plural-correct grammar
+    /// (Russian needs three forms — `чашку` / `чашки` / `чашек`
+    /// — selected by the count). One pluralised key with
+    /// `monospacedDigit() + .contentTransition(.numericText())`
+    /// gets us a clean numeric crossfade on update without the
+    /// grammar split. The slot-machine roll is reserved for the
+    /// tile cells where the number stands alone and per-digit
+    /// rolling reads cleanly.
+    private var heroPhrase: some View {
+        Text("geoMap.stats.hero.phrase.cups \(stats.totalCups)")
+            .font(.app.title3.weight(.semibold))
+            .foregroundStyle(Color.app.textPrimary)
+            .monospacedDigit()
+            .multilineTextAlignment(.center)
+            .contentTransition(.numericText(value: Double(stats.totalCups)))
+            .frame(maxWidth: .infinity, alignment: .center)
+            .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - Tiles row (toggleable lenses)
@@ -271,14 +232,44 @@ struct GeoStatsSheet: View {
         }
     }
 
-    // MARK: - Hint copy
+    // MARK: - Bottom slot (hint or leaderboard)
+
+    /// Fills the space between tiles and the bottom edge. When
+    /// no tile is active we centre a one-line hint vertically
+    /// (Spacer-Spacer sandwich). When a tile is active we render
+    /// the leaderboard top-aligned with a trailing `Spacer` so a
+    /// 2-row leaderboard doesn't centre awkwardly.
+    @ViewBuilder
+    private var bottomSlot: some View {
+        if let active = activeMetric {
+            VStack(spacing: 0) {
+                topList(for: active)
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .top)
+                                .combined(with: .opacity),
+                            removal: .opacity
+                        )
+                    )
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else {
+            VStack {
+                Spacer(minLength: 0)
+                hintCopy
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
 
     private var hintCopy: some View {
         Text("geoMap.stats.hint.tapToSeeTop")
-            .font(.app.footnote)
+            .font(.app.subheadline)
             .foregroundStyle(Color.app.textSecondary)
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.top, -AppSpacing.xs)
     }
 
     // MARK: - Top-list reveal
@@ -342,23 +333,32 @@ struct GeoStatsSheet: View {
             .clipShape(AppShape.lg)
     }
 
-    // MARK: - Coverage row (Countries lens only)
+    // MARK: - Empty state (polish v3 — adapted copy)
 
-    private var coverageRow: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Image(systemName: "globe")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
+    /// Shown when the user has zero records. Polish v3 drops the
+    /// "Your coffee passport" hero terminology (which only
+    /// landed in v2 and the user retired in this v3 design),
+    /// goes with a friendly globe icon + a single-paragraph
+    /// invitation explaining what the surface will populate
+    /// with. No call-to-action button — AddRecord is one tap
+    /// away on the tab bar, and a duplicate CTA here would
+    /// duplicate the global one.
+    private var emptyStateCard: some View {
+        VStack(spacing: AppSpacing.md) {
+            Image(systemName: "globe.europe.africa.fill")
+                .font(.system(size: 48, weight: .regular))
+                .foregroundStyle(Color.app.brandPrimary.opacity(0.5))
+                .padding(.top, AppSpacing.lg)
 
-            Text("geoMap.stats.coverage \(stats.uniqueCountries) \(GeoConstants.totalCountries)")
-                .font(.app.footnote)
+            Text("geoMap.stats.empty.body")
+                .font(.app.subheadline)
                 .foregroundStyle(Color.app.textSecondary)
-                .monospacedDigit()
-
-            Spacer(minLength: 0)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, AppSpacing.md)
+                .padding(.bottom, AppSpacing.lg)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, AppSpacing.sm)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -444,11 +444,11 @@ private struct RankBadge: View {
 
 // MARK: - TopCityRow
 
-/// Read-only row in the Cities leaderboard. Q5 polish: cup count
-/// reads "12 cups" / "12 чашек" (plural-aware) at
-/// `subheadline.regular` — Charts uses `subheadline.semibold` for
-/// the analogous slot, we go a step lighter so the city name
-/// reads as the primary information and the count plays second.
+/// Read-only row in the Cities leaderboard. Cup count reads
+/// "12 cups" / "12 чашек" (plural-aware) at `subheadline.regular`
+/// — Charts uses `subheadline.semibold` for the analogous slot,
+/// we go a step lighter so the city name reads as the primary
+/// information and the count plays second.
 private struct TopCityRow: View {
 
     let rank: Int

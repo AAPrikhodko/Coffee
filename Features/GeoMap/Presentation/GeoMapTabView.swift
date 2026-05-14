@@ -146,6 +146,28 @@ public struct GeoMapTabView: View {
     /// tap time).
     @State private var addRecordViewModel: AddRecordViewModel?
 
+    /// Local "is the Pins map view still mounting" flag (C64
+    /// polish v3 — Q1).
+    ///
+    /// `viewModel.isLoading` covers the **first** records-stream
+    /// snapshot only — once the stream lights up, isLoading flips
+    /// to `false` for the rest of the session. But `LocationsMapView`
+    /// is an `MKMapView`-backed `UIViewRepresentable` that takes
+    /// ~150–300 ms to allocate its renderer, fetch base tiles, and
+    /// draw the first frame **every time it re-mounts** — including
+    /// when the user toggles Countries → Pins mid-session. The user
+    /// reported that exact flicker: blank white → base map → pins
+    /// pop in.
+    ///
+    /// We can't query MapKit "first frame ready" cleanly through
+    /// `UIViewRepresentable`, so we do the next-best thing — show
+    /// the loader for a fixed short window after every Pins mode
+    /// activation. 280 ms covers the empirical mount time on iPhone
+    /// 16 Pro / Pro Max (slightly under the slowest end of the
+    /// observed range), while staying short enough not to feel
+    /// gratuitous when the mount is fast.
+    @State private var isPinsModeMounting: Bool = false
+
     public init(
         viewModel: GeoMapTabViewModel,
         appCatalogs: AppCatalogs,
@@ -216,6 +238,19 @@ public struct GeoMapTabView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task {
             await viewModel.start()
+        }
+        // Pins-mode mounting flicker mitigation (C64 polish v3 — Q1).
+        // Re-arm on every entry into Pins mode (cold tab open and
+        // mode switch). 280 ms covers the empirical MapKit mount.
+        .onAppear {
+            if viewModel.selectedMode == .locations {
+                triggerPinsMountingLoader()
+            }
+        }
+        .onChange(of: viewModel.selectedMode) { _, new in
+            if new == .locations {
+                triggerPinsMountingLoader()
+            }
         }
         // C61 polish v2: eager preload of country polygons.
         // The bundled JSON is ~2 MB and takes 100-300 ms to parse
@@ -290,6 +325,23 @@ public struct GeoMapTabView: View {
         }
     }
 
+    // MARK: - Pins mounting loader
+
+    /// Flicks the local mounting flag on for ~280 ms — duration
+    /// of the observed `MKMapView` first-frame draw on iPhone-class
+    /// hardware. Called on every entry into Pins mode (initial
+    /// appear when default mode is Pins, and any Countries → Pins
+    /// toggle). The view's overlay tied to this flag covers the
+    /// "blank white" flicker until MapKit has tiles + pins on
+    /// screen.
+    private func triggerPinsMountingLoader() {
+        isPinsModeMounting = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(280))
+            isPinsModeMounting = false
+        }
+    }
+
     // MARK: - Add coffee CTA
 
     /// Two-step transition out of the country sheet into the
@@ -343,17 +395,18 @@ public struct GeoMapTabView: View {
                     viewModel.presentRecords(byIDs: ids)
                 }
             )
-            // C64 polish v2 — Q7: real loader for Pins mode while
-            // the records stream is still hydrating its first
-            // snapshot. Without it the user sees a blank base map
-            // for the ~150–400 ms it takes Firestore-cache (or
-            // network on cold start) to deliver the first frame
-            // — long enough to be perceived as "the screen is
-            // wrong". Tied to the VM's `isLoading` so the spinner
-            // actually means something (vs an artificial timer)
-            // and disappears the moment we have data to show.
+            // C64 polish v3 — Q1: real loader for Pins mode in
+            // **two** scenarios:
+            //   1. First records-stream snapshot still hydrating
+            //      (`viewModel.isLoading`).
+            //   2. The Pins `MKMapView` is freshly mounted (cold
+            //      app launch *or* mode switch back to Pins from
+            //      Countries) — `isPinsModeMounting` is set true
+            //      for ~280 ms after every entry into Pins mode.
+            // Together these eliminate the "blank white → base map
+            // → pins pop in" flicker the user reported.
             .overlay {
-                if viewModel.isLoading {
+                if viewModel.isLoading || isPinsModeMounting {
                     mapLoadingOverlay(messageKey: "geoMap.locations.loading")
                 }
             }

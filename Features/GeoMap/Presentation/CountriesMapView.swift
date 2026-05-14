@@ -315,7 +315,24 @@ public struct CountriesMapView: View {
         let visitedISO = Set(aggregates.keys)
         let visitedGeometries = geometries.filter { visitedISO.contains($0.id) }
 
+        // C64 polish v3 — diagnostic prints (Q4).
+        // Conditional-compiled so the chatter doesn't ship in
+        // Release builds. Keep until the user confirms the camera
+        // fits Russia + France + Slovenia correctly, then strip.
+        #if DEBUG
+        print("📷 [CountriesMapView] applyInitialCamera()")
+        print("   aggregates.keys:    \(visitedISO.sorted())")
+        print("   matched geometries: \(visitedGeometries.map(\.id).sorted())")
+        if visitedISO.count != visitedGeometries.count {
+            let missing = visitedISO.subtracting(visitedGeometries.map(\.id))
+            print("   ⚠️ ISO present in aggregates but missing in geometries: \(missing.sorted())")
+        }
+        #endif
+
         guard !visitedGeometries.isEmpty else {
+            #if DEBUG
+            print("   ↪️ no visited geometries → falling back to .automatic")
+            #endif
             withAnimation(.easeInOut(duration: 0.4)) {
                 cameraPosition = .automatic
             }
@@ -326,14 +343,49 @@ public struct CountriesMapView: View {
             .flatMap(\.polygons)
             .flatMap { $0 }
 
+        #if DEBUG
+        let lons = allCoords.map(\.longitude)
+        let lats = allCoords.map(\.latitude)
+        let lonMin = lons.min() ?? 0
+        let lonMax = lons.max() ?? 0
+        let latMin = lats.min() ?? 0
+        let latMax = lats.max() ?? 0
+        print("   total verts: \(allCoords.count)")
+        print("   raw lon range: [\(String(format: "%.2f", lonMin)), \(String(format: "%.2f", lonMax))]")
+        print("   raw lat range: [\(String(format: "%.2f", latMin)), \(String(format: "%.2f", latMax))]")
+        // Per-country sample to confirm whether overseas territories
+        // explode the bounding box (e.g. France's overseas regions).
+        for country in visitedGeometries {
+            let countryLons = country.polygons.flatMap { $0 }.map(\.longitude)
+            let countryLats = country.polygons.flatMap { $0 }.map(\.latitude)
+            let cMinLon = countryLons.min() ?? 0
+            let cMaxLon = countryLons.max() ?? 0
+            let cMinLat = countryLats.min() ?? 0
+            let cMaxLat = countryLats.max() ?? 0
+            print("   • \(country.id): lon [\(String(format: "%.2f", cMinLon)), \(String(format: "%.2f", cMaxLon))]  lat [\(String(format: "%.2f", cMinLat)), \(String(format: "%.2f", cMaxLat))]  rings: \(country.polygons.count)  verts: \(countryLons.count)")
+        }
+        #endif
+
         guard let bounding = AntimeridianFit.boundingRect(for: allCoords),
               bounding.size.width > 0,
               bounding.size.height > 0 else {
+            #if DEBUG
+            print("   ↪️ AntimeridianFit returned nil/zero → falling back to .automatic")
+            #endif
             withAnimation(.easeInOut(duration: 0.4)) {
                 cameraPosition = .automatic
             }
             return
         }
+
+        #if DEBUG
+        let worldWidth = MKMapSize.world.width
+        let originLonDeg = bounding.origin.x / worldWidth * 360.0 - 180.0
+        let widthDeg = bounding.size.width / worldWidth * 360.0
+        let endLonDeg = originLonDeg + widthDeg
+        let wraps = bounding.origin.x + bounding.size.width > worldWidth
+        print("   AntimeridianFit rect: originLon=\(String(format: "%.2f", originLonDeg))°  widthDeg=\(String(format: "%.2f", widthDeg))°  endLon=\(String(format: "%.2f", endLonDeg))°  wraps=\(wraps)")
+        #endif
 
         // Pad by 15% on each side so the polygons don't touch
         // the screen edge. `insetBy` with negative deltas

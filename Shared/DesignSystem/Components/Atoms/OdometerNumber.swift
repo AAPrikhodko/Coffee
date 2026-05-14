@@ -131,8 +131,31 @@ public struct OdometerNumber: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityValue(Text(value, format: .number))
-        .onAppear {
+        // C64 polish v3 — appear-roll fix
+        // -------------------------------
+        //
+        // Polish v2 used `.onAppear { withAnimation { displayValue = value } }`.
+        // The roll never showed because the View first appears
+        // **mid sheet-presentation** — UIKit's sheet transition
+        // animator runs at the same moment the SwiftUI scene
+        // mounts, and `withAnimation` calls fired during another
+        // active animation get swallowed: the roll snaps straight
+        // to the end value with no visible interpolation. Same
+        // root cause as the long-standing
+        // `contentTransition(.numericText())` "doesn't animate
+        // inside a freshly-presented sheet" gotcha.
+        //
+        // The fix is to defer the roll until **after** the sheet's
+        // own transition has settled. ~280 ms covers the
+        // `.medium` / `.height(N)` detent animation across iOS
+        // 17.4 — 18.x; landing the trigger one frame after means
+        // SwiftUI sees a clean animation context and the per-cell
+        // `.contentTransition(.numericText(value:))` reels run as
+        // designed. `.task { try? await Task.sleep(...) }` is
+        // simpler than wiring a custom AnimatableModifier.
+        .task {
             guard animateOnAppear, displayValue != value else { return }
+            try? await Task.sleep(for: .milliseconds(appearDelayMS))
             withAnimation(.snappy(duration: appearDuration)) {
                 displayValue = value
             }
@@ -143,6 +166,13 @@ public struct OdometerNumber: View {
             }
         }
     }
+
+    /// Delay before the appear-roll kicks in, in milliseconds.
+    /// Tuned to land just after the system sheet-presentation
+    /// transition (`~250–270 ms` on iOS 17.4 / 18.x). A slightly
+    /// longer wait would still work but eats into the user's
+    /// "first read" of the screen.
+    private let appearDelayMS: Int = 280
 }
 
 // MARK: - Pure-core digit decomposition
@@ -209,7 +239,26 @@ private struct DigitCell: View {
     let foregroundStyle: AnyShapeStyle
 
     var body: some View {
-        Text(verbatim: "\(digit)")
+        // C64 polish v3 — Text init fix
+        // -----------------------------
+        //
+        // Polish v2 built the digit through `Text(verbatim: "\(digit)")`.
+        // The verbatim initialiser preserves the string but
+        // doesn't carry the **numeric identity** SwiftUI's
+        // `.contentTransition(.numericText(value:))` modifier
+        // needs to animate between two digit cells: the runtime
+        // sees two opaque strings and falls back to a flat
+        // cross-fade (or no transition at all when the strings
+        // are identical between two `body` evals — common when
+        // the cell stays at the same digit through a parent re-
+        // render).
+        //
+        // `Text(_:format:)` with `IntegerFormatStyle.number` keeps
+        // the renderer in numeric-text mode. The transition then
+        // morphs between digits character-by-character, which is
+        // exactly the "slot-machine roll" we promised in the
+        // component doc.
+        Text(digit, format: .number.grouping(.never))
             .font(font)
             .fontWeight(weight)
             .monospacedDigit()

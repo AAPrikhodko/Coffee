@@ -5703,23 +5703,6 @@
         }
       }
     },
-    "geoMap.stats.coverage %lld %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld countries"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld из %2$lld стран"
-          }
-        }
-      }
-    },
     "geoMap.stats.empty.cities" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5771,53 +5754,55 @@
         }
       }
     },
-    "geoMap.stats.empty.title" : {
+    "geoMap.stats.hero.phrase.cups %lld" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your coffee passport"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You've drunk %lld cup of coffee ☕️"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You've drunk %lld cups of coffee ☕️"
+                }
+              }
+            }
           }
         },
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш кофе-паспорт"
-          }
-        }
-      }
-    },
-    "geoMap.stats.hero.cups" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "cups"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "чашек"
-          }
-        }
-      }
-    },
-    "geoMap.stats.hero.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your coffee passport"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш кофе-паспорт"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы выпили %lld чашку кофе ☕️"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы выпили %lld чашки кофе ☕️"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы выпили %lld чашек кофе ☕️"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Вы выпили %lld чашек кофе ☕️"
+                }
+              }
+            }
           }
         }
       }
