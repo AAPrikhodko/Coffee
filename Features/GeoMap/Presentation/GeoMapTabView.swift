@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64 → C64 polish v1).
+/// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64 → C64 polish v1 → v2 → v3 → v3.1 → v3.2 → C65a).
 ///
 /// What's wired
 /// ------------
@@ -79,10 +79,27 @@ import SwiftUI
 ///   exact-1 counts** — the v1 phrase uses genitive Russian /
 ///   plain English plural; correct for ≥2 and tolerable at 1.
 ///   Tracked in the `home-insights` polish window.
-/// - **C65** — Floating Add-coffee CTA, mode-switcher pill
-///   replacement, empty-state promo card, E3 long-press →
-///   "Add coffee here".
+/// - **C65b** — Floating Add-coffee CTA in Pins mode (D37).
+/// - **C65c** — `AddRecordPrefill` value-type + E3 long-press
+///   on map + country prefill from CountryDetailSheet CTA
+///   (closes the `GeoMap country prefill в AddRecord` debt by
+///   sharing one mechanism between the two pre-position flows).
 /// - **Search** — own future C-checkpoint after C65 ships.
+/// - **D36 empty-state promo card** — explicitly **dropped**
+///   in C65 kickoff. Empty-state copy already lives inside
+///   `GeoStatsSheet` (C64 polish v3); a second always-on
+///   promo card over the map would crowd a surface the user
+///   wants to stay map-first.
+///
+/// **C65a (current):**
+/// - **`GeoMapModeSwitcherPill`** — Apple Wallet / iOS Maps-style
+///   icon-only capsule with two chips (Pins · Countries) and a
+///   `matchedGeometryEffect` brand-tinted highlight that slides
+///   between active selections. Replaces the C61 placeholder
+///   `Picker(.segmented)`. Light haptic on toggle (no haptic
+///   when re-tapping the active chip). `.snappy(0.22)` —
+///   matches the GeoStats tile-toggle so both surfaces feel
+///   like one product.
 public struct GeoMapTabView: View {
 
     @State private var viewModel: GeoMapTabViewModel
@@ -441,47 +458,23 @@ public struct GeoMapTabView: View {
         .accessibilityLabel(messageKey)
     }
 
-    // MARK: - Mode switcher (C61 — temporary, polished pill in C65)
+    // MARK: - Mode switcher (C65a — Apple Maps-style pill, D29)
 
-    /// Plain `Picker(.segmented)` over `GeoMapMode`. **This is
-    /// intentionally minimal** — C65 replaces it with the
-    /// floating Apple Maps-style mode pill (D29 from the kickoff)
-    /// alongside the Add-coffee CTA and empty state. Shipping a
-    /// segmented control here in C61 means the user can actually
-    /// see the work without us bundling C65 prematurely.
-    ///
-    /// Why glass-material capsule background
-    /// -------------------------------------
-    ///
-    /// Sits flush over the map, so `.ultraThinMaterial` keeps it
-    /// readable in both light and dark map styles without the
-    /// segmented-picker's default opaque rectangle drawing a hard
-    /// chrome edge over the world.
+    /// Floating mode-switcher pill. Wrapped in HStack+Spacers so the
+    /// pill **hugs its content** (intrinsic width, ~120pt for two
+    /// icon chips) instead of stretching across the safe area like
+    /// the C61 placeholder `Picker(.segmented)` did. Centred
+    /// horizontally; bottom-stack ancestor handles vertical
+    /// position above the action-bar row.
     private var modeSwitcher: some View {
-        Picker("", selection: modeBinding) {
-            ForEach(GeoMapMode.allCases) { mode in
-                Label(LocalizedStringKey(mode.localizationKey), systemImage: mode.symbolName)
-                    .tag(mode)
-            }
+        HStack {
+            Spacer(minLength: 0)
+            GeoMapModeSwitcherPill(
+                selectedMode: viewModel.selectedMode,
+                onChange: { viewModel.setMode($0) }
+            )
+            Spacer(minLength: 0)
         }
-        .pickerStyle(.segmented)
-        .padding(4)
-        .background(.ultraThinMaterial, in: Capsule())
-        .accessibilityLabel("geoMap.mode.switcher.a11y")
-    }
-
-    /// Routes selection through `viewModel.setMode(_:)` so the VM
-    /// can clear cross-mode sheet state (records sheet, country
-    /// sheet) on toggle — same contract Calendar / Charts use for
-    /// their state-clearing setters.
-    private var modeBinding: Binding<GeoMapMode> {
-        Binding(
-            get: { viewModel.selectedMode },
-            set: { newValue in
-                viewModel.setMode(newValue)
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            }
-        )
     }
 
     // MARK: - Bottom action bar
@@ -599,5 +592,110 @@ public struct GeoMapTabView: View {
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .accessibilityLabel(accessibilityKey)
+    }
+}
+
+// MARK: - GeoMapModeSwitcherPill (C65a — D29)
+
+/// Apple Wallet / iOS Maps-style two-icon switcher.
+///
+/// Replaces the C61 placeholder `Picker(.segmented)` over
+/// `GeoMapMode`. Visual model:
+///
+/// ```
+/// ┌──────────────────────┐
+/// │  ◉ pin    🌍 globe   │   ← .ultraThinMaterial Capsule
+/// │  ─────                │      with brand-tinted highlight
+/// └──────────────────────┘      under the active chip
+/// ```
+///
+/// - **Two icon-only chips**, no text labels. The icons (`mappin.and.ellipse`,
+///   `globe.europe.africa.fill`) are the same canonical symbols
+///   Apple Maps and Find My use for "pins on a map" vs
+///   "world view" — recognisable without copy and saves the
+///   horizontal space the segmented placeholder ate.
+/// - **Active highlight slides** between chips via
+///   `matchedGeometryEffect`. Tap on the inactive chip kicks
+///   `.snappy(duration: 0.22)` — same easing the GeoStats
+///   tile-toggle animation uses, so the two surfaces feel like
+///   parts of the same product.
+/// - **`.ultraThinMaterial` Capsule** background with a hairline
+///   `borderSubtle` stroke + soft shadow, identical look-and-feel
+///   to `StatsOverlayPill` so the two floating surfaces read as
+///   one visual family.
+/// - **Light haptic** on every successful toggle (no haptic when
+///   tapping the already-active chip — feels like a no-op then).
+///
+/// Why a separate `View` (not inlined into `GeoMapTabView`)
+/// --------------------------------------------------------
+///
+/// `matchedGeometryEffect` requires a `@Namespace` that lives
+/// inside the parent of the two animated views. Hosting the
+/// namespace in `GeoMapTabView` would re-create it on every
+/// `body` re-eval (struct-init pattern); SwiftUI would then drop
+/// the slide animation. Owning the namespace inside this small
+/// `@State`-less `View` keeps the namespace stable across parent
+/// re-renders.
+///
+/// VoiceOver
+/// ---------
+///
+/// Container exposes the `geoMap.mode.switcher.a11y` group
+/// label; each chip contributes its mode label
+/// (`geoMap.mode.locations` / `geoMap.mode.countries`) and the
+/// `.isSelected` trait when active — the standard tab-bar /
+/// segmented-control accessibility model.
+private struct GeoMapModeSwitcherPill: View {
+
+    let selectedMode: GeoMapMode
+    let onChange: (GeoMapMode) -> Void
+
+    @Namespace private var pillNamespace
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(GeoMapMode.allCases) { mode in
+                chip(for: mode)
+            }
+        }
+        .padding(4)
+        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .stroke(Color.app.borderSubtle.opacity(0.6), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.10), radius: 4, x: 0, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("geoMap.mode.switcher.a11y")
+    }
+
+    @ViewBuilder
+    private func chip(for mode: GeoMapMode) -> some View {
+        let isActive = (selectedMode == mode)
+        Button {
+            guard !isActive else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.snappy(duration: 0.22)) {
+                onChange(mode)
+            }
+        } label: {
+            Image(systemName: mode.symbolName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(
+                    isActive ? Color.app.brandPrimary : Color.app.textSecondary
+                )
+                .frame(width: 56, height: 36)
+                .contentShape(Capsule())
+                .background {
+                    if isActive {
+                        Capsule(style: .continuous)
+                            .fill(Color.app.brandPrimary.opacity(0.18))
+                            .matchedGeometryEffect(id: "activePill", in: pillNamespace)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(LocalizedStringKey(mode.localizationKey))
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
