@@ -339,9 +339,47 @@ public struct CountriesMapView: View {
             return
         }
 
+        // C64 polish v3.1 — largest-ring camera fit
+        // -----------------------------------------
+        //
+        // Polish v2 + v3 fed **all** vertices of each visited
+        // country into `AntimeridianFit`. For countries with
+        // far-flung overseas territories or antimeridian outliers
+        // (France: Guadeloupe -61° + Réunion +55°; Russia:
+        // Diomede islands at -180°/+180°), this exploded the
+        // bounding rect to ~252° wide → camera zoomed so far out
+        // the actual mainlands read as tiny dots.
+        //
+        // Camera fit policy (v3.1): for each visited country, use
+        // **only the polygon ring with the most vertices** (proxy
+        // for "the biggest landmass"). Dropping smaller rings
+        // strips overseas territories without us having to know
+        // their ISO subdivisions or land area. Russia keeps its
+        // mainland (one big ~6000-vertex ring) and loses Diomede;
+        // France keeps Hexagon and loses Caribbean / Indian Ocean
+        // overseas; archipelago nations like Indonesia would lose
+        // smaller islands in the camera fit but **the heatmap
+        // still paints every ring** (this filter applies *only*
+        // to the bounding-box calculation).
+        //
+        // Trade-offs we explicitly accept:
+        // - User who logged a coffee in Hawaii while based in
+        //   California won't see Hawaii in the initial camera.
+        //   Manual pan/zoom + the recenter button still cover
+        //   that case.
+        // - If a country's "largest ring" itself crosses the
+        //   antimeridian (a rare future case — none in our test
+        //   data), `AntimeridianFit` still handles it correctly
+        //   downstream.
         let allCoords: [Location.Coordinates] = visitedGeometries
-            .flatMap(\.polygons)
+            .compactMap { country in
+                country.polygons.max(by: { $0.count < $1.count })
+            }
             .flatMap { $0 }
+
+        #if DEBUG
+        print("   filtered to largest ring per country: \(allCoords.count) verts (was \(visitedGeometries.flatMap(\.polygons).flatMap { $0 }.count))")
+        #endif
 
         #if DEBUG
         let lons = allCoords.map(\.longitude)

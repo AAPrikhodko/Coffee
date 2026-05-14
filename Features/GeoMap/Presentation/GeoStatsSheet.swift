@@ -90,25 +90,34 @@ struct GeoStatsSheet: View {
 
     @State private var activeMetric: ActiveMetric?
 
-    // MARK: - Sheet height (polish v3 — single fixed detent)
+    // MARK: - Sheet height (polish v3.1 — TUNABLE constants)
+    //
+    // Single fixed populated height + smaller empty-state height.
+    // No detent swap on tile toggle — that's intentional; the
+    // sheet stays the same size whether you've activated a
+    // leaderboard or not, only the content inside the bottom
+    // slot swaps (hint copy ↔ leaderboard).
+    //
+    // ⚙️ Tune here if the sheet feels too tall / too short:
+    //
+    //   - `populatedHeight` — sized to fit a fully-expanded
+    //     5-row leaderboard with the bottom-row corner radius
+    //     fully visible at default Dynamic Type.
+    //     Reasonable range: 560…700 pt.
+    //
+    //   - `emptyHeight` — comfortable card height when there
+    //     are no records yet, without crowding the screen.
+    //     Reasonable range: 300…380 pt.
+    //
+    // For reference, an iPhone 16 Pro is 852 pt tall; 600 pt ≈
+    // 70% of screen. The user explicitly asked for "поменьше"
+    // in polish v3.1, so the populated height was reduced from
+    // 680 → 600.
+    private static let populatedHeight: CGFloat = 600   // ⚙️ TUNABLE
+    private static let emptyHeight: CGFloat = 340       // ⚙️ TUNABLE
 
-    /// **One fixed populated height.** Sized to fit the longest
-    /// realistic leaderboard (5 rows of 56 pt + tiles + phrase
-    /// + paddings + nav bar) with the bottom-row corner radius
-    /// fully visible. Empty state gets its own much smaller
-    /// detent — it's a completely different content surface and
-    /// would look comically empty at the populated height.
-    ///
-    /// Magic numbers:
-    /// - `680 pt` ≈ 80% of an iPhone 16 Pro screen height (852).
-    ///   Slightly more than the polish v2 `640` so the bottom
-    ///   row's `lg`-radius corner is fully visible (the user
-    ///   noticed it was clipped at 640).
-    /// - `360 pt` for the empty state — comfortable card height
-    ///   without crowding the screen.
     private var sheetHeight: CGFloat {
-        if stats.totalCups == 0 { return 360 }
-        return 680
+        stats.totalCups == 0 ? Self.emptyHeight : Self.populatedHeight
     }
 
     var body: some View {
