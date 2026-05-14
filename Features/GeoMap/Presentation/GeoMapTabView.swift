@@ -128,6 +128,17 @@ public struct GeoMapTabView: View {
     /// Same shape for "center on user location".
     @State private var centerOnUserTrigger: Int = 0
 
+    /// "Recentre to visited countries" trigger for Countries mode
+    /// (C64 polish v2 — Q6). Mirrors `recenterTrigger` for Pins:
+    /// each increment requests `CountriesMapView` to re-fit its
+    /// camera to the visited-countries bounding rect (now powered
+    /// by `AntimeridianFit` so Russia displays in full). Action-bar
+    /// for Countries mode is intentionally *only* this button —
+    /// no map-style toggle (Countries forces a flat heatmap-friendly
+    /// style) and no centre-on-me (Countries' lens is "where you've
+    /// been", not "where you are").
+    @State private var recenterCountriesTrigger: Int = 0
+
     /// Drives the AddRecord sheet presented from the country
     /// detail sheet's CTA. `nil` ⇒ no sheet. Same lazy-build
     /// pattern Calendar uses (`addRecordViewModel` lives on
@@ -154,28 +165,43 @@ public struct GeoMapTabView: View {
 
             // C63: floating "Geo Stats" pill at the top of the map.
             // Lives in the topmost ZStack layer so it sits above the
-            // map but below modal sheets. Hidden when the user has
-            // zero records (D36's promo card lands in C65).
+            // map but below modal sheets.
+            //
+            // C64 polish v2 — Q4: pill is **always visible**, even
+            // when both counters are 0. Showing "0 · 0" is honest
+            // and keeps the entry-point to the GeoStats sheet
+            // discoverable; the sheet itself shows a friendly
+            // empty-state copy when there are no records to
+            // aggregate.
             VStack(spacing: 0) {
-                if viewModel.stats.totalCups > 0 {
-                    StatsOverlayPill(stats: viewModel.stats) {
-                        viewModel.presentStatsSheet()
-                    }
-                    .padding(.top, AppSpacing.sm)
+                StatsOverlayPill(stats: viewModel.stats) {
+                    viewModel.presentStatsSheet()
                 }
+                .padding(.top, AppSpacing.sm)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .top)
 
-            // Bottom chrome — mode switcher always; map-style /
-            // centre-on-me / fit-all in Locations mode only (Countries
-            // mode has fixed flat style + its own visited-bbox camera).
+            // Bottom chrome — mode switcher always; mode-specific
+            // action bar below it.
+            //
+            // - **Locations**: full bar (map-style toggle ·
+            //   centre-on-me · fit-all-pins). All three are
+            //   relevant to the pin-on-map browsing model.
+            // - **Countries** (C64 polish v2 — Q6): only a single
+            //   "fit visited countries" `scope` button.
+            //   Map-style is irrelevant (Countries pins itself to
+            //   `.flat` for the heatmap to read), centre-on-me
+            //   doesn't fit the "where you've been" lens.
             VStack {
                 Spacer(minLength: 0)
                 VStack(spacing: AppSpacing.sm) {
                     modeSwitcher
-                    if viewModel.selectedMode == .locations {
+                    switch viewModel.selectedMode {
+                    case .locations:
                         bottomActionBar
+                    case .countries:
+                        bottomActionBarCountries
                     }
                 }
                 .padding(.horizontal, AppSpacing.md)
@@ -317,15 +343,49 @@ public struct GeoMapTabView: View {
                     viewModel.presentRecords(byIDs: ids)
                 }
             )
+            // C64 polish v2 — Q7: real loader for Pins mode while
+            // the records stream is still hydrating its first
+            // snapshot. Without it the user sees a blank base map
+            // for the ~150–400 ms it takes Firestore-cache (or
+            // network on cold start) to deliver the first frame
+            // — long enough to be perceived as "the screen is
+            // wrong". Tied to the VM's `isLoading` so the spinner
+            // actually means something (vs an artificial timer)
+            // and disappears the moment we have data to show.
+            .overlay {
+                if viewModel.isLoading {
+                    mapLoadingOverlay(messageKey: "geoMap.locations.loading")
+                }
+            }
         case .countries:
             CountriesMapView(
                 aggregates: viewModel.countryAggregates,
                 repository: countryGeometryRepository,
+                recenterTrigger: recenterCountriesTrigger,
                 onCountryTap: { iso in
                     viewModel.presentCountry(iso: iso)
                 }
             )
         }
+    }
+
+    /// Shared loading overlay for the Locations mode (Q7).
+    /// Visually identical to `CountriesMapView.loadingOverlay` so
+    /// switching modes during a cold start doesn't surface two
+    /// different "loading" looks.
+    private func mapLoadingOverlay(messageKey: LocalizedStringKey) -> some View {
+        VStack(spacing: AppSpacing.sm) {
+            ProgressView()
+                .tint(Color.app.brandPrimary)
+            Text(messageKey)
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.vertical, AppSpacing.md)
+        .background(.ultraThinMaterial, in: AppShape.lg)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(messageKey)
     }
 
     // MARK: - Mode switcher (C61 — temporary, polished pill in C65)
@@ -434,6 +494,30 @@ public struct GeoMapTabView: View {
             isEnabled: !viewModel.pins.isEmpty
         ) {
             recenterTrigger &+= 1
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+
+    /// Countries-mode action bar (C64 polish v2 — Q6). One button:
+    /// "fit visited countries" — same `scope` glyph as the
+    /// Locations equivalent so the affordance reads as "centre
+    /// the map on what's relevant" regardless of mode. Right-
+    /// aligned to mirror the Locations bar's "camera tools live
+    /// on the right" rule.
+    private var bottomActionBarCountries: some View {
+        HStack(spacing: AppSpacing.md) {
+            Spacer()
+            fitVisitedCountriesButton
+        }
+    }
+
+    private var fitVisitedCountriesButton: some View {
+        roundButton(
+            symbolName: "scope",
+            accessibilityKey: "geoMap.actions.fitVisited.a11y",
+            isEnabled: !viewModel.countryAggregates.isEmpty
+        ) {
+            recenterCountriesTrigger &+= 1
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }

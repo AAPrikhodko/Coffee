@@ -74,6 +74,14 @@ public struct CountriesMapView: View {
     /// view-model would be ceremony for nothing.
     private let repository: any CountryGeometryRepository
 
+    /// "Recentre to visited countries" trigger (C64 polish v2 —
+    /// Q6). Mirrors `LocationsMapView.recenterTrigger`: the
+    /// parent increments the integer to request a re-fit. We
+    /// observe with `.onChange` and re-run `applyInitialCamera()`
+    /// — same code path the first appearance takes, so wrap-aware
+    /// (`AntimeridianFit`) and animated by the same easeInOut.
+    private let recenterTrigger: Int
+
     /// Callback fired on every tap that resolves to a known ISO.
     /// `nil` when the tap lands in open ocean / unmapped
     /// territory — the parent treats that as "do nothing".
@@ -104,10 +112,12 @@ public struct CountriesMapView: View {
     public init(
         aggregates: [String: GeoMapCountryAggregate],
         repository: any CountryGeometryRepository,
+        recenterTrigger: Int = 0,
         onCountryTap: @escaping (String) -> Void
     ) {
         self.aggregates = aggregates
         self.repository = repository
+        self.recenterTrigger = recenterTrigger
         self.onCountryTap = onCountryTap
     }
 
@@ -187,6 +197,15 @@ public struct CountriesMapView: View {
             // visited yet).
             applyInitialCamera()
         }
+        // C64 polish v2 — Q6: parent increments
+        // `recenterTrigger` to ask for a re-fit. Re-running
+        // `applyInitialCamera()` is the same code path first-
+        // appearance takes, so any future improvements to the
+        // fit (more padding, richer easing, …) automatically
+        // apply to the recentre action too.
+        .onChange(of: recenterTrigger) { _, _ in
+            applyInitialCamera()
+        }
     }
 
     // MARK: - Tap handling (C62)
@@ -261,35 +280,37 @@ public struct CountriesMapView: View {
 
     // MARK: - Initial camera
 
-    /// Fits the camera to the union of all visited countries'
-    /// polygons. Falls back to a world view when nothing is
-    /// visited yet.
+    /// Fits the camera to the bounding box of all visited
+    /// countries' polygons. Falls back to a world view when
+    /// nothing is visited yet.
     ///
-    /// Why MKMapRect (and not raw lat/lon min/max)
-    /// -------------------------------------------
+    /// Why `AntimeridianFit` (and not raw `MKMapRect.union`)
+    /// -----------------------------------------------------
     ///
-    /// **C61 polish v2 — antimeridian fix.** The naïve approach
-    /// (compute `min/max` of lat & lon over polygon vertices,
-    /// average for centre) silently breaks for countries that
-    /// span the antimeridian (180° E ↔ -180° W). Russia is the
-    /// canonical case: its vertices range from ~27°E (Kaliningrad)
-    /// to ~169°W (Chukotka), so naïve `(min + max) / 2` gives a
-    /// centre at ~0° longitude (London) and a span of ~358°
-    /// (entire globe), which MapKit then clamps in some way that
-    /// doesn't show "all of Russia".
+    /// **C64 polish v2 — antimeridian fix v2.** C61 polish v2
+    /// shipped a per-vertex `MKMapRect.union` reduce, on the
+    /// theory that projected `MKMapPoint` coords would wrap
+    /// monotonically and the union would land in the right place.
+    /// In practice `MKMapRect.union` is **not antimeridian-aware**:
+    /// when one vertex is at projected X = 1.0% (a Diomede
+    /// island) and another at X = 99.5% (mainland Chukotka), the
+    /// union grows to span 0.0-100.0% of the world (Russia
+    /// "wraps the wrong way" through Greenwich), exactly the
+    /// "Western Europe + sliver of Russia" symptom the user
+    /// reported again.
     ///
-    /// `MKMapPoint` lives in projected (Mercator) coordinates,
-    /// not raw lat/lon. Converting each vertex through
-    /// `MKMapPoint(coordinate:)` and unioning their tiny
-    /// zero-sized rects produces a single `MKMapRect` that
-    /// correctly wraps around the antimeridian — Russia's
-    /// projected X spans monotonically from Kaliningrad to
-    /// Chukotka with no -180/+180 discontinuity.
+    /// `AntimeridianFit.boundingRect(for:)` is the **largest-gap**
+    /// algorithm: sort all longitudes, find the largest empty arc,
+    /// and use its complement as the bounding span. For Russia
+    /// this picks the natural ~190° arc from Kaliningrad east to
+    /// Diomede; the resulting `MKMapRect` is encoded with
+    /// `origin.x + width > MKMapSize.world.width` — MapKit's
+    /// native "this rect wraps the antimeridian" representation —
+    /// and `MapCameraPosition.rect(_:)` fits it correctly.
     ///
-    /// `MapCameraPosition.rect(_:)` is iOS 17's native way to
-    /// say "fit this map rect in the viewport with sensible
-    /// inset", so we don't have to manually convert back to a
-    /// `MKCoordinateRegion`.
+    /// The function lives in `Features/GeoMap/Domain` so the
+    /// algorithm is unit-testable without booting MapKit/SwiftUI.
+    /// See `AntimeridianFitTests`.
     private func applyInitialCamera() {
         let visitedISO = Set(aggregates.keys)
         let visitedGeometries = geometries.filter { visitedISO.contains($0.id) }
@@ -301,19 +322,13 @@ public struct CountriesMapView: View {
             return
         }
 
-        let unionRect = visitedGeometries
+        let allCoords: [Location.Coordinates] = visitedGeometries
             .flatMap(\.polygons)
             .flatMap { $0 }
-            .reduce(MKMapRect.null) { partial, coord in
-                let mapPoint = MKMapPoint(coord.clCoordinate)
-                let pointRect = MKMapRect(
-                    origin: mapPoint,
-                    size: MKMapSize(width: 0, height: 0)
-                )
-                return partial.union(pointRect)
-            }
 
-        guard !unionRect.isNull, unionRect.size.width > 0, unionRect.size.height > 0 else {
+        guard let bounding = AntimeridianFit.boundingRect(for: allCoords),
+              bounding.size.width > 0,
+              bounding.size.height > 0 else {
             withAnimation(.easeInOut(duration: 0.4)) {
                 cameraPosition = .automatic
             }
@@ -322,10 +337,11 @@ public struct CountriesMapView: View {
 
         // Pad by 15% on each side so the polygons don't touch
         // the screen edge. `insetBy` with negative deltas
-        // *expands* the rect.
-        let padX = -unionRect.size.width * 0.15
-        let padY = -unionRect.size.height * 0.15
-        let paddedRect = unionRect.insetBy(dx: padX, dy: padY)
+        // *expands* the rect; the wrap-encoded form (origin.x +
+        // width > worldWidth) is preserved by `insetBy`.
+        let padX = -bounding.size.width * 0.15
+        let padY = -bounding.size.height * 0.15
+        let paddedRect = bounding.insetBy(dx: padX, dy: padY)
 
         withAnimation(.easeInOut(duration: 0.4)) {
             cameraPosition = .rect(paddedRect)

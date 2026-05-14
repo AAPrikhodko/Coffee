@@ -5272,6 +5272,23 @@
         }
       }
     },
+    "geoMap.actions.fitVisited.a11y" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit all visited countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать посещённые страны"
+          }
+        }
+      }
+    },
     "geoMap.actions.mapStyle.a11y" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5355,6 +5372,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Загрузка карты…"
+          }
+        }
+      }
+    },
+    "geoMap.locations.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading your coffee map…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаем вашу кофейную карту…"
           }
         }
       }
@@ -5720,19 +5754,70 @@
         }
       }
     },
-    "geoMap.stats.hero.phrase %lld %lld %lld" : {
+    "geoMap.stats.empty.body" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You've visited %1$lld countries, %2$lld cities and drunk %3$lld cups of coffee!"
+            "value" : "Your stats by city and country will appear here once you log a coffee with a location."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вы посетили %1$lld стран, %2$lld городов и выпили %3$lld чашек кофе!"
+            "value" : "Здесь будет отображаться ваша статистика по городам и странам."
+          }
+        }
+      }
+    },
+    "geoMap.stats.empty.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your coffee passport"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш кофе-паспорт"
+          }
+        }
+      }
+    },
+    "geoMap.stats.hero.cups" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cups"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "чашек"
+          }
+        }
+      }
+    },
+    "geoMap.stats.hero.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your coffee passport"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш кофе-паспорт"
           }
         }
       }
@@ -5754,19 +5839,19 @@
         }
       }
     },
-    "geoMap.stats.overlay.a11y %lld %lld %lld" : {
+    "geoMap.stats.overlay.a11y %lld %lld" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geo stats: %1$lld cups, %2$lld cities, %3$lld countries"
+            "value" : "Geo stats: %1$lld cities, %2$lld countries"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Гео-статистика: %1$lld чашек, %2$lld городов, %3$lld стран"
+            "value" : "Гео-статистика: %1$lld городов, %2$lld стран"
           }
         }
       }
@@ -5818,6 +5903,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@: %2$lld чашек"
+          }
+        }
+      }
+    },
+    "geoMap.stats.row.cups %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cups"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашки"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашка"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек"
+                }
+              }
+            }
           }
         }
       }
