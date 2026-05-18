@@ -197,6 +197,11 @@ public struct RootView: View {
             entitlementsService: container.entitlementsService,
             appCatalogs: container.appCatalogs,
             countryGeometryRepository: container.countryGeometryRepository,
+            // C68: threaded so `HomeView` → `EditProfileSheet`
+            // can persist profile edits without re-importing the
+            // full service container into the presentation layer.
+            // Phase 7 (Settings) will use the same path.
+            userProfileService: container.userProfileService,
             makeCalendarAddRecord: makeCalendarAddRecord,
             makeGeoMapAddRecord: makeGeoMapAddRecord,
             onSignOut: {

@@ -40,6 +40,11 @@ struct MainTabView: View {
     /// reason to instantiate a per-tab view-model wrapper around
     /// it. `Sendable` actor, safe to share across views.
     let countryGeometryRepository: any CountryGeometryRepository
+    /// C68: persistence dependency for `EditProfileSheet`. Threaded
+    /// through Home (debug entry on identity-header avatar tap)
+    /// pending the final wiring in C69. Will also be used by
+    /// Settings (Phase 7) — same instance everywhere.
+    let userProfileService: any UserProfileService
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
@@ -66,6 +71,7 @@ struct MainTabView: View {
         entitlementsService: any EntitlementsService,
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
+        userProfileService: any UserProfileService,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void
@@ -80,6 +86,7 @@ struct MainTabView: View {
         self.entitlementsService = entitlementsService
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
+        self.userProfileService = userProfileService
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.onSignOut = onSignOut
@@ -92,6 +99,7 @@ struct MainTabView: View {
                 user: user,
                 profile: profile,
                 addRecordServices: addRecordServices,
+                userProfileService: userProfileService,
                 onSignOut: onSignOut
             )
             .tabItem {

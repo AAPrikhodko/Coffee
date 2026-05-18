@@ -23,21 +23,31 @@ public struct HomeView: View {
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
+    /// C68: threaded for `EditProfileSheet`. Wired here as a
+    /// debug entry on `HomeIdentityHeader`'s avatar tap so the
+    /// profile-edit flow can be smoked on the simulator before
+    /// C69 swaps in the final Home v2 identity header (which will
+    /// move the entry point onto the name/avatar of the redesigned
+    /// hero, plus a Settings → Profile row in Phase 7).
+    let userProfileService: any UserProfileService
     let onSignOut: () -> Void
 
     @State private var addRecordViewModel: AddRecordViewModel?
+    @State private var isPresentingEditProfile: Bool = false
 
     public init(
         viewModel: HomeViewModel,
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
+        userProfileService: any UserProfileService,
         onSignOut: @escaping () -> Void
     ) {
         self.viewModel = viewModel
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
+        self.userProfileService = userProfileService
         self.onSignOut = onSignOut
     }
 
@@ -45,7 +55,16 @@ public struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: AppSpacing.xl) {
-                    HomeIdentityHeader(profile: profile, email: user.email)
+                    HomeIdentityHeader(
+                        profile: profile,
+                        email: user.email,
+                        // C68 debug entry: avatar tap → EditProfileSheet.
+                        // C69 will replace this with the redesigned
+                        // identity hero (B1 left-aligned) whose
+                        // name/avatar opens the same sheet — only the
+                        // chrome changes, the destination doesn't.
+                        onAvatarTap: { isPresentingEditProfile = true }
+                    )
                     HomeStatsCard(
                         stats: viewModel.stats,
                         baseCurrencyCode: profile.baseCurrencyCode,
@@ -80,6 +99,18 @@ public struct HomeView: View {
             // empty sheet.
             .sheet(item: $addRecordViewModel) { vm in
                 AddRecordView(viewModel: vm)
+            }
+            // C68: profile edit. Driven by `isPresentingEditProfile`
+            // rather than `.sheet(item:)` because we don't carry a
+            // value across — `profile` is already in scope. The
+            // saved value re-enters via `AppRouter.profileStream`
+            // (Firestore listener), so we don't need a callback to
+            // propagate; the sheet dismisses itself on success.
+            .sheet(isPresented: $isPresentingEditProfile) {
+                EditProfileSheet(
+                    profile: profile,
+                    userProfileService: userProfileService
+                )
             }
         }
     }
@@ -184,17 +215,30 @@ public struct HomeView: View {
 private struct HomeIdentityHeader: View {
     let profile: UserProfile
     let email: String?
+    /// C68 debug entry: tapping the avatar opens `EditProfileSheet`.
+    /// Final entry-point chrome (B1 hero) lands in C69 — this
+    /// shorter affordance is only here so the edit flow can be
+    /// smoked on the simulator before the v2 redesign.
+    var onAvatarTap: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: AppSpacing.md) {
-            ZStack {
-                Circle()
-                    .fill(Color.app.brandPrimary.opacity(0.12))
-                    .frame(width: 96, height: 96)
-                Text(profile.initials.isEmpty ? "☕" : profile.initials)
-                    .font(.app.title1.weight(.bold))
-                    .foregroundStyle(Color.app.brandPrimary)
+            Button {
+                onAvatarTap?()
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(Color.app.brandPrimary.opacity(0.12))
+                        .frame(width: 96, height: 96)
+                    Text(profile.initials.isEmpty ? "☕" : profile.initials)
+                        .font(.app.title1.weight(.bold))
+                        .foregroundStyle(Color.app.brandPrimary)
+                }
             }
+            .buttonStyle(.plain)
+            .disabled(onAvatarTap == nil)
+            .accessibilityLabel("home.identity.avatar.a11y")
+            .accessibilityHint("home.identity.avatar.a11y.hint")
 
             VStack(spacing: AppSpacing.xxs) {
                 Text(profile.displayName)
@@ -815,6 +859,7 @@ private enum HomePreviewFixtures {
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
+        userProfileService: container.userProfileService,
         onSignOut: {}
     )
 }
@@ -837,6 +882,7 @@ private enum HomePreviewFixtures {
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
+        userProfileService: container.userProfileService,
         onSignOut: {}
     )
 }
