@@ -33,16 +33,14 @@ import SwiftUI
 ///   teach the user how to unlock; that's the Phase 8 Achievements
 ///   tab job). Could pop a `.tip()` here in v2, but for C69 silent.
 ///
-/// Collapse fade
-/// -------------
+/// Scroll behaviour
+/// ----------------
 ///
-/// `opacity` is driven from the parent so the strip fades out as
-/// the identity hero collapses (C2 collapse-on-scroll, see
-/// `HomeIdentityHeaderV2`). At `progress = 0` (expanded) opacity
-/// = 1; at `progress = 1` (fully collapsed) opacity = 0. The
-/// frame stays in the layout tree (we don't `.frame(height: 0)`)
-/// so the collapsed-state vertical metrics are computed at the
-/// hero level once, not driven from here.
+/// C69 polish v1: the strip used to fade out as the identity hero
+/// collapsed on scroll. That collapse mechanism was retired in
+/// favour of an Apple Music Playlist-style nav-bar title swap
+/// (see `HomeIdentityCompactBar`), so the strip now stays at full
+/// opacity and scrolls with the hero as ordinary content.
 struct AchievementStripView: View {
 
     /// Sorted by `AchievementEvaluator` (tier desc → unlockedAt
@@ -61,12 +59,6 @@ struct AchievementStripView: View {
     /// Phase 8 Achievements tab may want 8).
     var slotCount: Int = 5
 
-    /// Drives the strip's opacity for the collapse-on-scroll fade.
-    /// 0 = fully visible (expanded), 1 = fully hidden (collapsed).
-    /// Defaults to 0 so callers that don't care about collapse
-    /// (previews, future surfaces) get a fully-visible strip.
-    var collapseProgress: CGFloat = 0
-
     var body: some View {
         let slots = buildSlots()
         HStack(spacing: AppSpacing.sm) {
@@ -74,8 +66,6 @@ struct AchievementStripView: View {
                 slotView(slot)
             }
         }
-        .opacity(Double(1 - collapseProgress))
-        .allowsHitTesting(collapseProgress < 0.5)
         // Accessibility: announce "{N} of {Total} achievements
         // unlocked" once for the whole strip — VoiceOver swipes
         // through individual slots inside.

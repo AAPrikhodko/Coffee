@@ -86,7 +86,6 @@ public struct HomeView: View {
                     HomeIdentityHeaderV2(
                         profile: profile,
                         achievements: viewModel.achievements,
-                        collapseProgress: collapseProgress,
                         // C69: whole identity row opens EditProfileSheet
                         // (replaces C68 avatar-only debug entry). Same
                         // destination, expanded tap-target.
@@ -114,7 +113,14 @@ public struct HomeView: View {
                 scrollOffset = newValue
             }
             .background(Color.app.background.ignoresSafeArea())
-            .navigationTitle("home.title")
+            // C69 polish v1 (Apple Music Playlist trick): we drop the
+            // system `navigationTitle` and own the principal toolbar
+            // slot ourselves — see `toolbar` below — so we can crossfade
+            // between "Home" and the compact identity bar as the hero
+            // scrolls out of view. `.inline` display mode keeps the bar
+            // at its slim 44pt height; without a `navigationTitle` the
+            // bar is otherwise empty, which would feel like a regression
+            // versus other tabs (Charts/Calendar/GeoMap all show titles).
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
             .overlay(alignment: .bottom) {
@@ -161,9 +167,22 @@ public struct HomeView: View {
             // dismiss is handled by SwiftUI automatically.
             .sheet(item: $selectedAchievement) { achievement in
                 if let entry = AchievementCatalog.entry(for: achievement.id) {
+                    // C69 polish v1 (G3): the sheet renders a per-
+                    // achievement narrative number ("Longest streak:
+                    // 12 days", "Visited 4 countries", …). The helper
+                    // returns nil when there's nothing honest to say
+                    // (no convertible FX records for Big Spender,
+                    // missing drinkLover parameter); the sheet then
+                    // simply omits the stat row.
                     AchievementDetailSheet(
                         achievement: achievement,
-                        entry: entry
+                        entry: entry,
+                        stat: AchievementDetailStats.stat(
+                            for: achievement,
+                            records: viewModel.records,
+                            profile: profile,
+                            fxSnapshot: viewModel.fxSnapshot
+                        )
                     )
                 }
             }
@@ -178,18 +197,24 @@ public struct HomeView: View {
     private static let scrollSpace = "home.scroll"
 
     /// Vertical distance from `scrollOffset = 0` (no pull) at which
-    /// the identity header is considered fully collapsed.
-    /// 120pt = roughly the visual delta between the v2 hero in its
-    /// expanded state and the compact bar (≈ 124pt → 56pt). Tunable
-    /// — keep small enough that the collapse feels responsive but
-    /// not so small that a casual finger-flick fires it.
-    private static let collapseThreshold: CGFloat = 120
+    /// the nav-bar title is considered fully swapped from "Home" to
+    /// the compact identity bar.
+    ///
+    /// 140pt ≈ the point at which the hero's avatar+name block has
+    /// scrolled past the nav bar's bottom edge. Picked by visual
+    /// inspection rather than measurement so the swap completes a
+    /// hair before the strip leaves view — feels deliberate, not
+    /// laggy. Tunable; values below ~80pt make the swap fire on
+    /// idle finger-rest, values above ~200pt make the user wonder
+    /// if anything happens at all.
+    private static let collapseThreshold: CGFloat = 140
 
-    /// 0 = expanded (no scroll / pulled down), 1 = fully collapsed.
-    /// `scrollOffset` arrives **negative** when the user scrolls up
-    /// (content moves up under the nav bar), so we negate before
-    /// dividing by the threshold and clamp into [0, 1] to guard
-    /// against bouncy overshoot at the top.
+    /// 0 = expanded ("Home" title visible), 1 = fully collapsed
+    /// (compact identity bar fully visible). `scrollOffset` arrives
+    /// **negative** when the user scrolls up (content moves up under
+    /// the nav bar), so we negate before dividing by the threshold
+    /// and clamp into [0, 1] to guard against bouncy overshoot at
+    /// the top.
     private var collapseProgress: CGFloat {
         let raw = -scrollOffset / Self.collapseThreshold
         return max(0, min(1, raw))
@@ -199,6 +224,32 @@ public struct HomeView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        // C69 polish v1: principal slot crossfades between "Home" and
+        // the compact identity bar driven by `collapseProgress`. The
+        // ZStack overlays both views; opacity gates visibility, and
+        // `allowsHitTesting` makes sure the invisible one doesn't
+        // intercept taps (toolbar items are hit-test eager — without
+        // the gate the "Home" Text would swallow taps meant for the
+        // compact bar after crossfade).
+        ToolbarItem(placement: .principal) {
+            ZStack {
+                Text("home.title")
+                    .font(.headline)
+                    .foregroundStyle(Color.app.textPrimary)
+                    .opacity(Double(1 - collapseProgress))
+                    .allowsHitTesting(collapseProgress < 0.5)
+                HomeIdentityCompactBar(
+                    profile: profile,
+                    onTap: { isPresentingEditProfile = true }
+                )
+                .opacity(Double(collapseProgress))
+                .allowsHitTesting(collapseProgress >= 0.5)
+            }
+            // VoiceOver reads whichever child is visible — `accessibility
+            // Hidden(true)` would suppress both, so we don't override
+            // here. The compact bar already has its own label/hint;
+            // "Home" Text has implicit "Home" announcement.
+        }
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: onSignOut) {
                 Image(app: .signOut)
