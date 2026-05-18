@@ -39,6 +39,11 @@ public struct HomeView: View {
     /// only ever present with a concrete value (no race between
     /// "presenting" Bool and "selected" optional).
     @State private var selectedAchievement: Achievement?
+    /// C70: tap on an insight hero or grid tile surfaces a `.medium`
+    /// detent detail sheet. `HomeInsight` is `Identifiable` (id =
+    /// `HomeInsightKind`), so `.sheet(item:)` is the cleanest binding
+    /// — same pattern as `selectedAchievement` above.
+    @State private var selectedInsight: HomeInsight?
     /// C69 polish v1.2 collapse-on-scroll state. We measure the
     /// ScrollView's vertical offset via a `PreferenceKey` (see
     /// `HomeScrollOffsetKey` below) and convert it to a bistable
@@ -93,6 +98,22 @@ public struct HomeView: View {
                 .frame(height: 0)
 
                 VStack(spacing: AppSpacing.xl) {
+                    // C70: narrative insights zone. Renders only when
+                    // the evaluator has anything to say (a fresh user
+                    // with 0 records sees nothing here — old stats /
+                    // trends / recent below still surface the
+                    // "you're new" empty state). The hero is always
+                    // the highest-priority qualifying insight; the
+                    // grid takes the rest. Same `selectedInsight`
+                    // drives the detail sheet for both surfaces, so
+                    // tap-anywhere behaviour is uniform.
+                    insightZone
+
+                    // Old Phase 2 cards stay in place this checkpoint.
+                    // C71 will rip them out (and the recentActivity
+                    // list collapses into a single `HomeRecordsSheet`
+                    // crumb) — keeping them now lets the manual smoke
+                    // compare new vs old on the same screen.
                     HomeStatsCard(
                         stats: viewModel.stats,
                         baseCurrencyCode: profile.baseCurrencyCode,
@@ -176,6 +197,21 @@ public struct HomeView: View {
             // present when a concrete `Achievement` is selected;
             // dropping `selectedAchievement` back to `nil` on
             // dismiss is handled by SwiftUI automatically.
+            // C70: insight detail sheet. `.sheet(item:)` matches the
+            // achievement pattern below — present only when a concrete
+            // insight is selected, drop back to nil on dismiss
+            // automatically. Content built fresh per presentation so
+            // formatters re-evaluate against the current locale (RTL
+            // / Dynamic Type switches between presentations).
+            .sheet(item: $selectedInsight) { insight in
+                HomeInsightDetailSheet(
+                    content: HomeInsightContentBuilder.detail(
+                        for: insight,
+                        drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
+                        placeTypeName: { viewModel.placeTypeName(forID: $0) }
+                    )
+                )
+            }
             .sheet(item: $selectedAchievement) { achievement in
                 if let entry = AchievementCatalog.entry(for: achievement.id) {
                     // C69 polish v1 (G3): the sheet renders a per-
@@ -250,6 +286,33 @@ public struct HomeView: View {
     }
 
     // MARK: - Sections
+
+    /// C70 insight zone: hero + 2-col grid. Empty when the evaluator
+    /// produces nothing — the wrapper view renders as zero-height so
+    /// the rest of the stack collapses naturally without us needing
+    /// an outer `if`.
+    @ViewBuilder
+    private var insightZone: some View {
+        if let hero = viewModel.insights.first {
+            VStack(spacing: AppSpacing.md) {
+                HomeInsightHero(
+                    content: HomeInsightContentBuilder.hero(
+                        for: hero,
+                        drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
+                        placeTypeName: { viewModel.placeTypeName(forID: $0) }
+                    ),
+                    onTap: { selectedInsight = hero }
+                )
+
+                HomeInsightGrid(
+                    tiles: Array(viewModel.insights.dropFirst()),
+                    drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
+                    placeTypeName: { viewModel.placeTypeName(forID: $0) },
+                    onTap: { selectedInsight = $0 }
+                )
+            }
+        }
+    }
 
     @ViewBuilder
     private var recentActivitySection: some View {

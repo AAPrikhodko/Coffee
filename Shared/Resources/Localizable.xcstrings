@@ -7058,6 +7058,1298 @@
         }
       }
     },
+    "home.insights.bestRatedDrink.description" : {
+      "comment" : "Detail-sheet description for the best-rated drink insight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highest average rating across drinks you've rated at least three times. Single five-star one-offs don't count."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самый высокий средний рейтинг среди напитков, которые вы оценили хотя бы трижды. Единичные пятёрки в зачёт не идут."
+          }
+        }
+      }
+    },
+    "home.insights.bestRatedDrink.detail.avg %@ %lld" : {
+      "comment" : "Detail-sheet stat for the best-rated drink. Arg 1: formatted average rating (e.g. 4.8). Arg 2: count of ratings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Average %1$@/5 across %2$lld ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Средняя %1$@/5 по %2$lld оценкам"
+          }
+        }
+      }
+    },
+    "home.insights.bestRatedDrink.hero.headline %@" : {
+      "comment" : "Hero headline for the best-rated drink insight. Arg: drink name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — your top rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — ваш топ по оценкам"
+          }
+        }
+      }
+    },
+    "home.insights.bestRatedDrink.hero.sub %@ %lld" : {
+      "comment" : "Hero sub-stat for the best-rated drink. Arg 1: formatted average rating (e.g. 4.8). Arg 2: count of ratings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@★ across %2$lld ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@★ по %2$lld оценкам"
+          }
+        }
+      }
+    },
+    "home.insights.bestRatedDrink.tile.avg %@" : {
+      "comment" : "Tile secondary line for the best-rated drink. Arg: formatted average rating (e.g. 4.8).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@★"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@★"
+          }
+        }
+      }
+    },
+    "home.insights.bestRatedDrink.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высший балл"
+          }
+        }
+      }
+    },
+    "home.insights.biggestSpend.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your single most-expensive coffee so far, converted to your base currency."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самый дорогой кофе за всё время — пересчитан в вашу базовую валюту."
+          }
+        }
+      }
+    },
+    "home.insights.biggestSpend.detail.context %@ %@ %@" : {
+      "comment" : "Detail stat with full context for the priciest cup. Args: drink name, city, formatted date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %2$@ on %3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ в %2$@ — %3$@"
+          }
+        }
+      }
+    },
+    "home.insights.biggestSpend.detail.original %@" : {
+      "comment" : "Detail stat showing the original (un-converted) price for the priciest cup. Arg: formatted money.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original price: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исходная цена: %@"
+          }
+        }
+      }
+    },
+    "home.insights.biggestSpend.hero.headline %@" : {
+      "comment" : "Hero headline for the priciest cup. Arg: formatted converted price.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your priciest cup: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самый дорогой: %@"
+          }
+        }
+      }
+    },
+    "home.insights.biggestSpend.hero.sub %@ %@ %@" : {
+      "comment" : "Hero sub-stat for the priciest cup. Args: drink name, city, formatted short date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@ · %3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "home.insights.biggestSpend.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priciest cup"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дороже всего"
+          }
+        }
+      }
+    },
+    "home.insights.cups %lld" : {
+      "comment" : "Plural-aware short cup count, used as a tile secondary or sub-stat unit (e.g. \"14 cups\").",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cup"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cups"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашка"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашки"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.currentStreak.daysInARow %lld" : {
+      "comment" : "Plural-aware streak line (e.g. \"12 days in a row\"). Used as the tile primary and the hero headline for the current-streak insight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld day in a row"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld days in a row"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld день подряд"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld дня подряд"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld дней подряд"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld дней подряд"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.currentStreak.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consecutive days you've logged a coffee, ending today or yesterday."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идущие подряд дни, в которые вы фиксировали кофе. Серия активна, если последняя запись — сегодня или вчера."
+          }
+        }
+      }
+    },
+    "home.insights.currentStreak.detail.longest %lld" : {
+      "comment" : "Detail-sheet stat showing the user's longest-ever streak. Arg: number of days.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your longest streak so far: %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Your longest streak so far: %lld days"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Самая длинная серия: %lld день"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Самая длинная серия: %lld дня"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Самая длинная серия: %lld дней"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Самая длинная серия: %lld дней"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.currentStreak.hero.sub.longest %lld" : {
+      "comment" : "Hero sub-stat shown when the active streak is shorter than the all-time record. Arg: longest-ever days.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Longest ever: %lld day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Longest ever: %lld days"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Рекорд: %lld день"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Рекорд: %lld дня"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Рекорд: %lld дней"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Рекорд: %lld дней"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.currentStreak.hero.sub.personalBest" : {
+      "comment" : "Hero sub-stat shown when the active streak matches the user's all-time record.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal best — keep it going"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Личный рекорд — не сдавайтесь"
+          }
+        }
+      }
+    },
+    "home.insights.currentStreak.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streak"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Серия"
+          }
+        }
+      }
+    },
+    "home.insights.detail.close" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteCity.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The city where you've had the most coffees."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Город, в котором вы пили кофе чаще всего."
+          }
+        }
+      }
+    },
+    "home.insights.favouriteCity.detail.share %lld %lld %lld" : {
+      "comment" : "Detail-sheet share row for the home base. Args: count in city, total cups, percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%% of your total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%% всего кофе"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteCity.hero.headline %@" : {
+      "comment" : "Hero headline for the home base. Arg: city name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is your coffee hub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — ваш кофейный хаб"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteCity.hero.sub %lld %lld %lld" : {
+      "comment" : "Hero sub-stat for the home base. Args: count, total cups, percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%%"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteCity.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home base"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главный город"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteDrink.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The drink you order most often."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напиток, который вы заказываете чаще всего."
+          }
+        }
+      }
+    },
+    "home.insights.favouriteDrink.detail.runnerUp %@ %lld" : {
+      "comment" : "Detail-sheet stat naming the second-place drink. Args: runner-up drink name, lead (top minus runner-up count).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$lld cups ahead of %1$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На %2$lld чашек больше, чем %1$@"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteDrink.detail.share %lld %lld %lld" : {
+      "comment" : "Detail-sheet share row for the favourite drink. Args: count of dominant drink, total cups, percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%% of all your coffees"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%% от всего кофе"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteDrink.hero.headline %@" : {
+      "comment" : "Hero headline for the favourite drink. Arg: drink name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is your go-to"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — ваш фаворит"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteDrink.hero.sub %lld %lld %lld" : {
+      "comment" : "Hero sub-stat for the favourite drink. Args: count, total cups, percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%%"
+          }
+        }
+      }
+    },
+    "home.insights.favouriteDrink.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your go-to"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фаворит"
+          }
+        }
+      }
+    },
+    "home.insights.favouritePlaceType.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The kind of place where you most often have coffee."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип места, в котором вы чаще всего пьёте кофе."
+          }
+        }
+      }
+    },
+    "home.insights.favouritePlaceType.detail.share %lld %lld %lld" : {
+      "comment" : "Detail-sheet share row for the favourite place type. Args: count, total cups, percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%% of your total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%% всего кофе"
+          }
+        }
+      }
+    },
+    "home.insights.favouritePlaceType.hero.headline %@" : {
+      "comment" : "Hero headline for the favourite place type. Arg: localised place type name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You drink mostly at %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чаще всего — в %@"
+          }
+        }
+      }
+    },
+    "home.insights.favouritePlaceType.hero.sub %lld %lld %lld" : {
+      "comment" : "Hero sub-stat for the favourite place type. Args: count, total cups, percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%%"
+          }
+        }
+      }
+    },
+    "home.insights.favouritePlaceType.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usual spot"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Любимое место"
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you've logged since you joined."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё, что вы зафиксировали с момента регистрации."
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.detail.totalCups %lld" : {
+      "comment" : "Detail-sheet stat for the lifetime cup count. Arg: total cups.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cup logged in total"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cups logged in total"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашка за всё время"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашки за всё время"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек за всё время"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек за всё время"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.detail.totalSpent %@" : {
+      "comment" : "Detail-sheet stat for the total lifetime spend. Arg: formatted money.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Total spent: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всего потрачено: %@"
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.detail.unconverted %lld" : {
+      "comment" : "Detail-sheet stat shown when some records couldn't be converted to the base currency. Arg: count of unconverted records.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld record can't be converted (no FX rate)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld records can't be converted (no FX rate)"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld запись не удалось пересчитать (нет курса)"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld записи не удалось пересчитать (нет курса)"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld записей не удалось пересчитать (нет курса)"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld записей не удалось пересчитать (нет курса)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.hero.headline %lld" : {
+      "comment" : "Hero headline for the lifetime insight. Arg: total cup count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cup so far"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld cups so far"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашка к этому моменту"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашки к этому моменту"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек к этому моменту"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld чашек к этому моменту"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.hero.sub %@" : {
+      "comment" : "Hero sub-stat for the lifetime insight. Arg: formatted total spend.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ spent in total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всего потрачено %@"
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.tile.spent %@" : {
+      "comment" : "Tile secondary line for the lifetime insight showing total spend. Arg: formatted money.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ spent"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрачено %@"
+          }
+        }
+      }
+    },
+    "home.insights.lifetime.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lifetime"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За всё время"
+          }
+        }
+      }
+    },
+    "home.insights.percent %lld" : {
+      "comment" : "Standalone percent value used as a tile secondary (e.g. \"68%\"). Arg: percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.bucket.afternoon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afternoon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "День"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.bucket.evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evening"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вечер"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.bucket.morning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morning"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утро"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The time of day when you most often have coffee."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время суток, в которое вы чаще всего пьёте кофе."
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.detail.afternoon %lld %lld" : {
+      "comment" : "Detail-sheet stat for the afternoon time-of-day pattern. Args: bucket count, total count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups between 11 AM and 5 PM"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек — с 11:00 до 17:00"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.detail.evening %lld %lld" : {
+      "comment" : "Detail-sheet stat for the evening time-of-day pattern. Args: bucket count, total count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups after 5 PM"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек — после 17:00"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.detail.morning %lld %lld" : {
+      "comment" : "Detail-sheet stat for the morning time-of-day pattern. Args: bucket count, total count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups before 11 AM"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек — до 11:00"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.hero.headline.afternoon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're an afternoon person"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваше время — день"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.hero.headline.evening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're an evening person"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваше время — вечер"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.hero.headline.morning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're a morning person"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваше время — утро"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.hero.sub %lld %lld %lld" : {
+      "comment" : "Hero sub-stat for the time-of-day pattern. Args: bucket count, total count, share percent (0-100).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld cups · %3$lld%%"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld чашек · %3$lld%%"
+          }
+        }
+      }
+    },
+    "home.insights.timeOfDayPattern.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you drink"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда пьёте"
+          }
+        }
+      }
+    },
+    "home.insights.unknownDrink" : {
+      "comment" : "Fallback name shown when a record's drink type id no longer resolves (e.g. user deleted a custom drink type after creating the record).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown drink"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестный напиток"
+          }
+        }
+      }
+    },
+    "home.insights.unknownPlace" : {
+      "comment" : "Fallback name shown when a record's place type id no longer resolves.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown spot"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестное место"
+          }
+        }
+      }
+    },
     "home.recent.drink.unknown" : {
       "extractionState" : "manual",
       "localizations" : {

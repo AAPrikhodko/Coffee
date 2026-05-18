@@ -115,6 +115,25 @@ public final class HomeViewModel {
     /// renders 5 fixed locked slots as a discoverability cue.
     public private(set) var achievements: [Achievement] = []
 
+    /// Narrative Home v2 insights from `HomeInsightEvaluator.evaluate(...)`,
+    /// already ranked highest-priority-first (currentStreak → favourite
+    /// drink → bestRated → favourite city → biggest spend → time-of-day →
+    /// favourite place → lifetime). The view picks `insights.first` as
+    /// the hero tile and lays the rest into a 2-column grid (C70).
+    ///
+    /// Recomputed on the same triggers as `stats` and `achievements`
+    /// (records observation tick + FX snapshot load + base-currency
+    /// change). Pure-core evaluator is deterministic, so re-running on
+    /// every tick is cheap and re-emissions with value-equal payloads
+    /// are absorbed by SwiftUI's diffing.
+    ///
+    /// Empty during loading state and when no rule fires the
+    /// `minRecordsThreshold` gate (first record always unlocks
+    /// `.lifetime`, so the empty case in practice means
+    /// "records still loading"). The view renders the regular
+    /// "no records yet" empty state on top of an absent hero.
+    public private(set) var insights: [HomeInsight] = []
+
     // MARK: - Init
 
     /// - Parameters:
@@ -369,6 +388,46 @@ public final class HomeViewModel {
             now: nowDate,
             calendar: calendar
         )
+        // C70: insights run on the same triggers — same purity,
+        // same cost profile. Evaluator returns the deck sorted
+        // hero-first; the view picks `.first` for the hero tile
+        // and lays out the tail into a 2-column grid.
+        insights = HomeInsightEvaluator.evaluate(
+            records: records,
+            profile: profile,
+            fxSnapshot: fxSnapshot,
+            now: nowDate,
+            calendar: calendar
+        )
+    }
+
+    /// Resolves a drink-type id (system or custom) to a human-readable
+    /// name, going through the same `DrinkTypeChoice.resolve` pipeline
+    /// every record row uses. Returns `nil` for orphan ids (id points
+    /// at a deleted custom drink) — the insight UI then falls back to
+    /// the localised "unknown drink" copy rather than render a stale id.
+    ///
+    /// Lives on the VM (not the content builder) because the builder
+    /// is constructed inside SwiftUI render closures and we don't want
+    /// to thread `customDrinkTypes` through every call site.
+    public func drinkTypeName(forID id: String) -> String? {
+        DrinkTypeChoice.resolve(
+            id: id,
+            systemCatalog: appCatalogs,
+            customDrinkTypes: customDrinkTypes
+        )?.displayName
+    }
+
+    /// Resolves a place-type id (system or custom) to a human-readable
+    /// name. Same pattern as `drinkTypeName(forID:)`. Returns `nil` for
+    /// orphan ids — the UI falls back to the localised "unknown spot"
+    /// copy.
+    public func placeTypeName(forID id: String) -> String? {
+        PlaceTypeChoice.resolve(
+            id: id,
+            systemCatalog: appCatalogs,
+            customPlaceTypes: customPlaceTypes
+        )?.displayName
     }
 
     // MARK: - View helpers
