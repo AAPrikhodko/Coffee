@@ -51,6 +51,9 @@ public struct HomeInsightCatalogEntry: Equatable, Hashable, Sendable {
     ///
     /// **timeOfDayPattern: 10** — under 10 a temporary morning
     /// streak can falsely dominate.
+    ///
+    /// **latestSip: 1** — the moment a user has logged anything,
+    /// the "your latest cup" footer makes sense.
     public let minRecordsThreshold: Int
 }
 
@@ -130,6 +133,14 @@ public enum HomeInsightCatalog {
             summaryKey: "home.insights.timeOfDayPattern.summary",
             detailDescriptionKey: "home.insights.timeOfDayPattern.description",
             minRecordsThreshold: 10
+        ),
+        .init(
+            kind: .latestSip,
+            symbolName: "clock.arrow.circlepath",
+            titleKey: "home.insights.latestSip.title",
+            summaryKey: "home.insights.latestSip.summary",
+            detailDescriptionKey: "home.insights.latestSip.description",
+            minRecordsThreshold: 1
         )
     ]
 }

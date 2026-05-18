@@ -546,4 +546,44 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         let result = evaluate([record(date: date(daysAgo: 1))])
         XCTAssertTrue(result.contains(where: { $0.kind == .lifetime }))
     }
+
+    // MARK: - Latest sip (C71)
+
+    func test_latestSip_emptyRecords_notProduced() {
+        let result = evaluate([])
+        XCTAssertFalse(result.contains(where: { $0.kind == .latestSip }))
+    }
+
+    func test_latestSip_singleRecord_unlockedAndCarriesThatRecord() {
+        let only = record(date: date(daysAgo: 3))
+        let result = evaluate([only])
+        guard case let .latestSip(carried) = result.first(where: { $0.kind == .latestSip }) else {
+            return XCTFail("latestSip not produced")
+        }
+        XCTAssertEqual(carried.id, only.id)
+    }
+
+    func test_latestSip_picksNewestByDateRegardlessOfInputOrder() {
+        // Evaluator must use record.date, not array position — the
+        // VM happens to sort newest-first, but pure-core can't rely
+        // on that invariant.
+        let older = record(date: date(daysAgo: 5))
+        let newer = record(date: date(daysAgo: 1))
+        let middle = record(date: date(daysAgo: 3))
+        let result = evaluate([older, newer, middle])
+        guard case let .latestSip(carried) = result.first(where: { $0.kind == .latestSip }) else {
+            return XCTFail("latestSip not produced")
+        }
+        XCTAssertEqual(carried.id, newer.id)
+    }
+
+    func test_latestSip_sortedAfterEverythingElseInOutput() {
+        // Priority 0 = latestSip should always land at the tail of
+        // the evaluator's output, so the view-model rendering loop
+        // can rely on `insights.first(where: kind == .latestSip)` to
+        // find it without scanning the whole array first.
+        let recs = (1...12).map { record(date: date(daysAgo: $0)) }
+        let result = evaluate(recs)
+        XCTAssertEqual(result.last?.kind, .latestSip)
+    }
 }

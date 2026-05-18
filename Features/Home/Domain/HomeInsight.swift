@@ -62,6 +62,15 @@ public enum HomeInsightKind: String, Hashable, Sendable, Codable, CaseIterable {
     /// 11–17 / evening ≥ 17:00). Produced only when one bucket
     /// exceeds 50 % share — otherwise the insight is uninteresting.
     case timeOfDayPattern
+
+    /// The single most-recent record (C71). Always present once the
+    /// user has at least one record. Unlike the other kinds, this is
+    /// not an aggregate / pattern — it's a punctual "here's what you
+    /// just did" snapshot. Rendered separately from the priority-
+    /// ranked grid (see `HomeView.insightZone` — full-width footer
+    /// tile below the grid) so the Home v2 layout has three clear
+    /// roles: hero (narrative), grid (patterns), latest (action).
+    case latestSip
 }
 
 /// One narrative fact about the user, ready to render in the Home v2
@@ -141,6 +150,13 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         totalCount: Int
     )
 
+    /// The user's single most-recent record. Carries the whole
+    /// `Record` rather than extracted fields because the latestSip
+    /// surface needs to show drink + size + place + city + date +
+    /// price + rating + photo in one tile, and threading every
+    /// field separately would just be `Record` minus convenience.
+    case latestSip(record: Record)
+
     // MARK: - Identity
 
     public var kind: HomeInsightKind {
@@ -153,6 +169,7 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         case .biggestSpend: .biggestSpend
         case .bestRatedDrink: .bestRatedDrink
         case .timeOfDayPattern: .timeOfDayPattern
+        case .latestSip: .latestSip
         }
     }
 

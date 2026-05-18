@@ -196,6 +196,20 @@ public enum HomeInsightContentBuilder {
                 ),
                 primaryIsNumeric: true
             )
+
+        case .latestSip(let record):
+            // Defensive: `latestSip` is rendered in `HomeLatestSipFooter`
+            // (full-width footer), NOT in the grid — but the switch is
+            // exhaustive, so a sensible fallback keeps the surface safe
+            // if a future caller pipes it through the grid by mistake.
+            let drink = drinkTypeName(record.drinkTypeID) ?? unknownDrinkString
+            return TileContent(
+                symbolName: symbol,
+                title: title,
+                primary: Text(verbatim: drink),
+                secondary: Text(verbatim: relativeDateString(from: record.date)),
+                primaryIsNumeric: false
+            )
         }
     }
 
@@ -296,6 +310,16 @@ public enum HomeInsightContentBuilder {
                 title: title,
                 headline: Text("home.insights.lifetime.hero.headline \(totalCups)"),
                 subStat: Text("home.insights.lifetime.hero.sub \(totalSpent.formatted())")
+            )
+
+        case .latestSip(let record):
+            // Defensive — see note on the tile case. Same fallback shape.
+            let drink = drinkTypeName(record.drinkTypeID) ?? unknownDrinkString
+            return HeroContent(
+                symbolName: symbol,
+                title: title,
+                headline: Text("home.insights.latestSip.hero.headline \(drink)"),
+                subStat: Text(verbatim: relativeDateString(from: record.date))
             )
         }
     }
@@ -421,6 +445,35 @@ public enum HomeInsightContentBuilder {
                 description: description,
                 stats: stats
             )
+
+        case .latestSip(let record):
+            // Four narrative rows the user actually cares about for a
+            // single record: what (drink) + how much (price), where
+            // (place name + city), when (full date), and how good
+            // (rating, when present). We stay text-only per C70 scope
+            // — no photo thumbnail in the sheet yet (deferred to a
+            // future record-detail screen).
+            var stats: [Text] = []
+            let drink = drinkTypeName(record.drinkTypeID) ?? unknownDrinkString
+            stats.append(Text(
+                "home.insights.latestSip.detail.drinkPrice \(drink) \(record.price.formatted())"
+            ))
+            let placeLine = latestSipPlaceLine(for: record.place)
+            if let placeLine {
+                stats.append(Text(verbatim: placeLine))
+            }
+            stats.append(Text(
+                "home.insights.latestSip.detail.date \(longDateFormatter.string(from: record.date))"
+            ))
+            if let rating = record.rating {
+                stats.append(Text("home.insights.latestSip.detail.rating \(rating)"))
+            }
+            return DetailContent(
+                symbolName: symbol,
+                title: title,
+                description: description,
+                stats: stats
+            )
         }
     }
 
@@ -476,6 +529,45 @@ public enum HomeInsightContentBuilder {
 
     private static let unknownPlaceString: String =
         NSLocalizedString("home.insights.unknownPlace", comment: "Fallback name when a record's place type id no longer resolves")
+
+    /// Locale-aware relative date string ("2 ч назад" / "2h ago" /
+    /// "yesterday" / "3 days ago"). System formatter handles the
+    /// locale + abbreviation rules — we just choose `.named` style
+    /// (uses "yesterday" / "tomorrow" when available, otherwise
+    /// quantity-based phrasing). Used by both the latestSip footer
+    /// view and the builder's defensive tile/hero fallbacks.
+    private static let relativeDateFormatter: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        f.dateTimeStyle = .named
+        return f
+    }()
+
+    static func relativeDateString(from date: Date, now: Date = Date()) -> String {
+        relativeDateFormatter.localizedString(for: date, relativeTo: now)
+    }
+
+    /// Single-line place-and-city string for the latestSip detail
+    /// sheet. Returns `nil` only when **both** the place name and
+    /// the city are empty — at that point there's nothing useful to
+    /// show and the row is dropped (the date and price still anchor
+    /// the record). Returns the raw concatenation verbatim because
+    /// neither place name nor city goes through `NSLocalizedString`
+    /// — they originate from user-typed / geocoded data.
+    static func latestSipPlaceLine(for place: Location.Place) -> String? {
+        let name = place.name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let city = place.cityName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch (name?.isEmpty == false ? name : nil, city?.isEmpty == false ? city : nil) {
+        case (let .some(name), let .some(city)) where name != city:
+            return "\(name), \(city)"
+        case (let .some(name), _):
+            return name
+        case (nil, let .some(city)):
+            return city
+        default:
+            return nil
+        }
+    }
 }
 
 // MARK: - TimeOfDayBucket display

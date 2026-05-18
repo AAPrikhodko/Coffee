@@ -1,22 +1,30 @@
-import Charts
 import SwiftUI
 
-/// Home screen — first cut for Phase 2.
+/// Home screen — Home v2 layout (C71).
 ///
-/// Layout, top-down:
+/// Layout, top-down (inside the sticky `AccountHeader`):
 ///
-/// 1. Identity header — avatar, full name, "member since".
-/// 2. Stats hero — lifetime cup count + lifetime spent in base
-///    currency. The hero degrades gracefully when the FX snapshot
-///    is unavailable.
-/// 3. Recent activity — the last five records, with a chevron row
-///    that previews "see all" (lands in Phase 3 with the calendar).
-/// 4. Primary CTA — "Add coffee" pill that presents `AddRecordView`
-///    as a sheet. The sheet dismisses itself on success and the
-///    records observation reflects the new entry on the next tick.
+/// 1. **Insight hero** (`HomeInsightHero`) — the single highest-
+///    priority narrative insight, full-width, brand-tinted.
+/// 2. **Insight grid** (`HomeInsightGrid`) — 2-column grid of the
+///    remaining pattern insights, with span-2-on-odd-count to keep
+///    the bottom row flush.
+/// 3. **Latest sip** (`HomeLatestSipFooter`) — full-width footer
+///    surfacing the single most-recent record; tap opens the same
+///    `HomeInsightDetailSheet` as the grid tiles.
+/// 4. **Add coffee CTA** — sticky pill that presents `AddRecordView`.
 ///
-/// Sign-out moves into the toolbar as a small icon for now; the full
-/// settings tab is deferred per the Phase 2 / Variant C plan.
+/// Zero-record state shows a single friendly prompt (`HomeEmptyHomeCard`)
+/// instead of any insights — there's nothing meaningful to aggregate
+/// from an empty list, so the screen just asks the user to log
+/// their first cup.
+///
+/// Pre-C71 stats / trends / recent-activity cards were removed:
+/// every aggregate that lived there is now part of the insight zone
+/// (lifetime → lifetime insight; trends → covered by Charts);
+/// "recent activity" collapses to `latestSip` because a full
+/// reverse-chrono list on Home doesn't earn its real estate (the
+/// dedicated Charts/Calendar surfaces already let the user browse).
 public struct HomeView: View {
 
     @Bindable var viewModel: HomeViewModel
@@ -98,37 +106,27 @@ public struct HomeView: View {
                 .frame(height: 0)
 
                 VStack(spacing: AppSpacing.xl) {
-                    // C70: narrative insights zone. Renders only when
-                    // the evaluator has anything to say (a fresh user
-                    // with 0 records sees nothing here — old stats /
-                    // trends / recent below still surface the
-                    // "you're new" empty state). The hero is always
-                    // the highest-priority qualifying insight; the
-                    // grid takes the rest. Same `selectedInsight`
-                    // drives the detail sheet for both surfaces, so
-                    // tap-anywhere behaviour is uniform.
+                    // C71 layout: insight zone is the only content
+                    // section now. The zone itself decides whether
+                    // to show the loading placeholder, the empty
+                    // prompt, or the populated hero+grid+footer
+                    // stack — keeps the outer ScrollView tidy.
                     insightZone
-
-                    // Old Phase 2 cards stay in place this checkpoint.
-                    // C71 will rip them out (and the recentActivity
-                    // list collapses into a single `HomeRecordsSheet`
-                    // crumb) — keeping them now lets the manual smoke
-                    // compare new vs old on the same screen.
-                    HomeStatsCard(
-                        stats: viewModel.stats,
-                        baseCurrencyCode: profile.baseCurrencyCode,
-                        isLoading: viewModel.isLoading
-                    )
-                    HomeTrendsCard(
-                        stats: viewModel.stats,
-                        isLoading: viewModel.isLoading
-                    )
-                    recentActivitySection
                     Spacer(minLength: AppSpacing.xxl)
                 }
                 .padding(.horizontal, AppSpacing.lg)
                 .padding(.top, AppSpacing.lg)
                 .padding(.bottom, AppSpacing.huge) // room for sticky CTA
+            }
+            // C71: pull-to-refresh re-fetches the FX snapshot and
+            // recomputes all stats / achievements / insights
+            // against the freshly-loaded rates. Records themselves
+            // arrive via Firestore listener (always live), so the
+            // user-visible effect is "exchange rate refresh" — the
+            // gesture is offered for symmetry with Charts and as
+            // a recovery affordance after an FX outage.
+            .refreshable {
+                await viewModel.refreshFXSnapshot()
             }
             .coordinateSpace(name: Self.scrollSpace)
             .onPreferenceChange(HomeScrollOffsetKey.self) { newValue in
@@ -287,69 +285,55 @@ public struct HomeView: View {
 
     // MARK: - Sections
 
-    /// C70 insight zone: hero + 2-col grid. Empty when the evaluator
-    /// produces nothing — the wrapper view renders as zero-height so
-    /// the rest of the stack collapses naturally without us needing
-    /// an outer `if`.
+    /// C71 insight zone: 3-slot stack (hero / grid / latestSip
+    /// footer) plus loading + empty placeholders.
+    ///
+    /// Routing rules:
+    ///
+    /// - `latestSip` is **always** rendered as a full-width footer
+    ///   when present. It never competes for the hero slot or a
+    ///   grid cell — its visual weight is record-shaped, not
+    ///   pattern-shaped, and full-width keeps the rhythm clean.
+    /// - The hero is the highest-priority **non-latestSip** insight.
+    /// - The grid takes everything else (also non-latestSip).
+    /// - Grid handles the span-2-when-odd rule internally so the
+    ///   layout stays flush even with 1 / 3 / 5 middle tiles.
     @ViewBuilder
     private var insightZone: some View {
-        if let hero = viewModel.insights.first {
+        if viewModel.isLoading {
+            HomeLoadingPlaceholder()
+        } else if viewModel.records.isEmpty {
+            HomeEmptyHomeCard { presentAddRecord() }
+        } else {
+            let nonLatest = viewModel.insights.filter { $0.kind != .latestSip }
+            let latest = viewModel.insights.first(where: { $0.kind == .latestSip })
+
             VStack(spacing: AppSpacing.md) {
-                HomeInsightHero(
-                    content: HomeInsightContentBuilder.hero(
-                        for: hero,
-                        drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
-                        placeTypeName: { viewModel.placeTypeName(forID: $0) }
-                    ),
-                    onTap: { selectedInsight = hero }
-                )
+                if let hero = nonLatest.first {
+                    HomeInsightHero(
+                        content: HomeInsightContentBuilder.hero(
+                            for: hero,
+                            drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
+                            placeTypeName: { viewModel.placeTypeName(forID: $0) }
+                        ),
+                        onTap: { selectedInsight = hero }
+                    )
+                }
 
                 HomeInsightGrid(
-                    tiles: Array(viewModel.insights.dropFirst()),
+                    tiles: Array(nonLatest.dropFirst()),
                     drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
                     placeTypeName: { viewModel.placeTypeName(forID: $0) },
                     onTap: { selectedInsight = $0 }
                 )
-            }
-        }
-    }
 
-    @ViewBuilder
-    private var recentActivitySection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
-            HStack {
-                Text("home.recent.title")
-                    .font(.app.title3)
-                    .foregroundStyle(Color.app.textPrimary)
-                Spacer()
-                if !viewModel.records.isEmpty {
-                    Text(verbatim: "\(viewModel.records.count)")
-                        .font(.app.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.app.textTertiary)
+                if case .latestSip(let record) = latest {
+                    HomeLatestSipFooter(
+                        record: record,
+                        drinkChoice: viewModel.drinkTypeChoice(for: record),
+                        onTap: { selectedInsight = latest }
+                    )
                 }
-            }
-
-            if viewModel.isLoading {
-                HomeRecentSkeleton()
-            } else if viewModel.records.isEmpty {
-                HomeEmptyRecentCard {
-                    presentAddRecord()
-                }
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(viewModel.recentRecords().enumerated()), id: \.element.id) { idx, record in
-                        HomeRecordRow(
-                            record: record,
-                            drinkChoice: viewModel.drinkTypeChoice(for: record),
-                            sizeChoice: viewModel.drinkSizeChoice(for: record),
-                            placeChoice: viewModel.placeTypeChoice(for: record)
-                        )
-                        if idx < viewModel.recentRecords().count - 1 {
-                            Divider().padding(.leading, 64)
-                        }
-                    }
-                }
-                .appCard(padding: 0)
             }
         }
     }
@@ -412,447 +396,58 @@ private struct HomeScrollOffsetKey: PreferenceKey {
     }
 }
 
-// MARK: - Stats card
+// MARK: - Loading placeholder
 
-private struct HomeStatsCard: View {
-    let stats: HomeStats
-    let baseCurrencyCode: String
-    let isLoading: Bool
-
+/// Lightweight loading state for the insight zone (C71). The old
+/// per-card skeletons (3-row recent activity, sparkline shimmer)
+/// went away with the cards themselves — at this stage the user
+/// has *one* mental section to wait for ("the insights"), so a
+/// single centred ProgressView is honest and fast.
+private struct HomeLoadingPlaceholder: View {
     var body: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                Text("home.stats.title")
-                    .font(.app.headline)
-                    .foregroundStyle(Color.app.textPrimary)
-
-                if isLoading {
-                    HStack(spacing: AppSpacing.lg) {
-                        statTile(
-                            value: "—",
-                            label: "home.stats.cups",
-                            icon: .coffee
-                        )
-                        AppDivider().frame(width: 1, height: 56)
-                        statTile(
-                            value: "—",
-                            label: "home.stats.spent",
-                            icon: .currency
-                        )
-                    }
-                } else {
-                    HStack(spacing: AppSpacing.lg) {
-                        statTile(
-                            value: stats.cupsCount.formatted(),
-                            label: "home.stats.cups",
-                            icon: .coffee
-                        )
-                        AppDivider().frame(width: 1, height: 56)
-                        statTile(
-                            value: stats.totalSpent.formatted(),
-                            label: "home.stats.spent",
-                            icon: .currency
-                        )
-                    }
-
-                    if stats.unconvertedRecordsCount > 0 {
-                        HStack(spacing: AppSpacing.sm) {
-                            Image(app: .info)
-                                .foregroundStyle(Color.app.textTertiary)
-                            Text("home.stats.partialFXNote")
-                                .font(.app.footnote)
-                                .foregroundStyle(Color.app.textTertiary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func statTile(value: String, label: LocalizedStringKey, icon: AppIcon) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-            HStack(spacing: AppSpacing.sm) {
-                Image(app: icon)
-                    .foregroundStyle(Color.app.brandPrimary)
-                Text(value)
-                    .font(.app.title2.weight(.bold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            Text(label)
+        VStack(spacing: AppSpacing.md) {
+            ProgressView()
+                .progressViewStyle(.circular)
+                .tint(Color.app.brandPrimary)
+            Text("home.insights.loading")
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.xxl)
+        .accessibilityElement(children: .combine)
     }
 }
 
-// MARK: - Trends card
+// MARK: - Empty state (zero records)
 
-/// Period-scoped metrics that complement the lifetime hero. The
-/// 10-day row gets a sparkline + delta pill so the user sees the
-/// shape of recent activity at a glance — a flat number can't
-/// tell "8 cups bunched on Monday" apart from "8 cups spread
-/// evenly". The 365-day row keeps the simpler tile layout: a
-/// year is too far back to sparkline meaningfully on the home
-/// card.
-private struct HomeTrendsCard: View {
-    let stats: HomeStats
-    let isLoading: Bool
-
-    var body: some View {
-        AppCard {
-            VStack(alignment: .leading, spacing: AppSpacing.lg) {
-                Text("home.trends.title")
-                    .font(.app.headline)
-                    .foregroundStyle(Color.app.textPrimary)
-
-                VStack(alignment: .leading, spacing: AppSpacing.md) {
-                    HStack(alignment: .firstTextBaseline, spacing: AppSpacing.md) {
-                        statTile(
-                            value: isLoading ? "—" : stats.cupsLast10Days.formatted(),
-                            label: "home.trends.last10Days",
-                            icon: .coffee
-                        )
-                        if !isLoading,
-                           let pct = stats.cupsLast10DaysChangePercent {
-                            HomeTrendsDeltaPill(percent: pct)
-                        }
-                    }
-
-                    if !isLoading {
-                        HomeTrendsSparkline(series: stats.cupsLast10DaysSeries)
-                            .frame(height: 36)
-                            .accessibilityHidden(true)
-                    }
-                }
-
-                AppDivider()
-
-                statTile(
-                    value: isLoading ? "—" : stats.spentLast365Days.formatted(),
-                    label: "home.trends.last365Days",
-                    icon: .currency
-                )
-            }
-        }
-    }
-
-    private func statTile(value: String, label: LocalizedStringKey, icon: AppIcon) -> some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-            HStack(spacing: AppSpacing.sm) {
-                Image(app: icon)
-                    .foregroundStyle(Color.app.brandPrimary)
-                Text(value)
-                    .font(.app.title2.weight(.bold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            Text(label)
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: - Delta pill
-
-private struct HomeTrendsDeltaPill: View {
-    let percent: Double
-
-    var body: some View {
-        let isPositive = percent >= 0
-        let tint: Color = isPositive ? Color.app.success : Color.app.error
-        let arrow: String = isPositive ? "arrow.up.right" : "arrow.down.right"
-        // Round to whole percent — the home card is a glance
-        // surface, not a finance dashboard. Sign is rendered
-        // explicitly so the user reads "+15%" / "−15%" rather
-        // than "15%" / "-15%" which is jarring when negative.
-        let magnitude = Int(abs(percent).rounded())
-        let formatted = "\(isPositive ? "+" : "−")\(magnitude)%"
-
-        return HStack(spacing: AppSpacing.xxs) {
-            Image(systemName: arrow)
-                .font(.app.caption1.weight(.semibold))
-            Text(verbatim: formatted)
-                .font(.app.caption1.weight(.semibold))
-                .monospacedDigit()
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, AppSpacing.sm)
-        .padding(.vertical, AppSpacing.xxs)
-        .background(tint.opacity(0.12), in: Capsule())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            isPositive
-                ? Text("home.trends.last10Days.changeUp \(magnitude)")
-                : Text("home.trends.last10Days.changeDown \(magnitude)")
-        )
-    }
-}
-
-// MARK: - Sparkline
-
-/// Minimal Swift Charts line + area sparkline over the
-/// 10-day cup series. We deliberately hide axes/legend — this is a
-/// shape preview, not a chart. When all values are zero the chart
-/// renders a flat line at baseline, which is the right empty state
-/// (the surrounding pill + count still tell the user "0 cups").
-private struct HomeTrendsSparkline: View {
-    let series: [Int]
-
-    var body: some View {
-        // Axis labels are non-localized: the chart is
-        // `.accessibilityHidden(true)` and visually hides axes, so
-        // they only exist for Charts' internal plumbing.
-        Chart {
-            ForEach(Array(series.enumerated()), id: \.offset) { index, value in
-                AreaMark(
-                    x: .value("Day", index),
-                    y: .value("Cups", value)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [
-                            Color.app.brandPrimary.opacity(0.25),
-                            Color.app.brandPrimary.opacity(0.00),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-
-                LineMark(
-                    x: .value("Day", index),
-                    y: .value("Cups", value)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(Color.app.brandPrimary)
-                .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(.hidden)
-        .chartYScale(domain: 0...max(1, (series.max() ?? 0)))
-    }
-}
-
-// MARK: - Recent activity row
-
-private struct HomeRecordRow: View {
-    let record: Record
-    /// Either a system catalog entry or a user-created custom drink.
-    /// `nil` when the record points at an id that no longer exists
-    /// in either catalog (orphan after a custom-drink delete) — the
-    /// row falls back to a neutral avatar and "Unknown drink".
-    let drinkChoice: DrinkTypeChoice?
-    /// `nil` when the record references a deleted custom size — the
-    /// row simply omits the size badge instead of rendering a
-    /// confusing placeholder.
-    let sizeChoice: DrinkSizeChoice?
-    /// `nil` when the record's `placeTypeID` no longer resolves to
-    /// either the system catalog or a user place (e.g. the user
-    /// deleted the custom place after creating the record). The row
-    /// then omits the place icon entirely — better than rendering an
-    /// "Unknown" badge that adds noise without information.
-    let placeChoice: PlaceTypeChoice?
-
-    var body: some View {
-        HStack(spacing: AppSpacing.md) {
-            drinkAvatar
-                .frame(width: 44, height: 44)
-
-            VStack(alignment: .leading, spacing: 2) {
-                drinkLabel
-                    .font(.app.body.weight(.semibold))
-                    .foregroundStyle(Color.app.textPrimary)
-
-                HStack(spacing: AppSpacing.xs) {
-                    if let placeChoice {
-                        placeBadge(for: placeChoice)
-                        Text("·")
-                    }
-                    if let sizeChoice {
-                        Text(sizeChoice.displayName)
-                        Text("·")
-                    }
-                    Text(record.date, style: .date)
-                }
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-            }
-
-            Spacer(minLength: AppSpacing.sm)
-
-            if let firstPhotoURL {
-                photoThumb(firstPhotoURL)
-                    .frame(width: 32, height: 32)
-            }
-
-            Text(record.price.formatted())
-                .font(.app.body.weight(.medium))
-                .foregroundStyle(Color.app.textPrimary)
-        }
-        .padding(.horizontal, AppSpacing.lg)
-        .padding(.vertical, AppSpacing.md)
-        .frame(minHeight: 64)
-    }
-
-    /// First valid URL from `record.photoURLs`, or `nil` when the
-    /// record carries no photos / only malformed entries. We resolve
-    /// once per body evaluation and pass the URL down to the thumb,
-    /// so the SwiftUI view tree stays stable when the array is empty.
-    private var firstPhotoURL: URL? {
-        record.photoURLs
-            .lazy
-            .compactMap { URL(string: $0) }
-            .first
-    }
-
-    /// Trailing photo indicator. We use `AsyncImage` so the SDK
-    /// handles caching and progressive load; on failure we render
-    /// a small placeholder rather than disappearing — the absence
-    /// of the thumb would tell the user "no photo" when actually
-    /// there is one and the load just hasn't returned yet.
-    @ViewBuilder
-    private func photoThumb(_ url: URL) -> some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .scaledToFill()
-            case .empty:
-                Rectangle().fill(Color.app.surfaceRaised)
-            case .failure:
-                Image(systemName: "photo")
-                    .foregroundStyle(Color.app.textTertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.app.surfaceRaised)
-            @unknown default:
-                Rectangle().fill(Color.app.surfaceRaised)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var drinkLabel: some View {
-        switch drinkChoice {
-        case .system(let type):
-            // System catalog drinks ship with a localisation key —
-            // routed through `Localizable.xcstrings`.
-            Text(LocalizedStringKey(type.localizationKey))
-        case .custom(let type):
-            // Custom names are user-typed; render verbatim so the
-            // catalog lookup doesn't accidentally rewrite them.
-            Text(verbatim: type.name)
-        case .none:
-            Text("home.recent.drink.unknown")
-        }
-    }
-
-    @ViewBuilder
-    private var drinkAvatar: some View {
-        ZStack {
-            Circle()
-                .fill(Color.app.brandPrimary.opacity(0.10))
-            switch drinkChoice {
-            case .system(let type):
-                if let assetName = type.iconAssetName {
-                    Image(assetName)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(8)
-                } else {
-                    Image(systemName: type.sfSymbolName)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(Color.app.brandPrimary)
-                }
-            case .custom(let type):
-                Text(type.emoji)
-                    .font(.system(size: 24))
-            case .none:
-                Image(systemName: "cup.and.saucer.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.app.brandPrimary)
-            }
-        }
-    }
-
-    // Compact place indicator next to the drink size. We render
-    // *only* the icon (SF Symbol for system catalog entries,
-    // emoji for custom user places) to keep the metadata row at a
-    // glanceable two-line height. The full place name still surfaces
-    // on the record detail screen.
-    @ViewBuilder
-    private func placeBadge(for choice: PlaceTypeChoice) -> some View {
-        switch choice {
-        case .system(let type):
-            Image(systemName: type.sfSymbolName)
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-                .accessibilityLabel(LocalizedStringKey(type.localizationKey))
-        case .custom(let type):
-            Text(type.emoji)
-                .accessibilityLabel(Text(verbatim: type.name))
-        }
-    }
-}
-
-// MARK: - Skeleton + empty + error
-
-private struct HomeRecentSkeleton: View {
-    var body: some View {
-        VStack(spacing: AppSpacing.sm) {
-            ForEach(0..<3, id: \.self) { _ in
-                HStack(spacing: AppSpacing.md) {
-                    Circle()
-                        .fill(Color.app.surfaceRaised)
-                        .frame(width: 44, height: 44)
-                    VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                        Capsule()
-                            .fill(Color.app.surfaceRaised)
-                            .frame(width: 140, height: 12)
-                        Capsule()
-                            .fill(Color.app.surfaceRaised)
-                            .frame(width: 80, height: 10)
-                    }
-                    Spacer()
-                    Capsule()
-                        .fill(Color.app.surfaceRaised)
-                        .frame(width: 60, height: 12)
-                }
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.vertical, AppSpacing.md)
-            }
-        }
-        .appCard(padding: 0)
-    }
-}
-
-private struct HomeEmptyRecentCard: View {
+/// Friendly "log your first coffee" prompt (C71). Replaces the
+/// pre-C71 `HomeEmptyRecentCard` (which lived inside the recent-
+/// activity section) — it's now the only thing shown when the
+/// user has zero records, so the wording is slightly broader
+/// ("nothing logged yet" rather than "no recent records").
+private struct HomeEmptyHomeCard: View {
     let onAdd: () -> Void
 
     var body: some View {
         VStack(spacing: AppSpacing.md) {
-            Image(app: .coffee)
-                .font(.system(size: 36))
-                .foregroundStyle(Color.app.textTertiary)
-            Text("home.recent.empty.title")
-                .font(.app.headline)
+            Image(systemName: "cup.and.saucer.fill")
+                .font(.system(size: 44, weight: .regular))
+                .foregroundStyle(Color.app.brandPrimary.opacity(0.75))
+                .symbolRenderingMode(.hierarchical)
+                .accessibilityHidden(true)
+
+            Text("home.empty.title")
+                .font(.app.title3.weight(.semibold))
                 .foregroundStyle(Color.app.textPrimary)
                 .multilineTextAlignment(.center)
-            Text("home.recent.empty.description")
+
+            Text("home.empty.description")
                 .font(.app.subheadline)
                 .foregroundStyle(Color.app.textSecondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
             AppButton.secondary("home.action.addFirst", size: .medium, leadingIcon: .add) {
                 onAdd()
             }
@@ -860,11 +455,13 @@ private struct HomeEmptyRecentCard: View {
             .frame(maxWidth: 240)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, AppSpacing.xl)
+        .padding(.vertical, AppSpacing.xxl)
         .padding(.horizontal, AppSpacing.lg)
         .appCard(padding: 0)
     }
 }
+
+// MARK: - Error banner
 
 private struct HomeErrorBanner: View {
     let error: HomeError

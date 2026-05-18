@@ -103,6 +103,9 @@ public enum HomeInsightEvaluator {
         if let insight = timeOfDayPattern(records: records, calendar: calendar) {
             insights.append(insight)
         }
+        if let insight = latestSip(records: records) {
+            insights.append(insight)
+        }
 
         return insights.sorted { lhs, rhs in
             if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
@@ -136,6 +139,11 @@ public enum HomeInsightEvaluator {
         // Lifetime is the reliable fallback — always shown, never hero
         // (unless nothing else qualifies).
         case .lifetime: return 30
+        // latestSip is rendered in its own slot (HomeView footer) and
+        // never competes with the hero / grid. Lowest priority is
+        // belt-and-suspenders: if a caller skips the per-kind routing
+        // it still sorts to the bottom of the deck.
+        case .latestSip: return 0
         }
     }
 
@@ -399,6 +407,24 @@ public enum HomeInsightEvaluator {
             bucketCount: dominant.value,
             totalCount: total
         )
+    }
+
+    /// Picks the user's single most-recent record (C71). Uses
+    /// `max(by:)` on `record.date` so the rule is correct regardless
+    /// of input ordering — callers (`HomeViewModel`) sort newest-first
+    /// for UI reasons, but the evaluator shouldn't rely on that
+    /// invariant. Ties on `date` resolve by greater `id.uuidString`
+    /// to stay deterministic (matches the view-model's secondary
+    /// sort key in `apply(records:)`).
+    static func latestSip(records: [Record]) -> HomeInsight? {
+        let minThreshold = threshold(for: .latestSip)
+        guard records.count >= minThreshold else { return nil }
+        let newest = records.max { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date < rhs.date }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        guard let newest else { return nil }
+        return .latestSip(record: newest)
     }
 
     // MARK: - Helpers
