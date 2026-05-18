@@ -42,10 +42,21 @@ public struct HomeView: View {
     @State private var selectedAchievement: Achievement?
     /// C69 collapse-on-scroll state. We measure the ScrollView's
     /// vertical offset via a `PreferenceKey` (see `HomeScrollOffsetKey`
-    /// below) and translate it to `collapseProgress` in 0…1, fed to
-    /// `HomeIdentityHeaderV2`. Stored on the view, not the VM —
-    /// it's a pure UI concern (scroll state isn't business logic).
+    /// below) and convert it to a bistable `isCompactShown` flag via
+    /// hysteresis in `.onChange` (see `updateCompactState(for:)`).
+    /// Stored on the view, not the VM — it's a pure UI concern (scroll
+    /// state isn't business logic).
     @State private var scrollOffset: CGFloat = 0
+
+    /// C69 polish v1.1: bistable nav-bar title state. `false` shows
+    /// "Home" in the principal slot, `true` shows the compact identity
+    /// bar. Updated with hysteresis so a finger resting near the swap
+    /// threshold doesn't ping-pong, and animated via SwiftUI's implicit
+    /// animation on `.opacity`. This replaces the earlier linear
+    /// `collapseProgress` (0…1) which produced a mid-state where both
+    /// "Home" and the compact bar were ~50 % visible at once — a tell
+    /// no Apple-shipped nav bar shows.
+    @State private var isCompactShown: Bool = false
 
     public init(
         viewModel: HomeViewModel,
@@ -111,17 +122,27 @@ public struct HomeView: View {
             .coordinateSpace(name: Self.scrollSpace)
             .onPreferenceChange(HomeScrollOffsetKey.self) { newValue in
                 scrollOffset = newValue
+                updateCompactState(for: newValue)
             }
             .background(Color.app.background.ignoresSafeArea())
             // C69 polish v1 (Apple Music Playlist trick): we drop the
             // system `navigationTitle` and own the principal toolbar
-            // slot ourselves — see `toolbar` below — so we can crossfade
+            // slot ourselves — see `toolbar` below — so we can swap
             // between "Home" and the compact identity bar as the hero
             // scrolls out of view. `.inline` display mode keeps the bar
             // at its slim 44pt height; without a `navigationTitle` the
             // bar is otherwise empty, which would feel like a regression
             // versus other tabs (Charts/Calendar/GeoMap all show titles).
             .navigationBarTitleDisplayMode(.inline)
+            // C69 polish v1.1: pin the nav bar to an always-visible
+            // material background so scroll content slides UNDER a
+            // proper blurred bar rather than through a transparent one.
+            // Default behaviour (scroll-edge transparent → material
+            // when content under) creates a brief window where the
+            // hero name shows through the bar AND the principal slot
+            // is animating — two visual states fighting for attention.
+            // Forcing `.visible` removes the see-through phase entirely.
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar { toolbar }
             .overlay(alignment: .bottom) {
                 addRecordCTA
@@ -196,54 +217,72 @@ public struct HomeView: View {
     /// and `.coordinateSpace(...)` agree without threading a String.
     private static let scrollSpace = "home.scroll"
 
-    /// Vertical distance from `scrollOffset = 0` (no pull) at which
-    /// the nav-bar title is considered fully swapped from "Home" to
-    /// the compact identity bar.
+    /// Scroll-offset thresholds for the bistable nav-bar title swap
+    /// (C69 polish v1.1).
     ///
-    /// 140pt ≈ the point at which the hero's avatar+name block has
-    /// scrolled past the nav bar's bottom edge. Picked by visual
-    /// inspection rather than measurement so the swap completes a
-    /// hair before the strip leaves view — feels deliberate, not
-    /// laggy. Tunable; values below ~80pt make the swap fire on
-    /// idle finger-rest, values above ~200pt make the user wonder
-    /// if anything happens at all.
-    private static let collapseThreshold: CGFloat = 140
+    /// `scrollOffset` is **negative** when the user scrolls up
+    /// (content slides up under the nav bar).
+    ///
+    /// - `showCompactBelow` (-50): once the user has scrolled past
+    ///   this point, the hero name is comfortably under the (now
+    ///   opaque) nav bar — safe to bring the compact bar in.
+    /// - `hideCompactAbove` (-25): on the way back, the compact bar
+    ///   stays put until the user is well clear of the swap point,
+    ///   so a finger that lingers near the boundary doesn't make
+    ///   the bar flicker between states.
+    ///
+    /// The 25-pt hysteresis band is the Apple Music Album / Apple
+    /// Settings → Apple ID pattern — large enough to feel decisive,
+    /// small enough not to feel laggy.
+    private static let showCompactBelow: CGFloat = -50
+    private static let hideCompactAbove: CGFloat = -25
 
-    /// 0 = expanded ("Home" title visible), 1 = fully collapsed
-    /// (compact identity bar fully visible). `scrollOffset` arrives
-    /// **negative** when the user scrolls up (content moves up under
-    /// the nav bar), so we negate before dividing by the threshold
-    /// and clamp into [0, 1] to guard against bouncy overshoot at
-    /// the top.
-    private var collapseProgress: CGFloat {
-        let raw = -scrollOffset / Self.collapseThreshold
-        return max(0, min(1, raw))
+    /// Bistable update with hysteresis. Called from the scroll-
+    /// offset `.onChange` handler. The animation curve matches the
+    /// material-blur fade Apple uses on the same surfaces, so the
+    /// swap feels native rather than custom.
+    private func updateCompactState(for offset: CGFloat) {
+        if isCompactShown {
+            if offset > Self.hideCompactAbove {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isCompactShown = false
+                }
+            }
+        } else {
+            if offset < Self.showCompactBelow {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isCompactShown = true
+                }
+            }
+        }
     }
 
     // MARK: - Toolbar
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        // C69 polish v1: principal slot crossfades between "Home" and
-        // the compact identity bar driven by `collapseProgress`. The
-        // ZStack overlays both views; opacity gates visibility, and
-        // `allowsHitTesting` makes sure the invisible one doesn't
-        // intercept taps (toolbar items are hit-test eager — without
-        // the gate the "Home" Text would swallow taps meant for the
-        // compact bar after crossfade).
+        // C69 polish v1.1: principal slot is a bistable swap (not a
+        // linear crossfade) between "Home" and the compact identity
+        // bar. The `withAnimation` block in `updateCompactState` drives
+        // both opacities through one `.easeInOut(0.2)` curve so the
+        // two views never sit half-visible at the same time — the old
+        // linear `collapseProgress` produced a mid-state where both
+        // texts overlapped, which read as a layout bug. `allowsHitTesting`
+        // gates taps so the invisible view doesn't eat the visible
+        // one's hit area during animation.
         ToolbarItem(placement: .principal) {
             ZStack {
                 Text("home.title")
                     .font(.headline)
                     .foregroundStyle(Color.app.textPrimary)
-                    .opacity(Double(1 - collapseProgress))
-                    .allowsHitTesting(collapseProgress < 0.5)
+                    .opacity(isCompactShown ? 0 : 1)
+                    .allowsHitTesting(!isCompactShown)
                 HomeIdentityCompactBar(
                     profile: profile,
                     onTap: { isPresentingEditProfile = true }
                 )
-                .opacity(Double(collapseProgress))
-                .allowsHitTesting(collapseProgress >= 0.5)
+                .opacity(isCompactShown ? 1 : 0)
+                .allowsHitTesting(isCompactShown)
             }
             // VoiceOver reads whichever child is visible — `accessibility
             // Hidden(true)` would suppress both, so we don't override
