@@ -25,6 +25,15 @@ struct ChartsView: View {
     /// so the export menu can lock the PDF row for Free users.
     let entitlementsService: any EntitlementsService
 
+    /// User's profile base currency (C68 polish v1). Drives the
+    /// `.onChange` push into `viewModel.updateBaseCurrency(_:)` so
+    /// `EditProfileSheet`-initiated currency changes flow into
+    /// Charts totals without rebuilding the view-model. Kept as a
+    /// plain `String` (not the full `UserProfile`) — Charts has no
+    /// other dependency on profile fields, threading the whole
+    /// struct would widen the surface for zero gain.
+    let baseCurrencyCode: String
+
     /// Period sheet (C44) presentation flag. Lives on the view because
     /// it's a pure UI affordance — the view-model has no business
     /// knowing whether a modal is on screen, only what `period` value
@@ -128,6 +137,12 @@ struct ChartsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 await viewModel.start()
+            }
+            // C68 polish v1: mirror `HomeView`'s reactive base-currency
+            // push. See `ChartsViewModel.updateBaseCurrency(_:)` for
+            // why this is needed in addition to the init parameter.
+            .onChange(of: baseCurrencyCode) { _, newCode in
+                viewModel.updateBaseCurrency(newCode)
             }
             .alert(
                 "charts.error.fxOffline.title",

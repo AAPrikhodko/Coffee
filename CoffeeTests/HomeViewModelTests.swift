@@ -84,6 +84,81 @@ final class HomeViewModelTests: XCTestCase {
         XCTAssertEqual(vm.stats.totalSpent.currencyCode, "USD")
     }
 
+    // MARK: - updateBaseCurrency (C68 polish v1)
+
+    func test_updateBaseCurrency_changesTotalSpentCurrencyAndRecomputes() async {
+        // Snapshot: EUR base, USD rate 1.10 (1 EUR = 1.10 USD).
+        let snapshot = FXSnapshot(
+            date: Self.now,
+            base: "EUR",
+            fetchedAt: Self.now,
+            source: "test",
+            rates: ["USD": Decimal(string: "1.10")!]
+        )
+        // Record in USD; user starts with EUR base so the lifetime
+        // total converts via the snapshot.
+        let r = record(amount: Decimal(string: "5.50")!, currency: "USD", date: Self.now)
+        let (vm, _, _) = makeViewModel(
+            records: [r],
+            fxSnapshots: ["2026-04-26": snapshot],
+            baseCurrencyCode: "EUR"
+        )
+
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false && vm.fxSnapshot != nil }
+        XCTAssertEqual(vm.stats.totalSpent.currencyCode, "EUR")
+        XCTAssertEqual(vm.stats.totalSpent.amount, Decimal(5))
+
+        vm.updateBaseCurrency("USD")
+
+        // Recomputed in USD — same record now reports its native
+        // amount, no longer converted through the EUR cross-rate.
+        XCTAssertEqual(vm.baseCurrencyCode, "USD")
+        XCTAssertEqual(vm.stats.totalSpent.currencyCode, "USD")
+        XCTAssertEqual(vm.stats.totalSpent.amount, Decimal(string: "5.50"))
+        XCTAssertEqual(vm.stats.unconvertedRecordsCount, 0)
+    }
+
+    func test_updateBaseCurrency_sameCode_isNoOpAndKeepsStats() async {
+        let r = record(amount: 4, currency: "EUR", date: Self.now)
+        let (vm, _, _) = makeViewModel(records: [r], baseCurrencyCode: "EUR")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        let snapshotBefore = vm.stats
+
+        // Same code (case-insensitive) → no change observed.
+        vm.updateBaseCurrency("eur")
+
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+        XCTAssertEqual(vm.stats, snapshotBefore)
+    }
+
+    func test_updateBaseCurrency_invalidCode_isRejected() async {
+        let (vm, _, _) = makeViewModel(baseCurrencyCode: "EUR")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.updateBaseCurrency("zz")       // too short
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+        vm.updateBaseCurrency("EURO")     // too long
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+        vm.updateBaseCurrency("")         // empty
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+    }
+
+    func test_updateBaseCurrency_normalisesLowercaseToUppercase() async {
+        let (vm, _, _) = makeViewModel(baseCurrencyCode: "EUR")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.updateBaseCurrency("gbp")
+        XCTAssertEqual(vm.baseCurrencyCode, "GBP")
+    }
+
     // MARK: - start()
 
     func test_start_emitsSeededRecordsSortedNewestFirst() async {

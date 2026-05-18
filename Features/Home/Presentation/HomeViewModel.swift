@@ -47,7 +47,15 @@ public final class HomeViewModel {
     private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let userPlaceTypeRepository: UserPlaceTypeRepository
-    private let baseCurrencyCode: String
+    /// ISO 4217 base currency the lifetime / rolling totals report
+    /// in. Mutable so the view layer can push profile updates without
+    /// rebuilding the whole view-model (C68 polish v1 — fixes the
+    /// "Edit Profile → change currency → Home shows stale totals
+    /// until full app restart" bug). Always normalized to a 3-letter
+    /// uppercased code; invalid input is rejected by
+    /// `updateBaseCurrency(_:)` rather than silently coerced to USD
+    /// (that fallback exists only at init for legacy callers).
+    public private(set) var baseCurrencyCode: String
     private let clock: @Sendable () -> Date
     private let calendar: Calendar
 
@@ -118,18 +126,19 @@ public final class HomeViewModel {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
-        let normalised = baseCurrencyCode.uppercased()
-        self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
+        let uppercased = baseCurrencyCode.uppercased()
+        let normalised = uppercased.count == 3 ? uppercased : "USD"
+        self.baseCurrencyCode = normalised
         self.clock = clock
         self.calendar = calendar
         self.stats = HomeStats(
             cupsCount: 0,
-            totalSpent: Money.zero(in: self.baseCurrencyCode),
+            totalSpent: Money.zero(in: normalised),
             unconvertedRecordsCount: 0,
             cupsLast10Days: 0,
             cupsLast10DaysChangePercent: nil,
             cupsLast10DaysSeries: Array(repeating: 0, count: 10),
-            spentLast365Days: Money.zero(in: self.baseCurrencyCode)
+            spentLast365Days: Money.zero(in: normalised)
         )
     }
 
@@ -209,6 +218,45 @@ public final class HomeViewModel {
     /// "retry" button on the FX-error toast.
     public func refreshFXSnapshot() async {
         await loadFXSnapshot(isInitial: false)
+    }
+
+    /// Adopts a new base currency from the user's profile and
+    /// recomputes lifetime / rolling totals against the cached
+    /// `fxSnapshot` (no FX re-fetch needed — `FXSnapshot.convert`
+    /// is currency-agnostic, the snapshot is published by ECB in
+    /// EUR base regardless of the user's choice).
+    ///
+    /// Why this exists (C68 polish v1)
+    /// -------------------------------
+    ///
+    /// Before this method, `baseCurrencyCode` was a `let` set at
+    /// init. The view-model is built once per `RootView.mainTab(...)`
+    /// invocation; when `EditProfileSheet` saved a new currency,
+    /// `AppRouter`'s profile-stream fired → destination re-resolved
+    /// → a *new* `HomeViewModel` instance was created. SwiftUI
+    /// reuses `HomeView`'s structural identity, so `.task` did not
+    /// re-fire and the fresh view-model never ran `start()`. Net
+    /// effect: stats stayed frozen on the old base until the user
+    /// tab-switched away and back (which forces `.task` to fire) —
+    /// and even then the rolling totals showed only same-currency
+    /// sums because the fresh VM had no FX snapshot yet.
+    ///
+    /// Fix shape: keep the VM identity stable; let the view push
+    /// the new base via `.onChange(of: profile.baseCurrencyCode)`,
+    /// recompute against existing records + cached snapshot. Same
+    /// pattern mirrors `ChartsViewModel.updateBaseCurrency(_:)`.
+    ///
+    /// Inputs: any string (3 chars, A-Z). Codes that don't match
+    /// the ISO 4217 shape, or that already equal the current base,
+    /// are no-ops — keeps the method idempotent for SwiftUI's
+    /// `.onChange` which fires on every body re-eval even when the
+    /// value hasn't actually changed.
+    public func updateBaseCurrency(_ code: String) {
+        let normalised = code.uppercased()
+        guard normalised.count == 3,
+              normalised != baseCurrencyCode else { return }
+        baseCurrencyCode = normalised
+        recompute()
     }
 
     public func dismissTopLevelError() {

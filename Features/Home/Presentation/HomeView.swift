@@ -90,6 +90,16 @@ public struct HomeView: View {
             }
             .overlay(alignment: .top) { errorBanner }
             .task { await viewModel.start() }
+            // C68 polish v1: push profile-driven base-currency changes
+            // (from `EditProfileSheet`) into the view-model. The VM
+            // recomputes lifetime + rolling totals against the cached
+            // FX snapshot — no re-fetch, no remount, no lost state.
+            // See `HomeViewModel.updateBaseCurrency(_:)` for the full
+            // rationale of why a "let → mutable + .onChange" pattern
+            // was needed instead of letting SwiftUI recreate the VM.
+            .onChange(of: profile.baseCurrencyCode) { _, newCode in
+                viewModel.updateBaseCurrency(newCode)
+            }
             // `.sheet(item:)` instead of `.sheet(isPresented:)` so the
             // sheet only ever presents with a non-nil view model. The
             // earlier two-State pattern (`presentingAddRecord` +

@@ -123,6 +123,66 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertEqual(vm.stats.baseCurrencyCode, "USD")
     }
 
+    // MARK: - updateBaseCurrency (C68 polish v1)
+
+    func test_updateBaseCurrency_recomputesStatsAgainstCachedSnapshot() async {
+        // EUR base snapshot, USD rate 1.10.
+        let snapshot = FXSnapshot(
+            date: Self.now,
+            base: "EUR",
+            fetchedAt: Self.now,
+            source: "test",
+            rates: ["USD": Decimal(string: "1.10")!]
+        )
+        let r = record(
+            amount: Decimal(string: "5.50")!,
+            currency: "USD",
+            date: Self.now
+        )
+        let (vm, _, _, _, _, _) = makeVM(
+            records: [r],
+            snapshots: ["2026-04-30": snapshot],
+            baseCurrencyCode: "EUR"
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false && vm.fxSnapshot != nil }
+
+        XCTAssertEqual(vm.stats.baseCurrencyCode, "EUR")
+
+        vm.updateBaseCurrency("USD")
+
+        XCTAssertEqual(vm.baseCurrencyCode, "USD")
+        XCTAssertEqual(vm.stats.baseCurrencyCode, "USD")
+    }
+
+    func test_updateBaseCurrency_sameCode_isNoOp() async {
+        let (vm, _, _, _, _, _) = makeVM(baseCurrencyCode: "EUR")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        let before = vm.stats
+
+        vm.updateBaseCurrency("eur")  // same after uppercase
+
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+        XCTAssertEqual(vm.stats, before)
+    }
+
+    func test_updateBaseCurrency_invalidCode_isRejected() async {
+        let (vm, _, _, _, _, _) = makeVM(baseCurrencyCode: "EUR")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        vm.updateBaseCurrency("zz")
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+        vm.updateBaseCurrency("EURO")
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+        vm.updateBaseCurrency("")
+        XCTAssertEqual(vm.baseCurrencyCode, "EUR")
+    }
+
     // MARK: - Smart-default period
 
     func test_smartDefault_withRecordsInThisMonth_keepsThisMonth() async {

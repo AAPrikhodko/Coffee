@@ -57,7 +57,13 @@ public final class ChartsViewModel {
     /// the catalog is loaded once at app start and never mutates.
     public let appCatalogs: AppCatalogs
     private let preferences: ChartsPreferences
-    private let baseCurrencyCode: String
+    /// ISO 4217 base currency that `.spent` totals (lifetime, period,
+    /// records-sheet) report in. Mutable so the view layer can push
+    /// profile updates without rebuilding the whole VM (C68 polish v1
+    /// — see `HomeViewModel.updateBaseCurrency(_:)` for the full
+    /// rationale; same bug, same fix). Always normalized to 3 chars
+    /// uppercased; invalid input rejected by `updateBaseCurrency(_:)`.
+    public private(set) var baseCurrencyCode: String
     private let clock: @Sendable () -> Date
     /// Calendar used for all period boundary math. Exposed so the
     /// period-sheet (and any future view that needs to re-derive
@@ -181,8 +187,9 @@ public final class ChartsViewModel {
         self.fxService = fxService
         self.appCatalogs = appCatalogs
         self.preferences = preferences
-        let normalised = baseCurrencyCode.uppercased()
-        self.baseCurrencyCode = normalised.count == 3 ? normalised : "USD"
+        let uppercased = baseCurrencyCode.uppercased()
+        let normalised = uppercased.count == 3 ? uppercased : "USD"
+        self.baseCurrencyCode = normalised
         self.clock = clock
         self.calendar = calendar
 
@@ -194,7 +201,7 @@ public final class ChartsViewModel {
         self.activeFilters = []
         self.availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: [])
         self.stats = .empty(
-            baseCurrencyCode: self.baseCurrencyCode,
+            baseCurrencyCode: normalised,
             measure: .spent,
             groupBy: .drinkType
         )
@@ -280,6 +287,21 @@ public final class ChartsViewModel {
     /// gesture in C48).
     public func refreshFXSnapshot() async {
         await loadFXSnapshot(isInitial: false)
+        recompute()
+    }
+
+    /// Adopts a new base currency from the user's profile and
+    /// recomputes period stats against the cached `fxSnapshot`
+    /// (no FX re-fetch — `FXSnapshot.convert` is currency-agnostic).
+    /// Mirrors `HomeViewModel.updateBaseCurrency(_:)` — same C68
+    /// polish v1 bug, same shape of fix. Wired via
+    /// `.onChange(of: baseCurrencyCode)` in `ChartsView`. Idempotent
+    /// on equal codes; rejects non-ISO-shaped input.
+    public func updateBaseCurrency(_ code: String) {
+        let normalised = code.uppercased()
+        guard normalised.count == 3,
+              normalised != baseCurrencyCode else { return }
+        baseCurrencyCode = normalised
         recompute()
     }
 

@@ -109,7 +109,8 @@ struct MainTabView: View {
 
             ChartsView(
                 viewModel: chartsViewModel,
-                entitlementsService: entitlementsService
+                entitlementsService: entitlementsService,
+                baseCurrencyCode: profile.baseCurrencyCode
             )
                 .tabItem {
                     Label("tab.charts.title", app: .tabCharts)
