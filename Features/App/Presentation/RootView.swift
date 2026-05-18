@@ -103,11 +103,10 @@ public struct RootView: View {
     private func mainTab(user: AuthUser, profile: UserProfile) -> some View {
         let homeVM = HomeViewModel(
             userID: user.id,
-            registeredAt: profile.createdAt,
+            profile: profile,
             recordRepository: container.recordRepository,
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
-            baseCurrencyCode: profile.baseCurrencyCode,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             userPlaceTypeRepository: container.userPlaceTypeRepository

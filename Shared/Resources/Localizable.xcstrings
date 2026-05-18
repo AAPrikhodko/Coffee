@@ -5408,6 +5408,258 @@
         }
       }
     },
+    "home.identity.tap.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens your profile editor."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает редактор профиля."
+          }
+        }
+      }
+    },
+    "home.achievementStrip.a11y" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of %lld achievements unlocked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld из %lld достижений разблокировано"
+          }
+        }
+      }
+    },
+    "home.achievementStrip.unlocked.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens achievement details."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает детали достижения."
+          }
+        }
+      }
+    },
+    "home.achievementStrip.locked.a11y" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked achievement"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокированное достижение"
+          }
+        }
+      }
+    },
+    "home.achievementStrip.locked.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep logging coffees to unlock new achievements."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляйте записи, чтобы открывать новые достижения."
+          }
+        }
+      }
+    },
+    "home.achievementStrip.locked.tip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add more coffees to unlock."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте больше кофе, чтобы разблокировать."
+          }
+        }
+      }
+    },
+    "achievement.detail.unlockedOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked on %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено %@"
+          }
+        }
+      }
+    },
+    "achievement.tier.common" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Common" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обычное" } }
+      }
+    },
+    "achievement.tier.rare" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Rare" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Редкое" } }
+      }
+    },
+    "achievement.tier.epic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Epic" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Эпическое" } }
+      }
+    },
+    "achievements.newcomer.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Newcomer" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Новичок" } }
+      }
+    },
+    "achievements.newcomer.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Welcome aboard — you joined the coffee log within the last month." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добро пожаловать — вы присоединились к кофейному дневнику меньше месяца назад." } }
+      }
+    },
+    "achievements.experimenter.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Experimenter" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Экспериментатор" } }
+      }
+    },
+    "achievements.experimenter.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You've tried at least 5 different drink types." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вы попробовали как минимум 5 разных напитков." } }
+      }
+    },
+    "achievements.morningPerson.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Morning person" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Утренний человек" } }
+      }
+    },
+    "achievements.morningPerson.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Most of your coffees are logged before 11:00 — early bird, every day." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Большинство ваших чашек кофе — до 11:00. Ранняя пташка." } }
+      }
+    },
+    "achievements.drinkLover.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Drink devotee" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Поклонник напитка" } }
+      }
+    },
+    "achievements.drinkLover.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "One drink type dominated your first 20 records." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Один напиток преобладал в ваших первых 20 записях." } }
+      }
+    },
+    "achievements.streakKeeper.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Streak keeper" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Хранитель серии" } }
+      }
+    },
+    "achievements.streakKeeper.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You logged a coffee on 10 consecutive calendar days." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вы добавляли кофе 10 дней подряд." } }
+      }
+    },
+    "achievements.bigSpender.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Big spender" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Большие траты" } }
+      }
+    },
+    "achievements.bigSpender.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lifetime coffee spend crossed $60." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Суммарные траты на кофе превысили $60." } }
+      }
+    },
+    "achievements.explorer.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Explorer" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Исследователь" } }
+      }
+    },
+    "achievements.explorer.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You've visited at least 10 different places for coffee." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вы посетили как минимум 10 разных мест за кофе." } }
+      }
+    },
+    "achievements.traveller.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Traveller" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Путешественник" } }
+      }
+    },
+    "achievements.traveller.description" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Logged coffee in at least 3 different countries." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Кофе в трёх и более странах." } }
+      }
+    },
     "Cups" : {
       "comment" : "\"Cups\" is a generic term for drinks, such as coffee, tea, or juice.",
       "isCommentAutoGenerated" : true

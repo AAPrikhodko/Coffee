@@ -33,6 +33,23 @@ public final class HomeViewModel {
     // MARK: - Dependencies
 
     private let userID: String
+    /// User's full profile snapshot used by:
+    /// - `AchievementEvaluator` (Newcomer rule reads `createdAt`;
+    ///   future rules may want country / currency).
+    /// - The legacy `registeredAt` parameter, which we now derive
+    ///   from `profile.createdAt` (no behaviour change for callers
+    ///   that previously passed an explicit `registeredAt`).
+    ///
+    /// Stored as a stored property (not just used in init) so C69's
+    /// achievement re-evaluation in `recompute()` has access without
+    /// re-threading it through every call site. Reactivity on profile
+    /// edits follows the same path as `baseCurrencyCode` (C68 polish
+    /// v1): for now the VM is rebuilt on profile-stream change, so a
+    /// new VM instance comes with the new profile and re-evaluates
+    /// from scratch. If/when the VM becomes long-lived across profile
+    /// edits, add an `updateProfile(_:)` method mirroring
+    /// `updateBaseCurrency(_:)`.
+    private let profile: UserProfile
     /// Forwarded to `AddRecordViewModel` as the lower bound on
     /// `draft.date` (`UserProfile.createdAt`). Records before this
     /// timestamp would silently disappear from Charts / Calendar
@@ -86,14 +103,27 @@ public final class HomeViewModel {
     /// FX, etc.).
     public private(set) var topLevelError: HomeError?
 
+    /// Unlocked achievements from `AchievementEvaluator.evaluate(...)`,
+    /// already sorted by tier desc → unlockedAt desc → id (N1 in the
+    /// Home v2 plan, C66 pure-core). Recomputed on every records
+    /// observation tick + FX snapshot load + base-currency change —
+    /// same triggers as `stats`. The view reads this directly to
+    /// render `AchievementStripView` and decide which slots are
+    /// populated vs locked placeholders.
+    ///
+    /// Empty during loading state and when no rule fires. The view
+    /// renders 5 fixed locked slots as a discoverability cue.
+    public private(set) var achievements: [Achievement] = []
+
     // MARK: - Init
 
     /// - Parameters:
-    ///   - registeredAt: User's account-creation date. Forwarded to
-    ///     `AddRecordViewModel` so the AddRecord date picker / draft
-    ///     validation can floor `draft.date` at the user's sign-up
-    ///     timestamp. Defaults to `.distantPast` for tests that
-    ///     don't care.
+    ///   - profile: User's full profile. Used by `AchievementEvaluator`
+    ///     (needs `createdAt` for Newcomer rule, may use country in
+    ///     future rules) and to derive `registeredAt` (the lower
+    ///     bound on AddRecord's date picker). Stored on `self` so
+    ///     achievements re-evaluate on every records tick without
+    ///     re-threading.
     ///   - userID: Authenticated user. Used as the `userID` stamp
     ///     for new records the AddRecord flow creates from this
     ///     screen.
@@ -102,16 +132,18 @@ public final class HomeViewModel {
     ///     latest snapshot once when `start()` is first called.
     ///   - appCatalogs: Catalog lookups for record-row rendering.
     ///   - baseCurrencyCode: ISO 4217 code that the lifetime "spent"
-    ///     total is reported in. Comes from the user's profile;
-    ///     defaults to USD only as a hard fallback.
+    ///     total is reported in. Defaults to `profile.baseCurrencyCode`
+    ///     — passed explicitly so tests can pin a different base
+    ///     than the profile snapshot they hand in. Production
+    ///     wiring (`RootView`) passes them aligned.
     ///   - clock: Test seam. Defaults to wall clock.
     public init(
         userID: String,
-        registeredAt: Date = .distantPast,
+        profile: UserProfile,
         recordRepository: RecordRepository,
         fxService: FXService,
         appCatalogs: AppCatalogs,
-        baseCurrencyCode: String,
+        baseCurrencyCode: String? = nil,
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
@@ -119,14 +151,16 @@ public final class HomeViewModel {
         calendar: Calendar = .current
     ) {
         self.userID = userID
-        self.registeredAt = registeredAt
+        self.profile = profile
+        self.registeredAt = profile.createdAt
         self.recordRepository = recordRepository
         self.fxService = fxService
         self.appCatalogs = appCatalogs
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
-        let uppercased = baseCurrencyCode.uppercased()
+        let resolvedBase = baseCurrencyCode ?? profile.baseCurrencyCode
+        let uppercased = resolvedBase.uppercased()
         let normalised = uppercased.count == 3 ? uppercased : "USD"
         self.baseCurrencyCode = normalised
         self.clock = clock
@@ -314,11 +348,25 @@ public final class HomeViewModel {
     }
 
     private func recompute() {
+        let nowDate = clock()
         stats = HomeStats.compute(
             records: records,
             baseCurrencyCode: baseCurrencyCode,
             snapshot: fxSnapshot,
-            now: clock(),
+            now: nowDate,
+            calendar: calendar
+        )
+        // C69: achievements re-evaluate on the same triggers as
+        // stats (records snapshot, FX load, base-currency change).
+        // Evaluator is pure + deterministic, so re-running on every
+        // tick is cheap and the output set is value-equal when the
+        // inputs haven't changed — SwiftUI's diffing absorbs no-op
+        // emissions.
+        achievements = AchievementEvaluator.evaluate(
+            records: records,
+            profile: profile,
+            fxSnapshot: fxSnapshot,
+            now: nowDate,
             calendar: calendar
         )
     }

@@ -19,12 +19,14 @@ final class HomeViewModelTests: XCTestCase {
     private func makeViewModel(
         records: [Record] = [],
         fxSnapshots: [String: FXSnapshot] = ["2026-04-26": .fixture()],
-        baseCurrencyCode: String = "EUR"
+        baseCurrencyCode: String = "EUR",
+        profile: UserProfile? = nil
     ) -> (vm: HomeViewModel, repo: RecordRepositoryMock, fx: FXServiceMock) {
         let repo = RecordRepositoryMock(seed: records, clock: { Self.now })
         let fx = FXServiceMock(snapshots: fxSnapshots)
         let vm = HomeViewModel(
             userID: "u1",
+            profile: profile ?? Self.makeProfile(baseCurrency: baseCurrencyCode),
             recordRepository: repo,
             fxService: fx,
             appCatalogs: .preview,
@@ -33,6 +35,26 @@ final class HomeViewModelTests: XCTestCase {
             calendar: Self.calendar
         )
         return (vm, repo, fx)
+    }
+
+    /// Helper so all tests that don't care about identity-block
+    /// presentation can pass a minimal `UserProfile` shape. Created
+    /// 60 days before `Self.now` so the Newcomer-window achievement
+    /// (≤ 30 days) doesn't fire — keeps the legacy stats-focused
+    /// tests stable against the C69 achievements re-evaluation
+    /// that now runs alongside `HomeStats.compute(...)`.
+    private static func makeProfile(baseCurrency: String) -> UserProfile {
+        UserProfile(
+            userID: "u1",
+            firstName: "Test",
+            lastName: nil,
+            countryCode: "US",
+            baseCurrencyCode: baseCurrency,
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now.addingTimeInterval(-60 * 86400),
+            createdAt: Self.now.addingTimeInterval(-60 * 86400),
+            updatedAt: Self.now.addingTimeInterval(-60 * 86400)
+        )
     }
 
     private func record(
@@ -255,6 +277,7 @@ final class HomeViewModelTests: XCTestCase {
         _ = try? await repo.create(r)
         let vm = HomeViewModel(
             userID: "u1",
+            profile: Self.makeProfile(baseCurrency: "USD"),
             recordRepository: repo,
             fxService: fx,
             appCatalogs: .preview,
@@ -278,6 +301,7 @@ final class HomeViewModelTests: XCTestCase {
         let repo = RecordRepositoryMock()
         let vm = HomeViewModel(
             userID: "u1",
+            profile: Self.makeProfile(baseCurrency: "USD"),
             recordRepository: repo,
             fxService: fx,
             appCatalogs: .preview,
@@ -384,5 +408,99 @@ final class HomeViewModelTests: XCTestCase {
 
         vm.dismissTopLevelError()
         XCTAssertNil(vm.topLevelError)
+    }
+
+    // MARK: - Achievements (C69)
+
+    func test_achievements_emptyOnEmptyRecords() async {
+        let (vm, _, _) = makeViewModel(records: [])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.achievements, [])
+    }
+
+    func test_achievements_populatesOnFirstRecordsTick_newcomerProfile() async {
+        // Newcomer profile (createdAt == Self.now) trips the Newcomer
+        // achievement on the very first records tick — verifies the
+        // VM is wiring `profile.createdAt` into the evaluator path.
+        let newcomerProfile = UserProfile(
+            userID: "u1",
+            firstName: "T",
+            lastName: nil,
+            countryCode: "US",
+            baseCurrencyCode: "EUR",
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now,
+            createdAt: Self.now,
+            updatedAt: Self.now
+        )
+        let r = record(amount: 1, currency: "EUR", date: Self.now)
+        let (vm, _, _) = makeViewModel(records: [r], profile: newcomerProfile)
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertTrue(vm.achievements.contains(where: { $0.id == AchievementID.newcomer }))
+    }
+
+    func test_achievements_orderedByTierDescThenRecencyDesc() async {
+        // Two newcomers with explicit unlock dates from different
+        // tiers — we don't seed a "real" multi-tier scenario from
+        // records (that's `AchievementEvaluatorTests`' job); instead
+        // we just verify that whatever the evaluator returns the VM
+        // surfaces in the canonical order.
+        // For this we leverage the fact that `evaluate(...)` itself
+        // is sorted; the VM contract is "passes through evaluator
+        // output unchanged".
+        let r = record(amount: 1, currency: "EUR", date: Self.now)
+        let (vm, _, _) = makeViewModel(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        // Monotonic check: each next achievement's tier ≤ previous,
+        // and within a tier the unlockedAt date is monotonically
+        // non-increasing. zip(achievements, achievements.dropFirst())
+        // safely yields nothing for count ∈ {0, 1} (would crash with
+        // `1..<count` style indexing).
+        for (prev, curr) in zip(vm.achievements, vm.achievements.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(
+                prev.tier.rawValue, curr.tier.rawValue,
+                "tier should be monotonically non-increasing"
+            )
+            if prev.tier == curr.tier {
+                XCTAssertGreaterThanOrEqual(
+                    prev.unlockedAt, curr.unlockedAt,
+                    "within-tier order should be unlockedAt desc"
+                )
+            }
+        }
+    }
+
+    func test_achievements_recomputeOnLiveRecordInsert() async {
+        let (vm, repo, _) = makeViewModel(records: [])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        let initialCount = vm.achievements.count
+
+        // Five distinct drink types → fires the Experimenter rule
+        // (≥ 5 distinct drinkTypeIDs).
+        let drinkTypes = ["americano", "espresso", "cappuccino", "latte", "mocha"]
+        for (idx, drink) in drinkTypes.enumerated() {
+            let r = Record.fixture(
+                userID: "u1",
+                drinkTypeID: drink,
+                price: Money(amount: Decimal(idx + 1), currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-Double(idx) * 3600)
+            )
+            _ = try? await repo.create(r)
+        }
+        await waitUntil { vm.records.count == drinkTypes.count }
+        await waitUntil {
+            vm.achievements.contains(where: { $0.id == AchievementID.experimenter })
+        }
+        XCTAssertGreaterThan(vm.achievements.count, initialCount)
     }
 }

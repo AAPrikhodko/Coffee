@@ -23,17 +23,29 @@ public struct HomeView: View {
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
-    /// C68: threaded for `EditProfileSheet`. Wired here as a
-    /// debug entry on `HomeIdentityHeader`'s avatar tap so the
-    /// profile-edit flow can be smoked on the simulator before
-    /// C69 swaps in the final Home v2 identity header (which will
-    /// move the entry point onto the name/avatar of the redesigned
-    /// hero, plus a Settings → Profile row in Phase 7).
+    /// Threaded for `EditProfileSheet`. C69 wires the whole identity
+    /// row in `HomeIdentityHeaderV2` to open the sheet (avatar + name
+    /// + secondary lines are one tap target — Apple Music "now
+    /// playing" pattern). The C68 avatar-only debug entry is gone;
+    /// Phase 7 will add a Settings → Profile row using the same
+    /// sheet on the second surface.
     let userProfileService: any UserProfileService
     let onSignOut: () -> Void
 
     @State private var addRecordViewModel: AddRecordViewModel?
     @State private var isPresentingEditProfile: Bool = false
+    /// C69: tap on an unlocked achievement strip badge surfaces a
+    /// `.medium` detent detail sheet. `Achievement` is `Identifiable`,
+    /// so `.sheet(item:)` is the cleanest binding — guarantees we
+    /// only ever present with a concrete value (no race between
+    /// "presenting" Bool and "selected" optional).
+    @State private var selectedAchievement: Achievement?
+    /// C69 collapse-on-scroll state. We measure the ScrollView's
+    /// vertical offset via a `PreferenceKey` (see `HomeScrollOffsetKey`
+    /// below) and translate it to `collapseProgress` in 0…1, fed to
+    /// `HomeIdentityHeaderV2`. Stored on the view, not the VM —
+    /// it's a pure UI concern (scroll state isn't business logic).
+    @State private var scrollOffset: CGFloat = 0
 
     public init(
         viewModel: HomeViewModel,
@@ -54,16 +66,32 @@ public struct HomeView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
+                // C69 collapse-on-scroll: invisible 0-height probe
+                // anchored at the top of the scroll content reports
+                // its `minY` via PreferenceKey on every layout pass.
+                // We translate that delta into 0…1 progress for the
+                // identity header. Using a background GeometryReader
+                // (rather than a top-of-VStack one) keeps the probe
+                // from contributing to layout — it occupies the
+                // ScrollView's coordinate space but no visible space.
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: HomeScrollOffsetKey.self,
+                        value: proxy.frame(in: .named(Self.scrollSpace)).minY
+                    )
+                }
+                .frame(height: 0)
+
                 VStack(spacing: AppSpacing.xl) {
-                    HomeIdentityHeader(
+                    HomeIdentityHeaderV2(
                         profile: profile,
-                        email: user.email,
-                        // C68 debug entry: avatar tap → EditProfileSheet.
-                        // C69 will replace this with the redesigned
-                        // identity hero (B1 left-aligned) whose
-                        // name/avatar opens the same sheet — only the
-                        // chrome changes, the destination doesn't.
-                        onAvatarTap: { isPresentingEditProfile = true }
+                        achievements: viewModel.achievements,
+                        collapseProgress: collapseProgress,
+                        // C69: whole identity row opens EditProfileSheet
+                        // (replaces C68 avatar-only debug entry). Same
+                        // destination, expanded tap-target.
+                        onIdentityTap: { isPresentingEditProfile = true },
+                        onAchievementTap: { selectedAchievement = $0 }
                     )
                     HomeStatsCard(
                         stats: viewModel.stats,
@@ -80,6 +108,10 @@ public struct HomeView: View {
                 .padding(.horizontal, AppSpacing.lg)
                 .padding(.top, AppSpacing.lg)
                 .padding(.bottom, AppSpacing.huge) // room for sticky CTA
+            }
+            .coordinateSpace(name: Self.scrollSpace)
+            .onPreferenceChange(HomeScrollOffsetKey.self) { newValue in
+                scrollOffset = newValue
             }
             .background(Color.app.background.ignoresSafeArea())
             .navigationTitle("home.title")
@@ -122,7 +154,45 @@ public struct HomeView: View {
                     userProfileService: userProfileService
                 )
             }
+            // C69: tap on an unlocked achievement opens the
+            // detail card. `.sheet(item:)` so we only ever
+            // present when a concrete `Achievement` is selected;
+            // dropping `selectedAchievement` back to `nil` on
+            // dismiss is handled by SwiftUI automatically.
+            .sheet(item: $selectedAchievement) { achievement in
+                if let entry = AchievementCatalog.entry(for: achievement.id) {
+                    AchievementDetailSheet(
+                        achievement: achievement,
+                        entry: entry
+                    )
+                }
+            }
         }
+    }
+
+    // MARK: - Collapse-on-scroll
+
+    /// Named coordinate space the scroll-offset probe reports into.
+    /// Lives on the type (not as a property) so the GeometryReader
+    /// and `.coordinateSpace(...)` agree without threading a String.
+    private static let scrollSpace = "home.scroll"
+
+    /// Vertical distance from `scrollOffset = 0` (no pull) at which
+    /// the identity header is considered fully collapsed.
+    /// 120pt = roughly the visual delta between the v2 hero in its
+    /// expanded state and the compact bar (≈ 124pt → 56pt). Tunable
+    /// — keep small enough that the collapse feels responsive but
+    /// not so small that a casual finger-flick fires it.
+    private static let collapseThreshold: CGFloat = 120
+
+    /// 0 = expanded (no scroll / pulled down), 1 = fully collapsed.
+    /// `scrollOffset` arrives **negative** when the user scrolls up
+    /// (content moves up under the nav bar), so we negate before
+    /// dividing by the threshold and clamp into [0, 1] to guard
+    /// against bouncy overshoot at the top.
+    private var collapseProgress: CGFloat {
+        let raw = -scrollOffset / Self.collapseThreshold
+        return max(0, min(1, raw))
     }
 
     // MARK: - Toolbar
@@ -220,70 +290,23 @@ public struct HomeView: View {
     }
 }
 
-// MARK: - Identity header
+// MARK: - Scroll offset PreferenceKey
 
-private struct HomeIdentityHeader: View {
-    let profile: UserProfile
-    let email: String?
-    /// C68 debug entry: tapping the avatar opens `EditProfileSheet`.
-    /// Final entry-point chrome (B1 hero) lands in C69 — this
-    /// shorter affordance is only here so the edit flow can be
-    /// smoked on the simulator before the v2 redesign.
-    var onAvatarTap: (() -> Void)? = nil
-
-    var body: some View {
-        VStack(spacing: AppSpacing.md) {
-            Button {
-                onAvatarTap?()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(Color.app.brandPrimary.opacity(0.12))
-                        .frame(width: 96, height: 96)
-                    Text(profile.initials.isEmpty ? "☕" : profile.initials)
-                        .font(.app.title1.weight(.bold))
-                        .foregroundStyle(Color.app.brandPrimary)
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(onAvatarTap == nil)
-            .accessibilityLabel("home.identity.avatar.a11y")
-            .accessibilityHint("home.identity.avatar.a11y.hint")
-
-            VStack(spacing: AppSpacing.xxs) {
-                Text(profile.displayName)
-                    .font(.app.title2.weight(.bold))
-                    .foregroundStyle(Color.app.textPrimary)
-
-                if let countryName = CountryCatalog.find(profile.countryCode)?.displayName {
-                    Text(countryName)
-                        .font(.app.subheadline)
-                        .foregroundStyle(Color.app.textSecondary)
-                }
-
-                // "Member since {Month Year}" sits between the
-                // regional row (country) and auth row (email)
-                // because it's an identity fact, not a contact
-                // detail. Format auto-localises to the user's
-                // calendar — `.month(.wide).year()` produces
-                // "April 2026" / "апрель 2026 г." / "abril 2026"
-                // depending on locale, with no manual templating.
-                Text(
-                    "home.identity.memberSince \(HomeMemberSinceFormatter.format(profile.createdAt))"
-                )
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-
-                if let email, !email.isEmpty {
-                    Text(email)
-                        .font(.app.footnote)
-                        .foregroundStyle(Color.app.textTertiary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
+/// Reports the scroll-content's top `minY` in the named
+/// `HomeView.scrollSpace`. Convention: positive when the user pulls
+/// down (rubber-band), 0 at rest, negative as the user scrolls up.
+/// Used by `HomeView.collapseProgress` to interpolate the v2
+/// identity header from 180pt → 56pt.
+///
+/// Uses `min` as the reducer (rather than the default `value =
+/// nextValue()`) so multiple GeometryReader emissions per frame
+/// resolve to the "most scrolled" reading — a defensive guard
+/// against transient overshoot on bouncy scroll release.
+private struct HomeScrollOffsetKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = min(value, nextValue())
     }
-
 }
 
 // MARK: - Stats card
@@ -858,10 +881,10 @@ private enum HomePreviewFixtures {
     return HomeView(
         viewModel: HomeViewModel(
             userID: user.id,
+            profile: profile,
             recordRepository: container.recordRepository,
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
-            baseCurrencyCode: profile.baseCurrencyCode,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             userPlaceTypeRepository: container.userPlaceTypeRepository
@@ -881,10 +904,10 @@ private enum HomePreviewFixtures {
     return HomeView(
         viewModel: HomeViewModel(
             userID: user.id,
+            profile: profile,
             recordRepository: container.recordRepository,
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
-            baseCurrencyCode: profile.baseCurrencyCode,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             userPlaceTypeRepository: container.userPlaceTypeRepository
