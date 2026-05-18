@@ -1,0 +1,428 @@
+import Foundation
+
+/// Pure-core, deterministic evaluator that turns the user's data
+/// into the ordered list of `HomeInsight`s for the Home v2 deck
+/// (C67 — see `HomeInsight` + `HomeInsightCatalog` for the value
+/// types it returns).
+///
+/// Calling `evaluate(...)` twice with the same arguments always
+/// yields the same array (same order, same payloads). C70 (UI)
+/// will recompute on every record-snapshot tick — there's no need
+/// for diff-tracking yet; SwiftUI's value-based rendering reuses
+/// per-kind tiles via `HomeInsight.id`.
+///
+/// `now` and `calendar` are injected so tests pin time
+/// deterministically (matches `AchievementEvaluator`'s pattern).
+///
+/// Why a separate evaluator (not just a property on `HomeViewModel`)
+/// -----------------------------------------------------------------
+///
+/// Insights compute pure facts from `(records, profile, fxSnapshot,
+/// now, calendar)` — no SwiftUI environment, no AppCatalogs lookup,
+/// no async I/O. Hoisting that out of the view model means every
+/// rule is unit-testable in isolation, the view model stays a thin
+/// observable wrapper, and future surfaces (widgets, watch app, a
+/// share-card builder) can reuse the same engine without dragging
+/// SwiftUI along.
+public enum HomeInsightEvaluator {
+
+    // MARK: - Tunables
+
+    /// Dominance threshold for `timeOfDayPattern`. Below this, no
+    /// single bucket "dominates" the day → insight skipped.
+    public static let timeOfDayDominanceShare: Double = 0.50
+
+    /// Rated-records threshold for `bestRatedDrink` per drink type
+    /// (in addition to the catalog's global `minRecordsThreshold`
+    /// of 10 total records). Without this, a single 5-star rating
+    /// on an obscure drink would crown it best — which feels wrong.
+    public static let bestRatedDrinkMinRatedPerDrink: Int = 3
+
+    /// Time-of-day cutoff for morning bucket. Matches
+    /// `AchievementEvaluator.morningHourCutoff` (11). Re-declared
+    /// here as a documented public constant so cross-module users
+    /// reading the insight catalog don't need to spelunk into
+    /// Achievements.
+    public static let morningHourCutoff: Int = 11
+
+    /// Cutoff between afternoon and evening buckets (17:00 / 5 PM).
+    /// Standard "after-work coffee" boundary; below this is still
+    /// daytime drinking.
+    public static let eveningHourCutoff: Int = 17
+
+    // MARK: - Public API
+
+    /// Returns every insight the data currently supports, sorted by
+    /// priority desc → kind.rawValue asc (stable tiebreak). UI
+    /// (`HomeInsightHero` + `HomeInsightGrid`) picks the first as
+    /// hero and lays out the rest.
+    ///
+    /// Returns `[]` when `records` is empty AND no insight has a
+    /// `minRecordsThreshold` of 0 (currently true for every kind).
+    public static func evaluate(
+        records: [Record],
+        profile: UserProfile,
+        fxSnapshot: FXSnapshot? = nil,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> [HomeInsight] {
+
+        _ = profile  // reserved for future profile-conditioned insights
+
+        var insights: [HomeInsight] = []
+
+        if let achievement = lifetime(
+            records: records,
+            baseCurrency: profile.baseCurrencyCode,
+            fxSnapshot: fxSnapshot
+        ) {
+            insights.append(achievement)
+        }
+        if let insight = favouriteDrink(records: records) {
+            insights.append(insight)
+        }
+        if let insight = favouriteCity(records: records) {
+            insights.append(insight)
+        }
+        if let insight = favouritePlaceType(records: records) {
+            insights.append(insight)
+        }
+        if let insight = currentStreak(records: records, now: now, calendar: calendar) {
+            insights.append(insight)
+        }
+        if let insight = biggestSpend(
+            records: records,
+            baseCurrency: profile.baseCurrencyCode,
+            fxSnapshot: fxSnapshot
+        ) {
+            insights.append(insight)
+        }
+        if let insight = bestRatedDrink(records: records) {
+            insights.append(insight)
+        }
+        if let insight = timeOfDayPattern(records: records, calendar: calendar) {
+            insights.append(insight)
+        }
+
+        return insights.sorted { lhs, rhs in
+            if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+            return lhs.kind.rawValue < rhs.kind.rawValue
+        }
+    }
+
+    /// Priority weight per kind. Higher = closer to the hero slot.
+    /// The numbers are documented as a single table here so a
+    /// designer adjusting "which insight feels most exciting?" only
+    /// touches one place. Kept as `Int` (not enum) so future ad-hoc
+    /// boosts (payload-dependent) don't need a giant enum extension.
+    public static func priority(for kind: HomeInsightKind) -> Int {
+        switch kind {
+        // Streaks are the most "alive" — motion + identity in one.
+        case .currentStreak: return 100
+        // Drink is identity-defining. Every coffee drinker has a "go-to".
+        case .favouriteDrink: return 90
+        // Best-rated needs 10+ rated records, so when it appears it's
+        // genuinely informed.
+        case .bestRatedDrink: return 85
+        // City roots the user's coffee habit in place. Strong narrative.
+        case .favouriteCity: return 80
+        // Money insights are concrete and shareable but slightly
+        // gauche as the hero.
+        case .biggestSpend: return 75
+        // Time pattern is fun but more colour-commentary than headline.
+        case .timeOfDayPattern: return 65
+        // Place type is a context check — light, gridworthy.
+        case .favouritePlaceType: return 60
+        // Lifetime is the reliable fallback — always shown, never hero
+        // (unless nothing else qualifies).
+        case .lifetime: return 30
+        }
+    }
+
+    // MARK: - Rules
+
+    static func lifetime(
+        records: [Record],
+        baseCurrency: String,
+        fxSnapshot: FXSnapshot?
+    ) -> HomeInsight? {
+        let minThreshold = threshold(for: .lifetime)
+        guard records.count >= minThreshold else { return nil }
+
+        var convertedSum: Decimal = 0
+        var unconvertedCount = 0
+        for record in records {
+            if let converted = convert(record.price, to: baseCurrency, fxSnapshot: fxSnapshot) {
+                convertedSum += converted.amount
+            } else {
+                unconvertedCount += 1
+            }
+        }
+
+        return .lifetime(
+            totalCups: records.count,
+            totalSpent: Money(amount: convertedSum, currencyCode: baseCurrency),
+            unconvertedCount: unconvertedCount
+        )
+    }
+
+    static func favouriteDrink(records: [Record]) -> HomeInsight? {
+        let minThreshold = threshold(for: .favouriteDrink)
+        guard records.count >= minThreshold else { return nil }
+
+        // Group by drinkTypeID; for tiebreaks track each drink's
+        // most-recent date and lexicographic id.
+        var counts: [String: Int] = [:]
+        var lastDate: [String: Date] = [:]
+        for record in records {
+            counts[record.drinkTypeID, default: 0] += 1
+            if let existing = lastDate[record.drinkTypeID] {
+                if record.date > existing { lastDate[record.drinkTypeID] = record.date }
+            } else {
+                lastDate[record.drinkTypeID] = record.date
+            }
+        }
+        let ranking = counts.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            let lhsDate = lastDate[lhs.key] ?? .distantPast
+            let rhsDate = lastDate[rhs.key] ?? .distantPast
+            if lhsDate != rhsDate { return lhsDate > rhsDate }
+            return lhs.key < rhs.key
+        }
+        guard let top = ranking.first else { return nil }
+        let runnerUp = ranking.dropFirst().first
+        return .favouriteDrink(
+            drinkTypeID: top.key,
+            count: top.value,
+            totalCups: records.count,
+            runnerUpID: runnerUp?.key,
+            runnerUpCount: runnerUp?.value
+        )
+    }
+
+    static func favouriteCity(records: [Record]) -> HomeInsight? {
+        let minThreshold = threshold(for: .favouriteCity)
+        guard records.count >= minThreshold else { return nil }
+
+        // Bucket by normalised city name; remember the original-case
+        // version for display (UI shouldn't show "moscow" if the
+        // user types "Moscow").
+        var counts: [String: Int] = [:]
+        var displayName: [String: String] = [:]
+        var displayCountry: [String: String?] = [:]
+        for record in records {
+            guard let raw = record.place.cityName,
+                  !raw.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            let key = raw.lowercased()
+            counts[key, default: 0] += 1
+            // First occurrence wins display capitalisation — keeps
+            // output deterministic without a separate sort pass.
+            if displayName[key] == nil {
+                displayName[key] = raw
+                displayCountry[key] = record.place.countryCode
+            }
+        }
+        // Sort instead of `.max(by:)` so ties resolve deterministically
+        // by lower-cased city key (alphabetical) rather than dictionary
+        // iteration order.
+        let ranking = counts.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            return lhs.key < rhs.key
+        }
+        guard let top = ranking.first else { return nil }
+        return .favouriteCity(
+            cityName: displayName[top.key] ?? top.key,
+            countryCode: displayCountry[top.key] ?? nil,
+            count: top.value,
+            totalCups: records.count
+        )
+    }
+
+    static func favouritePlaceType(records: [Record]) -> HomeInsight? {
+        let minThreshold = threshold(for: .favouritePlaceType)
+        guard records.count >= minThreshold else { return nil }
+
+        var counts: [String: Int] = [:]
+        for record in records {
+            let key = record.place.placeTypeID
+            guard !key.isEmpty else { continue }
+            counts[key, default: 0] += 1
+        }
+        let ranking = counts.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            return lhs.key < rhs.key
+        }
+        guard let top = ranking.first else { return nil }
+        return .favouritePlaceType(
+            placeTypeID: top.key,
+            count: top.value,
+            totalCups: records.count
+        )
+    }
+
+    static func currentStreak(
+        records: [Record],
+        now: Date,
+        calendar: Calendar
+    ) -> HomeInsight? {
+        let minThreshold = threshold(for: .currentStreak)
+        guard records.count >= minThreshold else { return nil }
+
+        let dayStarts = Set(records.map { calendar.startOfDay(for: $0.date) }).sorted()
+        guard let lastDay = dayStarts.last else { return nil }
+
+        // Active streak: last logged day must be today or yesterday.
+        // Walk backwards from last day, counting consecutive days.
+        let today = calendar.startOfDay(for: now)
+        let daysSinceLast = calendar.dateComponents([.day], from: lastDay, to: today).day ?? Int.max
+        guard daysSinceLast <= 1 else { return nil }
+
+        var activeRun = 1
+        var index = dayStarts.count - 2
+        while index >= 0 {
+            let prev = dayStarts[index]
+            let next = dayStarts[index + 1]
+            let gap = calendar.dateComponents([.day], from: prev, to: next).day ?? 0
+            if gap == 1 {
+                activeRun += 1
+                index -= 1
+            } else {
+                break
+            }
+        }
+        guard activeRun >= 2 else { return nil }
+
+        // Longest-ever streak — sweep all distinct days, tracking
+        // the longest run.
+        var longest = 1
+        var currentRun = 1
+        for offset in 1..<dayStarts.count {
+            let prev = dayStarts[offset - 1]
+            let curr = dayStarts[offset]
+            let gap = calendar.dateComponents([.day], from: prev, to: curr).day ?? 0
+            if gap == 1 {
+                currentRun += 1
+                longest = max(longest, currentRun)
+            } else {
+                currentRun = 1
+            }
+        }
+
+        return .currentStreak(
+            activeDays: activeRun,
+            longestEverDays: max(longest, activeRun)
+        )
+    }
+
+    static func biggestSpend(
+        records: [Record],
+        baseCurrency: String,
+        fxSnapshot: FXSnapshot?
+    ) -> HomeInsight? {
+        let minThreshold = threshold(for: .biggestSpend)
+        guard records.count >= minThreshold else { return nil }
+
+        // Pair each record with its converted-to-base amount;
+        // records without FX conversion (foreign currency, no
+        // snapshot) drop out of the comparison so we don't compare
+        // apples to oranges.
+        let candidates: [(record: Record, converted: Money)] = records.compactMap { record in
+            guard let converted = convert(record.price, to: baseCurrency, fxSnapshot: fxSnapshot)
+            else { return nil }
+            return (record, converted)
+        }
+        guard let winner = candidates.max(by: { $0.converted.amount < $1.converted.amount })
+        else { return nil }
+
+        return .biggestSpend(
+            originalPrice: winner.record.price,
+            convertedPrice: winner.converted,
+            drinkTypeID: winner.record.drinkTypeID,
+            cityName: winner.record.place.cityName,
+            date: winner.record.date
+        )
+    }
+
+    static func bestRatedDrink(records: [Record]) -> HomeInsight? {
+        let minThreshold = threshold(for: .bestRatedDrink)
+        guard records.count >= minThreshold else { return nil }
+
+        // Group rated records by drink type. Skip drinks that haven't
+        // hit `bestRatedDrinkMinRatedPerDrink` — a single 5-star
+        // rating shouldn't crown an obscure drink.
+        var sums: [String: Int] = [:]
+        var counts: [String: Int] = [:]
+        for record in records {
+            guard let rating = record.rating else { continue }
+            sums[record.drinkTypeID, default: 0] += rating
+            counts[record.drinkTypeID, default: 0] += 1
+        }
+        let candidates: [(id: String, average: Double, count: Int)] = counts.compactMap { id, count in
+            guard count >= bestRatedDrinkMinRatedPerDrink,
+                  let sum = sums[id] else { return nil }
+            return (id, Double(sum) / Double(count), count)
+        }
+        guard let winner = candidates.max(by: { lhs, rhs in
+            if lhs.average != rhs.average { return lhs.average < rhs.average }
+            if lhs.count != rhs.count { return lhs.count < rhs.count }
+            return lhs.id > rhs.id  // reversed because `max` picks the greater
+        }) else { return nil }
+
+        return .bestRatedDrink(
+            drinkTypeID: winner.id,
+            averageRating: winner.average,
+            ratedCount: winner.count
+        )
+    }
+
+    static func timeOfDayPattern(
+        records: [Record],
+        calendar: Calendar
+    ) -> HomeInsight? {
+        let minThreshold = threshold(for: .timeOfDayPattern)
+        guard records.count >= minThreshold else { return nil }
+
+        var bucketCounts: [TimeOfDayBucket: Int] = [:]
+        for record in records {
+            let bucket = TimeOfDayBucket.bucket(for: record.date, calendar: calendar)
+            bucketCounts[bucket, default: 0] += 1
+        }
+        let total = records.count
+        let dominant = bucketCounts.max(by: { $0.value < $1.value })
+        guard let dominant else { return nil }
+        let share = Double(dominant.value) / Double(total)
+        guard share > timeOfDayDominanceShare else { return nil }
+
+        return .timeOfDayPattern(
+            bucket: dominant.key,
+            share: share,
+            bucketCount: dominant.value,
+            totalCount: total
+        )
+    }
+
+    // MARK: - Helpers
+
+    /// Resolves the minRecordsThreshold for a kind via the catalog,
+    /// falling back to `Int.max` (i.e. never produce) if the catalog
+    /// is missing an entry. Catalog-driven so designers can tune
+    /// thresholds without touching the evaluator.
+    static func threshold(for kind: HomeInsightKind) -> Int {
+        HomeInsightCatalog.entry(for: kind)?.minRecordsThreshold ?? Int.max
+    }
+
+    /// Same-currency identity / FX conversion shim. Returns the
+    /// money unchanged when source matches target (avoids forcing
+    /// callers to pass an FX snapshot for single-currency users);
+    /// otherwise delegates to `FXSnapshot.convert`.
+    private static func convert(
+        _ money: Money,
+        to targetCurrency: String,
+        fxSnapshot: FXSnapshot?
+    ) -> Money? {
+        if money.currencyCode.uppercased() == targetCurrency.uppercased() {
+            return money
+        }
+        return fxSnapshot?.convert(money, to: targetCurrency)
+    }
+}

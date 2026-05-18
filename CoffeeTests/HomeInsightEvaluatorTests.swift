@@ -1,0 +1,549 @@
+import XCTest
+@testable import Coffee
+
+/// C67 — pure-core unit tests for `HomeInsightEvaluator`.
+///
+/// Mirrors the style of `AchievementEvaluatorTests`: pinned `now`,
+/// UTC `gregorian` calendar, focused per-kind helpers. Each rule is
+/// exercised with both happy-path and boundary cases so changes to
+/// the tunable constants surface in CI as failing tests, not silent
+/// behavioural drift.
+final class HomeInsightEvaluatorTests: XCTestCase {
+
+    // MARK: - Reference clock & calendar
+
+    /// 2026-05-15T12:00:00Z — same anchor as `AchievementEvaluatorTests`
+    /// so multi-engine tests can share fixtures without time skew.
+    private static let now = Date(timeIntervalSince1970: 1_779_192_000)
+
+    private static let calendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        return cal
+    }()
+
+    // MARK: - Helpers
+
+    private func profile(baseCurrency: String = "USD") -> UserProfile {
+        let created = date(daysAgo: 365)
+        return UserProfile(
+            userID: "test-user",
+            firstName: "Test",
+            lastName: nil,
+            countryCode: "GB",
+            baseCurrencyCode: baseCurrency,
+            avatarURL: nil,
+            privacyAcceptedAt: created,
+            createdAt: created,
+            updatedAt: created
+        )
+    }
+
+    private func record(
+        drink: String = "americano",
+        date: Date,
+        price: Money = Money(amount: 1, currencyCode: "USD"),
+        rating: Int? = nil,
+        place: Location.Place = .fixture
+    ) -> Record {
+        Record.fixture(
+            drinkTypeID: drink,
+            price: price,
+            date: date,
+            place: place,
+            rating: rating
+        )
+    }
+
+    private func date(daysAgo days: Int, hour: Int = 12) -> Date {
+        let dayStart = Self.calendar.date(byAdding: .day, value: -days, to: Self.now)!
+        return Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dayStart)!
+    }
+
+    private func place(city: String?, country: String? = "GB", placeType: String = "cafe") -> Location.Place {
+        Location.Place(
+            coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            address: "Test \(city ?? "nowhere") \(UUID().uuidString)",
+            cityName: city,
+            countryCode: country,
+            placeTypeID: placeType
+        )
+    }
+
+    private func snapshotEURBase() -> FXSnapshot {
+        FXSnapshot(
+            date: Self.now,
+            base: "EUR",
+            fetchedAt: Self.now,
+            source: "test",
+            rates: [
+                "USD": Decimal(string: "1.10")!,
+                "JPY": Decimal(string: "165.00")!,
+                "GBP": Decimal(string: "0.85")!
+            ]
+        )
+    }
+
+    /// Convenience runner — pins now/calendar so tests stay terse.
+    private func evaluate(
+        _ records: [Record],
+        profile: UserProfile? = nil,
+        fxSnapshot: FXSnapshot? = nil
+    ) -> [HomeInsight] {
+        HomeInsightEvaluator.evaluate(
+            records: records,
+            profile: profile ?? self.profile(),
+            fxSnapshot: fxSnapshot,
+            now: Self.now,
+            calendar: Self.calendar
+        )
+    }
+
+    // MARK: - Empty
+
+    func test_evaluate_emptyRecords_returnsEmpty() {
+        let result = evaluate([])
+        XCTAssertTrue(result.isEmpty)
+    }
+
+    // MARK: - Lifetime
+
+    func test_lifetime_singleRecord_unlocked() {
+        let result = evaluate([
+            record(date: date(daysAgo: 1), price: Money(amount: Decimal(string: "3.50")!, currencyCode: "USD"))
+        ])
+        guard case let .lifetime(cups, total, unconverted) = result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("lifetime not produced")
+        }
+        XCTAssertEqual(cups, 1)
+        XCTAssertEqual(total.amount, Decimal(string: "3.50"))
+        XCTAssertEqual(total.currencyCode, "USD")
+        XCTAssertEqual(unconverted, 0)
+    }
+
+    func test_lifetime_mixedCurrenciesWithFX_convertsAndCounts() {
+        // base USD, EUR base snapshot has USD rate 1.10.
+        // 1 record @ 5.50 USD (already USD, kept as-is)
+        // 1 record @ 1.00 EUR (converts to: 1.00 * 1.10 / 1.00 = $1.10)
+        let result = evaluate(
+            [
+                record(date: date(daysAgo: 1), price: Money(amount: Decimal(string: "5.50")!, currencyCode: "USD")),
+                record(date: date(daysAgo: 2), price: Money(amount: 1, currencyCode: "EUR"))
+            ],
+            fxSnapshot: snapshotEURBase()
+        )
+        guard case let .lifetime(cups, total, unconverted) = result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("lifetime not produced")
+        }
+        XCTAssertEqual(cups, 2)
+        XCTAssertEqual(unconverted, 0)
+        XCTAssertEqual(total.currencyCode, "USD")
+        XCTAssertEqual(total.amount, Decimal(string: "6.60"))
+    }
+
+    func test_lifetime_unconvertibleRecords_countedSeparately() {
+        // No FX snapshot — only USD records (base) convert cleanly.
+        let result = evaluate(
+            [
+                record(date: date(daysAgo: 1), price: Money(amount: 3, currencyCode: "USD")),
+                record(date: date(daysAgo: 2), price: Money(amount: 5, currencyCode: "EUR")),
+                record(date: date(daysAgo: 3), price: Money(amount: 500, currencyCode: "JPY"))
+            ],
+            fxSnapshot: nil
+        )
+        guard case let .lifetime(cups, total, unconverted) = result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("lifetime not produced")
+        }
+        XCTAssertEqual(cups, 3)
+        XCTAssertEqual(unconverted, 2)
+        XCTAssertEqual(total.amount, Decimal(3))
+    }
+
+    // MARK: - Favourite drink
+
+    func test_favouriteDrink_clearWinner_unlockedWithRunnerUp() {
+        // 5+ records → meets threshold. 3 cappuccino + 2 americano.
+        var records: [Record] = []
+        for index in 0..<3 {
+            records.append(record(drink: "cappuccino", date: date(daysAgo: 10 - index)))
+        }
+        for index in 0..<2 {
+            records.append(record(drink: "americano", date: date(daysAgo: 7 - index)))
+        }
+        let result = evaluate(records)
+        guard case let .favouriteDrink(id, count, totalCups, runnerUpID, runnerUpCount) =
+                result.first(where: { $0.kind == .favouriteDrink }) else {
+            return XCTFail("favouriteDrink not produced")
+        }
+        XCTAssertEqual(id, "cappuccino")
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(totalCups, 5)
+        XCTAssertEqual(runnerUpID, "americano")
+        XCTAssertEqual(runnerUpCount, 2)
+    }
+
+    func test_favouriteDrink_underThreshold_skipped() {
+        // 4 records — under min 5.
+        let result = evaluate((0..<4).map { record(drink: "cappuccino", date: date(daysAgo: $0)) })
+        XCTAssertFalse(result.contains(where: { $0.kind == .favouriteDrink }))
+    }
+
+    func test_favouriteDrink_tieByCount_picksMostRecent() {
+        // 3 cappuccino @ 10..8 days ago + 3 americano @ 7..5 days ago.
+        // Both have 3; americano is more recent → wins.
+        var records: [Record] = []
+        for index in 0..<3 {
+            records.append(record(drink: "cappuccino", date: date(daysAgo: 10 - index)))
+        }
+        for index in 0..<3 {
+            records.append(record(drink: "americano", date: date(daysAgo: 7 - index)))
+        }
+        let result = evaluate(records)
+        guard case let .favouriteDrink(id, _, _, runnerUpID, _) =
+                result.first(where: { $0.kind == .favouriteDrink }) else {
+            return XCTFail("favouriteDrink not produced")
+        }
+        XCTAssertEqual(id, "americano")
+        XCTAssertEqual(runnerUpID, "cappuccino")
+    }
+
+    // MARK: - Favourite city
+
+    func test_favouriteCity_caseInsensitiveCounting() {
+        // "Moscow" and "moscow" should fold into one city.
+        let records = [
+            record(date: date(daysAgo: 5), place: place(city: "Moscow")),
+            record(date: date(daysAgo: 4), place: place(city: "moscow")),
+            record(date: date(daysAgo: 3), place: place(city: "MOSCOW")),
+            record(date: date(daysAgo: 2), place: place(city: "London")),
+            record(date: date(daysAgo: 1), place: place(city: "London"))
+        ]
+        let result = evaluate(records)
+        guard case let .favouriteCity(cityName, _, count, total) =
+                result.first(where: { $0.kind == .favouriteCity }) else {
+            return XCTFail("favouriteCity not produced")
+        }
+        XCTAssertEqual(cityName, "Moscow")  // first-seen casing
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(total, 5)
+    }
+
+    func test_favouriteCity_underThreshold_skipped() {
+        let result = evaluate((0..<4).map {
+            record(date: date(daysAgo: $0), place: place(city: "London"))
+        })
+        XCTAssertFalse(result.contains(where: { $0.kind == .favouriteCity }))
+    }
+
+    func test_favouriteCity_nilCitiesSkipped() {
+        // 5 records but only 2 with cityName → city counts 2; the
+        // remaining 3 are skipped from the bucket, but minThreshold
+        // is by total records (still 5). Top city = Paris (2).
+        let records = [
+            record(date: date(daysAgo: 5), place: place(city: nil)),
+            record(date: date(daysAgo: 4), place: place(city: nil)),
+            record(date: date(daysAgo: 3), place: place(city: nil)),
+            record(date: date(daysAgo: 2), place: place(city: "Paris")),
+            record(date: date(daysAgo: 1), place: place(city: "Paris"))
+        ]
+        let result = evaluate(records)
+        guard case let .favouriteCity(cityName, _, count, _) =
+                result.first(where: { $0.kind == .favouriteCity }) else {
+            return XCTFail("favouriteCity not produced")
+        }
+        XCTAssertEqual(cityName, "Paris")
+        XCTAssertEqual(count, 2)
+    }
+
+    // MARK: - Favourite place type
+
+    func test_favouritePlaceType_picksTopByCount() {
+        let records: [Record] = [
+            record(date: date(daysAgo: 5), place: place(city: "London", placeType: "cafe")),
+            record(date: date(daysAgo: 4), place: place(city: "London", placeType: "cafe")),
+            record(date: date(daysAgo: 3), place: place(city: "London", placeType: "cafe")),
+            record(date: date(daysAgo: 2), place: place(city: "London", placeType: "home")),
+            record(date: date(daysAgo: 1), place: place(city: "London", placeType: "office"))
+        ]
+        let result = evaluate(records)
+        guard case let .favouritePlaceType(id, count, _) =
+                result.first(where: { $0.kind == .favouritePlaceType }) else {
+            return XCTFail("favouritePlaceType not produced")
+        }
+        XCTAssertEqual(id, "cafe")
+        XCTAssertEqual(count, 3)
+    }
+
+    // MARK: - Current streak
+
+    func test_currentStreak_endingToday_active() {
+        // Records on day 0, 1, 2 ago.
+        let records = (0..<3).map { record(date: date(daysAgo: $0)) }
+        let result = evaluate(records)
+        guard case let .currentStreak(active, longest) =
+                result.first(where: { $0.kind == .currentStreak }) else {
+            return XCTFail("currentStreak not produced")
+        }
+        XCTAssertEqual(active, 3)
+        XCTAssertEqual(longest, 3)
+    }
+
+    func test_currentStreak_endingYesterday_stillActive() {
+        // Records 1, 2, 3 days ago — last is yesterday, still in window.
+        let records = (1...3).map { record(date: date(daysAgo: $0)) }
+        let result = evaluate(records)
+        guard case let .currentStreak(active, _) =
+                result.first(where: { $0.kind == .currentStreak }) else {
+            return XCTFail("currentStreak not produced")
+        }
+        XCTAssertEqual(active, 3)
+    }
+
+    func test_currentStreak_lastLogTwoDaysAgo_inactive() {
+        let records = (2...4).map { record(date: date(daysAgo: $0)) }
+        let result = evaluate(records)
+        XCTAssertFalse(result.contains(where: { $0.kind == .currentStreak }))
+    }
+
+    func test_currentStreak_longestEverHigherThanActive() {
+        // A 5-day run a month ago + a 2-day active run now → longest 5.
+        var records: [Record] = []
+        for offset in 0..<5 {
+            records.append(record(date: date(daysAgo: 30 - offset)))
+        }
+        records.append(record(date: date(daysAgo: 0)))
+        records.append(record(date: date(daysAgo: 1)))
+        let result = evaluate(records)
+        guard case let .currentStreak(active, longest) =
+                result.first(where: { $0.kind == .currentStreak }) else {
+            return XCTFail("currentStreak not produced")
+        }
+        XCTAssertEqual(active, 2)
+        XCTAssertEqual(longest, 5)
+    }
+
+    // MARK: - Biggest spend
+
+    func test_biggestSpend_singleCurrency_picksMax() {
+        let records: [Record] = [
+            record(date: date(daysAgo: 3), price: Money(amount: 3, currencyCode: "USD")),
+            record(date: date(daysAgo: 2), price: Money(amount: 7, currencyCode: "USD")),
+            record(date: date(daysAgo: 1), price: Money(amount: 5, currencyCode: "USD"))
+        ]
+        let result = evaluate(records)
+        guard case let .biggestSpend(original, converted, _, _, _) =
+                result.first(where: { $0.kind == .biggestSpend }) else {
+            return XCTFail("biggestSpend not produced")
+        }
+        XCTAssertEqual(original.amount, Decimal(7))
+        XCTAssertEqual(converted.amount, Decimal(7))
+        XCTAssertEqual(converted.currencyCode, "USD")
+    }
+
+    func test_biggestSpend_crossCurrencyWithFX_normalizesAndPicks() {
+        // base USD. 5 USD vs 5 EUR vs 500 JPY:
+        //   USD 5 → $5 (identity)
+        //   EUR 5 → 5 * 1.10 = $5.50  (rate USD=1.10 EUR=1 implied)
+        //   JPY 500 → 500 * 1.10/165 = $3.33...
+        // → EUR 5 wins.
+        let records: [Record] = [
+            record(date: date(daysAgo: 3), price: Money(amount: 5, currencyCode: "USD"), place: place(city: "NYC", country: "US")),
+            record(date: date(daysAgo: 2), price: Money(amount: 5, currencyCode: "EUR"), place: place(city: "Berlin", country: "DE")),
+            record(date: date(daysAgo: 1), price: Money(amount: 500, currencyCode: "JPY"), place: place(city: "Tokyo", country: "JP"))
+        ]
+        let result = evaluate(records, fxSnapshot: snapshotEURBase())
+        guard case let .biggestSpend(original, converted, _, city, _) =
+                result.first(where: { $0.kind == .biggestSpend }) else {
+            return XCTFail("biggestSpend not produced")
+        }
+        XCTAssertEqual(original.amount, Decimal(5))
+        XCTAssertEqual(original.currencyCode, "EUR")
+        XCTAssertEqual(converted.amount, Decimal(string: "5.50"))
+        XCTAssertEqual(city, "Berlin")
+    }
+
+    func test_biggestSpend_foreignCurrencyNoFX_skipped() {
+        // base USD, no FX, all EUR/JPY records → no biggestSpend.
+        let records: [Record] = [
+            record(date: date(daysAgo: 3), price: Money(amount: 5, currencyCode: "EUR")),
+            record(date: date(daysAgo: 2), price: Money(amount: 5, currencyCode: "EUR")),
+            record(date: date(daysAgo: 1), price: Money(amount: 500, currencyCode: "JPY"))
+        ]
+        let result = evaluate(records, fxSnapshot: nil)
+        XCTAssertFalse(result.contains(where: { $0.kind == .biggestSpend }))
+    }
+
+    // MARK: - Best rated drink
+
+    func test_bestRatedDrink_underTotalThreshold_skipped() {
+        // Only 9 records — below the catalog min of 10.
+        let records = (0..<9).map {
+            record(drink: "cappuccino", date: date(daysAgo: $0), rating: 5)
+        }
+        let result = evaluate(records)
+        XCTAssertFalse(result.contains(where: { $0.kind == .bestRatedDrink }))
+    }
+
+    func test_bestRatedDrink_meetsAllThresholds_picksHighest() {
+        // 10 cappuccino @ 4 stars + 3 espresso @ 5 stars (all rated).
+        // Total = 13 records (≥10), espresso has 3 rated (≥3 per-drink
+        // threshold), avg 5.0 > cappuccino 4.0 → espresso wins.
+        var records: [Record] = []
+        for index in 0..<10 {
+            records.append(record(drink: "cappuccino", date: date(daysAgo: 30 - index), rating: 4))
+        }
+        for index in 0..<3 {
+            records.append(record(drink: "espresso", date: date(daysAgo: 20 - index), rating: 5))
+        }
+        let result = evaluate(records)
+        guard case let .bestRatedDrink(id, avg, count) =
+                result.first(where: { $0.kind == .bestRatedDrink }) else {
+            return XCTFail("bestRatedDrink not produced")
+        }
+        XCTAssertEqual(id, "espresso")
+        XCTAssertEqual(avg, 5.0, accuracy: 0.001)
+        XCTAssertEqual(count, 3)
+    }
+
+    func test_bestRatedDrink_drinkUnderPerDrinkThreshold_skipped() {
+        // 10 cappuccino @ 4 stars + 2 espresso @ 5 stars (under per-drink
+        // threshold 3). espresso must NOT win even though avg is higher.
+        var records: [Record] = []
+        for index in 0..<10 {
+            records.append(record(drink: "cappuccino", date: date(daysAgo: 30 - index), rating: 4))
+        }
+        for index in 0..<2 {
+            records.append(record(drink: "espresso", date: date(daysAgo: 20 - index), rating: 5))
+        }
+        let result = evaluate(records)
+        guard case let .bestRatedDrink(id, avg, _) =
+                result.first(where: { $0.kind == .bestRatedDrink }) else {
+            return XCTFail("bestRatedDrink not produced")
+        }
+        XCTAssertEqual(id, "cappuccino")
+        XCTAssertEqual(avg, 4.0, accuracy: 0.001)
+    }
+
+    // MARK: - Time of day pattern
+
+    func test_timeOfDay_morningDominant_produced() {
+        // 8 morning (hour 8) + 2 evening (hour 18). Total 10.
+        // morning share = 0.80 > 0.50 → produced.
+        var records: [Record] = []
+        for index in 0..<8 {
+            records.append(record(date: date(daysAgo: 30 - index, hour: 8)))
+        }
+        for index in 0..<2 {
+            records.append(record(date: date(daysAgo: 22 - index, hour: 18)))
+        }
+        let result = evaluate(records)
+        guard case let .timeOfDayPattern(bucket, share, count, total) =
+                result.first(where: { $0.kind == .timeOfDayPattern }) else {
+            return XCTFail("timeOfDayPattern not produced")
+        }
+        XCTAssertEqual(bucket, .morning)
+        XCTAssertEqual(share, 0.8, accuracy: 0.001)
+        XCTAssertEqual(count, 8)
+        XCTAssertEqual(total, 10)
+    }
+
+    func test_timeOfDay_balanced_skipped() {
+        // 4 morning + 4 afternoon + 4 evening → max share 0.333 < 0.5.
+        var records: [Record] = []
+        for index in 0..<4 {
+            records.append(record(date: date(daysAgo: 30 - index, hour: 8)))
+        }
+        for index in 0..<4 {
+            records.append(record(date: date(daysAgo: 26 - index, hour: 14)))
+        }
+        for index in 0..<4 {
+            records.append(record(date: date(daysAgo: 22 - index, hour: 19)))
+        }
+        let result = evaluate(records)
+        XCTAssertFalse(result.contains(where: { $0.kind == .timeOfDayPattern }))
+    }
+
+    func test_timeOfDay_exactly50_skipped() {
+        // 5 morning + 5 afternoon — share is exactly 0.50, not > 0.50.
+        var records: [Record] = []
+        for index in 0..<5 {
+            records.append(record(date: date(daysAgo: 30 - index, hour: 8)))
+        }
+        for index in 0..<5 {
+            records.append(record(date: date(daysAgo: 25 - index, hour: 14)))
+        }
+        let result = evaluate(records)
+        XCTAssertFalse(result.contains(where: { $0.kind == .timeOfDayPattern }))
+    }
+
+    // MARK: - Ordering
+
+    func test_evaluate_ordersByPriorityDesc() {
+        // Rich data — many insights produced. Walk the output and
+        // assert priorities are monotonically non-increasing.
+        var records: [Record] = []
+        // 15 cappuccino rated 5 → bestRated + favouriteDrink (count 15)
+        for index in 0..<15 {
+            records.append(record(
+                drink: "cappuccino",
+                date: date(daysAgo: 30 - index, hour: 9),
+                rating: 5,
+                place: place(city: "London", placeType: "cafe")
+            ))
+        }
+        // 3-day active streak → currentStreak
+        records.append(record(drink: "americano", date: date(daysAgo: 0, hour: 10)))
+        records.append(record(drink: "latte", date: date(daysAgo: 1, hour: 8)))
+        records.append(record(drink: "espresso", date: date(daysAgo: 2, hour: 11)))
+
+        let result = evaluate(records)
+        for index in 1..<result.count {
+            XCTAssertGreaterThanOrEqual(
+                result[index - 1].priority, result[index].priority,
+                "Insight at \(index - 1) (\(result[index - 1].kind)) should outrank " +
+                "insight at \(index) (\(result[index].kind))"
+            )
+        }
+        // currentStreak should be hero (priority 100, highest).
+        XCTAssertEqual(result.first?.kind, .currentStreak)
+    }
+
+    // MARK: - Catalog
+
+    func test_catalog_entriesCoverEveryKind() {
+        let catalogKinds = Set(HomeInsightCatalog.entries.map(\.kind))
+        let allKinds = Set(HomeInsightKind.allCases)
+        XCTAssertEqual(catalogKinds, allKinds)
+    }
+
+    func test_catalog_priorityFunctionCoversEveryKind() {
+        // priority(for:) returns a meaningful int for every kind —
+        // no kind silently maps to 0.
+        for kind in HomeInsightKind.allCases {
+            XCTAssertGreaterThan(
+                HomeInsightEvaluator.priority(for: kind),
+                0,
+                "Kind \(kind) has zero priority — likely missed in the switch"
+            )
+        }
+    }
+
+    func test_catalog_thresholdsMatchEvaluator() {
+        // Evaluator reads thresholds from the catalog — verify lookup
+        // works for every kind (no kind has nil entry that would
+        // collapse to Int.max).
+        for kind in HomeInsightKind.allCases {
+            XCTAssertLessThan(
+                HomeInsightEvaluator.threshold(for: kind),
+                Int.max,
+                "Kind \(kind) has no catalog entry — threshold lookup falls back to Int.max"
+            )
+        }
+    }
+
+    func test_catalog_lifetimeAlwaysProducedAtOneRecord() {
+        // Sanity: catalog says lifetime requires 1, evaluator must honour.
+        let result = evaluate([record(date: date(daysAgo: 1))])
+        XCTAssertTrue(result.contains(where: { $0.kind == .lifetime }))
+    }
+}
