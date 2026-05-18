@@ -23,12 +23,11 @@ public struct HomeView: View {
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
-    /// Threaded for `EditProfileSheet`. C69 wires the whole identity
-    /// row in `HomeIdentityHeaderV2` to open the sheet (avatar + name
-    /// + secondary lines are one tap target — Apple Music "now
-    /// playing" pattern). The C68 avatar-only debug entry is gone;
-    /// Phase 7 will add a Settings → Profile row using the same
-    /// sheet on the second surface.
+    /// Threaded for `EditProfileSheet`. C69 polish v1.2 wires the
+    /// whole identity row in `AccountHeader` to open the sheet
+    /// (avatar + name + secondary lines are one tap target — Apple
+    /// Music "now playing" pattern). Phase 7 will add a Settings →
+    /// Profile row using the same sheet on the second surface.
     let userProfileService: any UserProfileService
     let onSignOut: () -> Void
 
@@ -40,23 +39,23 @@ public struct HomeView: View {
     /// only ever present with a concrete value (no race between
     /// "presenting" Bool and "selected" optional).
     @State private var selectedAchievement: Achievement?
-    /// C69 collapse-on-scroll state. We measure the ScrollView's
-    /// vertical offset via a `PreferenceKey` (see `HomeScrollOffsetKey`
-    /// below) and convert it to a bistable `isCompactShown` flag via
-    /// hysteresis in `.onChange` (see `updateCompactState(for:)`).
-    /// Stored on the view, not the VM — it's a pure UI concern (scroll
-    /// state isn't business logic).
+    /// C69 polish v1.2 collapse-on-scroll state. We measure the
+    /// ScrollView's vertical offset via a `PreferenceKey` (see
+    /// `HomeScrollOffsetKey` below) and convert it to a bistable
+    /// `isCompact` flag via hysteresis in `.onChange` (see
+    /// `updateCompactState(for:)`). Stored on the view, not the VM —
+    /// it's a pure UI concern (scroll state isn't business logic).
     @State private var scrollOffset: CGFloat = 0
 
-    /// C69 polish v1.1: bistable nav-bar title state. `false` shows
-    /// "Home" in the principal slot, `true` shows the compact identity
-    /// bar. Updated with hysteresis so a finger resting near the swap
-    /// threshold doesn't ping-pong, and animated via SwiftUI's implicit
-    /// animation on `.opacity`. This replaces the earlier linear
-    /// `collapseProgress` (0…1) which produced a mid-state where both
-    /// "Home" and the compact bar were ~50 % visible at once — a tell
-    /// no Apple-shipped nav bar shows.
-    @State private var isCompactShown: Bool = false
+    /// C69 polish v1.2: bistable mode for the sticky `AccountHeader`.
+    /// `false` renders the full hero (avatar + name + country + member-
+    /// since + achievement strip + sign-out). `true` renders the compact
+    /// bar (small avatar + name + sign-out) with a hairline divider.
+    /// Hysteresis prevents ping-pong when a finger rests near the swap
+    /// threshold; the `withAnimation` block in `updateCompactState`
+    /// drives the morph through one `easeInOut(0.25)` curve so all
+    /// height / opacity / position changes arrive together.
+    @State private var isCompact: Bool = false
 
     public init(
         viewModel: HomeViewModel,
@@ -77,14 +76,14 @@ public struct HomeView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                // C69 collapse-on-scroll: invisible 0-height probe
-                // anchored at the top of the scroll content reports
-                // its `minY` via PreferenceKey on every layout pass.
-                // We translate that delta into 0…1 progress for the
-                // identity header. Using a background GeometryReader
-                // (rather than a top-of-VStack one) keeps the probe
-                // from contributing to layout — it occupies the
-                // ScrollView's coordinate space but no visible space.
+                // C69 polish v1.2: invisible 0-height probe anchored at
+                // the top of the scroll content reports its `minY` via
+                // PreferenceKey on every layout pass. We translate that
+                // delta into a bistable `isCompact` flag via hysteresis
+                // (`updateCompactState`). Background GeometryReader
+                // keeps the probe from contributing to layout — it
+                // occupies the ScrollView's coordinate space but no
+                // visible space.
                 GeometryReader { proxy in
                     Color.clear.preference(
                         key: HomeScrollOffsetKey.self,
@@ -94,15 +93,6 @@ public struct HomeView: View {
                 .frame(height: 0)
 
                 VStack(spacing: AppSpacing.xl) {
-                    HomeIdentityHeaderV2(
-                        profile: profile,
-                        achievements: viewModel.achievements,
-                        // C69: whole identity row opens EditProfileSheet
-                        // (replaces C68 avatar-only debug entry). Same
-                        // destination, expanded tap-target.
-                        onIdentityTap: { isPresentingEditProfile = true },
-                        onAchievementTap: { selectedAchievement = $0 }
-                    )
                     HomeStatsCard(
                         stats: viewModel.stats,
                         baseCurrencyCode: profile.baseCurrencyCode,
@@ -125,25 +115,25 @@ public struct HomeView: View {
                 updateCompactState(for: newValue)
             }
             .background(Color.app.background.ignoresSafeArea())
-            // C69 polish v1 (Apple Music Playlist trick): we drop the
-            // system `navigationTitle` and own the principal toolbar
-            // slot ourselves — see `toolbar` below — so we can swap
-            // between "Home" and the compact identity bar as the hero
-            // scrolls out of view. `.inline` display mode keeps the bar
-            // at its slim 44pt height; without a `navigationTitle` the
-            // bar is otherwise empty, which would feel like a regression
-            // versus other tabs (Charts/Calendar/GeoMap all show titles).
-            .navigationBarTitleDisplayMode(.inline)
-            // C69 polish v1.1: pin the nav bar to an always-visible
-            // material background so scroll content slides UNDER a
-            // proper blurred bar rather than through a transparent one.
-            // Default behaviour (scroll-edge transparent → material
-            // when content under) creates a brief window where the
-            // hero name shows through the bar AND the principal slot
-            // is animating — two visual states fighting for attention.
-            // Forcing `.visible` removes the see-through phase entirely.
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar { toolbar }
+            // C69 polish v1.2: own the entire top chrome. The system
+            // navigation bar is hidden completely; the hero IS the
+            // header, pinned via `safeAreaInset(.top)` so scroll content
+            // slides UNDER it. There is no second copy in the scroll
+            // content — overlap (the polish v1 / v1.1 bug) is impossible
+            // by construction. GeoMap already ships without a nav-bar
+            // title, so the inconsistency with Charts/Calendar is a
+            // recognised pattern rather than a regression.
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                AccountHeader(
+                    profile: profile,
+                    achievements: viewModel.achievements,
+                    isCompact: isCompact,
+                    onIdentityTap: { isPresentingEditProfile = true },
+                    onAchievementTap: { selectedAchievement = $0 },
+                    onSignOut: onSignOut
+                )
+            }
             .overlay(alignment: .bottom) {
                 addRecordCTA
             }
@@ -217,85 +207,45 @@ public struct HomeView: View {
     /// and `.coordinateSpace(...)` agree without threading a String.
     private static let scrollSpace = "home.scroll"
 
-    /// Scroll-offset thresholds for the bistable nav-bar title swap
-    /// (C69 polish v1.1).
+    /// Scroll-offset thresholds for the bistable `AccountHeader`
+    /// mode swap (C69 polish v1.2).
     ///
     /// `scrollOffset` is **negative** when the user scrolls up
-    /// (content slides up under the nav bar).
+    /// (content slides up under the sticky header).
     ///
-    /// - `showCompactBelow` (-50): once the user has scrolled past
-    ///   this point, the hero name is comfortably under the (now
-    ///   opaque) nav bar — safe to bring the compact bar in.
-    /// - `hideCompactAbove` (-25): on the way back, the compact bar
-    ///   stays put until the user is well clear of the swap point,
-    ///   so a finger that lingers near the boundary doesn't make
-    ///   the bar flicker between states.
-    ///
-    /// The 25-pt hysteresis band is the Apple Music Album / Apple
-    /// Settings → Apple ID pattern — large enough to feel decisive,
-    /// small enough not to feel laggy.
-    private static let showCompactBelow: CGFloat = -50
-    private static let hideCompactAbove: CGFloat = -25
+    /// - `showCompactBelow` (-90): once the user has scrolled past
+    ///   this point, the achievement strip has cleared the visible
+    ///   area — safe to collapse the header into compact mode.
+    ///   Picked larger than polish v1.1 (-50) because the full
+    ///   header is now taller (strip lives inside the header, not
+    ///   above it in scroll content) and we want collapse to fire
+    ///   after the user has visibly committed to scrolling.
+    /// - `hideCompactAbove` (-60): on the way back, the header
+    ///   stays compact until the user is well clear of the swap
+    ///   point — 30pt hysteresis band, large enough to feel
+    ///   decisive, small enough not to feel laggy. (Polish v1.1
+    ///   used 25pt; widened here to match the bigger geometry.)
+    private static let showCompactBelow: CGFloat = -90
+    private static let hideCompactAbove: CGFloat = -60
 
     /// Bistable update with hysteresis. Called from the scroll-
-    /// offset `.onChange` handler. The animation curve matches the
-    /// material-blur fade Apple uses on the same surfaces, so the
-    /// swap feels native rather than custom.
+    /// offset `.onChange` handler. The animation curve matches
+    /// the `AccountHeader.body` morph curve so the parent-driven
+    /// flag and the header's own internal animation arrive in
+    /// lockstep.
     private func updateCompactState(for offset: CGFloat) {
-        if isCompactShown {
+        if isCompact {
             if offset > Self.hideCompactAbove {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    isCompactShown = false
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    isCompact = false
                 }
             }
         } else {
             if offset < Self.showCompactBelow {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    isCompactShown = true
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    isCompact = true
                 }
             }
-        }
-    }
-
-    // MARK: - Toolbar
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        // C69 polish v1.1: principal slot is a bistable swap (not a
-        // linear crossfade) between "Home" and the compact identity
-        // bar. The `withAnimation` block in `updateCompactState` drives
-        // both opacities through one `.easeInOut(0.2)` curve so the
-        // two views never sit half-visible at the same time — the old
-        // linear `collapseProgress` produced a mid-state where both
-        // texts overlapped, which read as a layout bug. `allowsHitTesting`
-        // gates taps so the invisible view doesn't eat the visible
-        // one's hit area during animation.
-        ToolbarItem(placement: .principal) {
-            ZStack {
-                Text("home.title")
-                    .font(.headline)
-                    .foregroundStyle(Color.app.textPrimary)
-                    .opacity(isCompactShown ? 0 : 1)
-                    .allowsHitTesting(!isCompactShown)
-                HomeIdentityCompactBar(
-                    profile: profile,
-                    onTap: { isPresentingEditProfile = true }
-                )
-                .opacity(isCompactShown ? 1 : 0)
-                .allowsHitTesting(isCompactShown)
-            }
-            // VoiceOver reads whichever child is visible — `accessibility
-            // Hidden(true)` would suppress both, so we don't override
-            // here. The compact bar already has its own label/hint;
-            // "Home" Text has implicit "Home" announcement.
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(action: onSignOut) {
-                Image(app: .signOut)
-                    .foregroundStyle(Color.app.textSecondary)
-            }
-            .accessibilityLabel("home.action.signOut")
-            .accessibilityIdentifier("home.signOut")
         }
     }
 
@@ -385,8 +335,8 @@ public struct HomeView: View {
 /// Reports the scroll-content's top `minY` in the named
 /// `HomeView.scrollSpace`. Convention: positive when the user pulls
 /// down (rubber-band), 0 at rest, negative as the user scrolls up.
-/// Used by `HomeView.collapseProgress` to interpolate the v2
-/// identity header from 180pt → 56pt.
+/// Consumed by `HomeView.updateCompactState(for:)` which drives the
+/// bistable `isCompact` flag on `AccountHeader` (C69 polish v1.2).
 ///
 /// Uses `min` as the reducer (rather than the default `value =
 /// nextValue()`) so multiple GeometryReader emissions per frame

@@ -36,11 +36,11 @@ import SwiftUI
 /// Scroll behaviour
 /// ----------------
 ///
-/// C69 polish v1: the strip used to fade out as the identity hero
-/// collapsed on scroll. That collapse mechanism was retired in
-/// favour of an Apple Music Playlist-style nav-bar title swap
-/// (see `HomeIdentityCompactBar`), so the strip now stays at full
-/// opacity and scrolls with the hero as ordinary content.
+/// C69 polish v1.2: the strip lives inside `AccountHeader` and is
+/// rendered only when `isCompact == false`. The header itself owns
+/// the morph between full and compact via `safeAreaInset(.top)` —
+/// the strip simply fades in/out via SwiftUI `.transition` when the
+/// parent flag flips. No per-strip scroll logic.
 struct AchievementStripView: View {
 
     /// Sorted by `AchievementEvaluator` (tier desc → unlockedAt
