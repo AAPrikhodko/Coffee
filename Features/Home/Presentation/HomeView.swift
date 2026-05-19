@@ -105,16 +105,19 @@ public struct HomeView: View {
                 }
                 .frame(height: 0)
 
-                // C72 polish v1 (Доп 12 D): insight zone lives in a
-                // `backgroundSecondary` "section" with a rounded top
-                // edge. The `AccountHeader` above keeps the base
-                // background, so the two zones read as separate
-                // surfaces (Wallet "card-on-list" idiom) — gives the
-                // header weight without a divider line, and grounds
-                // the data section visually. Horizontal padding moves
-                // inside the section so the rounded background spans
-                // edge-to-edge.
-                insightSection
+                // C72 polish v1.1: insight zone sits flush in the
+                // scroll content. The whole scroll surface is filled
+                // with `backgroundSecondary` (see `.background(...)`
+                // below) so the rubber-band overscroll never reveals
+                // a "missing" strip between the section and the
+                // sticky CTA. Separation from `AccountHeader` comes
+                // from the colour change at the safe-area boundary
+                // plus an always-on hairline inside the header
+                // itself (Apple Settings "section divider" pattern).
+                insightZone
+                    .padding(.horizontal, AppSpacing.lg)
+                    .padding(.top, AppSpacing.xl)
+                    .padding(.bottom, AppSpacing.xl)
             }
             // C71: pull-to-refresh re-fetches the FX snapshot and
             // recomputes all stats / achievements / insights
@@ -131,7 +134,16 @@ public struct HomeView: View {
                 scrollOffset = newValue
                 updateCompactState(for: newValue)
             }
-            .background(Color.app.background.ignoresSafeArea())
+            // C72 polish v1.1: secondary fills the whole scroll
+            // surface (including the sticky CTA's `safeAreaInset`
+            // band) so rubber-band overscroll, ScrollView's empty
+            // bottom area, and the CTA strip all read as one
+            // continuous "content zone" against the `AccountHeader`
+            // band above. `AccountHeader` keeps its own opaque
+            // `Color.app.background` fill, so the two zones stay
+            // visually distinct without needing a card-shaped
+            // container around the insight section.
+            .background(Color.app.backgroundSecondary.ignoresSafeArea())
             // C69 polish v1.2: own the entire top chrome. The system
             // navigation bar is hidden completely; the hero IS the
             // header, pinned via `safeAreaInset(.top)` so scroll content
@@ -342,41 +354,13 @@ public struct HomeView: View {
         }
     }
 
-    /// `backgroundSecondary` "section" containing the insight zone.
-    /// Rounded top corners + edge-to-edge fill produces the Wallet-
-    /// style card boundary against the `AccountHeader` above (C72
-    /// polish v1 — Доп 12 D).
-    ///
-    /// Why `UnevenRoundedRectangle` (and not `.background(...)` on a
-    /// padded view): we want the fill to span the full screen width
-    /// regardless of the inner content's horizontal padding. Inset
-    /// the content inside the section, not the section itself, so the
-    /// background bleeds to the device edges.
-    private var insightSection: some View {
-        VStack(spacing: AppSpacing.xl) {
-            insightZone
-        }
-        .padding(.horizontal, AppSpacing.lg)
-        .padding(.top, AppSpacing.xl)
-        .padding(.bottom, AppSpacing.xl)
-        .frame(maxWidth: .infinity)
-        .background(
-            UnevenRoundedRectangle(
-                topLeadingRadius: 24,
-                bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0,
-                topTrailingRadius: 24,
-                style: .continuous
-            )
-            .fill(Color.app.backgroundSecondary)
-        )
-    }
-
     /// Add Coffee CTA. Lives inside `safeAreaInset(.bottom)` (set up
     /// at the view-level above) so the scroll content auto-resizes
     /// to leave room and physically ends at the top of the button.
-    /// The opaque background fill keeps scrolling content from
-    /// bleeding through the safe-area band when the scroll bounces.
+    /// Background matches the scroll surface (`backgroundSecondary`)
+    /// so the safe-area band reads as part of the same continuous
+    /// "content zone" — no visible seam between the scroll content
+    /// and the CTA strip.
     private var addRecordCTA: some View {
         AppButton.primary("home.action.addCoffee", size: .large, leadingIcon: .add) {
             presentAddRecord()
@@ -384,7 +368,7 @@ public struct HomeView: View {
         .padding(.horizontal, AppSpacing.lg)
         .padding(.bottom, AppSpacing.sm)
         .padding(.top, AppSpacing.sm)
-        .background(Color.app.background)
+        .background(Color.app.backgroundSecondary)
         .accessibilityIdentifier("home.addCoffee")
     }
 

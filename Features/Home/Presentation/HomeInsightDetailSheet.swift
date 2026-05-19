@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Detail sheet for a single Home v2 insight (C70 baseline; R1 layout
-/// + multi-detent + anchored Close introduced in C72 polish v1).
+/// + anchored Close introduced in C72 polish v1; multi-detent rule
+/// rolled back to single `.medium` in C72 polish v1.1).
 ///
 /// Layout (R1 — Apple Health "metric header"):
 ///
@@ -49,36 +50,28 @@ import SwiftUI
 /// Detent strategy
 /// ---------------
 ///
-/// - **Text-only insights** (5 of 9 — biggestSpend, favouriteCity,
-///   favouritePlaceType, bestRatedDrink, latestSip): single-detent
-///   `.medium`. Glance, read, dismiss. Apple Wallet idiom.
-/// - **Chart-equipped insights** (4 of 9 — favouriteDrink donut,
-///   currentStreak heatmap, timeOfDayPattern histogram, lifetime
-///   sparkline): `[.medium, .large]` with `.large` as the **default
-///   selection** so the chart is fully visible on present. Users who
-///   want the partial view can drag down to `.medium` and the chart
-///   simply scrolls. Matches Apple Health "metric detail" navigation.
+/// Single-detent `.medium` for every insight (C72 polish v1.1).
 ///
-/// The default selection is enforced via `@State + selection:
-/// binding`. Without an explicit binding `presentationDetents(_:)`
-/// defaults to the smallest detent in the set — which was the
-/// regression "favouriteDrink opens in .medium even with chart" the
-/// user reported after C72 ship.
+/// The earlier polish-v1 rule offered `[.medium, .large]` for chart-
+/// equipped sheets with `.large` as the default, on the theory that
+/// charts deserve "room to breathe". Manual smoke proved otherwise —
+/// `.large` left ~50% of the sheet empty on every chart insight
+/// because the R1 header is compact enough that even chart + bullets
+/// only consume ~400pt. The empty space read as "unfinished content",
+/// not "generous padding".
+///
+/// Reverting to single `.medium` everywhere: ScrollView inside the
+/// sheet absorbs any rare overflow (Dynamic Type at xxLarge with the
+/// longest insight description), Close stays anchored via
+/// `safeAreaInset(.bottom)`, no more `@State + selection:` plumbing.
 public struct HomeInsightDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
     public let content: HomeInsightContentBuilder.DetailContent
 
-    /// Per-present detent selection. Initialised to `.large` when the
-    /// sheet carries a chart, `.medium` otherwise. Re-created on each
-    /// `.sheet(item:)` presentation because `init` runs fresh — the
-    /// previous selection doesn't bleed across sheet swaps.
-    @State private var detent: PresentationDetent
-
     public init(content: HomeInsightContentBuilder.DetailContent) {
         self.content = content
-        self._detent = State(initialValue: content.chart == nil ? .medium : .large)
     }
 
     public var body: some View {
@@ -108,7 +101,7 @@ public struct HomeInsightDetailSheet: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             closeButton
         }
-        .presentationDetents(detents, selection: $detent)
+        .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.app.background)
     }
@@ -207,13 +200,5 @@ public struct HomeInsightDetailSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Detent set for the current insight. Chart-equipped insights
-    /// open large by default (full chart visible) but stay drag-able
-    /// down to medium; text-only insights are medium-only so the
-    /// sheet doesn't suggest "swipe up for more" when there isn't.
-    private var detents: Set<PresentationDetent> {
-        content.chart == nil ? [.medium] : [.medium, .large]
     }
 }

@@ -77,12 +77,13 @@ import SwiftUI
 /// ------------------------
 ///
 /// Solid `Color.app.background` (no material blur — we already
-/// learned that material lets content show through). In compact
-/// mode a 0.5pt `borderSubtle` hairline appears at the bottom edge
-/// (Apple Settings → grouped-list section separator pattern) so the
-/// pinned header reads as "stuck chrome" rather than "floating
-/// content". In full mode the divider is absent — the header
-/// blends into the natural top of the scroll content.
+/// learned that material lets content show through). A 0.5pt
+/// `borderSubtle` hairline always sits at the bottom edge (Apple
+/// Settings → grouped-list section separator pattern) so the pinned
+/// header is unambiguously delimited from the scrollable content
+/// below — especially important now that the scroll surface uses
+/// `backgroundSecondary` and the colour change alone might be
+/// subtle in some appearance modes (C72 polish v1.1).
 struct AccountHeader: View {
 
     let profile: UserProfile
@@ -139,14 +140,15 @@ struct AccountHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.app.background)
         .overlay(alignment: .bottom) {
-            // 0.5pt hairline in compact mode only. Apple Settings
-            // section-separator pattern — visually anchors the
-            // sticky chrome above scrollable content.
-            if isCompact {
-                Rectangle()
-                    .fill(Color.app.borderSubtle)
-                    .frame(height: 0.5)
-            }
+            // Always-on 0.5pt hairline (Apple Settings → grouped-list
+            // section separator). Anchors the pinned chrome above the
+            // scrollable content in both full and compact modes —
+            // doubly important since C72 polish v1.1, where the scroll
+            // surface switched to `backgroundSecondary` and the colour
+            // change alone is sometimes subtle.
+            Rectangle()
+                .fill(Color.app.borderSubtle)
+                .frame(height: 0.5)
         }
         // Single curve for the whole morph. Both the frame /
         // padding changes AND the transitions for the conditionally

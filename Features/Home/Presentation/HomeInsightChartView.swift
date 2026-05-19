@@ -59,11 +59,15 @@ public enum HomeInsightChart: Equatable, Sendable {
         otherCount: Int
     )
 
-    /// 14-day activity heatmap for `currentStreak`. Each `Int` is
-    /// the number of cups logged that day; `cupsPerDay.count` is
-    /// expected to be `HomeInsightEvaluator.heatmapWindowDays`
-    /// (14) but the view degrades safely for shorter arrays.
-    /// Element order is oldest-first → newest-last.
+    /// Activity heatmap. Each `Int` is the number of cups logged
+    /// that day; element order is oldest-first → newest-last. The
+    /// view lays out cells in a 7-column grid (one column per
+    /// weekday-slot) so 14-day → 2 rows, 30-day → 4 full rows + a
+    /// partial 5th row of 2 cells. C72 polish v1.1: reused for both
+    /// `currentStreak` (14 days) AND short-history `lifetime`
+    /// (30 days) — the previous "daily sparkline" looked like an
+    /// empty chart at low cup-counts because the bars were ~6pt
+    /// wide on a 30-day span.
     case heatmap(cupsPerDay: [Int])
 
     /// 3-bar histogram for `timeOfDayPattern` — one bar per bucket
@@ -91,12 +95,6 @@ public enum HomeInsightChart: Equatable, Sendable {
         avgPerActiveMonth: Double
     )
 
-    /// 30-day daily-bar fallback for brand-new `lifetime` users
-    /// (< 90 days of history). Oldest first → newest last; expected
-    /// length is `HomeInsightEvaluator.sparklineWindowDays` (30).
-    /// Renders as squat bar marks so the chart reads as a chart even
-    /// with two or three populated days.
-    case sparklineDaily(cupsPerDay: [Int])
 }
 
 // MARK: - Dispatcher view
@@ -148,9 +146,6 @@ public struct HomeInsightChartView: View {
                     peakLabel: peakLabel,
                     avgPerActiveMonth: avg
                 )
-
-            case let .sparklineDaily(cupsPerDay):
-                HomeInsightSparklineDailyChart(cupsPerDay: cupsPerDay)
             }
         }
         .frame(maxWidth: .infinity)
@@ -271,31 +266,43 @@ private struct HomeInsightDonutChart: View {
 
 // MARK: - Heatmap
 
-/// 14-day cups-per-day grid (2 rows × 7 columns, oldest top-left).
-/// Each cell is a small rounded square coloured by intensity bucket:
-/// brand-primary at 0.15 (no record), 0.40 (1 cup), 0.65 (2 cups),
-/// 1.0 (3+ cups). The 4-step ramp mirrors GitHub's contribution
-/// graph — discrete enough to read at a glance, fine enough to spot
-/// the difference between a steady and a heavy day.
+/// Cups-per-day grid in 7 columns (one column per weekday-slot),
+/// oldest top-left → newest bottom-right. Cell intensity maps to
+/// cup-count via a 4-step brand-primary opacity ramp (0 / 1 / 2 /
+/// 3+ cups). The ramp mirrors GitHub's contribution graph —
+/// discrete enough to read at a glance, fine enough to spot the
+/// difference between a steady and a heavy day.
 ///
-/// Empty-day opacity bumped from 0.08 → 0.15 in C72 polish v1: the
-/// original was too faint to read as "this is a cell on a 0-cups
-/// day" on light backgrounds — the grid lost its grid-shape and
-/// read as a 7-wide row of active cells with floating gaps. 0.15
-/// keeps zero-days visible without competing with the 1-cup tier.
+/// Empty-day opacity at 0.15 (bumped from the original 0.08 in C72
+/// polish v1) keeps zero-days visible without competing with the
+/// 1-cup tier — the grid stays a grid even on a no-activity
+/// fortnight.
 ///
-/// Legend ("Less ▢ ▢ ▢ ▢ More") added in the same pass so the
-/// colour-to-intensity mapping is self-documenting — matches the
-/// GitHub contributions footer pattern users already recognise.
+/// C72 polish v1.1: legend ("Less ▢ ▢ ▢ ▢ More") removed.
+/// At 14-30 cells the colour ramp reads intuitively from context
+/// (darker = more), and the legend swatches used the same rounded-
+/// square shape as the grid — they visually merged with the data
+/// and looked like a "trailing row" of cells rather than a guide.
+/// GitHub's legend is justified on a 365-day grid where the ramp is
+/// harder to learn; at our scale it costs vertical space and
+/// readability with no payoff.
 ///
-/// Hand-rolled (`LazyVGrid`) rather than Swift Charts because Charts
-/// is line/bar/sector oriented; a calendar-shaped grid would fight
-/// the framework's plotting axes.
+/// C72 polish v1.1: also re-used for short-history `lifetime`
+/// (30 days, 7×4 + partial 5th row). The previous "daily sparkline"
+/// rendered ~6pt-wide BarMarks on a 30-day span, which read as an
+/// empty chart at low cup-counts. Heatmap cells stay legible at any
+/// cup-count and share the visual language users already learned
+/// for `currentStreak`.
+///
+/// Hand-rolled (`LazyVGrid`) rather than Swift Charts because
+/// Charts is line/bar/sector oriented; a calendar-shaped grid would
+/// fight the framework's plotting axes.
 private struct HomeInsightHeatmapChart: View {
     let cupsPerDay: [Int]
 
-    /// Pinned at 7 (one column per weekday) so a 14-element input
-    /// fills exactly two rows. Independent of the system calendar's
+    /// Pinned at 7 (one column per weekday-slot) so a 14-element
+    /// input fills exactly two rows and a 30-element input fills
+    /// 4 + a partial 5th row. Independent of the system calendar's
     /// `firstWeekday` — the cells aren't day-of-week aligned, they
     /// represent "N days ago" reading LTR top-to-bottom.
     private static let columns: Int = 7
@@ -303,10 +310,11 @@ private struct HomeInsightHeatmapChart: View {
     private static let cellSize: CGFloat = 16
     private static let cellSpacing: CGFloat = 6
 
-    /// Opacity ramp shared between the grid cells and the legend
-    /// swatches — single source of truth so they can never drift.
-    /// Index = intensity tier; ramp[0] is the 0-cup tier.
-    static let intensityRamp: [Double] = [0.15, 0.40, 0.65, 1.00]
+    /// Opacity ramp for the 4 intensity tiers. Index 0 = empty day,
+    /// indices 1-3 = 1 / 2 / 3+ cups. Kept as a typed constant so
+    /// any future tweak ripples through `intensity(for:)` from one
+    /// place.
+    private static let intensityRamp: [Double] = [0.15, 0.40, 0.65, 1.00]
 
     var body: some View {
         VStack(spacing: AppSpacing.sm) {
@@ -328,44 +336,19 @@ private struct HomeInsightHeatmapChart: View {
             }
             .frame(maxWidth: .infinity)
 
-            HStack(spacing: AppSpacing.sm) {
-                Text("home.insights.chart.lastNDays \(cupsPerDay.count)")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .monospacedDigit()
-                Spacer(minLength: AppSpacing.xs)
-                legend
-            }
+            Text("home.insights.chart.lastNDays \(cupsPerDay.count)")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(heatmapAccessibilityLabel)
     }
 
-    /// Inline "Less ▢ ▢ ▢ ▢ More" ramp. Four swatches mirror the
-    /// four intensity tiers (0 / 1 / 2 / 3+ cups), oriented low →
-    /// high, sandwiched between localised "Less" / "More" labels.
-    /// Sized slightly smaller than the grid cells (12 vs 16) so the
-    /// legend reads as supporting metadata, not a second row of data.
-    private var legend: some View {
-        HStack(spacing: 4) {
-            Text("home.insights.chart.heatmap.legend.less")
-                .font(.app.caption2)
-                .foregroundStyle(Color.app.textTertiary)
-            ForEach(Self.intensityRamp.indices, id: \.self) { tierIndex in
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Color.app.brandPrimary.opacity(Self.intensityRamp[tierIndex]))
-                    .frame(width: 10, height: 10)
-            }
-            Text("home.insights.chart.heatmap.legend.more")
-                .font(.app.caption2)
-                .foregroundStyle(Color.app.textTertiary)
-        }
-    }
-
     /// Maps a cup-count to a brand-primary opacity tier. Zero is
     /// kept non-zero so empty days don't disappear into the
-    /// background — the grid stays a grid even on a no-activity
-    /// fortnight.
+    /// background.
     private func intensity(for cups: Int) -> Double {
         switch cups {
         case ..<1: return Self.intensityRamp[0]
@@ -375,9 +358,9 @@ private struct HomeInsightHeatmapChart: View {
         }
     }
 
-    /// VO: "Activity over last 14 days: 7 days with coffee, 3 of
-    /// them with multiple cups." Summarises the heatmap as a sentence
-    /// rather than reading every cell.
+    /// VO: "Activity over last N days: K days with coffee, M of
+    /// them with multiple cups." Summarises the heatmap as a
+    /// sentence rather than reading every cell.
     private var heatmapAccessibilityLabel: String {
         let activeDays = cupsPerDay.filter { $0 > 0 }.count
         let multiCupDays = cupsPerDay.filter { $0 >= 2 }.count
@@ -603,68 +586,3 @@ private struct HomeInsightSparklineChart: View {
     }
 }
 
-// MARK: - Sparkline (daily fallback)
-
-/// 30-day daily-bar sparkline. Shown for brand-new `lifetime` users
-/// (< 90 days of history) where the monthly view would degenerate
-/// into one or two lonely bars. Squat bar marks make the chart read
-/// as a chart even with two or three populated days — line marks
-/// would just be a horizontal segment.
-///
-/// Caption: "First N days" (shorter than the monthly caption — the
-/// user already knows they're a new user, no need to apologise for
-/// the chart).
-private struct HomeInsightSparklineDailyChart: View {
-    let cupsPerDay: [Int]
-
-    private var bars: [Bar] {
-        cupsPerDay.enumerated().map { Bar(index: $0.offset, count: $0.element) }
-    }
-
-    private var activeDays: Int {
-        cupsPerDay.filter { $0 > 0 }.count
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Chart {
-                ForEach(bars) { bar in
-                    BarMark(
-                        x: .value("day", bar.index),
-                        y: .value("cups", bar.count),
-                        width: .ratio(0.55)
-                    )
-                    .cornerRadius(2)
-                    .foregroundStyle(Color.app.brandPrimary.opacity(bar.count > 0 ? 1.0 : 0.0))
-                }
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .chartPlotStyle { plot in
-                plot.background(Color.clear)
-            }
-            .frame(maxWidth: .infinity)
-
-            Text("home.insights.chart.sparkline.daily.caption \(cupsPerDay.count) \(activeDays)")
-                .font(.app.caption1)
-                .foregroundStyle(Color.app.textSecondary)
-                .monospacedDigit()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            String(
-                format: NSLocalizedString(
-                    "home.insights.chart.sparkline.daily.a11y %lld %lld %lld",
-                    comment: "VO label for daily sparkline: window days, active days, total cups"
-                ),
-                cupsPerDay.count, activeDays, cupsPerDay.reduce(0, +)
-            )
-        )
-    }
-
-    private struct Bar: Identifiable {
-        let index: Int
-        let count: Int
-        var id: Int { index }
-    }
-}

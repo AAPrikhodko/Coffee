@@ -543,14 +543,18 @@ public enum HomeInsightContentBuilder {
                 ))
             }
             // Map the domain-level sparkline window onto the chart-
-            // view's typed payload. Daily mode keeps a tight 30-day
-            // bar chart; monthly mode passes the pre-formatted peak
-            // month label ("May 2026") so the view stays locale-
-            // agnostic.
+            // view's typed payload. C72 polish v1.1: daily mode
+            // re-uses the same heatmap that powers `currentStreak`
+            // — the previous BarMark sparkline rendered as an empty
+            // chart for new users (6pt-wide bars on a 30-day span)
+            // and the calendar-grid pattern carries the same data
+            // legibly at any cup-count. Monthly mode keeps the
+            // sparkline + peak point and ships a pre-formatted month
+            // label so the chart-view stays locale-agnostic.
             let chart: HomeInsightChart = {
                 switch sparklineWindow {
                 case .daily(let cupsPerDay):
-                    return .sparklineDaily(cupsPerDay: cupsPerDay)
+                    return .heatmap(cupsPerDay: cupsPerDay)
                 case let .monthly(monthlyCounts, peakIndex, peakDate, avg):
                     return .sparklineMonthly(
                         monthlyCounts: monthlyCounts,
