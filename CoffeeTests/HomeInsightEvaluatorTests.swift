@@ -112,7 +112,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         let result = evaluate([
             record(date: date(daysAgo: 1), price: Money(amount: Decimal(string: "3.50")!, currencyCode: "USD"))
         ])
-        guard case let .lifetime(cups, total, unconverted) = result.first(where: { $0.kind == .lifetime }) else {
+        guard case let .lifetime(cups, total, unconverted, _) = result.first(where: { $0.kind == .lifetime }) else {
             return XCTFail("lifetime not produced")
         }
         XCTAssertEqual(cups, 1)
@@ -132,7 +132,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             ],
             fxSnapshot: snapshotEURBase()
         )
-        guard case let .lifetime(cups, total, unconverted) = result.first(where: { $0.kind == .lifetime }) else {
+        guard case let .lifetime(cups, total, unconverted, _) = result.first(where: { $0.kind == .lifetime }) else {
             return XCTFail("lifetime not produced")
         }
         XCTAssertEqual(cups, 2)
@@ -151,12 +151,54 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             ],
             fxSnapshot: nil
         )
-        guard case let .lifetime(cups, total, unconverted) = result.first(where: { $0.kind == .lifetime }) else {
+        guard case let .lifetime(cups, total, unconverted, _) = result.first(where: { $0.kind == .lifetime }) else {
             return XCTFail("lifetime not produced")
         }
         XCTAssertEqual(cups, 3)
         XCTAssertEqual(unconverted, 2)
         XCTAssertEqual(total.amount, Decimal(3))
+    }
+
+    // MARK: - Lifetime monthly viz payload (C72)
+
+    func test_lifetime_cupsByMonthLast12_hasTwelveElementsAndBucketsCurrentMonth() {
+        // 3 records this month + 1 record one month ago + 1 record
+        // five months ago. cupsByMonth should be [0, ..., 1, 0, 0, 0, 0, 1, 3]
+        // (length 12, oldest first → newest last).
+        var records: [Record] = [
+            record(date: date(daysAgo: 0)),
+            record(date: date(daysAgo: 1)),
+            record(date: date(daysAgo: 2))
+        ]
+        let oneMonthAgo = Self.calendar.date(byAdding: .month, value: -1, to: Self.now)!
+        records.append(record(date: oneMonthAgo))
+        let fiveMonthsAgo = Self.calendar.date(byAdding: .month, value: -5, to: Self.now)!
+        records.append(record(date: fiveMonthsAgo))
+
+        let result = evaluate(records)
+        guard case let .lifetime(_, _, _, cupsByMonth) =
+                result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("lifetime not produced")
+        }
+        XCTAssertEqual(cupsByMonth.count, 12)
+        XCTAssertEqual(cupsByMonth.last, 3, "current month (last element) carries 3 records")
+        XCTAssertEqual(cupsByMonth[cupsByMonth.count - 2], 1, "one month ago carries 1 record")
+        XCTAssertEqual(cupsByMonth[cupsByMonth.count - 6], 1, "five months ago carries 1 record")
+    }
+
+    func test_lifetime_cupsByMonthLast12_recordsOlderThanWindow_excluded() {
+        // 1 record this month + 1 record 14 months ago (outside the
+        // 12-month window) → only the current month is counted.
+        let result = evaluate([
+            record(date: date(daysAgo: 0)),
+            record(date: Self.calendar.date(byAdding: .month, value: -14, to: Self.now)!)
+        ])
+        guard case let .lifetime(_, _, _, cupsByMonth) =
+                result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("lifetime not produced")
+        }
+        XCTAssertEqual(cupsByMonth.count, 12)
+        XCTAssertEqual(cupsByMonth.reduce(0, +), 1, "only the current-month record falls in the window")
     }
 
     // MARK: - Favourite drink
@@ -280,7 +322,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         // Records on day 0, 1, 2 ago.
         let records = (0..<3).map { record(date: date(daysAgo: $0)) }
         let result = evaluate(records)
-        guard case let .currentStreak(active, longest) =
+        guard case let .currentStreak(active, longest, _) =
                 result.first(where: { $0.kind == .currentStreak }) else {
             return XCTFail("currentStreak not produced")
         }
@@ -292,7 +334,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         // Records 1, 2, 3 days ago — last is yesterday, still in window.
         let records = (1...3).map { record(date: date(daysAgo: $0)) }
         let result = evaluate(records)
-        guard case let .currentStreak(active, _) =
+        guard case let .currentStreak(active, _, _) =
                 result.first(where: { $0.kind == .currentStreak }) else {
             return XCTFail("currentStreak not produced")
         }
@@ -314,12 +356,44 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         records.append(record(date: date(daysAgo: 0)))
         records.append(record(date: date(daysAgo: 1)))
         let result = evaluate(records)
-        guard case let .currentStreak(active, longest) =
+        guard case let .currentStreak(active, longest, _) =
                 result.first(where: { $0.kind == .currentStreak }) else {
             return XCTFail("currentStreak not produced")
         }
         XCTAssertEqual(active, 2)
         XCTAssertEqual(longest, 5)
+    }
+
+    // MARK: - Current streak daily viz payload (C72)
+
+    func test_currentStreak_cupsByDayLast14_oldestToNewest_bucketsCorrectDays() {
+        // Active 3-day run ending today (days 0, 1, 2).
+        // Window is 14 days, output length must be 14.
+        // Last 3 elements should be [1, 1, 1] (oldest→newest), the
+        // earlier 11 elements should be 0.
+        let records = (0..<3).map { record(date: date(daysAgo: $0)) }
+        let result = evaluate(records)
+        guard case let .currentStreak(_, _, cupsByDay) =
+                result.first(where: { $0.kind == .currentStreak }) else {
+            return XCTFail("currentStreak not produced")
+        }
+        XCTAssertEqual(cupsByDay.count, 14)
+        XCTAssertEqual(cupsByDay.suffix(3), [1, 1, 1])
+        XCTAssertEqual(cupsByDay.prefix(11).reduce(0, +), 0, "older days zero")
+    }
+
+    func test_currentStreak_cupsByDayLast14_collapsesMultipleSameDayRecords() {
+        // 3 records today + 1 yesterday → today bucket = 3, yesterday = 1.
+        var records: [Record] = (0..<3).map { _ in record(date: date(daysAgo: 0, hour: 9)) }
+        records.append(record(date: date(daysAgo: 1, hour: 9)))
+        // Need active streak (≥ 2 days, last is today/yesterday) — already met.
+        let result = evaluate(records)
+        guard case let .currentStreak(_, _, cupsByDay) =
+                result.first(where: { $0.kind == .currentStreak }) else {
+            return XCTFail("currentStreak not produced")
+        }
+        XCTAssertEqual(cupsByDay.last, 3, "today bucket holds 3 cups")
+        XCTAssertEqual(cupsByDay[cupsByDay.count - 2], 1, "yesterday bucket holds 1 cup")
     }
 
     // MARK: - Biggest spend
@@ -437,14 +511,31 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(date: date(daysAgo: 22 - index, hour: 18)))
         }
         let result = evaluate(records)
-        guard case let .timeOfDayPattern(bucket, share, count, total) =
+        guard case let .timeOfDayPattern(bucket, share, bucketCounts, total) =
                 result.first(where: { $0.kind == .timeOfDayPattern }) else {
             return XCTFail("timeOfDayPattern not produced")
         }
         XCTAssertEqual(bucket, .morning)
         XCTAssertEqual(share, 0.8, accuracy: 0.001)
-        XCTAssertEqual(count, 8)
+        XCTAssertEqual(bucketCounts[.morning], 8)
         XCTAssertEqual(total, 10)
+    }
+
+    func test_timeOfDay_bucketCountsAlwaysCarryAllThreeBuckets() {
+        // Even when a bucket has zero records, the dictionary must
+        // carry the key (so the C72 histogram view can iterate
+        // TimeOfDayBucket.allCases without nil-handling per bar).
+        // 11 morning records, 0 afternoon, 0 evening.
+        let records = (0..<11).map { record(date: date(daysAgo: 30 - $0, hour: 8)) }
+        let result = evaluate(records)
+        guard case let .timeOfDayPattern(_, _, bucketCounts, _) =
+                result.first(where: { $0.kind == .timeOfDayPattern }) else {
+            return XCTFail("timeOfDayPattern not produced")
+        }
+        XCTAssertEqual(bucketCounts[.morning], 11)
+        XCTAssertEqual(bucketCounts[.afternoon], 0, "zero-count bucket still present in payload")
+        XCTAssertEqual(bucketCounts[.evening], 0, "zero-count bucket still present in payload")
+        XCTAssertEqual(Set(bucketCounts.keys), Set(TimeOfDayBucket.allCases))
     }
 
     func test_timeOfDay_balanced_skipped() {
@@ -517,14 +608,24 @@ final class HomeInsightEvaluatorTests: XCTestCase {
     }
 
     func test_catalog_priorityFunctionCoversEveryKind() {
-        // priority(for:) returns a meaningful int for every kind —
-        // no kind silently maps to 0.
+        // priority(for:) returns a deterministic non-negative int for
+        // every kind. `.latestSip` is the documented exception at 0
+        // (intentional — it renders in its own footer slot and a 0
+        // weight guarantees it sorts to the bottom of the deck if
+        // ever piped through generic priority-based rendering).
         for kind in HomeInsightKind.allCases {
-            XCTAssertGreaterThan(
-                HomeInsightEvaluator.priority(for: kind),
-                0,
-                "Kind \(kind) has zero priority — likely missed in the switch"
-            )
+            let priority = HomeInsightEvaluator.priority(for: kind)
+            if kind == .latestSip {
+                XCTAssertEqual(
+                    priority, 0,
+                    "latestSip must stay at priority 0 (footer-only slot)"
+                )
+            } else {
+                XCTAssertGreaterThan(
+                    priority, 0,
+                    "Kind \(kind) has zero priority — likely missed in the switch"
+                )
+            }
         }
     }
 

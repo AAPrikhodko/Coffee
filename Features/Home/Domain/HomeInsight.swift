@@ -100,7 +100,13 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
     case lifetime(
         totalCups: Int,
         totalSpent: Money,
-        unconvertedCount: Int
+        unconvertedCount: Int,
+        /// Cup counts per month for the last 12 calendar months,
+        /// oldest first → newest last. Always exactly 12 elements
+        /// (months before the user's first record are 0). Pre-computed
+        /// here so the detail-sheet sparkline (C72) reads a typed
+        /// array instead of forcing the view to re-bucket records.
+        cupsByMonthLast12: [Int]
     )
 
     case favouriteDrink(
@@ -126,7 +132,14 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
 
     case currentStreak(
         activeDays: Int,
-        longestEverDays: Int
+        longestEverDays: Int,
+        /// Cup counts per day for the last 14 calendar days
+        /// (today − 13 ... today), oldest first → newest last.
+        /// Always exactly 14 elements (0 for days with no records).
+        /// Drives the heatmap visualisation in the detail sheet
+        /// (C72) — pre-computed so the view doesn't repeat the
+        /// `calendar.startOfDay(for:)` bucketing the rule already did.
+        cupsByDayLast14: [Int]
     )
 
     case biggestSpend(
@@ -146,7 +159,13 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
     case timeOfDayPattern(
         bucket: TimeOfDayBucket,
         share: Double,
-        bucketCount: Int,
+        /// Full distribution across the three buckets. Always
+        /// contains all three keys (morning / afternoon / evening) —
+        /// buckets with zero records still have an entry, so the
+        /// histogram view can iterate `TimeOfDayBucket.allCases`
+        /// without nil-handling per bar. The dominant bucket's
+        /// share-count equals `bucketCounts[bucket]`.
+        bucketCounts: [TimeOfDayBucket: Int],
         totalCount: Int
     )
 

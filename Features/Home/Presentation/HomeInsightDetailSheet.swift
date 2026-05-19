@@ -32,15 +32,22 @@ import SwiftUI
 /// per-kind UI logic, just data. Adding a 9th insight in a future
 /// phase needs zero edits here.
 ///
-/// Why `.medium` instead of `.large`
-/// ---------------------------------
+/// Detent strategy
+/// ---------------
 ///
-/// The detail sheet's role is **glance** — read the headline, see one
-/// or two narrative facts, dismiss. A full-screen sheet would imply
-/// "there's more here to explore" when there isn't (mini-charts are
-/// deferred to C72 per plan M3.a). `.medium` matches Apple Wallet's
-/// transaction details idiom — partial sheet, swipe-down to dismiss,
-/// background context still visible.
+/// Text-only insights (no chart) stay single-detent `.medium`:
+/// **glance** is the role — read the headline, see a narrative fact,
+/// dismiss. Apple Wallet's transaction-details idiom.
+///
+/// Chart-equipped insights (C72: favourite-drink donut, streak
+/// heatmap, time-of-day histogram, lifetime sparkline) ship as
+/// `[.medium, .large]` with `.large` as the default. The chart adds
+/// ~140pt of vertical content that doesn't fit comfortably inside
+/// `.medium` alongside icon + title + description + 2-3 bullets, and
+/// `.large` matches the Apple Health "metric detail" pattern (full-
+/// height sheet anchored by a chart, swipe-down to dismiss). Users
+/// who prefer the partial view can drag down to `.medium` and the
+/// chart simply scrolls.
 public struct HomeInsightDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
@@ -52,64 +59,79 @@ public struct HomeInsightDetailSheet: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            // Centred hero column. We push the icon + title group
-            // visually to the middle (HStack of Spacer / VStack /
-            // Spacer would also work; centring the VStack with
-            // .frame(maxWidth:) is simpler and respects Dynamic
-            // Type wrapping naturally).
-            VStack(spacing: AppSpacing.md) {
-                Image(systemName: content.symbolName)
-                    .font(.system(size: 48, weight: .semibold))
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: 64, height: 64)
-                    .background(
-                        Circle().fill(Color.app.brandPrimary.opacity(0.10))
-                    )
-                    .accessibilityHidden(true)
+        // Scrolling wrapper so the .medium detent can still reach
+        // every row when the chart-equipped sheet is dragged down
+        // from .large. Without it the chart + bullets would just
+        // get clipped at the .medium height.
+        ScrollView {
+            VStack(spacing: 0) {
+                VStack(spacing: AppSpacing.md) {
+                    Image(systemName: content.symbolName)
+                        .font(.system(size: 48, weight: .semibold))
+                        .foregroundStyle(Color.app.brandPrimary)
+                        .symbolRenderingMode(.hierarchical)
+                        .frame(width: 64, height: 64)
+                        .background(
+                            Circle().fill(Color.app.brandPrimary.opacity(0.10))
+                        )
+                        .accessibilityHidden(true)
 
-                Text(content.title)
-                    .font(.app.title2.weight(.semibold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .multilineTextAlignment(.center)
+                    Text(content.title)
+                        .font(.app.title2.weight(.semibold))
+                        .foregroundStyle(Color.app.textPrimary)
+                        .multilineTextAlignment(.center)
 
-                Text(content.description)
-                    .font(.app.body)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, AppSpacing.xl)
-            .padding(.horizontal, AppSpacing.lg)
+                    Text(content.description)
+                        .font(.app.body)
+                        .foregroundStyle(Color.app.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, AppSpacing.xl)
+                .padding(.horizontal, AppSpacing.lg)
 
-            if !content.stats.isEmpty {
-                VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                    ForEach(Array(content.stats.enumerated()), id: \.offset) { _, stat in
-                        statRow(stat)
+                if let chart = content.chart {
+                    HomeInsightChartView(chart: chart)
+                        .padding(.horizontal, AppSpacing.lg)
+                        .padding(.top, AppSpacing.lg)
+                }
+
+                if !content.stats.isEmpty {
+                    VStack(alignment: .leading, spacing: AppSpacing.sm) {
+                        ForEach(Array(content.stats.enumerated()), id: \.offset) { _, stat in
+                            statRow(stat)
+                        }
                     }
+                    .padding(.horizontal, AppSpacing.lg)
+                    .padding(.top, AppSpacing.lg)
+                }
+
+                AppButton.secondary(
+                    "home.insights.detail.close",
+                    size: .medium
+                ) {
+                    dismiss()
                 }
                 .padding(.horizontal, AppSpacing.lg)
-                .padding(.top, AppSpacing.lg)
+                .padding(.top, AppSpacing.xl)
+                .padding(.bottom, AppSpacing.lg)
             }
-
-            Spacer(minLength: AppSpacing.lg)
-
-            AppButton.secondary(
-                "home.insights.detail.close",
-                size: .medium
-            ) {
-                dismiss()
-            }
-            .padding(.horizontal, AppSpacing.lg)
-            .padding(.bottom, AppSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .scrollBounceBehavior(.basedOnSize)
         .background(Color.app.background)
-        .presentationDetents([.medium])
+        .presentationDetents(detents)
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.app.background)
+    }
+
+    /// Chart-equipped insights need the extra vertical room; text-
+    /// only insights keep the original single-detent feel so they
+    /// don't accidentally suggest "swipe up for more" when there
+    /// isn't more.
+    private var detents: Set<PresentationDetent> {
+        content.chart == nil ? [.medium] : [.medium, .large]
     }
 
     /// One narrative stat line. Brand-tinted dot leads the eye, text

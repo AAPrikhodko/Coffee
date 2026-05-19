@@ -75,20 +75,43 @@ public enum HomeInsightContentBuilder {
         public let subStat: Text?
     }
 
-    /// Detail sheet content (E2 .medium — used inside `HomeInsightDetailSheet`).
+    /// Detail sheet content (E2 .medium / .large — used inside
+    /// `HomeInsightDetailSheet`). The optional `chart` slot was
+    /// introduced in C72 for the four insights whose data benefits
+    /// from a glanceable visualisation (favourite-drink donut,
+    /// streak heatmap, time-of-day histogram, lifetime sparkline).
     ///
     /// ```
     /// [icon 56pt]
     /// <title>                    <- title2 rounded semibold
     /// <description>              <- body textSecondary, multi-line lead
+    /// [chart?]                   <- C72 mini-viz, ~120pt tall
     /// • <stat[0]>                <- subheadline, 1-2 lines, brand-tinted bullet
     /// • <stat[1]>?               <- optional second row
     /// ```
+    ///
+    /// Other insight kinds keep `chart == nil` and the sheet renders
+    /// exactly as before (single `.medium` detent, no viz slot).
     public struct DetailContent {
         public let symbolName: String
         public let title: LocalizedStringKey
         public let description: LocalizedStringKey
         public let stats: [Text]
+        public let chart: HomeInsightChart?
+
+        public init(
+            symbolName: String,
+            title: LocalizedStringKey,
+            description: LocalizedStringKey,
+            stats: [Text],
+            chart: HomeInsightChart? = nil
+        ) {
+            self.symbolName = symbolName
+            self.title = title
+            self.description = description
+            self.stats = stats
+            self.chart = chart
+        }
     }
 
     // MARK: - Public API
@@ -104,7 +127,7 @@ public enum HomeInsightContentBuilder {
 
         switch insight {
 
-        case .currentStreak(let activeDays, _):
+        case .currentStreak(let activeDays, _, _):
             // Single plural-aware line ("12 days in a row" / RU
             // "12 дней подряд") so the count and the unit stay
             // grammatically agreed. `primaryIsNumeric: true` still
@@ -181,7 +204,7 @@ public enum HomeInsightContentBuilder {
                 primaryIsNumeric: false
             )
 
-        case .lifetime(let totalCups, let totalSpent, _):
+        case .lifetime(let totalCups, let totalSpent, _, _):
             // Same plural-aware "%lld cups" shape as other tiles, with
             // the formatted spend on the second line. Two numbers tile-
             // wide is the most useful glance for lifetime — the total
@@ -224,7 +247,7 @@ public enum HomeInsightContentBuilder {
 
         switch insight {
 
-        case .currentStreak(let activeDays, let longestEverDays):
+        case .currentStreak(let activeDays, let longestEverDays, _):
             // Reuse the tile's plural-aware "%lld days in a row" key
             // for the headline — same wording in both surfaces is
             // intentional ("the fact" doesn't need rewriting just
@@ -293,8 +316,9 @@ public enum HomeInsightContentBuilder {
                 subStat: Text("home.insights.bestRatedDrink.hero.sub \(ratingString(average)) \(ratedCount)")
             )
 
-        case .timeOfDayPattern(let bucket, let share, let bucketCount, let totalCount):
+        case .timeOfDayPattern(let bucket, let share, let bucketCounts, let totalCount):
             let pct = sharePercent(share)
+            let bucketCount = bucketCounts[bucket] ?? 0
             return HeroContent(
                 symbolName: symbol,
                 title: title,
@@ -304,7 +328,7 @@ public enum HomeInsightContentBuilder {
                 )
             )
 
-        case .lifetime(let totalCups, let totalSpent, _):
+        case .lifetime(let totalCups, let totalSpent, _, _):
             return HeroContent(
                 symbolName: symbol,
                 title: title,
@@ -336,17 +360,18 @@ public enum HomeInsightContentBuilder {
 
         switch insight {
 
-        case .currentStreak(_, let longestEverDays):
+        case .currentStreak(_, let longestEverDays, let cupsByDay):
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
                 stats: [
                     Text("home.insights.currentStreak.detail.longest \(longestEverDays)")
-                ]
+                ],
+                chart: .heatmap(cupsPerDay: cupsByDay)
             )
 
-        case .favouriteDrink(_, let count, let totalCups, let runnerUpID, let runnerUpCount):
+        case .favouriteDrink(let drinkID, let count, let totalCups, let runnerUpID, let runnerUpCount):
             var stats: [Text] = []
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             stats.append(Text("home.insights.favouriteDrink.detail.share \(count) \(totalCups) \(pct)"))
@@ -357,11 +382,25 @@ public enum HomeInsightContentBuilder {
                     "home.insights.favouriteDrink.detail.runnerUp \(runnerName) \(lead)"
                 ))
             }
+            // Donut slices: top drink + runner-up + "Other" (everything
+            // else). Other-count is derived (totalCups − count − runnerUp)
+            // rather than carried on the payload because it's a trivial
+            // subtraction the view can do once.
+            let topLabel = drinkTypeName(drinkID) ?? unknownDrinkString
+            let runnerUpLabel = runnerUpID.flatMap { drinkTypeName($0) ?? unknownDrinkString }
+            let otherCount = max(totalCups - count - (runnerUpCount ?? 0), 0)
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats
+                stats: stats,
+                chart: .donut(
+                    topCount: count,
+                    topLabel: topLabel,
+                    runnerUpCount: runnerUpCount ?? 0,
+                    runnerUpLabel: runnerUpLabel,
+                    otherCount: otherCount
+                )
             )
 
         case .favouriteCity(_, _, let count, let totalCups):
@@ -420,17 +459,23 @@ public enum HomeInsightContentBuilder {
                 ]
             )
 
-        case .timeOfDayPattern(let bucket, _, let bucketCount, let totalCount):
+        case .timeOfDayPattern(let bucket, _, let bucketCounts, let totalCount):
+            let bucketCount = bucketCounts[bucket] ?? 0
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
                 stats: [
                     Text("home.insights.timeOfDayPattern.detail.\(bucket.rawValue) \(bucketCount) \(totalCount)")
-                ]
+                ],
+                chart: .histogram(
+                    morningCount: bucketCounts[.morning] ?? 0,
+                    afternoonCount: bucketCounts[.afternoon] ?? 0,
+                    eveningCount: bucketCounts[.evening] ?? 0
+                )
             )
 
-        case .lifetime(let totalCups, let totalSpent, let unconvertedCount):
+        case .lifetime(let totalCups, let totalSpent, let unconvertedCount, let cupsByMonth):
             var stats: [Text] = []
             stats.append(Text("home.insights.lifetime.detail.totalSpent \(totalSpent.formatted())"))
             stats.append(Text("home.insights.lifetime.detail.totalCups \(totalCups)"))
@@ -443,7 +488,8 @@ public enum HomeInsightContentBuilder {
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats
+                stats: stats,
+                chart: .sparkline(monthlyCounts: cupsByMonth)
             )
 
         case .latestSip(let record):

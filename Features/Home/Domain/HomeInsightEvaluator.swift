@@ -50,6 +50,20 @@ public enum HomeInsightEvaluator {
     /// daytime drinking.
     public static let eveningHourCutoff: Int = 17
 
+    /// Detail-sheet heatmap window length, in calendar days.
+    /// Pinned at 14 days — matches the "fortnight glance" sweet spot
+    /// from Apple Health (Activity → last 14 days summary). Keeping
+    /// it a typed constant means tests and the view share one source
+    /// of truth and any future tweak ripples through automatically.
+    public static let heatmapWindowDays: Int = 14
+
+    /// Detail-sheet sparkline window length, in calendar months.
+    /// 12 = a year of context, which is what Apple Health uses for
+    /// long-form trend lines. With fewer than 12 months of data the
+    /// leading entries are zero-padded so the chart width stays
+    /// constant (no jumpiness as records accumulate).
+    public static let sparklineWindowMonths: Int = 12
+
     // MARK: - Public API
 
     /// Returns every insight the data currently supports, sorted by
@@ -74,7 +88,9 @@ public enum HomeInsightEvaluator {
         if let achievement = lifetime(
             records: records,
             baseCurrency: profile.baseCurrencyCode,
-            fxSnapshot: fxSnapshot
+            fxSnapshot: fxSnapshot,
+            now: now,
+            calendar: calendar
         ) {
             insights.append(achievement)
         }
@@ -152,7 +168,9 @@ public enum HomeInsightEvaluator {
     static func lifetime(
         records: [Record],
         baseCurrency: String,
-        fxSnapshot: FXSnapshot?
+        fxSnapshot: FXSnapshot?,
+        now: Date,
+        calendar: Calendar
     ) -> HomeInsight? {
         let minThreshold = threshold(for: .lifetime)
         guard records.count >= minThreshold else { return nil }
@@ -170,7 +188,13 @@ public enum HomeInsightEvaluator {
         return .lifetime(
             totalCups: records.count,
             totalSpent: Money(amount: convertedSum, currencyCode: baseCurrency),
-            unconvertedCount: unconvertedCount
+            unconvertedCount: unconvertedCount,
+            cupsByMonthLast12: cupsByMonth(
+                records: records,
+                window: sparklineWindowMonths,
+                now: now,
+                calendar: calendar
+            )
         )
     }
 
@@ -318,7 +342,13 @@ public enum HomeInsightEvaluator {
 
         return .currentStreak(
             activeDays: activeRun,
-            longestEverDays: max(longest, activeRun)
+            longestEverDays: max(longest, activeRun),
+            cupsByDayLast14: cupsByDay(
+                records: records,
+                window: heatmapWindowDays,
+                now: now,
+                calendar: calendar
+            )
         )
     }
 
@@ -390,13 +420,27 @@ public enum HomeInsightEvaluator {
         let minThreshold = threshold(for: .timeOfDayPattern)
         guard records.count >= minThreshold else { return nil }
 
-        var bucketCounts: [TimeOfDayBucket: Int] = [:]
+        // Seed all three buckets at zero so the payload always carries
+        // the full distribution — the detail-sheet histogram (C72)
+        // iterates `TimeOfDayBucket.allCases` and trusts every key
+        // is present without nil-handling per bar.
+        var bucketCounts: [TimeOfDayBucket: Int] = Dictionary(
+            uniqueKeysWithValues: TimeOfDayBucket.allCases.map { ($0, 0) }
+        )
         for record in records {
             let bucket = TimeOfDayBucket.bucket(for: record.date, calendar: calendar)
             bucketCounts[bucket, default: 0] += 1
         }
         let total = records.count
-        let dominant = bucketCounts.max(by: { $0.value < $1.value })
+        // Tiebreak by bucket enum order (morning > afternoon > evening
+        // alphabetically) — matches the previous `.max(by:)` behaviour
+        // on dictionary iteration (which was non-deterministic but
+        // happened to pick the highest count regardless of order; here
+        // we make that intent explicit).
+        let dominant = bucketCounts.max { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value < rhs.value }
+            return lhs.key.rawValue > rhs.key.rawValue
+        }
         guard let dominant else { return nil }
         let share = Double(dominant.value) / Double(total)
         guard share > timeOfDayDominanceShare else { return nil }
@@ -404,7 +448,7 @@ public enum HomeInsightEvaluator {
         return .timeOfDayPattern(
             bucket: dominant.key,
             share: share,
-            bucketCount: dominant.value,
+            bucketCounts: bucketCounts,
             totalCount: total
         )
     }
@@ -425,6 +469,88 @@ public enum HomeInsightEvaluator {
         }
         guard let newest else { return nil }
         return .latestSip(record: newest)
+    }
+
+    // MARK: - Viz windowing helpers
+
+    /// Cups-per-day for the last `window` days (today − window+1 ...
+    /// today), oldest first → newest last. Always returns exactly
+    /// `window` elements, padding leading days with 0 if there are
+    /// no records (or any records older than the window are simply
+    /// ignored — they live on the long-form streak rule, not the
+    /// glanceable heatmap).
+    ///
+    /// Pure-core so the C72 heatmap view can render off a typed
+    /// array without re-bucketing records itself.
+    static func cupsByDay(
+        records: [Record],
+        window: Int,
+        now: Date,
+        calendar: Calendar
+    ) -> [Int] {
+        guard window > 0 else { return [] }
+        let today = calendar.startOfDay(for: now)
+        // Pre-compute the [window] day-start anchors (oldest → newest)
+        // so cell-lookup is O(1) per record via a dict keyed by day-start.
+        var counts: [Date: Int] = [:]
+        for record in records {
+            let day = calendar.startOfDay(for: record.date)
+            let delta = calendar.dateComponents([.day], from: day, to: today).day ?? Int.max
+            guard delta >= 0, delta < window else { continue }
+            counts[day, default: 0] += 1
+        }
+        var out: [Int] = []
+        out.reserveCapacity(window)
+        for offset in (0..<window).reversed() {
+            // offset 0 = today, window-1 = oldest. Iterate reversed
+            // so the output array reads oldest-first (view scans LTR).
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today)
+            else {
+                out.append(0)
+                continue
+            }
+            out.append(counts[day, default: 0])
+        }
+        return out
+    }
+
+    /// Cups-per-month for the last `window` calendar months (current
+    /// month − window+1 ... current month), oldest first → newest last.
+    /// Always returns exactly `window` elements; months before the
+    /// user's first record are zero-padded so the sparkline width
+    /// stays constant.
+    ///
+    /// "Month" is anchored to the calendar's month-start
+    /// (`dateInterval(of: .month, for:)`) so DST and time-zone shifts
+    /// don't slip records into the wrong bucket.
+    static func cupsByMonth(
+        records: [Record],
+        window: Int,
+        now: Date,
+        calendar: Calendar
+    ) -> [Int] {
+        guard window > 0 else { return [] }
+        guard let currentMonth = calendar.dateInterval(of: .month, for: now)?.start
+        else { return Array(repeating: 0, count: window) }
+
+        // Generate anchors oldest → newest.
+        var anchors: [Date] = []
+        anchors.reserveCapacity(window)
+        for offset in (0..<window).reversed() {
+            if let anchor = calendar.date(byAdding: .month, value: -offset, to: currentMonth) {
+                anchors.append(anchor)
+            }
+        }
+        guard anchors.count == window else { return Array(repeating: 0, count: window) }
+
+        // Bucket records by their month's start date.
+        var counts: [Date: Int] = [:]
+        for record in records {
+            guard let monthStart = calendar.dateInterval(of: .month, for: record.date)?.start
+            else { continue }
+            counts[monthStart, default: 0] += 1
+        }
+        return anchors.map { counts[$0, default: 0] }
     }
 
     // MARK: - Helpers
