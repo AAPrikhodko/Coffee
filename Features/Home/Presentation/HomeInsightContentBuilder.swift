@@ -75,35 +75,51 @@ public enum HomeInsightContentBuilder {
         public let subStat: Text?
     }
 
-    /// Detail sheet content (E2 .medium / .large — used inside
-    /// `HomeInsightDetailSheet`). The optional `chart` slot was
-    /// introduced in C72 for the four insights whose data benefits
-    /// from a glanceable visualisation (favourite-drink donut,
-    /// streak heatmap, time-of-day histogram, lifetime sparkline).
+    /// Detail sheet content (E2 — used inside `HomeInsightDetailSheet`).
+    /// C72 polish v1 reshaped the layout from centred-stack to R1
+    /// (Apple Health "metric header"): icon on the left, prominent
+    /// value top-right, title + description stacked under the value.
     ///
     /// ```
-    /// [icon 56pt]
-    /// <title>                    <- title2 rounded semibold
-    /// <description>              <- body textSecondary, multi-line lead
-    /// [chart?]                   <- C72 mini-viz, ~120pt tall
-    /// • <stat[0]>                <- subheadline, 1-2 lines, brand-tinted bullet
-    /// • <stat[1]>?               <- optional second row
+    /// ┌─────────────────────────────────────┐
+    /// │ [icon  56pt]   MOSCOW               │ ← heroValue: title bold rounded
+    /// │                Home base            │ ← title: subheadline secondary
+    /// │                Where you have most..│ ← description: footnote secondary
+    /// └─────────────────────────────────────┘
+    /// [chart?]                              ← optional 140pt viz
+    /// • <stat[0]>                           ← supporting bullets
+    /// • <stat[1]>?
+    /// [Close button via safeAreaInset.bottom — anchored, not in scroll]
     /// ```
     ///
-    /// Other insight kinds keep `chart == nil` and the sheet renders
-    /// exactly as before (single `.medium` detent, no viz slot).
+    /// Every insight carries a `heroValue` — the one piece of
+    /// information that the user came to this sheet to see (the
+    /// drink name, the city, the price, the bucket). Defaults are
+    /// kept for `chart` (nil) and `heroValueIsNumeric` (false) so
+    /// the struct stays back-compat with any future callers that
+    /// only want title + description + stats.
     public struct DetailContent {
         public let symbolName: String
         public let title: LocalizedStringKey
         public let description: LocalizedStringKey
         public let stats: [Text]
         public let chart: HomeInsightChart?
+        /// Big, prominent value shown top-right in the R1 header
+        /// (C72 polish v1). The "what" of the insight at a glance —
+        /// drink name, city, formatted price, bucket name, day count.
+        public let heroValue: Text
+        /// Numeric values get `.monospacedDigit()` + bold weight so
+        /// the digits don't dance on re-render and the number reads
+        /// as data. Names stay regular semibold (text-like).
+        public let heroValueIsNumeric: Bool
 
         public init(
             symbolName: String,
             title: LocalizedStringKey,
             description: LocalizedStringKey,
             stats: [Text],
+            heroValue: Text,
+            heroValueIsNumeric: Bool = false,
             chart: HomeInsightChart? = nil
         ) {
             self.symbolName = symbolName
@@ -111,6 +127,8 @@ public enum HomeInsightContentBuilder {
             self.description = description
             self.stats = stats
             self.chart = chart
+            self.heroValue = heroValue
+            self.heroValueIsNumeric = heroValueIsNumeric
         }
     }
 
@@ -209,7 +227,9 @@ public enum HomeInsightContentBuilder {
             // the formatted spend on the second line. Two numbers tile-
             // wide is the most useful glance for lifetime — the total
             // cup count for "how much have I been doing this" and the
-            // money for "what did it cost me".
+            // money for "what did it cost me". Sparkline window is
+            // unused at tile scope — it's only consumed in the detail
+            // sheet's chart slot.
             return TileContent(
                 symbolName: symbol,
                 title: title,
@@ -319,10 +339,25 @@ public enum HomeInsightContentBuilder {
         case .timeOfDayPattern(let bucket, let share, let bucketCounts, let totalCount):
             let pct = sharePercent(share)
             let bucketCount = bucketCounts[bucket] ?? 0
+            // L10n: same trap as `localizedNameKey` — interpolating
+            // `bucket.rawValue` into a `LocalizedStringKey` produces
+            // a `%@` placeholder lookup that misses every Catalog
+            // entry. Switch out the literal key per bucket so the
+            // resolver sees a compile-time-stable string.
+            let headlineKey: LocalizedStringKey = {
+                switch bucket {
+                case .morning:
+                    return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.hero.headline.morning")
+                case .afternoon:
+                    return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.hero.headline.afternoon")
+                case .evening:
+                    return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.hero.headline.evening")
+                }
+            }()
             return HeroContent(
                 symbolName: symbol,
                 title: title,
-                headline: Text("home.insights.timeOfDayPattern.hero.headline.\(bucket.rawValue)"),
+                headline: Text(headlineKey),
                 subStat: Text(
                     "home.insights.timeOfDayPattern.hero.sub \(bucketCount) \(totalCount) \(pct)"
                 )
@@ -360,7 +395,7 @@ public enum HomeInsightContentBuilder {
 
         switch insight {
 
-        case .currentStreak(_, let longestEverDays, let cupsByDay):
+        case .currentStreak(let activeDays, let longestEverDays, let cupsByDay):
             return DetailContent(
                 symbolName: symbol,
                 title: title,
@@ -368,6 +403,8 @@ public enum HomeInsightContentBuilder {
                 stats: [
                     Text("home.insights.currentStreak.detail.longest \(longestEverDays)")
                 ],
+                heroValue: Text("home.insights.heroValue.days \(activeDays)"),
+                heroValueIsNumeric: true,
                 chart: .heatmap(cupsPerDay: cupsByDay)
             )
 
@@ -394,6 +431,7 @@ public enum HomeInsightContentBuilder {
                 title: title,
                 description: description,
                 stats: stats,
+                heroValue: Text(verbatim: topLabel),
                 chart: .donut(
                     topCount: count,
                     topLabel: topLabel,
@@ -403,7 +441,7 @@ public enum HomeInsightContentBuilder {
                 )
             )
 
-        case .favouriteCity(_, _, let count, let totalCups):
+        case .favouriteCity(let cityName, _, let count, let totalCups):
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return DetailContent(
                 symbolName: symbol,
@@ -411,18 +449,21 @@ public enum HomeInsightContentBuilder {
                 description: description,
                 stats: [
                     Text("home.insights.favouriteCity.detail.share \(count) \(totalCups) \(pct)")
-                ]
+                ],
+                heroValue: Text(verbatim: cityName)
             )
 
-        case .favouritePlaceType(_, let count, let totalCups):
+        case .favouritePlaceType(let placeID, let count, let totalCups):
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
+            let placeName = placeTypeName(placeID) ?? unknownPlaceString
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
                 stats: [
                     Text("home.insights.favouritePlaceType.detail.share \(count) \(totalCups) \(pct)")
-                ]
+                ],
+                heroValue: Text(verbatim: placeName)
             )
 
         case .biggestSpend(let originalPrice, let convertedPrice, let drinkID, let cityName, let date):
@@ -446,28 +487,45 @@ public enum HomeInsightContentBuilder {
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats
+                stats: stats,
+                heroValue: Text(verbatim: convertedPrice.formatted()),
+                heroValueIsNumeric: true
             )
 
-        case .bestRatedDrink(_, let average, let ratedCount):
+        case .bestRatedDrink(let drinkID, let average, let ratedCount):
+            let drinkName = drinkTypeName(drinkID) ?? unknownDrinkString
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
                 stats: [
                     Text("home.insights.bestRatedDrink.detail.avg \(ratingString(average)) \(ratedCount)")
-                ]
+                ],
+                heroValue: Text(verbatim: drinkName)
             )
 
         case .timeOfDayPattern(let bucket, _, let bucketCounts, let totalCount):
             let bucketCount = bucketCounts[bucket] ?? 0
+            // Same L10n trap as the hero — switch per bucket so the
+            // key is a literal at compile time (otherwise the
+            // detail bullet renders `home.insights.timeOfDayPattern.
+            // detail.%@` raw key path).
+            let bulletText: Text = {
+                switch bucket {
+                case .morning:
+                    return Text("home.insights.timeOfDayPattern.detail.morning \(bucketCount) \(totalCount)")
+                case .afternoon:
+                    return Text("home.insights.timeOfDayPattern.detail.afternoon \(bucketCount) \(totalCount)")
+                case .evening:
+                    return Text("home.insights.timeOfDayPattern.detail.evening \(bucketCount) \(totalCount)")
+                }
+            }()
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: [
-                    Text("home.insights.timeOfDayPattern.detail.\(bucket.rawValue) \(bucketCount) \(totalCount)")
-                ],
+                stats: [bulletText],
+                heroValue: Text(bucket.localizedNameKey),
                 chart: .histogram(
                     morningCount: bucketCounts[.morning] ?? 0,
                     afternoonCount: bucketCounts[.afternoon] ?? 0,
@@ -475,7 +533,7 @@ public enum HomeInsightContentBuilder {
                 )
             )
 
-        case .lifetime(let totalCups, let totalSpent, let unconvertedCount, let cupsByMonth):
+        case .lifetime(let totalCups, let totalSpent, let unconvertedCount, let sparklineWindow):
             var stats: [Text] = []
             stats.append(Text("home.insights.lifetime.detail.totalSpent \(totalSpent.formatted())"))
             stats.append(Text("home.insights.lifetime.detail.totalCups \(totalCups)"))
@@ -484,12 +542,32 @@ public enum HomeInsightContentBuilder {
                     "home.insights.lifetime.detail.unconverted \(unconvertedCount)"
                 ))
             }
+            // Map the domain-level sparkline window onto the chart-
+            // view's typed payload. Daily mode keeps a tight 30-day
+            // bar chart; monthly mode passes the pre-formatted peak
+            // month label ("May 2026") so the view stays locale-
+            // agnostic.
+            let chart: HomeInsightChart = {
+                switch sparklineWindow {
+                case .daily(let cupsPerDay):
+                    return .sparklineDaily(cupsPerDay: cupsPerDay)
+                case let .monthly(monthlyCounts, peakIndex, peakDate, avg):
+                    return .sparklineMonthly(
+                        monthlyCounts: monthlyCounts,
+                        peakIndex: peakIndex,
+                        peakLabel: monthYearFormatter.string(from: peakDate),
+                        avgPerActiveMonth: avg
+                    )
+                }
+            }()
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
                 stats: stats,
-                chart: .sparkline(monthlyCounts: cupsByMonth)
+                heroValue: Text("home.insights.cups \(totalCups)"),
+                heroValueIsNumeric: true,
+                chart: chart
             )
 
         case .latestSip(let record):
@@ -518,7 +596,8 @@ public enum HomeInsightContentBuilder {
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats
+                stats: stats,
+                heroValue: Text(verbatim: drink)
             )
         }
     }
@@ -567,6 +646,21 @@ public enum HomeInsightContentBuilder {
         let f = DateFormatter()
         f.dateStyle = .long
         f.timeStyle = .none
+        return f
+    }()
+
+    /// "May 2026" — locale-aware month + year for the lifetime
+    /// sparkline peak label (C72 polish v1). Built via `dateFormat
+    /// (fromTemplate:options:locale:)` so RU users see "май 2026"
+    /// rather than "May 2026", and Asian locales reorder year-first
+    /// where appropriate.
+    static let monthYearFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = DateFormatter.dateFormat(
+            fromTemplate: "MMMMy",
+            options: 0,
+            locale: .current
+        )
         return f
     }()
 
@@ -619,12 +713,28 @@ public enum HomeInsightContentBuilder {
 // MARK: - TimeOfDayBucket display
 
 extension TimeOfDayBucket {
-    /// LocalizedStringKey for the bucket's display name. The
-    /// rawValue (`morning` / `afternoon` / `evening`) is suffixed
-    /// onto the namespace so the same triplet of keys serves all
-    /// scopes that need to name the bucket — tile primary, hero
-    /// fallback path, accessibility labels.
+    /// LocalizedStringKey for the bucket's display name.
+    ///
+    /// Why a `switch` (and not string interpolation)
+    /// ----------------------------------------------
+    ///
+    /// `LocalizedStringKey("...\(rawValue)")` — the C72 baseline — is
+    /// a SwiftUI footgun: interpolation makes `rawValue` a runtime
+    /// placeholder rather than a literal segment of the key, so the
+    /// resolver looks up `home.insights.timeOfDayPattern.bucket.%@`
+    /// (with the literal `%@`) and falls back to the raw key path on
+    /// the tile, hero, and detail surfaces (one of the regressions
+    /// surfaced after C72 ship-and-smoke). Spelling out each case
+    /// with `LocalizedStringKey(stringLiteral:)` keeps the key
+    /// literal at compile time — exactly what the Catalog expects.
     public var localizedNameKey: LocalizedStringKey {
-        LocalizedStringKey("home.insights.timeOfDayPattern.bucket.\(rawValue)")
+        switch self {
+        case .morning:
+            return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.bucket.morning")
+        case .afternoon:
+            return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.bucket.afternoon")
+        case .evening:
+            return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.bucket.evening")
+        }
     }
 }

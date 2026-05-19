@@ -77,11 +77,26 @@ public enum HomeInsightChart: Equatable, Sendable {
         eveningCount: Int
     )
 
-    /// 12-month cup-count sparkline for `lifetime`. Oldest first
-    /// → newest last. Expected length is
-    /// `HomeInsightEvaluator.sparklineWindowMonths` (12) but the
-    /// view handles short arrays (renders just what's there).
-    case sparkline(monthlyCounts: [Int])
+    /// 12-month cup-count sparkline for long-term `lifetime`
+    /// (≥ 90 days of history). Oldest first → newest last; expected
+    /// length is `HomeInsightEvaluator.sparklineWindowMonths` (12).
+    /// `peakIndex` marks the highest-count month (rendered as a
+    /// `PointMark`); `peakLabel` is the pre-formatted "May 2026"
+    /// string the caption shows; `avgPerActiveMonth` powers the
+    /// second caption line.
+    case sparklineMonthly(
+        monthlyCounts: [Int],
+        peakIndex: Int,
+        peakLabel: String,
+        avgPerActiveMonth: Double
+    )
+
+    /// 30-day daily-bar fallback for brand-new `lifetime` users
+    /// (< 90 days of history). Oldest first → newest last; expected
+    /// length is `HomeInsightEvaluator.sparklineWindowDays` (30).
+    /// Renders as squat bar marks so the chart reads as a chart even
+    /// with two or three populated days.
+    case sparklineDaily(cupsPerDay: [Int])
 }
 
 // MARK: - Dispatcher view
@@ -126,8 +141,16 @@ public struct HomeInsightChartView: View {
                     eveningCount: evening
                 )
 
-            case let .sparkline(monthlyCounts):
-                HomeInsightSparklineChart(monthlyCounts: monthlyCounts)
+            case let .sparklineMonthly(monthlyCounts, peakIndex, peakLabel, avg):
+                HomeInsightSparklineChart(
+                    monthlyCounts: monthlyCounts,
+                    peakIndex: peakIndex,
+                    peakLabel: peakLabel,
+                    avgPerActiveMonth: avg
+                )
+
+            case let .sparklineDaily(cupsPerDay):
+                HomeInsightSparklineDailyChart(cupsPerDay: cupsPerDay)
             }
         }
         .frame(maxWidth: .infinity)
@@ -250,10 +273,20 @@ private struct HomeInsightDonutChart: View {
 
 /// 14-day cups-per-day grid (2 rows × 7 columns, oldest top-left).
 /// Each cell is a small rounded square coloured by intensity bucket:
-/// brand-primary at 0.08 (no record), 0.35 (1 cup), 0.65 (2 cups),
+/// brand-primary at 0.15 (no record), 0.40 (1 cup), 0.65 (2 cups),
 /// 1.0 (3+ cups). The 4-step ramp mirrors GitHub's contribution
 /// graph — discrete enough to read at a glance, fine enough to spot
 /// the difference between a steady and a heavy day.
+///
+/// Empty-day opacity bumped from 0.08 → 0.15 in C72 polish v1: the
+/// original was too faint to read as "this is a cell on a 0-cups
+/// day" on light backgrounds — the grid lost its grid-shape and
+/// read as a 7-wide row of active cells with floating gaps. 0.15
+/// keeps zero-days visible without competing with the 1-cup tier.
+///
+/// Legend ("Less ▢ ▢ ▢ ▢ More") added in the same pass so the
+/// colour-to-intensity mapping is self-documenting — matches the
+/// GitHub contributions footer pattern users already recognise.
 ///
 /// Hand-rolled (`LazyVGrid`) rather than Swift Charts because Charts
 /// is line/bar/sector oriented; a calendar-shaped grid would fight
@@ -269,6 +302,11 @@ private struct HomeInsightHeatmapChart: View {
 
     private static let cellSize: CGFloat = 16
     private static let cellSpacing: CGFloat = 6
+
+    /// Opacity ramp shared between the grid cells and the legend
+    /// swatches — single source of truth so they can never drift.
+    /// Index = intensity tier; ramp[0] is the 0-cup tier.
+    static let intensityRamp: [Double] = [0.15, 0.40, 0.65, 1.00]
 
     var body: some View {
         VStack(spacing: AppSpacing.sm) {
@@ -290,13 +328,38 @@ private struct HomeInsightHeatmapChart: View {
             }
             .frame(maxWidth: .infinity)
 
-            Text("home.insights.chart.lastNDays \(cupsPerDay.count)")
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-                .monospacedDigit()
+            HStack(spacing: AppSpacing.sm) {
+                Text("home.insights.chart.lastNDays \(cupsPerDay.count)")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .monospacedDigit()
+                Spacer(minLength: AppSpacing.xs)
+                legend
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(heatmapAccessibilityLabel)
+    }
+
+    /// Inline "Less ▢ ▢ ▢ ▢ More" ramp. Four swatches mirror the
+    /// four intensity tiers (0 / 1 / 2 / 3+ cups), oriented low →
+    /// high, sandwiched between localised "Less" / "More" labels.
+    /// Sized slightly smaller than the grid cells (12 vs 16) so the
+    /// legend reads as supporting metadata, not a second row of data.
+    private var legend: some View {
+        HStack(spacing: 4) {
+            Text("home.insights.chart.heatmap.legend.less")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+            ForEach(Self.intensityRamp.indices, id: \.self) { tierIndex in
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.app.brandPrimary.opacity(Self.intensityRamp[tierIndex]))
+                    .frame(width: 10, height: 10)
+            }
+            Text("home.insights.chart.heatmap.legend.more")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+        }
     }
 
     /// Maps a cup-count to a brand-primary opacity tier. Zero is
@@ -305,10 +368,10 @@ private struct HomeInsightHeatmapChart: View {
     /// fortnight.
     private func intensity(for cups: Int) -> Double {
         switch cups {
-        case ..<1: return 0.08
-        case 1:    return 0.35
-        case 2:    return 0.65
-        default:   return 1.00
+        case ..<1: return Self.intensityRamp[0]
+        case 1:    return Self.intensityRamp[1]
+        case 2:    return Self.intensityRamp[2]
+        default:   return Self.intensityRamp[3]
         }
     }
 
@@ -411,20 +474,35 @@ private struct HomeInsightHistogramChart: View {
 
 // MARK: - Sparkline
 
-/// 12-month cup-count sparkline. Line + faint area fill (Apple Health
-/// trend-style), no axes, no grid — the shape is the signal. Caption
-/// "Last 12 months" sits under the chart so the user knows the window
-/// without needing per-month axis labels (which would crowd the
-/// 140pt-tall tile).
+/// 12-month cup-count sparkline (Apple Health long-term trend idiom).
+/// Line + faint area fill, no axes, no grid — the shape is the signal.
+/// One `PointMark` highlights the peak month so the user can pin the
+/// "biggest month so far" without counting tick marks.
+///
+/// Two caption rows replace the old single "Last 12 months" line:
+///
+/// 1. Peak — "Peak: 14 cups in May 2026" (numbers monospaced)
+/// 2. Avg  — "Average 7.2 cups / month (active months)"
+///
+/// Both come pre-formatted from the builder so the chart-view stays
+/// locale-agnostic and re-renders are allocation-free.
 private struct HomeInsightSparklineChart: View {
     let monthlyCounts: [Int]
+    let peakIndex: Int
+    let peakLabel: String
+    let avgPerActiveMonth: Double
 
     private var points: [Point] {
         monthlyCounts.enumerated().map { Point(index: $0.offset, count: $0.element) }
     }
 
+    private var peakCount: Int {
+        guard monthlyCounts.indices.contains(peakIndex) else { return 0 }
+        return monthlyCounts[peakIndex]
+    }
+
     var body: some View {
-        VStack(spacing: AppSpacing.sm) {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
             Chart {
                 ForEach(points) { point in
                     LineMark(
@@ -451,35 +529,140 @@ private struct HomeInsightSparklineChart: View {
                         )
                     )
                 }
+
+                if peakCount > 0 {
+                    PointMark(
+                        x: .value("month", peakIndex),
+                        y: .value("cups", peakCount)
+                    )
+                    .symbolSize(64)
+                    .foregroundStyle(Color.app.brandPrimary)
+                    .annotation(position: .top, alignment: .center, spacing: 2) {
+                        Text("\(peakCount)")
+                            .font(.app.caption1.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Color.app.brandPrimary)
+                    }
+                }
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
             .chartPlotStyle { plot in
                 plot.background(Color.clear)
             }
+            .frame(maxWidth: .infinity)
 
-            Text("home.insights.chart.lastNMonths \(monthlyCounts.count)")
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-                .monospacedDigit()
+            // Two-line caption: peak + average. Wrapping in a
+            // `VStack(alignment: .leading)` so both reads start at
+            // the same column even when the second line is missing
+            // (zero-history defensive case).
+            VStack(alignment: .leading, spacing: 1) {
+                Text("home.insights.chart.sparkline.peak \(peakCount) \(peakLabel)")
+                    .font(.app.caption1)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .monospacedDigit()
+                Text("home.insights.chart.sparkline.avg \(avgString)")
+                    .font(.app.caption2)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .monospacedDigit()
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(sparklineAccessibilityLabel)
     }
 
+    /// "7.2" — single-decimal average, locale-aware separator.
+    /// Static formatter to avoid per-redraw allocation.
+    private var avgString: String {
+        Self.avgFormatter.string(from: avgPerActiveMonth as NSNumber)
+            ?? String(format: "%.1f", avgPerActiveMonth)
+    }
+
+    private static let avgFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = 1
+        f.maximumFractionDigits = 1
+        return f
+    }()
+
     private var sparklineAccessibilityLabel: String {
         let total = monthlyCounts.reduce(0, +)
-        let peak = monthlyCounts.max() ?? 0
         return String(
             format: NSLocalizedString(
                 "home.insights.chart.sparkline.a11y %lld %lld %lld",
                 comment: "VO label for sparkline: window months, total cups, peak month cups"
             ),
-            monthlyCounts.count, total, peak
+            monthlyCounts.count, total, peakCount
         )
     }
 
     private struct Point: Identifiable {
+        let index: Int
+        let count: Int
+        var id: Int { index }
+    }
+}
+
+// MARK: - Sparkline (daily fallback)
+
+/// 30-day daily-bar sparkline. Shown for brand-new `lifetime` users
+/// (< 90 days of history) where the monthly view would degenerate
+/// into one or two lonely bars. Squat bar marks make the chart read
+/// as a chart even with two or three populated days — line marks
+/// would just be a horizontal segment.
+///
+/// Caption: "First N days" (shorter than the monthly caption — the
+/// user already knows they're a new user, no need to apologise for
+/// the chart).
+private struct HomeInsightSparklineDailyChart: View {
+    let cupsPerDay: [Int]
+
+    private var bars: [Bar] {
+        cupsPerDay.enumerated().map { Bar(index: $0.offset, count: $0.element) }
+    }
+
+    private var activeDays: Int {
+        cupsPerDay.filter { $0 > 0 }.count
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Chart {
+                ForEach(bars) { bar in
+                    BarMark(
+                        x: .value("day", bar.index),
+                        y: .value("cups", bar.count),
+                        width: .ratio(0.55)
+                    )
+                    .cornerRadius(2)
+                    .foregroundStyle(Color.app.brandPrimary.opacity(bar.count > 0 ? 1.0 : 0.0))
+                }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .chartPlotStyle { plot in
+                plot.background(Color.clear)
+            }
+            .frame(maxWidth: .infinity)
+
+            Text("home.insights.chart.sparkline.daily.caption \(cupsPerDay.count) \(activeDays)")
+                .font(.app.caption1)
+                .foregroundStyle(Color.app.textSecondary)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            String(
+                format: NSLocalizedString(
+                    "home.insights.chart.sparkline.daily.a11y %lld %lld %lld",
+                    comment: "VO label for daily sparkline: window days, active days, total cups"
+                ),
+                cupsPerDay.count, activeDays, cupsPerDay.reduce(0, +)
+            )
+        )
+    }
+
+    private struct Bar: Identifiable {
         let index: Int
         let count: Int
         var id: Int { index }

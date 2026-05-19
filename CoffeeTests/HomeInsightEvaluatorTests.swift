@@ -159,12 +159,12 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(total.amount, Decimal(3))
     }
 
-    // MARK: - Lifetime monthly viz payload (C72)
+    // MARK: - Lifetime sparkline window (C72 polish v1)
 
-    func test_lifetime_cupsByMonthLast12_hasTwelveElementsAndBucketsCurrentMonth() {
-        // 3 records this month + 1 record one month ago + 1 record
-        // five months ago. cupsByMonth should be [0, ..., 1, 0, 0, 0, 0, 1, 3]
-        // (length 12, oldest first → newest last).
+    func test_lifetime_sparklineWindow_longHistory_isMonthlyWithPeakIndex() {
+        // History span > 90 days → monthly mode. 3 records this month
+        // + 1 record one month ago + 1 record five months ago. Peak =
+        // current month (3 cups, last index).
         var records: [Record] = [
             record(date: date(daysAgo: 0)),
             record(date: date(daysAgo: 1)),
@@ -176,29 +176,83 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         records.append(record(date: fiveMonthsAgo))
 
         let result = evaluate(records)
-        guard case let .lifetime(_, _, _, cupsByMonth) =
+        guard case let .lifetime(_, _, _, window) =
                 result.first(where: { $0.kind == .lifetime }) else {
             return XCTFail("lifetime not produced")
+        }
+        guard case let .monthly(cupsByMonth, peakIndex, peakDate, avg) = window else {
+            return XCTFail("expected .monthly window for >90d history, got \(window)")
         }
         XCTAssertEqual(cupsByMonth.count, 12)
         XCTAssertEqual(cupsByMonth.last, 3, "current month (last element) carries 3 records")
         XCTAssertEqual(cupsByMonth[cupsByMonth.count - 2], 1, "one month ago carries 1 record")
         XCTAssertEqual(cupsByMonth[cupsByMonth.count - 6], 1, "five months ago carries 1 record")
+        XCTAssertEqual(peakIndex, cupsByMonth.count - 1, "peak is current month (3 cups)")
+        // 3 active months (3, 1, 1) → avg = 5/3 ≈ 1.666…
+        XCTAssertEqual(avg, 5.0 / 3.0, accuracy: 0.0001)
+        // peakDate should be the start of the current calendar month.
+        let currentMonthStart = Self.calendar.dateInterval(of: .month, for: Self.now)!.start
+        XCTAssertEqual(peakDate, currentMonthStart)
     }
 
-    func test_lifetime_cupsByMonthLast12_recordsOlderThanWindow_excluded() {
+    func test_lifetime_sparklineWindow_recordsOlderThanWindow_excluded() {
         // 1 record this month + 1 record 14 months ago (outside the
-        // 12-month window) → only the current month is counted.
+        // 12-month window) → only the current month is counted, and
+        // the 14-month span pushes us into monthly mode.
         let result = evaluate([
             record(date: date(daysAgo: 0)),
             record(date: Self.calendar.date(byAdding: .month, value: -14, to: Self.now)!)
         ])
-        guard case let .lifetime(_, _, _, cupsByMonth) =
+        guard case let .lifetime(_, _, _, window) =
                 result.first(where: { $0.kind == .lifetime }) else {
             return XCTFail("lifetime not produced")
         }
+        guard case let .monthly(cupsByMonth, _, _, _) = window else {
+            return XCTFail("expected .monthly window for >90d span, got \(window)")
+        }
         XCTAssertEqual(cupsByMonth.count, 12)
         XCTAssertEqual(cupsByMonth.reduce(0, +), 1, "only the current-month record falls in the window")
+    }
+
+    func test_lifetime_sparklineWindow_shortHistory_isDailyWith30Elements() {
+        // All records inside the 90-day cutover → daily mode.
+        // 2 today + 1 yesterday + 1 ten days ago.
+        let records = [
+            record(date: date(daysAgo: 0)),
+            record(date: date(daysAgo: 0)),
+            record(date: date(daysAgo: 1)),
+            record(date: date(daysAgo: 10))
+        ]
+        let result = evaluate(records)
+        guard case let .lifetime(_, _, _, window) =
+                result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("lifetime not produced")
+        }
+        guard case let .daily(cupsPerDay) = window else {
+            return XCTFail("expected .daily window for <90d history, got \(window)")
+        }
+        XCTAssertEqual(cupsPerDay.count, 30, "daily window length pinned at 30")
+        XCTAssertEqual(cupsPerDay.last, 2, "today (last element) carries 2 records")
+        XCTAssertEqual(cupsPerDay[cupsPerDay.count - 2], 1, "yesterday carries 1 record")
+        XCTAssertEqual(cupsPerDay[cupsPerDay.count - 11], 1, "10 days ago carries 1 record")
+    }
+
+    func test_lifetime_sparklineWindow_peakTiebreak_picksLatestMonth() {
+        // Two months with equal peak counts (1 cup each): 2 months ago
+        // and current month. Latest-month tiebreak → peakIndex points
+        // to the current month (last index).
+        let records = [
+            record(date: date(daysAgo: 0)),
+            record(date: Self.calendar.date(byAdding: .month, value: -2, to: Self.now)!),
+            // Force >90d span so we land in .monthly mode.
+            record(date: Self.calendar.date(byAdding: .month, value: -5, to: Self.now)!)
+        ]
+        let result = evaluate(records)
+        guard case let .lifetime(_, _, _, .monthly(cupsByMonth, peakIndex, _, _)) =
+                result.first(where: { $0.kind == .lifetime }) else {
+            return XCTFail("expected monthly lifetime payload")
+        }
+        XCTAssertEqual(peakIndex, cupsByMonth.count - 1, "tiebreak picks the latest month")
     }
 
     // MARK: - Favourite drink

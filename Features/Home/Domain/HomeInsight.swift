@@ -101,12 +101,13 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         totalCups: Int,
         totalSpent: Money,
         unconvertedCount: Int,
-        /// Cup counts per month for the last 12 calendar months,
-        /// oldest first → newest last. Always exactly 12 elements
-        /// (months before the user's first record are 0). Pre-computed
-        /// here so the detail-sheet sparkline (C72) reads a typed
-        /// array instead of forcing the view to re-bucket records.
-        cupsByMonthLast12: [Int]
+        /// Pre-computed payload for the detail-sheet sparkline.
+        /// Adaptive: short histories (< 90 days) render daily bars
+        /// so a brand-new user sees an actually-shaped chart; longer
+        /// histories switch to a 12-month sparkline with the peak
+        /// month marked. See `LifetimeSparklineWindow` for the
+        /// per-mode field documentation.
+        sparklineWindow: LifetimeSparklineWindow
     )
 
     case favouriteDrink(
@@ -207,6 +208,51 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
     public var priority: Int {
         HomeInsightEvaluator.priority(for: kind)
     }
+}
+
+/// Adaptive sparkline payload for `HomeInsight.lifetime` (C72 polish v1).
+///
+/// Brand-new users (< 90 days of history) get a daily-bar view so the
+/// chart actually looks like a chart instead of one or two lonely
+/// monthly bumps. Long-term users (≥ 90 days) get a 12-month
+/// sparkline with the peak month marked — Apple Health "long-term
+/// trend" idiom. The cutover is decided in the evaluator so both
+/// branches read the same window of records.
+///
+/// Why an enum (not two optional arrays)
+/// -------------------------------------
+///
+/// The two modes are mutually exclusive: a sparkline view that
+/// renders both daily and monthly bars would be a UX bug, not a
+/// feature. Carrying the choice in the type prevents the view from
+/// having to disambiguate `daily.isEmpty ? monthly : daily` at every
+/// recompute and makes the chart-view's exhaustive `switch` the
+/// single place where the rendering policy lives.
+public enum LifetimeSparklineWindow: Equatable, Sendable {
+    /// Daily cup counts for the last 30 days (oldest → newest).
+    /// Exactly 30 elements. Used when the user's earliest record is
+    /// less than `lifetimeDailySparklineCutoffDays` ago.
+    case daily(cupsPerDay: [Int])
+
+    /// Monthly cup counts for the last 12 calendar months
+    /// (oldest → newest). Exactly 12 elements; months before the
+    /// user's first record are zero-padded. Used when the user's
+    /// earliest record is `lifetimeDailySparklineCutoffDays` or more
+    /// ago. Carries:
+    /// - `peakIndex`: index of the highest-count month (ties → latest
+    ///   one). View renders a `PointMark` there.
+    /// - `peakDate`: month-start anchor for the peak — view formats
+    ///   it as "May 2026" in the caption.
+    /// - `avgPerActiveMonth`: mean cups across months with ≥ 1
+    ///   record. Skips the zeros so a sparse user doesn't get a
+    ///   demoralising "0.4 cups/mo" average dominated by empty
+    ///   leading months.
+    case monthly(
+        cupsPerMonth: [Int],
+        peakIndex: Int,
+        peakDate: Date,
+        avgPerActiveMonth: Double
+    )
 }
 
 /// Time-of-day buckets used by `HomeInsight.timeOfDayPattern`.

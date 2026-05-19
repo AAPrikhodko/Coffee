@@ -64,6 +64,21 @@ public enum HomeInsightEvaluator {
     /// constant (no jumpiness as records accumulate).
     public static let sparklineWindowMonths: Int = 12
 
+    /// Daily sparkline window length, in days. Used when the user's
+    /// earliest record is younger than `lifetimeDailySparklineCutoffDays`
+    /// — the monthly view would just show one tall bar and 11 empty
+    /// ones, which reads as "broken chart". 30 days = the same
+    /// "rolling month" that powers other surfaces (Charts month tab,
+    /// HomeStats.rolling30).
+    public static let sparklineWindowDays: Int = 30
+
+    /// History-length cutover between the daily and monthly sparkline
+    /// modes (see `LifetimeSparklineWindow`). 90 days = one quarter,
+    /// which is enough multi-month spread for the monthly bars to
+    /// have visible variation. Below the cutover the chart switches
+    /// to the daily mode.
+    public static let lifetimeDailySparklineCutoffDays: Int = 90
+
     // MARK: - Public API
 
     /// Returns every insight the data currently supports, sorted by
@@ -189,12 +204,85 @@ public enum HomeInsightEvaluator {
             totalCups: records.count,
             totalSpent: Money(amount: convertedSum, currencyCode: baseCurrency),
             unconvertedCount: unconvertedCount,
-            cupsByMonthLast12: cupsByMonth(
+            sparklineWindow: lifetimeSparklineWindow(
                 records: records,
-                window: sparklineWindowMonths,
                 now: now,
                 calendar: calendar
             )
+        )
+    }
+
+    /// Picks the daily or monthly `LifetimeSparklineWindow` based on
+    /// the user's history span. < 90 days → daily (rolling 30-day
+    /// view); ≥ 90 days → monthly (rolling 12-month view with peak
+    /// month marked and active-month average pre-computed).
+    ///
+    /// Pure-core so the chart-view dispatcher (C72 polish v1) speaks
+    /// in a typed enum and doesn't need to re-decide the window.
+    static func lifetimeSparklineWindow(
+        records: [Record],
+        now: Date,
+        calendar: Calendar
+    ) -> LifetimeSparklineWindow {
+        let today = calendar.startOfDay(for: now)
+        // Use the earliest record's day-start (not its raw timestamp)
+        // so a midnight-edge record doesn't flip the span across the
+        // cutover by one day depending on locale.
+        let earliestDay = records
+            .map { calendar.startOfDay(for: $0.date) }
+            .min() ?? today
+        let span = calendar.dateComponents([.day], from: earliestDay, to: today).day ?? 0
+
+        if span < lifetimeDailySparklineCutoffDays {
+            return .daily(
+                cupsPerDay: cupsByDay(
+                    records: records,
+                    window: sparklineWindowDays,
+                    now: now,
+                    calendar: calendar
+                )
+            )
+        }
+
+        let monthly = cupsByMonth(
+            records: records,
+            window: sparklineWindowMonths,
+            now: now,
+            calendar: calendar
+        )
+        // Peak: highest count; tie-break to the LATEST month (so a
+        // recent peak isn't shadowed by an older equal one — feels
+        // more honest as "your peak").
+        let peakIndex = monthly.enumerated().reduce(into: 0) { acc, pair in
+            if pair.element >= monthly[acc] { acc = pair.offset }
+        }
+
+        // peakDate = month-start anchor for the peak's index.
+        // Reconstruct via the same offset logic `cupsByMonth` uses
+        // so the date matches the bucket the count came from.
+        let currentMonth = calendar.dateInterval(of: .month, for: now)?.start ?? today
+        let offsetFromNewest = (monthly.count - 1) - peakIndex
+        let peakDate = calendar.date(
+            byAdding: .month,
+            value: -offsetFromNewest,
+            to: currentMonth
+        ) ?? currentMonth
+
+        // Active-month average: mean over months with ≥ 1 record.
+        // Avoids the "0.4 cups/mo" effect for users with sparse
+        // long-tail histories — the headline number reads as
+        // "what you do when you're drinking coffee", not "how much
+        // empty space your year had".
+        let activeMonths = monthly.filter { $0 > 0 }
+        let avgPerActiveMonth = activeMonths.isEmpty
+            ? 0.0
+            : Double(activeMonths.reduce(0, +)) / Double(activeMonths.count)
+
+        return .monthly(
+            cupsPerMonth: monthly,
+            peakIndex: peakIndex,
+            peakDate: peakDate,
+            avgPerActiveMonth: avgPerActiveMonth
         )
     }
 

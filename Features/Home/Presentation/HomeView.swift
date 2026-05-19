@@ -105,18 +105,16 @@ public struct HomeView: View {
                 }
                 .frame(height: 0)
 
-                VStack(spacing: AppSpacing.xl) {
-                    // C71 layout: insight zone is the only content
-                    // section now. The zone itself decides whether
-                    // to show the loading placeholder, the empty
-                    // prompt, or the populated hero+grid+footer
-                    // stack — keeps the outer ScrollView tidy.
-                    insightZone
-                    Spacer(minLength: AppSpacing.xxl)
-                }
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.top, AppSpacing.lg)
-                .padding(.bottom, AppSpacing.huge) // room for sticky CTA
+                // C72 polish v1 (Доп 12 D): insight zone lives in a
+                // `backgroundSecondary` "section" with a rounded top
+                // edge. The `AccountHeader` above keeps the base
+                // background, so the two zones read as separate
+                // surfaces (Wallet "card-on-list" idiom) — gives the
+                // header weight without a divider line, and grounds
+                // the data section visually. Horizontal padding moves
+                // inside the section so the rounded background spans
+                // edge-to-edge.
+                insightSection
             }
             // C71: pull-to-refresh re-fetches the FX snapshot and
             // recomputes all stats / achievements / insights
@@ -153,7 +151,13 @@ public struct HomeView: View {
                     onSignOut: onSignOut
                 )
             }
-            .overlay(alignment: .bottom) {
+            // C72 polish v1 (Доп 11): Add Coffee CTA via
+            // `safeAreaInset(.bottom)` instead of overlay. The scroll
+            // content now physically ends at the top of the button —
+            // no overlap, no manual `.padding(.bottom, .huge)` voodoo
+            // reserving phantom space. The error banner stays as a
+            // top-overlay (transient, modal-feeling).
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 addRecordCTA
             }
             .overlay(alignment: .top) { errorBanner }
@@ -338,12 +342,49 @@ public struct HomeView: View {
         }
     }
 
+    /// `backgroundSecondary` "section" containing the insight zone.
+    /// Rounded top corners + edge-to-edge fill produces the Wallet-
+    /// style card boundary against the `AccountHeader` above (C72
+    /// polish v1 — Доп 12 D).
+    ///
+    /// Why `UnevenRoundedRectangle` (and not `.background(...)` on a
+    /// padded view): we want the fill to span the full screen width
+    /// regardless of the inner content's horizontal padding. Inset
+    /// the content inside the section, not the section itself, so the
+    /// background bleeds to the device edges.
+    private var insightSection: some View {
+        VStack(spacing: AppSpacing.xl) {
+            insightZone
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.top, AppSpacing.xl)
+        .padding(.bottom, AppSpacing.xl)
+        .frame(maxWidth: .infinity)
+        .background(
+            UnevenRoundedRectangle(
+                topLeadingRadius: 24,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 24,
+                style: .continuous
+            )
+            .fill(Color.app.backgroundSecondary)
+        )
+    }
+
+    /// Add Coffee CTA. Lives inside `safeAreaInset(.bottom)` (set up
+    /// at the view-level above) so the scroll content auto-resizes
+    /// to leave room and physically ends at the top of the button.
+    /// The opaque background fill keeps scrolling content from
+    /// bleeding through the safe-area band when the scroll bounces.
     private var addRecordCTA: some View {
         AppButton.primary("home.action.addCoffee", size: .large, leadingIcon: .add) {
             presentAddRecord()
         }
         .padding(.horizontal, AppSpacing.lg)
-        .padding(.bottom, AppSpacing.lg)
+        .padding(.bottom, AppSpacing.sm)
+        .padding(.top, AppSpacing.sm)
+        .background(Color.app.background)
         .accessibilityIdentifier("home.addCoffee")
     }
 

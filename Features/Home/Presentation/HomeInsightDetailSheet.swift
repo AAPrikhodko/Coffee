@@ -1,100 +1,93 @@
 import SwiftUI
 
-/// `.medium`-detent detail sheet for a single Home v2 insight (C70,
-/// E2 in the plan).
+/// Detail sheet for a single Home v2 insight (C70 baseline; R1 layout
+/// + multi-detent + anchored Close introduced in C72 polish v1).
 ///
-/// Layout (vertical):
+/// Layout (R1 — Apple Health "metric header"):
 ///
 /// ```
-/// ┌─ drag indicator ─────────────────────┐
-/// │                                      │
-/// │           [○ 56pt brand]             │
-/// │                                      │
-/// │           Title (.title2 rounded)    │
-/// │           Description (body 2ndary)  │
-/// │                                      │
-/// │   • Stat row 1 (subheadline)         │
-/// │   • Stat row 2 (subheadline, opt.)   │
-/// │                                      │
-/// │                  ┌────────────┐      │
-/// │                  │   Close    │      │
-/// │                  └────────────┘      │
-/// └──────────────────────────────────────┘
+/// ┌─ drag indicator ────────────────────────┐
+/// │ ╔══════════╗   MOSCOW                   │ ← heroValue: large, bold-rounded
+/// │ ║  icon    ║   Home base                │ ← title:     subheadline secondary
+/// │ ╚══════════╝   Where you have most cups │ ← description: footnote secondary
+/// │                                         │
+/// │  [chart  140pt]?                        │ ← optional viz (4 of 9 insights)
+/// │                                         │
+/// │  • Stat row 1                           │ ← supporting bullets
+/// │  • Stat row 2 ?                         │
+/// │                                         │
+/// │  ─── safeAreaInset(.bottom) ─────────── │
+/// │              ┌────────────┐             │
+/// │              │   Close    │             │ ← anchored, not in scroll
+/// │              └────────────┘             │
+/// └─────────────────────────────────────────┘
 /// ```
 ///
-/// Why a single sheet for all 8 insights
-/// ------------------------------------
+/// Why R1 (and not the C72 centered-stack)
+/// ----------------------------------------
 ///
-/// Each insight kind would otherwise need its own sheet view (an
-/// 8-case branch in `HomeView`). The content builder already produces
-/// `DetailContent` with the same shape for every kind, so the sheet
-/// reduces to "render the title + description + N stat rows" — no
-/// per-kind UI logic, just data. Adding a 9th insight in a future
-/// phase needs zero edits here.
+/// The original C70/C72 centred layout had three weaknesses surfaced
+/// by manual smoke after C72:
+///
+/// 1. **No "value" at a glance** — the user knows from the tile that
+///    Cappuccino is their go-to; on the detail sheet they expect to
+///    see that value front-and-centre. Centred title without a value
+///    row buries it inside the bullets.
+/// 2. **Wasted vertical space** — icon row + title row + description
+///    row + empty space ate ~166pt before any data showed up. Adding
+///    a 140pt chart blew past `.medium` (~415pt) and forced `.large`.
+/// 3. **Centred "Close" floated** — wrapped in the scroll view, the
+///    `Spacer(minLength:)` could not anchor it to the bottom of the
+///    detent, so on chart-equipped sheets it dropped to the middle
+///    of the visible area instead of staying at the foot.
+///
+/// R1 puts the value on top-right (Apple Health pattern), saves
+/// ~80pt of vertical, and unsticks Close from the scroll geometry by
+/// living in `safeAreaInset(.bottom)`. Chart-equipped sheets now fit
+/// `.medium` with breathing room (text-only sheets fit trivially).
 ///
 /// Detent strategy
 /// ---------------
 ///
-/// Text-only insights (no chart) stay single-detent `.medium`:
-/// **glance** is the role — read the headline, see a narrative fact,
-/// dismiss. Apple Wallet's transaction-details idiom.
+/// - **Text-only insights** (5 of 9 — biggestSpend, favouriteCity,
+///   favouritePlaceType, bestRatedDrink, latestSip): single-detent
+///   `.medium`. Glance, read, dismiss. Apple Wallet idiom.
+/// - **Chart-equipped insights** (4 of 9 — favouriteDrink donut,
+///   currentStreak heatmap, timeOfDayPattern histogram, lifetime
+///   sparkline): `[.medium, .large]` with `.large` as the **default
+///   selection** so the chart is fully visible on present. Users who
+///   want the partial view can drag down to `.medium` and the chart
+///   simply scrolls. Matches Apple Health "metric detail" navigation.
 ///
-/// Chart-equipped insights (C72: favourite-drink donut, streak
-/// heatmap, time-of-day histogram, lifetime sparkline) ship as
-/// `[.medium, .large]` with `.large` as the default. The chart adds
-/// ~140pt of vertical content that doesn't fit comfortably inside
-/// `.medium` alongside icon + title + description + 2-3 bullets, and
-/// `.large` matches the Apple Health "metric detail" pattern (full-
-/// height sheet anchored by a chart, swipe-down to dismiss). Users
-/// who prefer the partial view can drag down to `.medium` and the
-/// chart simply scrolls.
+/// The default selection is enforced via `@State + selection:
+/// binding`. Without an explicit binding `presentationDetents(_:)`
+/// defaults to the smallest detent in the set — which was the
+/// regression "favouriteDrink opens in .medium even with chart" the
+/// user reported after C72 ship.
 public struct HomeInsightDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
     public let content: HomeInsightContentBuilder.DetailContent
 
+    /// Per-present detent selection. Initialised to `.large` when the
+    /// sheet carries a chart, `.medium` otherwise. Re-created on each
+    /// `.sheet(item:)` presentation because `init` runs fresh — the
+    /// previous selection doesn't bleed across sheet swaps.
+    @State private var detent: PresentationDetent
+
     public init(content: HomeInsightContentBuilder.DetailContent) {
         self.content = content
+        self._detent = State(initialValue: content.chart == nil ? .medium : .large)
     }
 
     public var body: some View {
-        // Scrolling wrapper so the .medium detent can still reach
-        // every row when the chart-equipped sheet is dragged down
-        // from .large. Without it the chart + bullets would just
-        // get clipped at the .medium height.
         ScrollView {
-            VStack(spacing: 0) {
-                VStack(spacing: AppSpacing.md) {
-                    Image(systemName: content.symbolName)
-                        .font(.system(size: 48, weight: .semibold))
-                        .foregroundStyle(Color.app.brandPrimary)
-                        .symbolRenderingMode(.hierarchical)
-                        .frame(width: 64, height: 64)
-                        .background(
-                            Circle().fill(Color.app.brandPrimary.opacity(0.10))
-                        )
-                        .accessibilityHidden(true)
-
-                    Text(content.title)
-                        .font(.app.title2.weight(.semibold))
-                        .foregroundStyle(Color.app.textPrimary)
-                        .multilineTextAlignment(.center)
-
-                    Text(content.description)
-                        .font(.app.body)
-                        .foregroundStyle(Color.app.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, AppSpacing.xl)
-                .padding(.horizontal, AppSpacing.lg)
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                heroHeader
 
                 if let chart = content.chart {
                     HomeInsightChartView(chart: chart)
-                        .padding(.horizontal, AppSpacing.lg)
-                        .padding(.top, AppSpacing.lg)
                 }
 
                 if !content.stats.isEmpty {
@@ -103,40 +96,103 @@ public struct HomeInsightDetailSheet: View {
                             statRow(stat)
                         }
                     }
-                    .padding(.horizontal, AppSpacing.lg)
-                    .padding(.top, AppSpacing.lg)
                 }
-
-                AppButton.secondary(
-                    "home.insights.detail.close",
-                    size: .medium
-                ) {
-                    dismiss()
-                }
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.top, AppSpacing.xl)
-                .padding(.bottom, AppSpacing.lg)
             }
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.xl)
+            .padding(.bottom, AppSpacing.lg)
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(Color.app.background)
-        .presentationDetents(detents)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            closeButton
+        }
+        .presentationDetents(detents, selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.app.background)
     }
 
-    /// Chart-equipped insights need the extra vertical room; text-
-    /// only insights keep the original single-detent feel so they
-    /// don't accidentally suggest "swipe up for more" when there
-    /// isn't more.
-    private var detents: Set<PresentationDetent> {
-        content.chart == nil ? [.medium] : [.medium, .large]
+    // MARK: - Layout
+
+    /// R1 2-column header: brand-tinted icon disc on the left, value-
+    /// led text stack on the right.
+    private var heroHeader: some View {
+        HStack(alignment: .top, spacing: AppSpacing.md) {
+            Image(systemName: content.symbolName)
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Color.app.brandPrimary.opacity(0.10)))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: AppSpacing.xs) {
+                heroValueText
+
+                Text(content.title)
+                    .font(.app.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.app.textSecondary)
+                    .textCase(.uppercase)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Text(content.description)
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Value renderer. Numeric values get bold weight + monospaced
+    /// digit (no jitter on tick-up); text values stay semibold so
+    /// long names ("Cappuccino", "New York City") read as text, not
+    /// numbers. `.title2` sits between the body and the system title
+    /// — large enough to anchor the sheet, small enough that "São
+    /// Francisco" fits without truncation at xxxLarge.
+    @ViewBuilder
+    private var heroValueText: some View {
+        if content.heroValueIsNumeric {
+            content.heroValue
+                .font(.app.title2.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.app.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        } else {
+            content.heroValue
+                .font(.app.title2.weight(.semibold))
+                .foregroundStyle(Color.app.textPrimary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    /// Anchored-bottom Close button. Lives in `safeAreaInset(.bottom)`
+    /// rather than at the bottom of the scroll content so it stays
+    /// glued to the foot of the detent — chart-equipped sheets that
+    /// outgrow `.medium` no longer have Close float into the middle
+    /// of the visible area. The button's own padding controls visual
+    /// breathing room; the inset itself contributes zero spacing
+    /// (`spacing: 0` on `safeAreaInset`).
+    private var closeButton: some View {
+        AppButton.secondary(
+            "home.insights.detail.close",
+            size: .medium
+        ) {
+            dismiss()
+        }
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.vertical, AppSpacing.md)
+        .background(Color.app.background)
     }
 
     /// One narrative stat line. Brand-tinted dot leads the eye, text
     /// is `.subheadline` so it reads as supporting detail rather than
-    /// secondary content (the description above is already at body).
+    /// secondary content (the hero value above is already the
+    /// headline).
     @ViewBuilder
     private func statRow(_ stat: Text) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
@@ -151,5 +207,13 @@ public struct HomeInsightDetailSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Detent set for the current insight. Chart-equipped insights
+    /// open large by default (full chart visible) but stay drag-able
+    /// down to medium; text-only insights are medium-only so the
+    /// sheet doesn't suggest "swipe up for more" when there isn't.
+    private var detents: Set<PresentationDetent> {
+        content.chart == nil ? [.medium] : [.medium, .large]
     }
 }
