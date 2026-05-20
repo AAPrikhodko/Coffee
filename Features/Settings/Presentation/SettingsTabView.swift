@@ -69,6 +69,16 @@ struct SettingsTabView: View {
             // already in `EditProfileSheet`.
             .scrollContentBackground(.hidden)
             .background(Color.app.background.ignoresSafeArea())
+            // C73 polish v2: rows sit on `Color.app.background`, which
+            // is the *lighter* cream — Form's default row material lands
+            // a hair too close in tone and the rows lose contrast (visible
+            // in the smoke vs Home tiles / Charts records). Painting each
+            // row explicitly with `Color.app.surfaceRaised` matches the
+            // `HomeInsightTile` recipe (`surfaceRaised` fill + `borderSubtle`
+            // hairline) and gives the same warm "coffee pill" lift.
+            // System separators are cool-gray; tint them with our
+            // `borderSubtle` so hairlines between rows stay on-palette.
+            .listRowSeparatorTint(Color.app.borderSubtle)
             .navigationTitle("settings.title")
         }
     }
@@ -205,6 +215,7 @@ struct SettingsTabView: View {
                     Image(systemName: "paintpalette")
                 }
             }
+            .listRowBackground(Color.app.surfaceRaised)
 
             NavigationLink {
                 AppRouterDebugView()
@@ -215,6 +226,7 @@ struct SettingsTabView: View {
                     Image(systemName: "arrow.triangle.branch")
                 }
             }
+            .listRowBackground(Color.app.surfaceRaised)
         } header: {
             Text(verbatim: "Developer")
         } footer: {
@@ -246,6 +258,7 @@ struct SettingsTabView: View {
                 Image(systemName: systemImage)
             }
         }
+        .listRowBackground(Color.app.surfaceRaised)
     }
 
     /// Drill-down row that surfaces the **current value** as muted
@@ -285,6 +298,7 @@ struct SettingsTabView: View {
                     .truncationMode(.tail)
             }
         }
+        .listRowBackground(Color.app.surfaceRaised)
     }
 
     // MARK: - Version string
