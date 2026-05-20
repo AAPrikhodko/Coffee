@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Settings tab — Phase 7 root (C73 shell).
+/// Settings tab — Phase 7 root (C73 shell + polish v3).
 ///
-/// Shape (Apple Settings.app pattern: `Form` with grouped `Section`s,
-/// drill-down for sections that need their own state, inline for
-/// trivial toggle/picker rows):
+/// Shape (Apple-style sectioning, but rendered as **individual coffee
+/// pill cards** rather than `Form` inset-grouped sections — see polish
+/// v3 below):
 ///
 /// ```
 /// Account
@@ -30,19 +30,45 @@ import SwiftUI
 ///   ▸ App Router debug
 /// ```
 ///
-/// **C73 scope:** structure + nav-titles + DEBUG section. Every row
-/// drills into `SettingsComingSoonView` — replaced wholesale by the
-/// real destinations in C74–C79 as those checkpoints close. The
-/// placeholder file is removed when the last section lands.
+/// ## C73 polish v3 — drop `Form`, mirror `HomeInsightTile`
 ///
-/// `profile`, `userProfileService`, `entitlementsService`, and
-/// `onSignOut` are threaded in now so later checkpoints (C74 Account
-/// / C77 Catalogs) don't widen the constructor mid-phase. The
-/// `profile` is used in C73 to surface trailing values on rows whose
-/// current value is already known (Account → name, Base currency →
-/// ISO code), matching the iOS Settings.app pattern. Theme and Units
-/// rows pick up their own trailing values in C75/C76 when their
-/// `@AppStorage` lands.
+/// `Form` was the right Apple-style starting point but produced **flat
+/// section islands** with no per-row shadow, no per-row hairline, and
+/// system inset-grouped corners (~10pt) instead of our `AppShape.lg`
+/// (16pt). Stacked next to Home (`HomeInsightTile`: `surfaceRaised` +
+/// `borderSubtle` 0.5pt stroke + `appShadow(.soft)` + 16pt rounded), the
+/// Settings rows looked **flat in comparison** even after polish v1/v2
+/// painted them with `surfaceRaised`.
+///
+/// Polish v3 swaps `Form` for `ScrollView { VStack }` of independent
+/// cards built on the **exact same recipe** as `HomeInsightTile`. Scroll
+/// surface uses `Color.app.backgroundSecondary` (mirrors `HomeView`'s
+/// insight zone), so cards lift over a recessed cream just like Home
+/// tiles do. Section headers are plain `Text` above each card group, in
+/// the same eyebrow style as the in-tile label (`subheadline`,
+/// uppercase, `textSecondary`).
+///
+/// We lose Form's free affordances:
+///
+/// - **System chevron on `NavigationLink`** — replaced by an explicit
+///   `chevron.right` in the row, sized like Apple's Settings.app
+///   chevrons (`textTertiary`, semibold caption).
+/// - **Inset-grouped section card** — replaced by per-row cards, which
+///   actually matches what the user wanted ("каждый ряд — coffee pill").
+/// - **Default `Toggle` / `Picker.menu` / `swipeActions` styling** —
+///   future C75 (Theme picker), C76 (Units / Currency), C78 (Clear
+///   cache / Export CSV) will embed those controls inside the same card
+///   helpers (`SettingsCard` is a private nested helper). `Toggle` works
+///   inside any container; `Picker.menu` works as a drill-down sheet
+///   already, so this isn't a blocker.
+///
+/// ## C73 polish v1 + v2 (preserved)
+///
+/// - `valueCard` is the iOS Settings.app pattern (`label / value / chevron`)
+///   — used for Account (`profile.displayName`), Base currency
+///   (`profile.baseCurrencyCode`), Version (`Bundle.versionString`).
+/// - `profile`, `userProfileService`, `entitlementsService`, `onSignOut`
+///   are all threaded in now so C74–C79 don't widen the constructor.
 struct SettingsTabView: View {
 
     let profile: UserProfile
@@ -52,33 +78,25 @@ struct SettingsTabView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                accountSection
-                appearanceSection
-                preferencesSection
-                dataSection
-                aboutSection
+            ScrollView {
+                VStack(alignment: .leading, spacing: AppSpacing.lg) {
+                    accountSection
+                    appearanceSection
+                    preferencesSection
+                    dataSection
+                    aboutSection
 
-                #if DEBUG
-                developerSection
-                #endif
+                    #if DEBUG
+                    developerSection
+                    #endif
+                }
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.md)
+                .padding(.bottom, AppSpacing.xl)
             }
-            // Match the rest of the app's coffee-cream palette — Form's
-            // default `.systemGroupedBackground` is iOS-cool gray and
-            // clashes with `Color.app.background`. Mirrors the pattern
-            // already in `EditProfileSheet`.
-            .scrollContentBackground(.hidden)
-            .background(Color.app.background.ignoresSafeArea())
-            // C73 polish v2: rows sit on `Color.app.background`, which
-            // is the *lighter* cream — Form's default row material lands
-            // a hair too close in tone and the rows lose contrast (visible
-            // in the smoke vs Home tiles / Charts records). Painting each
-            // row explicitly with `Color.app.surfaceRaised` matches the
-            // `HomeInsightTile` recipe (`surfaceRaised` fill + `borderSubtle`
-            // hairline) and gives the same warm "coffee pill" lift.
-            // System separators are cool-gray; tint them with our
-            // `borderSubtle` so hairlines between rows stay on-palette.
-            .listRowSeparatorTint(Color.app.borderSubtle)
+            // Mirror `HomeView`'s insight-zone scroll surface so Settings
+            // tiles read as the same "card on recessed cream" pattern.
+            .background(Color.app.backgroundSecondary.ignoresSafeArea())
             .navigationTitle("settings.title")
         }
     }
@@ -86,233 +104,312 @@ struct SettingsTabView: View {
     // MARK: - Sections
 
     private var accountSection: some View {
-        Section {
-            // Account row already has a real trailing value (the
-            // user's display name) — surfaces "who is signed in"
-            // without needing to drill in. Same pattern as iOS
-            // Settings → Apple ID.
-            valueRow(
+        section(headerKey: "settings.section.account") {
+            valueCard(
                 titleKey: "settings.account.row",
                 systemImage: "person.crop.circle",
                 value: profile.displayName,
                 checkpoint: "C74"
             )
-        } header: {
-            Text("settings.section.account")
         }
     }
 
     private var appearanceSection: some View {
-        Section {
-            row(
+        section(headerKey: "settings.section.appearance") {
+            plainCard(
                 titleKey: "settings.appearance.theme.row",
                 systemImage: "paintbrush.fill",
                 checkpoint: "C75"
             )
-        } header: {
-            Text("settings.section.appearance")
         }
     }
 
     private var preferencesSection: some View {
-        Section {
+        section(headerKey: "settings.section.preferences") {
             // Units gets its trailing value (`ml` / `oz`) in C76 once
-            // `@AppStorage("settings.units")` lands. Plain row for now.
-            row(
+            // `@AppStorage("settings.units")` lands. Plain card for now.
+            plainCard(
                 titleKey: "settings.preferences.units.row",
                 systemImage: "ruler",
                 checkpoint: "C76"
             )
-            // Base currency already has a real value in `profile`
-            // (set during onboarding, edited via `EditProfileSheet`).
-            // Show the ISO code on the right — picker still drills
-            // into the placeholder in C73; replaced by the real
-            // currency picker in C76.
-            valueRow(
+            // Base currency already has a real value in `profile`.
+            valueCard(
                 titleKey: "settings.preferences.baseCurrency.row",
                 systemImage: "dollarsign.circle",
                 value: profile.baseCurrencyCode,
                 checkpoint: "C76"
             )
-            row(
+            plainCard(
                 titleKey: "settings.preferences.myCatalogs.row",
                 systemImage: "list.bullet.rectangle",
                 checkpoint: "C77"
             )
-        } header: {
-            Text("settings.section.preferences")
         }
     }
 
     private var dataSection: some View {
-        Section {
-            row(
+        section(headerKey: "settings.section.data") {
+            plainCard(
                 titleKey: "settings.data.exportCsv.row",
                 systemImage: "square.and.arrow.up",
                 checkpoint: "C78"
             )
-            row(
+            plainCard(
                 titleKey: "settings.data.clearCache.row",
                 systemImage: "trash",
                 checkpoint: "C78"
             )
-        } header: {
-            Text("settings.section.data")
         }
     }
 
     private var aboutSection: some View {
-        Section {
-            row(
+        section(headerKey: "settings.section.about") {
+            plainCard(
                 titleKey: "settings.about.privacy.row",
                 systemImage: "lock.shield",
                 checkpoint: "C79"
             )
-            row(
+            plainCard(
                 titleKey: "settings.about.terms.row",
                 systemImage: "doc.text",
                 checkpoint: "C79"
             )
-            row(
+            plainCard(
                 titleKey: "settings.about.contact.row",
                 systemImage: "envelope",
                 checkpoint: "C79"
             )
-            row(
+            plainCard(
                 titleKey: "settings.about.share.row",
                 systemImage: "square.and.arrow.up",
                 checkpoint: "C79"
             )
-            row(
+            plainCard(
                 titleKey: "settings.about.rate.row",
                 systemImage: "star",
                 checkpoint: "C79"
             )
-            // Version — uses the same "label / trailing value /
-            // chevron" affordance as Account & Base currency. Tap
-            // drills into "What's New" changelog (built in C79).
-            valueRow(
+            // Version — same `valueCard` pattern as Account & Base
+            // currency. Tap drills into "What's New" changelog (C79).
+            valueCard(
                 titleKey: "settings.about.version.row",
                 systemImage: "info.circle",
                 value: Self.versionString,
                 checkpoint: "C79",
                 navigationTitleKey: "settings.about.version.detail.title"
             )
-        } header: {
-            Text("settings.section.about")
         }
     }
 
     #if DEBUG
     private var developerSection: some View {
-        Section {
-            NavigationLink {
+        section(headerKey: "Developer") {
+            destinationCard(
+                titleKey: "Design System Showcase",
+                systemImage: "paintpalette"
+            ) {
                 DesignSystemShowcase()
-            } label: {
-                Label {
-                    Text(verbatim: "Design System Showcase")
-                } icon: {
-                    Image(systemName: "paintpalette")
-                }
             }
-            .listRowBackground(Color.app.surfaceRaised)
-
-            NavigationLink {
+            destinationCard(
+                titleKey: "App Router",
+                systemImage: "arrow.triangle.branch"
+            ) {
                 AppRouterDebugView()
-            } label: {
-                Label {
-                    Text(verbatim: "App Router")
-                } icon: {
-                    Image(systemName: "arrow.triangle.branch")
-                }
             }
-            .listRowBackground(Color.app.surfaceRaised)
-        } header: {
-            Text(verbatim: "Developer")
-        } footer: {
-            Text(verbatim: "Visible in DEBUG builds only.")
-                .foregroundStyle(Color.app.textTertiary)
         }
     }
     #endif
 
-    // MARK: - Row helpers
+    // MARK: - Section helper
 
-    /// Standard placeholder row → drills into a `SettingsComingSoonView`
+    /// Renders a section: small uppercase eyebrow header + a vertical
+    /// stack of coffee-pill cards. Header copy mirrors the in-tile
+    /// eyebrow on Home (`HomeInsightTile.compactBody`) so the two
+    /// surfaces feel like one design language.
+    @ViewBuilder
+    private func section<Content: View>(
+        headerKey: LocalizedStringKey,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text(headerKey)
+                .font(.app.footnote.weight(.semibold))
+                .foregroundStyle(Color.app.textSecondary)
+                .textCase(.uppercase)
+                .padding(.leading, AppSpacing.sm)
+                .accessibilityAddTraits(.isHeader)
+
+            VStack(spacing: AppSpacing.sm) {
+                content()
+            }
+        }
+    }
+
+    // MARK: - Card helpers
+
+    /// Drill-down card without a trailing value (e.g. "Theme", "Units",
+    /// "My catalogs"). Destination defaults to `SettingsComingSoonView`
     /// labelled with the row's title and the destination C-checkpoint.
-    /// Replaced one row at a time as C74–C79 land.
-    private func row(
+    private func plainCard(
         titleKey: LocalizedStringKey,
         systemImage: String,
         checkpoint: String
     ) -> some View {
-        NavigationLink {
-            SettingsComingSoonView(
-                navigationTitleKey: titleKey,
-                checkpoint: checkpoint
-            )
-        } label: {
-            Label {
-                Text(titleKey)
-            } icon: {
-                Image(systemName: systemImage)
-            }
+        cardLink(
+            navigationTitleKey: titleKey,
+            checkpoint: checkpoint
+        ) {
+            cardRow(titleKey: titleKey, systemImage: systemImage, value: nil)
         }
-        .listRowBackground(Color.app.surfaceRaised)
     }
 
-    /// Drill-down row that surfaces the **current value** as muted
-    /// trailing text — iOS Settings.app pattern (Apple ID → name,
-    /// General → Language, Display & Brightness → Theme). Used wherever
-    /// a setting has a real, already-known value: Account, Base currency,
-    /// Version. Theme & Units pick this up in C75/C76 once their
-    /// `@AppStorage` lands.
+    /// Drill-down card with a trailing **current value** — Apple
+    /// Settings.app pattern (Apple ID → name, Display & Brightness →
+    /// Theme). Used wherever a setting has a real, already-known value:
+    /// Account, Base currency, Version. Theme & Units pick this up in
+    /// C75/C76 once their `@AppStorage` lands.
     ///
     /// `navigationTitleKey` overrides the row title in the destination
-    /// nav-bar (used by Version → "What's New", which has a different
-    /// title than the row). Defaults to the row's own `titleKey`.
-    private func valueRow(
+    /// nav-bar (used by Version → "What's New").
+    private func valueCard(
         titleKey: LocalizedStringKey,
         systemImage: String,
         value: String,
         checkpoint: String,
         navigationTitleKey: LocalizedStringKey? = nil
     ) -> some View {
+        cardLink(
+            navigationTitleKey: navigationTitleKey ?? titleKey,
+            checkpoint: checkpoint
+        ) {
+            cardRow(titleKey: titleKey, systemImage: systemImage, value: value)
+        }
+    }
+
+    #if DEBUG
+    /// Generic drill-down card for arbitrary destinations (used by the
+    /// Developer section to push showcase / router screens). Mirrors
+    /// `plainCard`'s visual recipe but keeps the destination explicit
+    /// rather than going through `SettingsComingSoonView`.
+    @ViewBuilder
+    private func destinationCard<Destination: View>(
+        titleKey: LocalizedStringKey,
+        systemImage: String,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            cardRow(titleKey: titleKey, systemImage: systemImage, value: nil)
+                .modifier(SettingsCardChrome())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
+
+    /// Wraps a row content in a `NavigationLink` to a placeholder
+    /// `SettingsComingSoonView`. Replaced one row at a time as C74-C79
+    /// land — each call-site swaps in the real destination. The
+    /// placeholder file is removed when the last section ships.
+    @ViewBuilder
+    private func cardLink<Content: View>(
+        navigationTitleKey: LocalizedStringKey,
+        checkpoint: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         NavigationLink {
             SettingsComingSoonView(
-                navigationTitleKey: navigationTitleKey ?? titleKey,
+                navigationTitleKey: navigationTitleKey,
                 checkpoint: checkpoint
             )
         } label: {
-            HStack {
-                Label {
-                    Text(titleKey)
-                } icon: {
-                    Image(systemName: systemImage)
-                }
-                Spacer()
+            content()
+                .modifier(SettingsCardChrome())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Card content row — `[icon] [title] [Spacer] [value?] [chevron]`.
+    /// Matches Apple Settings.app row anatomy; icon column is fixed-
+    /// width so titles align across rows of different icon widths.
+    @ViewBuilder
+    private func cardRow(
+        titleKey: LocalizedStringKey,
+        systemImage: String,
+        value: String?
+    ) -> some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 24, alignment: .leading)
+                .accessibilityHidden(true)
+
+            Text(titleKey)
+                .font(.app.body)
+                .foregroundStyle(Color.app.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+
+            Spacer(minLength: AppSpacing.sm)
+
+            if let value {
                 Text(verbatim: value)
                     .font(.app.subheadline.monospacedDigit())
                     .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.app.textTertiary)
+                .accessibilityHidden(true)
         }
-        .listRowBackground(Color.app.surfaceRaised)
+        .frame(minHeight: 28) // ensures 44pt+ tap zone after card padding
     }
 
     // MARK: - Version string
 
     /// "1.0.0 (42)" — short marketing version + build number, both
-    /// straight from `Info.plist`. Falls back gracefully when keys
-    /// are missing (shouldn't happen in production, but the view
-    /// still renders sanely in previews / mock targets).
+    /// straight from `Info.plist`. Falls back gracefully when keys are
+    /// missing (shouldn't happen in production, but the view still
+    /// renders sanely in previews / mock targets).
     private static let versionString: String = {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "—"
         let build = info?["CFBundleVersion"] as? String ?? "—"
         return "\(short) (\(build))"
     }()
+}
+
+// MARK: - Card chrome
+
+/// The "coffee pill" recipe used by every Settings card. Pulled out as
+/// a `ViewModifier` so the card visual stays identical across all four
+/// helpers (`plainCard`, `valueCard`, `destinationCard`, and any future
+/// destructive variants in C74). Mirrors `HomeInsightTile`:
+///
+/// ```
+/// .padding(AppSpacing.md)
+/// .background(AppShape.lg.fill(Color.app.surfaceRaised))
+/// .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+/// .compositingGroup()
+/// .appShadow(.soft)
+/// ```
+private struct SettingsCardChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(AppSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppShape.lg.fill(Color.app.surfaceRaised))
+            .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+            .compositingGroup()
+            .appShadow(.soft)
+            .contentShape(AppShape.lg)
+    }
 }
 
 #if DEBUG
