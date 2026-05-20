@@ -38,6 +38,10 @@ public enum HomeInsightEvaluator {
     /// on an obscure drink would crown it best — which feels wrong.
     public static let bestRatedDrinkMinRatedPerDrink: Int = 3
 
+    /// Priciest-cups list length in the `biggestSpend` detail sheet
+    /// (C72 polish v3).
+    public static let topSpendListLimit: Int = 3
+
     /// Time-of-day cutoff for morning bucket. Matches
     /// `AchievementEvaluator.morningHourCutoff` (11). Re-declared
     /// here as a documented public constant so cross-module users
@@ -311,12 +315,14 @@ public enum HomeInsightEvaluator {
         }
         guard let top = ranking.first else { return nil }
         let runnerUp = ranking.dropFirst().first
+        let tail = Array(ranking.dropFirst(2))
         return .favouriteDrink(
             drinkTypeID: top.key,
             count: top.value,
             totalCups: records.count,
             runnerUpID: runnerUp?.key,
-            runnerUpCount: runnerUp?.value
+            runnerUpCount: runnerUp?.value,
+            otherDistinctDrinkCount: tail.count
         )
     }
 
@@ -350,11 +356,16 @@ public enum HomeInsightEvaluator {
             return lhs.key < rhs.key
         }
         guard let top = ranking.first else { return nil }
+        let runnerUp = ranking.dropFirst().first
+        let tail = Array(ranking.dropFirst(2))
         return .favouriteCity(
             cityName: displayName[top.key] ?? top.key,
             countryCode: displayCountry[top.key] ?? nil,
             count: top.value,
-            totalCups: records.count
+            totalCups: records.count,
+            runnerUpCityName: runnerUp.map { displayName[$0.key] ?? $0.key },
+            runnerUpCount: runnerUp?.value,
+            otherDistinctCityCount: tail.count
         )
     }
 
@@ -373,10 +384,15 @@ public enum HomeInsightEvaluator {
             return lhs.key < rhs.key
         }
         guard let top = ranking.first else { return nil }
+        let runnerUp = ranking.dropFirst().first
+        let tail = Array(ranking.dropFirst(2))
         return .favouritePlaceType(
             placeTypeID: top.key,
             count: top.value,
-            totalCups: records.count
+            totalCups: records.count,
+            runnerUpPlaceTypeID: runnerUp?.key,
+            runnerUpCount: runnerUp?.value,
+            otherDistinctPlaceCount: tail.count
         )
     }
 
@@ -457,15 +473,34 @@ public enum HomeInsightEvaluator {
             else { return nil }
             return (record, converted)
         }
-        guard let winner = candidates.max(by: { $0.converted.amount < $1.converted.amount })
-        else { return nil }
+        let sorted = candidates.sorted { lhs, rhs in
+            if lhs.converted.amount != rhs.converted.amount {
+                return lhs.converted.amount > rhs.converted.amount
+            }
+            if lhs.record.date != rhs.record.date {
+                return lhs.record.date > rhs.record.date
+            }
+            return lhs.record.id.uuidString > rhs.record.id.uuidString
+        }
+        guard let winner = sorted.first else { return nil }
+
+        let topSpends = sorted.prefix(topSpendListLimit).map { candidate in
+            HomeInsightTopSpendEntry(
+                originalPrice: candidate.record.price,
+                convertedPrice: candidate.converted,
+                drinkTypeID: candidate.record.drinkTypeID,
+                cityName: candidate.record.place.cityName,
+                date: candidate.record.date
+            )
+        }
 
         return .biggestSpend(
             originalPrice: winner.record.price,
             convertedPrice: winner.converted,
             drinkTypeID: winner.record.drinkTypeID,
             cityName: winner.record.place.cityName,
-            date: winner.record.date
+            date: winner.record.date,
+            topSpends: topSpends
         )
     }
 
@@ -494,10 +529,17 @@ public enum HomeInsightEvaluator {
             return lhs.id > rhs.id  // reversed because `max` picks the greater
         }) else { return nil }
 
+        var ratingCounts = [0, 0, 0, 0, 0]
+        for record in records where record.drinkTypeID == winner.id {
+            guard let rating = record.rating, (1...5).contains(rating) else { continue }
+            ratingCounts[rating - 1] += 1
+        }
+
         return .bestRatedDrink(
             drinkTypeID: winner.id,
             averageRating: winner.average,
-            ratedCount: winner.count
+            ratedCount: winner.count,
+            ratingCounts: ratingCounts
         )
     }
 

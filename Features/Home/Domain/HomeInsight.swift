@@ -115,20 +115,32 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         count: Int,
         totalCups: Int,
         runnerUpID: String?,
-        runnerUpCount: Int?
+        runnerUpCount: Int?,
+        /// How many drink types sit in the donut "Other" tail (rank 3+).
+        otherDistinctDrinkCount: Int
     )
 
     case favouriteCity(
         cityName: String,
         countryCode: String?,
         count: Int,
-        totalCups: Int
+        totalCups: Int,
+        /// Second-place city for the detail-sheet donut (C72 polish v3).
+        runnerUpCityName: String?,
+        runnerUpCount: Int?,
+        /// How many cities sit in the donut "Other" tail (rank 3+).
+        otherDistinctCityCount: Int
     )
 
     case favouritePlaceType(
         placeTypeID: String,
         count: Int,
-        totalCups: Int
+        totalCups: Int,
+        /// Second-place place type for the detail-sheet donut (C72 polish v3).
+        runnerUpPlaceTypeID: String?,
+        runnerUpCount: Int?,
+        /// How many place types sit in the donut "Other" tail (rank 3+).
+        otherDistinctPlaceCount: Int
     )
 
     case currentStreak(
@@ -148,13 +160,18 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         convertedPrice: Money,
         drinkTypeID: String,
         cityName: String?,
-        date: Date
+        date: Date,
+        /// Top-N priciest cups in base currency, highest first (C72 polish v3).
+        topSpends: [HomeInsightTopSpendEntry]
     )
 
     case bestRatedDrink(
         drinkTypeID: String,
         averageRating: Double,
-        ratedCount: Int
+        ratedCount: Int,
+        /// Star histogram for the winning drink: index 0 = 1-star count …
+        /// index 4 = 5-star count. Always exactly five elements.
+        ratingCounts: [Int]
     )
 
     case timeOfDayPattern(
@@ -228,6 +245,36 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
 /// having to disambiguate `daily.isEmpty ? monthly : daily` at every
 /// recompute and makes the chart-view's exhaustive `switch` the
 /// single place where the rendering policy lives.
+/// What the donut "Other" slice counts besides cups (C72 polish v3.1).
+public enum HomeInsightDonutOtherKind: String, Sendable {
+    case cities
+    case drinkTypes
+    case placeTypes
+}
+
+/// One row in the priciest-cups list (`HomeInsight.biggestSpend`, C72 polish v3).
+public struct HomeInsightTopSpendEntry: Equatable, Sendable {
+    public let originalPrice: Money
+    public let convertedPrice: Money
+    public let drinkTypeID: String
+    public let cityName: String?
+    public let date: Date
+
+    public init(
+        originalPrice: Money,
+        convertedPrice: Money,
+        drinkTypeID: String,
+        cityName: String?,
+        date: Date
+    ) {
+        self.originalPrice = originalPrice
+        self.convertedPrice = convertedPrice
+        self.drinkTypeID = drinkTypeID
+        self.cityName = cityName
+        self.date = date
+    }
+}
+
 public enum LifetimeSparklineWindow: Equatable, Sendable {
     /// Daily cup counts for the last 30 days (oldest → newest).
     /// Exactly 30 elements. Used when the user's earliest record is

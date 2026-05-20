@@ -75,10 +75,45 @@ public enum HomeInsightContentBuilder {
         public let subStat: Text?
     }
 
+    /// One big-number stat card in a detail sheet (C72 polish v2).
+    ///
+    /// Apple Health Activity detail pattern: a prominent value on
+    /// top, a short label underneath. The hero row above already
+    /// carries the headline metric — cards surface supporting
+    /// numbers (share %, runner-up lead, longest streak, etc.).
+    /// Record-shaped detail body for `latestSip` (C72 polish v3).
+    public struct DetailRecordPreview: Sendable, Equatable {
+        public let record: Record
+        public let drinkChoice: DrinkTypeChoice?
+
+        public init(record: Record, drinkChoice: DrinkTypeChoice?) {
+            self.record = record
+            self.drinkChoice = drinkChoice
+        }
+    }
+
+    public struct DetailStatItem: Sendable {
+        public let value: Text
+        public let label: LocalizedStringKey
+        public let valueIsNumeric: Bool
+
+        public init(
+            value: Text,
+            label: LocalizedStringKey,
+            valueIsNumeric: Bool = false
+        ) {
+            self.value = value
+            self.label = label
+            self.valueIsNumeric = valueIsNumeric
+        }
+    }
+
     /// Detail sheet content (E2 — used inside `HomeInsightDetailSheet`).
     /// C72 polish v1 reshaped the layout from centred-stack to R1
     /// (Apple Health "metric header"): icon on the left, prominent
     /// value top-right, title + description stacked under the value.
+    /// C72 polish v2 replaces bullet `stats: [Text]` with
+    /// `stats: [DetailStatItem]` big-number cards.
     ///
     /// ```
     /// ┌─────────────────────────────────────┐
@@ -87,8 +122,7 @@ public enum HomeInsightContentBuilder {
     /// │                Where you have most..│ ← description: footnote secondary
     /// └─────────────────────────────────────┘
     /// [chart?]                              ← optional 140pt viz
-    /// • <stat[0]>                           ← supporting bullets
-    /// • <stat[1]>?
+    /// ┌ stat cards ┐                        ← big-number supporting stats
     /// [Close button via safeAreaInset.bottom — anchored, not in scroll]
     /// ```
     ///
@@ -102,8 +136,16 @@ public enum HomeInsightContentBuilder {
         public let symbolName: String
         public let title: LocalizedStringKey
         public let description: LocalizedStringKey
-        public let stats: [Text]
+        public let stats: [DetailStatItem]
         public let chart: HomeInsightChart?
+        /// When set, the sheet renders a record card instead of stat
+        /// cards (`latestSip`, C72 polish v3).
+        public let recordPreview: DetailRecordPreview?
+        /// Top-N priciest cups list (`biggestSpend`, C72 polish v3).
+        public let topSpendEntries: [HomeInsightTopSpendEntry]?
+        /// Optional long copy for the ℹ️ popover when the short
+        /// `description` is trimmed (bestRatedDrink, C72 polish v3.1).
+        public let descriptionInfoKey: LocalizedStringKey?
         /// Big, prominent value shown top-right in the R1 header
         /// (C72 polish v1). The "what" of the insight at a glance —
         /// drink name, city, formatted price, bucket name, day count.
@@ -117,16 +159,22 @@ public enum HomeInsightContentBuilder {
             symbolName: String,
             title: LocalizedStringKey,
             description: LocalizedStringKey,
-            stats: [Text],
+            stats: [DetailStatItem],
             heroValue: Text,
             heroValueIsNumeric: Bool = false,
-            chart: HomeInsightChart? = nil
+            chart: HomeInsightChart? = nil,
+            recordPreview: DetailRecordPreview? = nil,
+            topSpendEntries: [HomeInsightTopSpendEntry]? = nil,
+            descriptionInfoKey: LocalizedStringKey? = nil
         ) {
             self.symbolName = symbolName
             self.title = title
             self.description = description
             self.stats = stats
             self.chart = chart
+            self.recordPreview = recordPreview
+            self.topSpendEntries = topSpendEntries
+            self.descriptionInfoKey = descriptionInfoKey
             self.heroValue = heroValue
             self.heroValueIsNumeric = heroValueIsNumeric
         }
@@ -159,7 +207,7 @@ public enum HomeInsightContentBuilder {
                 primaryIsNumeric: true
             )
 
-        case .favouriteDrink(let drinkID, let count, _, _, _):
+        case .favouriteDrink(let drinkID, let count, _, _, _, _):
             // Name as the primary (verbatim — already localised by
             // catalog), cup count in the secondary.
             let name = drinkTypeName(drinkID) ?? unknownDrinkString
@@ -171,7 +219,7 @@ public enum HomeInsightContentBuilder {
                 primaryIsNumeric: false
             )
 
-        case .favouriteCity(let cityName, _, let count, _):
+        case .favouriteCity(let cityName, _, let count, _, _, _, _):
             return TileContent(
                 symbolName: symbol,
                 title: title,
@@ -180,7 +228,7 @@ public enum HomeInsightContentBuilder {
                 primaryIsNumeric: false
             )
 
-        case .favouritePlaceType(let placeID, let count, _):
+        case .favouritePlaceType(let placeID, let count, _, _, _, _):
             let name = placeTypeName(placeID) ?? unknownPlaceString
             return TileContent(
                 symbolName: symbol,
@@ -190,7 +238,7 @@ public enum HomeInsightContentBuilder {
                 primaryIsNumeric: false
             )
 
-        case .biggestSpend(_, let convertedPrice, let drinkID, _, _):
+        case .biggestSpend(_, let convertedPrice, let drinkID, _, _, _):
             // Price as primary (numeric, monospaced); drink name
             // qualifies it ("$7.20 / Latte").
             let drink = drinkTypeName(drinkID) ?? unknownDrinkString
@@ -202,7 +250,7 @@ public enum HomeInsightContentBuilder {
                 primaryIsNumeric: true
             )
 
-        case .bestRatedDrink(let drinkID, let average, _):
+        case .bestRatedDrink(let drinkID, let average, _, _):
             let name = drinkTypeName(drinkID) ?? unknownDrinkString
             return TileContent(
                 symbolName: symbol,
@@ -285,7 +333,7 @@ public enum HomeInsightContentBuilder {
                 subStat: subStat
             )
 
-        case .favouriteDrink(let drinkID, let count, let totalCups, _, _):
+        case .favouriteDrink(let drinkID, let count, let totalCups, _, _, _):
             let name = drinkTypeName(drinkID) ?? unknownDrinkString
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return HeroContent(
@@ -295,7 +343,7 @@ public enum HomeInsightContentBuilder {
                 subStat: Text("home.insights.favouriteDrink.hero.sub \(count) \(totalCups) \(pct)")
             )
 
-        case .favouriteCity(let cityName, _, let count, let totalCups):
+        case .favouriteCity(let cityName, _, let count, let totalCups, _, _, _):
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return HeroContent(
                 symbolName: symbol,
@@ -304,7 +352,7 @@ public enum HomeInsightContentBuilder {
                 subStat: Text("home.insights.favouriteCity.hero.sub \(count) \(totalCups) \(pct)")
             )
 
-        case .favouritePlaceType(let placeID, let count, let totalCups):
+        case .favouritePlaceType(let placeID, let count, let totalCups, _, _, _):
             let name = placeTypeName(placeID) ?? unknownPlaceString
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return HeroContent(
@@ -314,7 +362,7 @@ public enum HomeInsightContentBuilder {
                 subStat: Text("home.insights.favouritePlaceType.hero.sub \(count) \(totalCups) \(pct)")
             )
 
-        case .biggestSpend(_, let convertedPrice, let drinkID, let cityName, let date):
+        case .biggestSpend(_, let convertedPrice, let drinkID, let cityName, let date, _):
             let drink = drinkTypeName(drinkID) ?? unknownDrinkString
             let cityOrDash = cityName?.isEmpty == false ? cityName! : "—"
             let formattedDate = shortDateFormatter.string(from: date)
@@ -327,7 +375,7 @@ public enum HomeInsightContentBuilder {
                 )
             )
 
-        case .bestRatedDrink(let drinkID, let average, let ratedCount):
+        case .bestRatedDrink(let drinkID, let average, let ratedCount, _):
             let name = drinkTypeName(drinkID) ?? unknownDrinkString
             return HeroContent(
                 symbolName: symbol,
@@ -386,7 +434,8 @@ public enum HomeInsightContentBuilder {
     public static func detail(
         for insight: HomeInsight,
         drinkTypeName: (String) -> String?,
-        placeTypeName: (String) -> String?
+        placeTypeName: (String) -> String?,
+        drinkChoice: (Record) -> DrinkTypeChoice? = { _ in nil }
     ) -> DetailContent {
         let entry = HomeInsightCatalog.entry(for: insight.kind)
         let symbol = entry?.symbolName ?? "sparkles"
@@ -399,30 +448,25 @@ public enum HomeInsightContentBuilder {
             return DetailContent(
                 symbolName: symbol,
                 title: title,
-                description: description,
-                stats: [
-                    Text("home.insights.currentStreak.detail.longest \(longestEverDays)")
-                ],
+                description: "home.insights.currentStreak.description.short",
+                stats: detailStats(
+                    streakDetailStats(
+                        activeDays: activeDays,
+                        longestEverDays: longestEverDays,
+                        cupsByDay: cupsByDay
+                    )
+                ),
                 heroValue: Text("home.insights.heroValue.days \(activeDays)"),
                 heroValueIsNumeric: true,
-                chart: .heatmap(cupsPerDay: cupsByDay)
+                chart: .heatmap(cupsPerDay: cupsByDay),
+                descriptionInfoKey: "home.insights.currentStreak.description.info"
             )
 
-        case .favouriteDrink(let drinkID, let count, let totalCups, let runnerUpID, let runnerUpCount):
-            var stats: [Text] = []
+        case .favouriteDrink(
+            let drinkID, let count, let totalCups,
+            let runnerUpID, let runnerUpCount, let otherDistinctDrinkCount
+        ):
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
-            stats.append(Text("home.insights.favouriteDrink.detail.share \(count) \(totalCups) \(pct)"))
-            if let runnerUpID, let runnerUpCount {
-                let runnerName = drinkTypeName(runnerUpID) ?? unknownDrinkString
-                let lead = max(count - runnerUpCount, 0)
-                stats.append(Text(
-                    "home.insights.favouriteDrink.detail.runnerUp \(runnerName) \(lead)"
-                ))
-            }
-            // Donut slices: top drink + runner-up + "Other" (everything
-            // else). Other-count is derived (totalCups − count − runnerUp)
-            // rather than carried on the payload because it's a trivial
-            // subtraction the view can do once.
             let topLabel = drinkTypeName(drinkID) ?? unknownDrinkString
             let runnerUpLabel = runnerUpID.flatMap { drinkTypeName($0) ?? unknownDrinkString }
             let otherCount = max(totalCups - count - (runnerUpCount ?? 0), 0)
@@ -430,101 +474,175 @@ public enum HomeInsightContentBuilder {
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats,
+                stats: detailStats([
+                    percentStatCard(pct, label: "home.insights.stat.card.label.shareOfCoffees"),
+                    DetailStatItem(
+                        value: Text("home.insights.stat.card.value.cupsOfTotal \(count) \(totalCups)"),
+                        label: "home.insights.stat.card.label.cupsInPeriod",
+                        valueIsNumeric: true
+                    )
+                ]),
                 heroValue: Text(verbatim: topLabel),
-                chart: .donut(
+                chart: donutChart(
                     topCount: count,
                     topLabel: topLabel,
                     runnerUpCount: runnerUpCount ?? 0,
                     runnerUpLabel: runnerUpLabel,
-                    otherCount: otherCount
+                    otherCount: otherCount,
+                    otherDistinctCount: otherDistinctDrinkCount,
+                    otherKind: .drinkTypes
                 )
             )
 
-        case .favouriteCity(let cityName, _, let count, let totalCups):
+        case .favouriteCity(
+            let cityName, _, let count, let totalCups,
+            let runnerUpCityName, let runnerUpCount, let otherDistinctCityCount
+        ):
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
+            let otherCount = max(totalCups - count - (runnerUpCount ?? 0), 0)
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: [
-                    Text("home.insights.favouriteCity.detail.share \(count) \(totalCups) \(pct)")
-                ],
-                heroValue: Text(verbatim: cityName)
+                stats: detailStats([
+                    percentStatCard(pct, label: "home.insights.stat.card.label.shareOfCups"),
+                    DetailStatItem(
+                        value: Text("home.insights.stat.card.value.cupsOfTotal \(count) \(totalCups)"),
+                        label: "home.insights.stat.card.label.cupsInPeriod",
+                        valueIsNumeric: true
+                    )
+                ]),
+                heroValue: Text(verbatim: cityName),
+                chart: donutChart(
+                    topCount: count,
+                    topLabel: cityName,
+                    runnerUpCount: runnerUpCount ?? 0,
+                    runnerUpLabel: runnerUpCityName,
+                    otherCount: otherCount,
+                    otherDistinctCount: otherDistinctCityCount,
+                    otherKind: .cities
+                )
             )
 
-        case .favouritePlaceType(let placeID, let count, let totalCups):
+        case .favouritePlaceType(
+            let placeID, let count, let totalCups,
+            let runnerUpPlaceID, let runnerUpCount, let otherDistinctPlaceCount
+        ):
             let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             let placeName = placeTypeName(placeID) ?? unknownPlaceString
+            let runnerUpLabel = runnerUpPlaceID.flatMap { placeTypeName($0) ?? unknownPlaceString }
+            let otherCount = max(totalCups - count - (runnerUpCount ?? 0), 0)
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: [
-                    Text("home.insights.favouritePlaceType.detail.share \(count) \(totalCups) \(pct)")
-                ],
-                heroValue: Text(verbatim: placeName)
+                stats: detailStats([
+                    percentStatCard(pct, label: "home.insights.stat.card.label.shareOfVisits"),
+                    DetailStatItem(
+                        value: Text("home.insights.stat.card.value.cupsOfTotal \(count) \(totalCups)"),
+                        label: "home.insights.stat.card.label.cupsInPeriod",
+                        valueIsNumeric: true
+                    )
+                ]),
+                heroValue: Text(verbatim: placeName),
+                chart: donutChart(
+                    topCount: count,
+                    topLabel: placeName,
+                    runnerUpCount: runnerUpCount ?? 0,
+                    runnerUpLabel: runnerUpLabel,
+                    otherCount: otherCount,
+                    otherDistinctCount: otherDistinctPlaceCount,
+                    otherKind: .placeTypes
+                )
             )
 
-        case .biggestSpend(let originalPrice, let convertedPrice, let drinkID, let cityName, let date):
-            var stats: [Text] = []
-            // Show the original only when it actually differs from the
-            // converted (cross-currency case). For same-currency the
-            // two are identical and the row would just be noise.
+        case .biggestSpend(
+            let originalPrice, let convertedPrice, _,
+            _, _, let topSpends
+        ):
+            var stats: [DetailStatItem] = []
             if originalPrice.currencyCode.uppercased()
                 != convertedPrice.currencyCode.uppercased() {
-                stats.append(Text(
-                    "home.insights.biggestSpend.detail.original \(originalPrice.formatted())"
-                ))
+                stats.append(
+                    DetailStatItem(
+                        value: Text(verbatim: originalPrice.formatted()),
+                        label: "home.insights.stat.card.label.originalPrice",
+                        valueIsNumeric: true
+                    )
+                )
             }
-            let drink = drinkTypeName(drinkID) ?? unknownDrinkString
-            let cityOrDash = cityName?.isEmpty == false ? cityName! : "—"
-            let formattedDate = longDateFormatter.string(from: date)
-            stats.append(Text(
-                "home.insights.biggestSpend.detail.context \(drink) \(cityOrDash) \(formattedDate)"
-            ))
             return DetailContent(
                 symbolName: symbol,
                 title: title,
-                description: description,
-                stats: stats,
+                description: "home.insights.biggestSpend.description.short",
+                stats: detailStats(stats),
                 heroValue: Text(verbatim: convertedPrice.formatted()),
-                heroValueIsNumeric: true
+                heroValueIsNumeric: true,
+                topSpendEntries: topSpends
             )
 
-        case .bestRatedDrink(let drinkID, let average, let ratedCount):
+        case .bestRatedDrink(let drinkID, let average, let ratedCount, let ratingCounts):
             let drinkName = drinkTypeName(drinkID) ?? unknownDrinkString
+            let counts = ratingCounts.count == 5
+                ? ratingCounts
+                : [0, 0, 0, 0, 0]
             return DetailContent(
                 symbolName: symbol,
                 title: title,
-                description: description,
-                stats: [
-                    Text("home.insights.bestRatedDrink.detail.avg \(ratingString(average)) \(ratedCount)")
-                ],
-                heroValue: Text(verbatim: drinkName)
+                description: "home.insights.bestRatedDrink.description.short",
+                stats: detailStats([
+                    DetailStatItem(
+                        value: Text(verbatim: ratingString(average)),
+                        label: "home.insights.stat.card.label.avgRating",
+                        valueIsNumeric: true
+                    ),
+                    DetailStatItem(
+                        value: Text("\(ratedCount)"),
+                        label: "home.insights.stat.card.label.ratedCups",
+                        valueIsNumeric: true
+                    )
+                ]),
+                heroValue: Text(verbatim: drinkName),
+                chart: .ratingHistogram(
+                    oneStar: counts[0],
+                    twoStar: counts[1],
+                    threeStar: counts[2],
+                    fourStar: counts[3],
+                    fiveStar: counts[4]
+                ),
+                descriptionInfoKey: "home.insights.bestRatedDrink.description.info"
             )
 
         case .timeOfDayPattern(let bucket, _, let bucketCounts, let totalCount):
             let bucketCount = bucketCounts[bucket] ?? 0
-            // Same L10n trap as the hero — switch per bucket so the
-            // key is a literal at compile time (otherwise the
-            // detail bullet renders `home.insights.timeOfDayPattern.
-            // detail.%@` raw key path).
-            let bulletText: Text = {
+            let bucketLabel: LocalizedStringKey = {
                 switch bucket {
                 case .morning:
-                    return Text("home.insights.timeOfDayPattern.detail.morning \(bucketCount) \(totalCount)")
+                    return "home.insights.stat.card.label.morningCups"
                 case .afternoon:
-                    return Text("home.insights.timeOfDayPattern.detail.afternoon \(bucketCount) \(totalCount)")
+                    return "home.insights.stat.card.label.afternoonCups"
                 case .evening:
-                    return Text("home.insights.timeOfDayPattern.detail.evening \(bucketCount) \(totalCount)")
+                    return "home.insights.stat.card.label.eveningCups"
                 }
             }()
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: [bulletText],
+                stats: detailStats([
+                    DetailStatItem(
+                        value: Text("home.insights.stat.card.value.cupsOfTotal \(bucketCount) \(totalCount)"),
+                        label: bucketLabel,
+                        valueIsNumeric: true
+                    ),
+                    DetailStatItem(
+                        value: percentValueText(
+                            sharePercent(Double(bucketCount) / Double(max(totalCount, 1)))
+                        ),
+                        label: "home.insights.stat.card.label.shareOfWindow",
+                        valueIsNumeric: true
+                    )
+                ]),
                 heroValue: Text(bucket.localizedNameKey),
                 chart: .histogram(
                     morningCount: bucketCounts[.morning] ?? 0,
@@ -534,13 +652,21 @@ public enum HomeInsightContentBuilder {
             )
 
         case .lifetime(let totalCups, let totalSpent, let unconvertedCount, let sparklineWindow):
-            var stats: [Text] = []
-            stats.append(Text("home.insights.lifetime.detail.totalSpent \(totalSpent.formatted())"))
-            stats.append(Text("home.insights.lifetime.detail.totalCups \(totalCups)"))
+            var stats: [DetailStatItem] = [
+                DetailStatItem(
+                    value: Text(verbatim: totalSpent.formatted()),
+                    label: "home.insights.stat.card.label.totalSpent",
+                    valueIsNumeric: true
+                )
+            ]
             if unconvertedCount > 0 {
-                stats.append(Text(
-                    "home.insights.lifetime.detail.unconverted \(unconvertedCount)"
-                ))
+                stats.append(
+                    DetailStatItem(
+                        value: Text("\(unconvertedCount)"),
+                        label: "home.insights.stat.card.label.unconverted",
+                        valueIsNumeric: true
+                    )
+                )
             }
             // Map the domain-level sparkline window onto the chart-
             // view's typed payload. C72 polish v1.1: daily mode
@@ -568,40 +694,37 @@ public enum HomeInsightContentBuilder {
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats,
+                stats: detailStats(stats),
                 heroValue: Text("home.insights.cups \(totalCups)"),
                 heroValueIsNumeric: true,
                 chart: chart
             )
 
         case .latestSip(let record):
-            // Four narrative rows the user actually cares about for a
-            // single record: what (drink) + how much (price), where
-            // (place name + city), when (full date), and how good
-            // (rating, when present). We stay text-only per C70 scope
-            // — no photo thumbnail in the sheet yet (deferred to a
-            // future record-detail screen).
-            var stats: [Text] = []
             let drink = drinkTypeName(record.drinkTypeID) ?? unknownDrinkString
-            stats.append(Text(
-                "home.insights.latestSip.detail.drinkPrice \(drink) \(record.price.formatted())"
-            ))
-            let placeLine = latestSipPlaceLine(for: record.place)
-            if let placeLine {
-                stats.append(Text(verbatim: placeLine))
-            }
-            stats.append(Text(
-                "home.insights.latestSip.detail.date \(longDateFormatter.string(from: record.date))"
-            ))
-            if let rating = record.rating {
-                stats.append(Text("home.insights.latestSip.detail.rating \(rating)"))
-            }
             return DetailContent(
                 symbolName: symbol,
                 title: title,
                 description: description,
-                stats: stats,
-                heroValue: Text(verbatim: drink)
+                stats: detailStats([
+                    DetailStatItem(
+                        value: Text(verbatim: record.price.formatted()),
+                        label: "home.insights.stat.card.label.pricePaid",
+                        valueIsNumeric: true
+                    ),
+                    DetailStatItem(
+                        value: Text(
+                            verbatim: relativeDateString(from: record.date)
+                        ),
+                        label: "home.insights.stat.card.label.loggedOn",
+                        valueIsNumeric: false
+                    )
+                ]),
+                heroValue: Text(verbatim: drink),
+                recordPreview: DetailRecordPreview(
+                    record: record,
+                    drinkChoice: drinkChoice(record)
+                )
             )
         }
     }
@@ -631,10 +754,88 @@ public enum HomeInsightContentBuilder {
         return Int((clamped * 100).rounded())
     }
 
+    private static func percentValueText(_ percent: Int) -> Text {
+        Text("home.insights.stat.card.value.percent \(percent)")
+    }
+
+    private static func percentStatCard(
+        _ percent: Int,
+        label: LocalizedStringKey
+    ) -> DetailStatItem {
+        DetailStatItem(
+            value: percentValueText(percent),
+            label: label,
+            valueIsNumeric: true
+        )
+    }
+
+    /// Every detail sheet shows at most two stat cards (C72 polish v3.1).
+    private static func detailStats(_ items: [DetailStatItem]) -> [DetailStatItem] {
+        Array(items.prefix(2))
+    }
+
+    private static func donutChart(
+        topCount: Int,
+        topLabel: String,
+        runnerUpCount: Int,
+        runnerUpLabel: String?,
+        otherCount: Int,
+        otherDistinctCount: Int,
+        otherKind: HomeInsightDonutOtherKind
+    ) -> HomeInsightChart {
+        .donut(
+            topCount: topCount,
+            topLabel: topLabel,
+            runnerUpCount: runnerUpCount,
+            runnerUpLabel: runnerUpLabel,
+            otherCount: otherCount,
+            otherDistinctCount: otherDistinctCount,
+            otherKind: otherKind
+        )
+    }
+
+    /// Streak stats that never repeat the hero active-day count.
+    private static func streakDetailStats(
+        activeDays: Int,
+        longestEverDays: Int,
+        cupsByDay: [Int]
+    ) -> [DetailStatItem] {
+        let cupsInWindow = cupsByDay.reduce(0, +)
+        let activeDaysInWindow = cupsByDay.filter { $0 > 0 }.count
+
+        if longestEverDays > activeDays {
+            return [
+                DetailStatItem(
+                    value: Text("home.insights.heroValue.days \(longestEverDays)"),
+                    label: "home.insights.stat.card.label.longestStreak",
+                    valueIsNumeric: true
+                ),
+                DetailStatItem(
+                    value: Text("\(cupsInWindow)"),
+                    label: "home.insights.stat.card.label.cupsIn14Days",
+                    valueIsNumeric: true
+                )
+            ]
+        }
+
+        return [
+            DetailStatItem(
+                value: Text("\(cupsInWindow)"),
+                label: "home.insights.stat.card.label.cupsIn14Days",
+                valueIsNumeric: true
+            ),
+            DetailStatItem(
+                value: Text("home.insights.stat.card.value.daysActive \(activeDaysInWindow)"),
+                label: "home.insights.stat.card.label.activeDaysIn14",
+                valueIsNumeric: true
+            )
+        ]
+    }
+
     /// "12 Apr" — used in the hero subStat for `biggestSpend`, where
     /// we want enough context to anchor the memory ("yes, that latte
     /// in April") without taking a full line.
-    private static let shortDateFormatter: DateFormatter = {
+    static let shortDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = DateFormatter.dateFormat(
             fromTemplate: "dMMM",
@@ -646,7 +847,7 @@ public enum HomeInsightContentBuilder {
 
     /// "12 April 2026" — full date for the detail sheet, where there
     /// is room for it and the user is in "tell me more" mode.
-    private static let longDateFormatter: DateFormatter = {
+    static let longDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .long
         f.timeStyle = .none

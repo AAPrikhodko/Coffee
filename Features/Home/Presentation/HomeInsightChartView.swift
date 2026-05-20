@@ -26,10 +26,9 @@ import Charts
 ///    that's faster to read as a picture than as numbers. These get
 ///    charts in their detail sheets.
 /// 2. **Tier 3 (3)** — `favouriteCity`, `favouritePlaceType`,
-///    `bestRatedDrink`. Could be visualised but the chart wouldn't
-///    add information the bullets don't already convey. Deferred.
-/// 3. **Not visualisable (2)** — `biggestSpend`, `latestSip`.
-///    Single-record insights; no aggregate to plot.
+///    `bestRatedDrink` — donuts + rating histogram (C72 polish v3).
+/// 3. **Record-shaped (2)** — `biggestSpend` (top-5 list in the
+///    detail sheet, not a chart), `latestSip` (record card).
 ///
 /// Adding a chart for an insight in (2) or (3) later just means a
 /// new case in `HomeInsightChart` + a `chart:` argument in the
@@ -56,7 +55,9 @@ public enum HomeInsightChart: Equatable, Sendable {
         topLabel: String,
         runnerUpCount: Int,
         runnerUpLabel: String?,
-        otherCount: Int
+        otherCount: Int,
+        otherDistinctCount: Int,
+        otherKind: HomeInsightDonutOtherKind
     )
 
     /// Activity heatmap. Each `Int` is the number of cups logged
@@ -95,6 +96,16 @@ public enum HomeInsightChart: Equatable, Sendable {
         avgPerActiveMonth: Double
     )
 
+    /// 5-bar histogram for `bestRatedDrink` — one bar per star
+    /// rating (1…5) for the winning drink only (C72 polish v3).
+    case ratingHistogram(
+        oneStar: Int,
+        twoStar: Int,
+        threeStar: Int,
+        fourStar: Int,
+        fiveStar: Int
+    )
+
 }
 
 // MARK: - Dispatcher view
@@ -120,13 +131,18 @@ public struct HomeInsightChartView: View {
     public var body: some View {
         Group {
             switch chart {
-            case let .donut(topCount, topLabel, runnerUpCount, runnerUpLabel, otherCount):
+            case let .donut(
+                topCount, topLabel, runnerUpCount, runnerUpLabel,
+                otherCount, otherDistinctCount, otherKind
+            ):
                 HomeInsightDonutChart(
                     topCount: topCount,
                     topLabel: topLabel,
                     runnerUpCount: runnerUpCount,
                     runnerUpLabel: runnerUpLabel,
-                    otherCount: otherCount
+                    otherCount: otherCount,
+                    otherDistinctCount: otherDistinctCount,
+                    otherKind: otherKind
                 )
 
             case let .heatmap(cupsPerDay):
@@ -145,6 +161,15 @@ public struct HomeInsightChartView: View {
                     peakIndex: peakIndex,
                     peakLabel: peakLabel,
                     avgPerActiveMonth: avg
+                )
+
+            case let .ratingHistogram(one, two, three, four, five):
+                HomeInsightRatingHistogramChart(
+                    oneStar: one,
+                    twoStar: two,
+                    threeStar: three,
+                    fourStar: four,
+                    fiveStar: five
                 )
             }
         }
@@ -165,6 +190,8 @@ private struct HomeInsightDonutChart: View {
     let runnerUpCount: Int
     let runnerUpLabel: String?
     let otherCount: Int
+    let otherDistinctCount: Int
+    let otherKind: HomeInsightDonutOtherKind
 
     private var slices: [Slice] {
         // Only include positive slices — Charts crashes on zero/
@@ -185,10 +212,7 @@ private struct HomeInsightDonutChart: View {
         if otherCount > 0 {
             result.append(Slice(
                 id: "other",
-                label: NSLocalizedString(
-                    "home.insights.chart.other",
-                    comment: "Donut slice label for the long-tail of items beyond the top two"
-                ),
+                label: otherSliceLabel,
                 count: otherCount,
                 tone: 0.20
             ))
@@ -245,6 +269,26 @@ private struct HomeInsightDonutChart: View {
                 .font(.app.footnote.monospacedDigit())
                 .foregroundStyle(Color.app.textSecondary)
         }
+    }
+
+    private var otherSliceLabel: String {
+        let key: String = {
+            switch otherKind {
+            case .cities:
+                return "home.insights.chart.other.cities %lld"
+            case .drinkTypes:
+                return "home.insights.chart.other.drinkTypes %lld"
+            case .placeTypes:
+                return "home.insights.chart.other.placeTypes %lld"
+            }
+        }()
+        return String(
+            format: NSLocalizedString(
+                key,
+                comment: "Donut legend label for the long tail beyond the top two places"
+            ),
+            otherDistinctCount
+        )
     }
 
     /// Plain-text VO summary: "Latte 14 cups, Cappuccino 8 cups,
@@ -583,6 +627,75 @@ private struct HomeInsightSparklineChart: View {
         let index: Int
         let count: Int
         var id: Int { index }
+    }
+}
+
+// MARK: - Rating histogram
+
+/// 5-bar histogram for star ratings on the best-rated drink (C72 polish v3).
+private struct HomeInsightRatingHistogramChart: View {
+    let oneStar: Int
+    let twoStar: Int
+    let threeStar: Int
+    let fourStar: Int
+    let fiveStar: Int
+
+    private var data: [(stars: Int, count: Int)] {
+        [
+            (1, oneStar),
+            (2, twoStar),
+            (3, threeStar),
+            (4, fourStar),
+            (5, fiveStar)
+        ]
+    }
+
+    var body: some View {
+        Chart {
+            ForEach(data, id: \.stars) { entry in
+                BarMark(
+                    x: .value("stars", starLabel(entry.stars)),
+                    y: .value("count", entry.count)
+                )
+                .cornerRadius(4)
+                .foregroundStyle(Color.app.brandPrimary.opacity(0.55))
+                .annotation(position: .top, alignment: .center, spacing: 2) {
+                    Text("\(entry.count)")
+                        .font(.app.footnote.monospacedDigit())
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+            }
+        }
+        .chartYAxis(.hidden)
+        .chartXAxis {
+            AxisMarks(values: .automatic) { _ in
+                AxisValueLabel()
+                    .font(.app.caption1)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ratingHistogramAccessibilityLabel)
+    }
+
+    private func starLabel(_ stars: Int) -> String {
+        String(
+            format: NSLocalizedString(
+                "home.insights.chart.rating.star %lld",
+                comment: "Rating histogram x-axis label for N stars"
+            ),
+            stars
+        )
+    }
+
+    private var ratingHistogramAccessibilityLabel: String {
+        String(
+            format: NSLocalizedString(
+                "home.insights.chart.rating.a11y %lld %lld %lld %lld %lld",
+                comment: "VO label for rating histogram: counts for 1-5 stars"
+            ),
+            oneStar, twoStar, threeStar, fourStar, fiveStar
+        )
     }
 }
 

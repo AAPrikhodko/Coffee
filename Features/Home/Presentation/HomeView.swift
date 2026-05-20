@@ -52,23 +52,6 @@ public struct HomeView: View {
     /// `HomeInsightKind`), so `.sheet(item:)` is the cleanest binding
     /// — same pattern as `selectedAchievement` above.
     @State private var selectedInsight: HomeInsight?
-    /// C69 polish v1.2 collapse-on-scroll state. We measure the
-    /// ScrollView's vertical offset via a `PreferenceKey` (see
-    /// `HomeScrollOffsetKey` below) and convert it to a bistable
-    /// `isCompact` flag via hysteresis in `.onChange` (see
-    /// `updateCompactState(for:)`). Stored on the view, not the VM —
-    /// it's a pure UI concern (scroll state isn't business logic).
-    @State private var scrollOffset: CGFloat = 0
-
-    /// C69 polish v1.2: bistable mode for the sticky `AccountHeader`.
-    /// `false` renders the full hero (avatar + name + country + member-
-    /// since + achievement strip + sign-out). `true` renders the compact
-    /// bar (small avatar + name + sign-out) with a hairline divider.
-    /// Hysteresis prevents ping-pong when a finger rests near the swap
-    /// threshold; the `withAnimation` block in `updateCompactState`
-    /// drives the morph through one `easeInOut(0.25)` curve so all
-    /// height / opacity / position changes arrive together.
-    @State private var isCompact: Bool = false
 
     public init(
         viewModel: HomeViewModel,
@@ -89,22 +72,6 @@ public struct HomeView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                // C69 polish v1.2: invisible 0-height probe anchored at
-                // the top of the scroll content reports its `minY` via
-                // PreferenceKey on every layout pass. We translate that
-                // delta into a bistable `isCompact` flag via hysteresis
-                // (`updateCompactState`). Background GeometryReader
-                // keeps the probe from contributing to layout — it
-                // occupies the ScrollView's coordinate space but no
-                // visible space.
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: HomeScrollOffsetKey.self,
-                        value: proxy.frame(in: .named(Self.scrollSpace)).minY
-                    )
-                }
-                .frame(height: 0)
-
                 // C72 polish v1.1: insight zone sits flush in the
                 // scroll content. The whole scroll surface is filled
                 // with `backgroundSecondary` (see `.background(...)`
@@ -129,11 +96,6 @@ public struct HomeView: View {
             .refreshable {
                 await viewModel.refreshFXSnapshot()
             }
-            .coordinateSpace(name: Self.scrollSpace)
-            .onPreferenceChange(HomeScrollOffsetKey.self) { newValue in
-                scrollOffset = newValue
-                updateCompactState(for: newValue)
-            }
             // C72 polish v1.1: secondary fills the whole scroll
             // surface (including the sticky CTA's `safeAreaInset`
             // band) so rubber-band overscroll, ScrollView's empty
@@ -157,7 +119,6 @@ public struct HomeView: View {
                 AccountHeader(
                     profile: profile,
                     achievements: viewModel.achievements,
-                    isCompact: isCompact,
                     onIdentityTap: { isPresentingEditProfile = true },
                     onAchievementTap: { selectedAchievement = $0 },
                     onSignOut: onSignOut
@@ -222,8 +183,10 @@ public struct HomeView: View {
                     content: HomeInsightContentBuilder.detail(
                         for: insight,
                         drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
-                        placeTypeName: { viewModel.placeTypeName(forID: $0) }
-                    )
+                        placeTypeName: { viewModel.placeTypeName(forID: $0) },
+                        drinkChoice: { viewModel.drinkTypeChoice(for: $0) }
+                    ),
+                    drinkTypeName: { viewModel.drinkTypeName(forID: $0) }
                 )
             }
             .sheet(item: $selectedAchievement) { achievement in
@@ -245,55 +208,6 @@ public struct HomeView: View {
                             fxSnapshot: viewModel.fxSnapshot
                         )
                     )
-                }
-            }
-        }
-    }
-
-    // MARK: - Collapse-on-scroll
-
-    /// Named coordinate space the scroll-offset probe reports into.
-    /// Lives on the type (not as a property) so the GeometryReader
-    /// and `.coordinateSpace(...)` agree without threading a String.
-    private static let scrollSpace = "home.scroll"
-
-    /// Scroll-offset thresholds for the bistable `AccountHeader`
-    /// mode swap (C69 polish v1.2).
-    ///
-    /// `scrollOffset` is **negative** when the user scrolls up
-    /// (content slides up under the sticky header).
-    ///
-    /// - `showCompactBelow` (-90): once the user has scrolled past
-    ///   this point, the achievement strip has cleared the visible
-    ///   area — safe to collapse the header into compact mode.
-    ///   Picked larger than polish v1.1 (-50) because the full
-    ///   header is now taller (strip lives inside the header, not
-    ///   above it in scroll content) and we want collapse to fire
-    ///   after the user has visibly committed to scrolling.
-    /// - `hideCompactAbove` (-60): on the way back, the header
-    ///   stays compact until the user is well clear of the swap
-    ///   point — 30pt hysteresis band, large enough to feel
-    ///   decisive, small enough not to feel laggy. (Polish v1.1
-    ///   used 25pt; widened here to match the bigger geometry.)
-    private static let showCompactBelow: CGFloat = -90
-    private static let hideCompactAbove: CGFloat = -60
-
-    /// Bistable update with hysteresis. Called from the scroll-
-    /// offset `.onChange` handler. The animation curve matches
-    /// the `AccountHeader.body` morph curve so the parent-driven
-    /// flag and the header's own internal animation arrive in
-    /// lockstep.
-    private func updateCompactState(for offset: CGFloat) {
-        if isCompact {
-            if offset > Self.hideCompactAbove {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    isCompact = false
-                }
-            }
-        } else {
-            if offset < Self.showCompactBelow {
-                withAnimation(.easeInOut(duration: 0.25)) {
-                    isCompact = true
                 }
             }
         }
@@ -399,25 +313,6 @@ public struct HomeView: View {
             services: addRecordServices,
             onSubmitted: nil
         )
-    }
-}
-
-// MARK: - Scroll offset PreferenceKey
-
-/// Reports the scroll-content's top `minY` in the named
-/// `HomeView.scrollSpace`. Convention: positive when the user pulls
-/// down (rubber-band), 0 at rest, negative as the user scrolls up.
-/// Consumed by `HomeView.updateCompactState(for:)` which drives the
-/// bistable `isCompact` flag on `AccountHeader` (C69 polish v1.2).
-///
-/// Uses `min` as the reducer (rather than the default `value =
-/// nextValue()`) so multiple GeometryReader emissions per frame
-/// resolve to the "most scrolled" reading — a defensive guard
-/// against transient overshoot on bouncy scroll release.
-private struct HomeScrollOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = min(value, nextValue())
     }
 }
 

@@ -81,9 +81,11 @@ public struct HomeInsightGrid: View {
     @ViewBuilder
     private func rowView(_ row: [HomeInsight]) -> some View {
         if row.count == 2 {
-            HStack(spacing: AppSpacing.md) {
+            HStack(alignment: .top, spacing: AppSpacing.md) {
                 tileView(row[0])
+                    .frame(maxWidth: .infinity)
                 tileView(row[1])
+                    .frame(maxWidth: .infinity)
             }
         } else if let only = row.first {
             // Span-2 rule: the orphan tile gets the full row width
@@ -91,18 +93,22 @@ public struct HomeInsightGrid: View {
             // grid-y because the tile keeps its tile chrome —
             // `HomeInsightTile` doesn't grow vertically when given
             // more width, just expands horizontally.
-            tileView(only)
+            tileView(only, layout: .wide)
         }
     }
 
     @ViewBuilder
-    private func tileView(_ insight: HomeInsight) -> some View {
+    private func tileView(
+        _ insight: HomeInsight,
+        layout: HomeInsightTile.Layout = .compact
+    ) -> some View {
         HomeInsightTile(
             content: HomeInsightContentBuilder.tile(
                 for: insight,
                 drinkTypeName: drinkTypeName,
                 placeTypeName: placeTypeName
             ),
+            layout: layout,
             onTap: { onTap(insight) }
         )
     }

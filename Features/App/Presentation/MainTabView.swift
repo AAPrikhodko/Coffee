@@ -2,17 +2,16 @@ import SwiftUI
 
 /// Top-level tab container for the authenticated app.
 ///
-/// All four destinations (Home, Charts, Calendar, GeoMap) ship a
-/// real view as of C59. The constructor surface stays narrow —
-/// the view models are built in `RootView` and threaded in here.
+/// All five destinations (Home, Charts, Calendar, GeoMap, Settings)
+/// ship a real view as of C73. The Settings tab is a Phase 7 shell
+/// in C73 (drill-downs go to `SettingsComingSoonView` placeholders);
+/// each section materialises in C74–C79.
 ///
-/// The view models for Home and the AddRecord services are created
-/// in `RootView` and passed in here, so we don't widen
-/// `MainTabView`'s constructor surface for tabs that don't exist yet.
+/// The view models are built in `RootView` and threaded in here.
 struct MainTabView: View {
 
     private enum Tab: Hashable {
-        case home, charts, calendar, geoMap
+        case home, charts, calendar, geoMap, settings
     }
 
     @State private var selection: Tab = .home
@@ -137,6 +136,17 @@ struct MainTabView: View {
                     Label("tab.geoMap.title", app: .tabGeoMap)
                 }
                 .tag(Tab.geoMap)
+
+            SettingsTabView(
+                profile: profile,
+                userProfileService: userProfileService,
+                entitlementsService: entitlementsService,
+                onSignOut: onSignOut
+            )
+            .tabItem {
+                Label("tab.settings.title", app: .tabSettings)
+            }
+            .tag(Tab.settings)
         }
         .tint(Color.app.brandPrimary)
     }

@@ -243,24 +243,60 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 
 **Назначение:** настройки приложения, сгруппированные по смысловым блокам.
 
-**Перед стартом фазы — отдельная сессия согласования спеки.** В `coffee.md` пока только наброски. До согласования не кодим.
+**Spec session закрыта 2026-05-20.** Архитектура: 5-й таб в `MainTabView` (gear), Apple-style mixed (Form + Sections, drill-down для сложного, inline для простого toggle/picker).
 
-**Scope (предварительно, нуждается в утверждении):**
+### Scope v1 (MEDIUM)
 
-- **Account:** профиль (имя, фото, страна, базовая валюта), email, change password, delete account (Apple требует с iOS 14).
-- **Appearance:** theme (system/light/dark), accent color, app icon (1 в Free, 4 в Premium).
-- **Units & Currency:** ml/oz, базовая валюта, auto-convert toggle.
-- **Notifications:** daily reminder, achievement unlocked, weekly summary (Push + FCM).
-- **Shortcuts / Siri:** App Intents + AppShortcutsProvider — "Добавить кофе" одной командой.
-- **Data:** export CSV/JSON, import CSV, clear cache, sign out, delete account.
-- **Subscription:** Free vs Premium, restore purchases, manage subscription.
-- **About:** version, privacy policy, terms, licenses, rate on App Store, contact us, share.
+Включаем в v1 — то, что не требует новой backend/инфраструктуры:
 
-**Ключевые развилки и рекомендации:**
+- **Account section** (drill-down) — re-use `EditProfileSheet` поля inline (имя, страна, base currency, avatar если Storage разблокируется), Sign Out (переезжает из `AccountHeader`), Delete Account (Apple-required с iOS 14: re-auth → Firestore data cleanup → `Auth.deleteUser()`).
+- **Appearance section** — Theme (system/light/dark, опционально 4-й вариант "warm/sepia") через `@AppStorage("appTheme")` + `.preferredColorScheme(_:)` на `RootView`. App icon picker — отложен.
+- **Preferences section** — Units (ml/oz) через доменный `UnitSystem` enum + Base currency drill-down (re-use existing currency picker) + My Catalogs CRUD (Drinks/Sizes/Places — закрывает gap inline-creation в AddRecord без возможности удалить/переименовать).
+- **Data section** — Export CSV (move from Charts toolbar) + Clear cache (`URLCache` + image previews когда появятся).
+- **About section** — Privacy policy + Terms (external GitHub Pages), Contact us (`mailto:`), Share app (`ShareLink`), Rate (`SKStoreReviewController.requestReview(in:)`), **Version row → drill-down What's New** (changelog по версиям).
 
-- Структура → **grouped `Form` с `Section`**, как Apple Settings.
-- Siri → **App Intents (iOS 16+) + `AppShortcutsProvider`**. Из коробки появляется в Shortcuts.app, Siri, Spotlight.
-- App icons → **1 Free + 4 Premium**.
+**v1 НЕ включает (отложено):**
+
+- **Notifications** — отдельной микро-фазой 7.5 / Phase 9: UNUserNotificationCenter daily reminder в v1, FCM/weekly summary позже.
+- **Shortcuts/Siri** — отдельный C-чекпоинт после v1: App Intents + AppShortcutsProvider, "Add Coffee" intent.
+- **App icon variants** — Phase 10 (paywall): нужны сами иконки (1 Free + 4 Premium).
+- **Subscription section** — Phase 10.
+- **Achievements full screen** — Phase 8 (отдельный экран, не Settings).
+
+### Декомпозиция
+
+| C | Что | Объём |
+|---|-----|-------|
+| **C73** | TabBar 5-tab + `SettingsTabView` каркас + `SettingsRouter` для drill-down + xcstrings shell + DEBUG section перенос | мелкий |
+| **C74** | Account section + Sign Out перенос из AccountHeader + Delete Account flow (re-auth + cleanup) | средний |
+| **C75** | Appearance: Theme picker + `@AppStorage` + `.preferredColorScheme` на RootView | мелкий |
+| **C76** | Preferences: Units (`UnitSystem` enum + миграция format-call-site'ов) + Base currency drill-down | средний |
+| **C77** | My Catalogs CRUD: list view, swipe delete, edit name/icon, "default item" protection | средний-большой |
+| **C78** | Data: Export CSV (move from Charts) + Clear cache | мелкий |
+| **C79** | About: версия + drill-down What's New + 5 ссылок + ShareLink + StoreReviewController | мелкий |
+
+**Итого:** 7 C-чекпоинтов, ~1.3K LoC + тесты + l10n. Manual smoke pause после каждого.
+
+### Free vs Premium split (Settings часть, закрыто 2026-05-20)
+
+| Feature | Free | Premium |
+|---------|------|---------|
+| Theme (system/light/dark) | ✅ | ✅ |
+| App icon (Phase 10) | 1 default | 4 |
+| Notifications (Phase 7.5) | ✅ всё | ✅ всё |
+| Export CSV | ✅ | ✅ |
+| Export PDF / JSON | — | ✅ (отложено) |
+| My Catalogs CRUD | ✅ unlimited | ✅ unlimited |
+| Subscription (Phase 10) | "Upgrade" CTA | "Manage subscription" + restore |
+
+Согласуется с D11 (CSV Free / PDF Premium).
+
+### Ключевые архитектурные решения
+
+- Структура → **grouped `Form` + `Section`** (Apple Settings.app).
+- Drill-down для сложного, inline для простых toggle/picker — Apple mixed pattern.
+- Siri → **App Intents (iOS 16+) + `AppShortcutsProvider`** (отдельный C после v1).
+- EditProfileSheet остаётся (Home `AccountHeader` tap), Settings → Account drill-down открывает тот же sheet — **два эквивалентных entry point'а**, обновления через единый `UserProfileService`.
 
 ---
 

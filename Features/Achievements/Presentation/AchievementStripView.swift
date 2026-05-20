@@ -33,14 +33,13 @@ import SwiftUI
 ///   teach the user how to unlock; that's the Phase 8 Achievements
 ///   tab job). Could pop a `.tip()` here in v2, but for C69 silent.
 ///
-/// Scroll behaviour
-/// ----------------
+/// Hosting
+/// -------
 ///
-/// C69 polish v1.2: the strip lives inside `AccountHeader` and is
-/// rendered only when `isCompact == false`. The header itself owns
-/// the morph between full and compact via `safeAreaInset(.top)` —
-/// the strip simply fades in/out via SwiftUI `.transition` when the
-/// parent flag flips. No per-strip scroll logic.
+/// Lives inside `AccountHeader`, which is pinned via
+/// `safeAreaInset(.top)` in `HomeView` (C72 polish v3.3 dropped
+/// the collapse-on-scroll morph — the header is always full).
+/// No per-strip scroll logic.
 struct AchievementStripView: View {
 
     /// Sorted by `AchievementEvaluator` (tier desc → unlockedAt

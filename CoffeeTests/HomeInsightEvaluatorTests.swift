@@ -267,7 +267,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "americano", date: date(daysAgo: 7 - index)))
         }
         let result = evaluate(records)
-        guard case let .favouriteDrink(id, count, totalCups, runnerUpID, runnerUpCount) =
+        guard case let .favouriteDrink(id, count, totalCups, runnerUpID, runnerUpCount, _) =
                 result.first(where: { $0.kind == .favouriteDrink }) else {
             return XCTFail("favouriteDrink not produced")
         }
@@ -295,7 +295,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "americano", date: date(daysAgo: 7 - index)))
         }
         let result = evaluate(records)
-        guard case let .favouriteDrink(id, _, _, runnerUpID, _) =
+        guard case let .favouriteDrink(id, _, _, runnerUpID, _, _) =
                 result.first(where: { $0.kind == .favouriteDrink }) else {
             return XCTFail("favouriteDrink not produced")
         }
@@ -315,7 +315,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), place: place(city: "London"))
         ]
         let result = evaluate(records)
-        guard case let .favouriteCity(cityName, _, count, total) =
+        guard case let .favouriteCity(cityName, _, count, total, _, _, _) =
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
@@ -343,7 +343,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), place: place(city: "Paris"))
         ]
         let result = evaluate(records)
-        guard case let .favouriteCity(cityName, _, count, _) =
+        guard case let .favouriteCity(cityName, _, count, _, _, _, _) =
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
@@ -362,7 +362,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), place: place(city: "London", placeType: "office"))
         ]
         let result = evaluate(records)
-        guard case let .favouritePlaceType(id, count, _) =
+        guard case let .favouritePlaceType(id, count, _, _, _, _) =
                 result.first(where: { $0.kind == .favouritePlaceType }) else {
             return XCTFail("favouritePlaceType not produced")
         }
@@ -459,13 +459,15 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), price: Money(amount: 5, currencyCode: "USD"))
         ]
         let result = evaluate(records)
-        guard case let .biggestSpend(original, converted, _, _, _) =
+        guard case let .biggestSpend(original, converted, _, _, _, topSpends) =
                 result.first(where: { $0.kind == .biggestSpend }) else {
             return XCTFail("biggestSpend not produced")
         }
         XCTAssertEqual(original.amount, Decimal(7))
         XCTAssertEqual(converted.amount, Decimal(7))
         XCTAssertEqual(converted.currencyCode, "USD")
+        XCTAssertEqual(topSpends.count, 3)
+        XCTAssertEqual(topSpends.first?.convertedPrice.amount, Decimal(7))
     }
 
     func test_biggestSpend_crossCurrencyWithFX_normalizesAndPicks() {
@@ -480,7 +482,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), price: Money(amount: 500, currencyCode: "JPY"), place: place(city: "Tokyo", country: "JP"))
         ]
         let result = evaluate(records, fxSnapshot: snapshotEURBase())
-        guard case let .biggestSpend(original, converted, _, city, _) =
+        guard case let .biggestSpend(original, converted, _, city, _, topSpends) =
                 result.first(where: { $0.kind == .biggestSpend }) else {
             return XCTFail("biggestSpend not produced")
         }
@@ -488,6 +490,27 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(original.currencyCode, "EUR")
         XCTAssertEqual(converted.amount, Decimal(string: "5.50"))
         XCTAssertEqual(city, "Berlin")
+        XCTAssertEqual(topSpends.count, 3)
+        XCTAssertEqual(topSpends.first?.convertedPrice.currencyCode, "USD")
+    }
+
+    func test_biggestSpend_topSpends_sortedDescending() {
+        let records: [Record] = (1...6).map { index in
+            record(
+                date: date(daysAgo: index),
+                price: Money(amount: Decimal(index), currencyCode: "USD")
+            )
+        }
+        let result = evaluate(records)
+        guard case let .biggestSpend(_, _, _, _, _, topSpends) =
+                result.first(where: { $0.kind == .biggestSpend }) else {
+            return XCTFail("biggestSpend not produced")
+        }
+        XCTAssertEqual(topSpends.count, 3)
+        XCTAssertEqual(
+            topSpends.map(\.convertedPrice.amount),
+            [Decimal(6), Decimal(5), Decimal(4)]
+        )
     }
 
     func test_biggestSpend_foreignCurrencyNoFX_skipped() {
@@ -524,13 +547,14 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "espresso", date: date(daysAgo: 20 - index), rating: 5))
         }
         let result = evaluate(records)
-        guard case let .bestRatedDrink(id, avg, count) =
+        guard case let .bestRatedDrink(id, avg, count, ratingCounts) =
                 result.first(where: { $0.kind == .bestRatedDrink }) else {
             return XCTFail("bestRatedDrink not produced")
         }
         XCTAssertEqual(id, "espresso")
         XCTAssertEqual(avg, 5.0, accuracy: 0.001)
         XCTAssertEqual(count, 3)
+        XCTAssertEqual(ratingCounts, [0, 0, 0, 0, 3])
     }
 
     func test_bestRatedDrink_drinkUnderPerDrinkThreshold_skipped() {
@@ -544,12 +568,54 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "espresso", date: date(daysAgo: 20 - index), rating: 5))
         }
         let result = evaluate(records)
-        guard case let .bestRatedDrink(id, avg, _) =
+        guard case let .bestRatedDrink(id, avg, _, ratingCounts) =
                 result.first(where: { $0.kind == .bestRatedDrink }) else {
             return XCTFail("bestRatedDrink not produced")
         }
         XCTAssertEqual(id, "cappuccino")
         XCTAssertEqual(avg, 4.0, accuracy: 0.001)
+        XCTAssertEqual(ratingCounts, [0, 0, 0, 10, 0])
+    }
+
+    func test_favouriteCity_carriesRunnerUp() {
+        let records: [Record] = [
+            record(date: date(daysAgo: 1), place: place(city: "Moscow")),
+            record(date: date(daysAgo: 2), place: place(city: "Moscow")),
+            record(date: date(daysAgo: 3), place: place(city: "Moscow")),
+            record(date: date(daysAgo: 4), place: place(city: "Berlin")),
+            record(date: date(daysAgo: 5), place: place(city: "Berlin"))
+        ]
+        let result = evaluate(records)
+        guard case let .favouriteCity(city, _, count, total, runnerUp, runnerUpCount, otherDistinct) =
+                result.first(where: { $0.kind == .favouriteCity }) else {
+            return XCTFail("favouriteCity not produced")
+        }
+        XCTAssertEqual(city, "Moscow")
+        XCTAssertEqual(count, 3)
+        XCTAssertEqual(total, 5)
+        XCTAssertEqual(runnerUp, "Berlin")
+        XCTAssertEqual(runnerUpCount, 2)
+        XCTAssertEqual(otherDistinct, 0)
+    }
+
+    func test_favouriteCity_otherDistinctCityCount() {
+        var records: [Record] = []
+        for index in 0..<3 {
+            records.append(record(date: date(daysAgo: index), place: place(city: "Moscow")))
+        }
+        for index in 0..<2 {
+            records.append(record(date: date(daysAgo: 10 + index), place: place(city: "Berlin")))
+        }
+        records.append(record(date: date(daysAgo: 20), place: place(city: "Paris")))
+        records.append(record(date: date(daysAgo: 21), place: place(city: "Tokyo")))
+        records.append(record(date: date(daysAgo: 22), place: place(city: "London")))
+
+        let result = evaluate(records)
+        guard case let .favouriteCity(_, _, _, _, _, _, otherDistinct) =
+                result.first(where: { $0.kind == .favouriteCity }) else {
+            return XCTFail("favouriteCity not produced")
+        }
+        XCTAssertEqual(otherDistinct, 3)
     }
 
     // MARK: - Time of day pattern
