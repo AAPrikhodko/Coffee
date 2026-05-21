@@ -18,7 +18,7 @@ import SwiftUI
 ///
 /// ```
 /// ┌───────────────────────────────────────────────┐
-/// │  ◯◯◯   Andrei K                          ⎋    │
+/// │  ◯◯◯   Andrei K                               │
 /// │  Avatar 🇷🇺 Russia                            │
 /// │   56pt  Member since April 2026               │
 /// │                                               │
@@ -35,7 +35,10 @@ import SwiftUI
 ///   one tap target.
 /// - **Achievement strip** badges have their own tap-targets
 ///   (`onAchievementTap`); they don't bubble to identity tap.
-/// - **Sign-out** is a separate Button on the trailing edge.
+/// - **Sign-out** moved to Settings → Account → Sign Out in C74
+///   (Phase 7 spec: account-management lives in one place, not split
+///   between Home header and Settings). The sign-out icon used to
+///   sit on the trailing edge here.
 ///
 /// Background + bottom edge
 /// ------------------------
@@ -58,10 +61,6 @@ struct AccountHeader: View {
 
     /// Tap on an unlocked achievement badge → `AchievementDetailSheet`.
     let onAchievementTap: @MainActor (Achievement) -> Void
-
-    /// Tap on the sign-out icon. Wired to `AppRouter.signOut()` by
-    /// `HomeView`.
-    let onSignOut: () -> Void
 
     // MARK: - Geometry
 
@@ -97,7 +96,6 @@ struct AccountHeader: View {
         HStack(alignment: .center, spacing: AppSpacing.md) {
             identityButton
             Spacer(minLength: AppSpacing.sm)
-            signOutButton
         }
     }
 
@@ -164,18 +162,6 @@ struct AccountHeader: View {
         .foregroundStyle(Color.app.textSecondary)
     }
 
-    private var signOutButton: some View {
-        Button(action: onSignOut) {
-            Image(app: .signOut)
-                .font(.app.body)
-                .foregroundStyle(Color.app.textSecondary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("home.action.signOut")
-        .accessibilityIdentifier("home.signOut")
-    }
 }
 
 #if DEBUG
@@ -203,8 +189,7 @@ private enum AccountHeaderPreviewFixtures {
         profile: AccountHeaderPreviewFixtures.profile,
         achievements: AccountHeaderPreviewFixtures.achievements,
         onIdentityTap: {},
-        onAchievementTap: { _ in },
-        onSignOut: {}
+        onAchievementTap: { _ in }
     )
 }
 
@@ -213,8 +198,7 @@ private enum AccountHeaderPreviewFixtures {
         profile: AccountHeaderPreviewFixtures.profile,
         achievements: [],
         onIdentityTap: {},
-        onAchievementTap: { _ in },
-        onSignOut: {}
+        onAchievementTap: { _ in }
     )
 }
 #endif

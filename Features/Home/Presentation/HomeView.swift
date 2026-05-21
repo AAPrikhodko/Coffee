@@ -37,7 +37,6 @@ public struct HomeView: View {
     /// Music "now playing" pattern). Phase 7 will add a Settings →
     /// Profile row using the same sheet on the second surface.
     let userProfileService: any UserProfileService
-    let onSignOut: () -> Void
 
     @State private var addRecordViewModel: AddRecordViewModel?
     @State private var isPresentingEditProfile: Bool = false
@@ -58,15 +57,13 @@ public struct HomeView: View {
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
-        userProfileService: any UserProfileService,
-        onSignOut: @escaping () -> Void
+        userProfileService: any UserProfileService
     ) {
         self.viewModel = viewModel
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
         self.userProfileService = userProfileService
-        self.onSignOut = onSignOut
     }
 
     public var body: some View {
@@ -120,8 +117,7 @@ public struct HomeView: View {
                     profile: profile,
                     achievements: viewModel.achievements,
                     onIdentityTap: { isPresentingEditProfile = true },
-                    onAchievementTap: { selectedAchievement = $0 },
-                    onSignOut: onSignOut
+                    onAchievementTap: { selectedAchievement = $0 }
                 )
             }
             // C72 polish v1 (Доп 11): Add Coffee CTA via
@@ -512,8 +508,7 @@ private enum HomePreviewFixtures {
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
-        userProfileService: container.userProfileService,
-        onSignOut: {}
+        userProfileService: container.userProfileService
     )
 }
 
@@ -535,8 +530,7 @@ private enum HomePreviewFixtures {
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
-        userProfileService: container.userProfileService,
-        onSignOut: {}
+        userProfileService: container.userProfileService
     )
 }
 #endif

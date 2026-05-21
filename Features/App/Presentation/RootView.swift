@@ -205,6 +205,12 @@ public struct RootView: View {
             makeGeoMapAddRecord: makeGeoMapAddRecord,
             onSignOut: {
                 Task { await router.signOut() }
+            },
+            onDeleteAccount: {
+                // C74: throws `AuthError` (notably `requiresRecentLogin`),
+                // surfaced by `AccountDetailView` as an alert so the user
+                // can sign out and back in, then retry.
+                try await router.deleteAccount()
             }
         )
     }

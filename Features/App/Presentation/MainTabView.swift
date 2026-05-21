@@ -57,7 +57,14 @@ struct MainTabView: View {
     /// camera anchor: tapped country centroid, long-pressed
     /// coordinate, or `nil` for the profile-country fallback.
     let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
+    /// C74: sign-out moved from `AccountHeader` to Settings → Account.
+    /// Threaded through to `SettingsTabView` only — `HomeView` no
+    /// longer takes `onSignOut`.
     let onSignOut: () -> Void
+    /// C74: delete-account flow lives in Settings → Account. Closure
+    /// throws so the UI can surface `AuthError.requiresRecentLogin`
+    /// (Apple-required prompt: sign back in, then retry).
+    let onDeleteAccount: () async throws -> Void
 
     init(
         homeViewModel: HomeViewModel,
@@ -73,7 +80,8 @@ struct MainTabView: View {
         userProfileService: any UserProfileService,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
-        onSignOut: @escaping () -> Void
+        onSignOut: @escaping () -> Void,
+        onDeleteAccount: @escaping () async throws -> Void
     ) {
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
@@ -89,6 +97,7 @@ struct MainTabView: View {
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.onSignOut = onSignOut
+        self.onDeleteAccount = onDeleteAccount
     }
 
     var body: some View {
@@ -98,8 +107,7 @@ struct MainTabView: View {
                 user: user,
                 profile: profile,
                 addRecordServices: addRecordServices,
-                userProfileService: userProfileService,
-                onSignOut: onSignOut
+                userProfileService: userProfileService
             )
             .tabItem {
                 Label("tab.home.title", app: .tabHome)
@@ -141,7 +149,8 @@ struct MainTabView: View {
                 profile: profile,
                 userProfileService: userProfileService,
                 entitlementsService: entitlementsService,
-                onSignOut: onSignOut
+                onSignOut: onSignOut,
+                onDeleteAccount: onDeleteAccount
             )
             .tabItem {
                 Label("tab.settings.title", app: .tabSettings)

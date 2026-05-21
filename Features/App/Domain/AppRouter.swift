@@ -128,6 +128,34 @@ public final class AppRouter {
         }
     }
 
+    /// Permanently deletes the current account (C74).
+    ///
+    /// Apple App Review (iOS 14+) requires an in-app account deletion flow.
+    /// We satisfy the auth side of that here; on success the state stream
+    /// emits `.signedOut` and the router re-resolves to `.authentication`.
+    ///
+    /// **Errors propagated to the caller** (so the UI can react):
+    ///
+    /// - `AuthError.requiresRecentLogin` — Firebase requires a fresh sign-in
+    ///   for destructive operations. The caller should surface this as an
+    ///   "Your session expired, please sign out and sign back in, then try
+    ///   again" prompt; from there the user signs out, signs back in, and
+    ///   retries delete — Apple-compliant since the flow stays inside the
+    ///   app.
+    /// - Other `AuthError` cases (network, unknown) — generic error alert.
+    ///
+    /// **Firestore data cleanup** is *not* performed here in v1. Auth
+    /// deletion is enough for Apple compliance (user can no longer access
+    /// their data). GDPR-style data wipe (records, custom catalogs,
+    /// Storage assets) is deferred to a Cloud Function call in a later
+    /// Phase 9 / 10 polish — see `docs/phase-status.md` ("Известные долги").
+    public func deleteAccount() async throws {
+        try await authService.deleteAccount()
+        // The auth state stream emits `.signedOut` automatically once the
+        // Firebase user object is invalidated; the router re-resolves to
+        // `.authentication`. Nothing else to do here.
+    }
+
     #if DEBUG
     /// Test / preview hook — resets welcome + permissions flags and the
     /// in-memory profile, then re-resolves destination. Does not sign out.

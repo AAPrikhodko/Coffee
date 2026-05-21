@@ -75,6 +75,10 @@ struct SettingsTabView: View {
     let userProfileService: any UserProfileService
     let entitlementsService: any EntitlementsService
     let onSignOut: () -> Void
+    /// C74: delete-account closure threaded down to `AccountDetailView`.
+    /// Throws so the destination can surface `AuthError.requiresRecentLogin`
+    /// (Apple-required prompt: sign back in, then retry).
+    let onDeleteAccount: () async throws -> Void
 
     var body: some View {
         NavigationStack {
@@ -105,12 +109,23 @@ struct SettingsTabView: View {
 
     private var accountSection: some View {
         section(headerKey: "settings.section.account") {
-            valueCard(
-                titleKey: "settings.account.row",
-                systemImage: "person.crop.circle",
-                value: profile.displayName,
-                checkpoint: "C74"
-            )
+            // C74: real destination — drills into `AccountDetailView`
+            // (Edit profile entry + Sign Out + Delete Account).
+            NavigationLink {
+                AccountDetailView(
+                    profile: profile,
+                    userProfileService: userProfileService,
+                    onSignOut: onSignOut,
+                    onDeleteAccount: onDeleteAccount
+                )
+            } label: {
+                cardRow(
+                    titleKey: "settings.account.row",
+                    systemImage: "person.crop.circle",
+                    value: profile.displayName
+                )
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -454,7 +469,8 @@ private struct SettingsCardChrome: ViewModifier {
         ),
         userProfileService: UserProfileServiceMock(),
         entitlementsService: FreeEntitlementsService(),
-        onSignOut: {}
+        onSignOut: {},
+        onDeleteAccount: {}
     )
 }
 #endif
