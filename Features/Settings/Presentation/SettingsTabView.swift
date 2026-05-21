@@ -80,6 +80,14 @@ struct SettingsTabView: View {
     /// (Apple-required prompt: sign back in, then retry).
     let onDeleteAccount: () async throws -> Void
 
+    /// C75 — read here only to render the trailing value on the Theme
+    /// row (Apple Settings.app pattern: row label · current value ›).
+    /// `RootView` is the writer-and-applier; `AppearanceDetailView`
+    /// is the only other reader-and-writer. Storage key is canonical
+    /// in `AppTheme.storageKey`.
+    @AppStorage(AppTheme.storageKey) private var appThemeRaw: String = AppTheme.system.rawValue
+    private var appTheme: AppTheme { AppTheme.resolve(rawValue: appThemeRaw) }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -131,11 +139,19 @@ struct SettingsTabView: View {
 
     private var appearanceSection: some View {
         section(headerKey: "settings.section.appearance") {
-            plainCard(
-                titleKey: "settings.appearance.theme.row",
-                systemImage: "paintbrush.fill",
-                checkpoint: "C75"
-            )
+            // C75: real destination — drills into `AppearanceDetailView`
+            // (Theme picker). Trailing value shows the current theme
+            // name (Apple Settings.app row pattern).
+            NavigationLink {
+                AppearanceDetailView()
+            } label: {
+                cardRow(
+                    titleKey: "settings.appearance.theme.row",
+                    systemImage: "paintbrush.fill",
+                    value: appTheme.displayName
+                )
+            }
+            .buttonStyle(.plain)
         }
     }
 

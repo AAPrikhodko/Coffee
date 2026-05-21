@@ -12,6 +12,14 @@ public struct RootView: View {
     private let appleCoordinator: SignInWithAppleCoordinator?
     private let googleCoordinator: SignInWithGoogleCoordinator?
 
+    /// C75 — single source of truth for the app's theme. Read here
+    /// (so `.preferredColorScheme(_:)` applies to the whole tree —
+    /// auth flow, onboarding, main tabs, sheets, alerts) and written
+    /// only by `AppearanceDetailView`. Keep the storage key in sync
+    /// with `AppTheme.storageKey`.
+    @AppStorage(AppTheme.storageKey) private var appThemeRaw: String = AppTheme.system.rawValue
+    private var appTheme: AppTheme { AppTheme.resolve(rawValue: appThemeRaw) }
+
     public init(
         container: ServiceContainer,
         router: AppRouter,
@@ -28,6 +36,11 @@ public struct RootView: View {
         content
             .task { await router.start() }
             .animation(.easeInOut(duration: 0.25), value: router.destination)
+            // C75 — apply the user's theme choice to every destination
+            // (auth flow, onboarding, main tabs, sheets). `.system`
+            // returns nil → SwiftUI falls back to the device-level
+            // colour scheme, no override.
+            .preferredColorScheme(appTheme.colorScheme)
     }
 
     // MARK: - Destinations
