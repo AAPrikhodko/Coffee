@@ -133,6 +133,7 @@ struct SettingsTabView: View {
                 systemImage: "ruler",
                 checkpoint: "C76"
             )
+            rowDivider
             // Base currency already has a real value in `profile`.
             valueCard(
                 titleKey: "settings.preferences.baseCurrency.row",
@@ -140,6 +141,7 @@ struct SettingsTabView: View {
                 value: profile.baseCurrencyCode,
                 checkpoint: "C76"
             )
+            rowDivider
             plainCard(
                 titleKey: "settings.preferences.myCatalogs.row",
                 systemImage: "list.bullet.rectangle",
@@ -155,6 +157,7 @@ struct SettingsTabView: View {
                 systemImage: "square.and.arrow.up",
                 checkpoint: "C78"
             )
+            rowDivider
             plainCard(
                 titleKey: "settings.data.clearCache.row",
                 systemImage: "trash",
@@ -170,26 +173,31 @@ struct SettingsTabView: View {
                 systemImage: "lock.shield",
                 checkpoint: "C79"
             )
+            rowDivider
             plainCard(
                 titleKey: "settings.about.terms.row",
                 systemImage: "doc.text",
                 checkpoint: "C79"
             )
+            rowDivider
             plainCard(
                 titleKey: "settings.about.contact.row",
                 systemImage: "envelope",
                 checkpoint: "C79"
             )
+            rowDivider
             plainCard(
                 titleKey: "settings.about.share.row",
                 systemImage: "square.and.arrow.up",
                 checkpoint: "C79"
             )
+            rowDivider
             plainCard(
                 titleKey: "settings.about.rate.row",
                 systemImage: "star",
                 checkpoint: "C79"
             )
+            rowDivider
             // Version — same `valueCard` pattern as Account & Base
             // currency. Tap drills into "What's New" changelog (C79).
             valueCard(
@@ -211,6 +219,7 @@ struct SettingsTabView: View {
             ) {
                 DesignSystemShowcase()
             }
+            rowDivider
             destinationCard(
                 titleKey: "App Router",
                 systemImage: "arrow.triangle.branch"
@@ -223,10 +232,13 @@ struct SettingsTabView: View {
 
     // MARK: - Section helper
 
-    /// Renders a section: small uppercase eyebrow header + a vertical
-    /// stack of coffee-pill cards. Header copy mirrors the in-tile
-    /// eyebrow on Home (`HomeInsightTile.compactBody`) so the two
-    /// surfaces feel like one design language.
+    /// Renders a section: small uppercase eyebrow header + **one**
+    /// grouped coffee-pill card containing the section's rows. Rows
+    /// stack flush inside the card; call-sites place `rowDivider`
+    /// between them where a hairline is wanted (Apple Settings.app
+    /// inset-divider pattern). Header copy mirrors the in-tile eyebrow
+    /// on Home (`HomeInsightTile.compactBody`) so the two surfaces
+    /// feel like one design language.
     @ViewBuilder
     private func section<Content: View>(
         headerKey: LocalizedStringKey,
@@ -237,13 +249,26 @@ struct SettingsTabView: View {
                 .font(.app.footnote.weight(.semibold))
                 .foregroundStyle(Color.app.textSecondary)
                 .textCase(.uppercase)
-                .padding(.leading, AppSpacing.sm)
+                .padding(.leading, AppSpacing.md)
                 .accessibilityAddTraits(.isHeader)
 
-            VStack(spacing: AppSpacing.sm) {
+            VStack(spacing: 0) {
                 content()
             }
+            .modifier(SettingsCardChrome())
         }
+    }
+
+    /// Inset hairline divider between two rows in the same section.
+    /// Inset matches the leading edge of the title text — icon column
+    /// (24pt) + cardRow horizontal padding (12pt) + HStack inter-element
+    /// spacing (12pt) = 48pt. Same pattern Apple Settings.app uses.
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color.app.borderSubtle)
+            .frame(height: 0.5)
+            .padding(.leading, AppSpacing.md + 24 + AppSpacing.md)
+            .accessibilityHidden(true)
     }
 
     // MARK: - Card helpers
@@ -288,10 +313,10 @@ struct SettingsTabView: View {
     }
 
     #if DEBUG
-    /// Generic drill-down card for arbitrary destinations (used by the
-    /// Developer section to push showcase / router screens). Mirrors
-    /// `plainCard`'s visual recipe but keeps the destination explicit
-    /// rather than going through `SettingsComingSoonView`.
+    /// Generic drill-down row for arbitrary destinations (used by the
+    /// Developer section to push showcase / router screens). The chrome
+    /// is owned by the enclosing `section(...)`; this helper just emits
+    /// the tappable row.
     @ViewBuilder
     private func destinationCard<Destination: View>(
         titleKey: LocalizedStringKey,
@@ -302,7 +327,6 @@ struct SettingsTabView: View {
             destination()
         } label: {
             cardRow(titleKey: titleKey, systemImage: systemImage, value: nil)
-                .modifier(SettingsCardChrome())
         }
         .buttonStyle(.plain)
     }
@@ -312,6 +336,7 @@ struct SettingsTabView: View {
     /// `SettingsComingSoonView`. Replaced one row at a time as C74-C79
     /// land — each call-site swaps in the real destination. The
     /// placeholder file is removed when the last section ships.
+    /// Section chrome is owned by the enclosing `section(...)`.
     @ViewBuilder
     private func cardLink<Content: View>(
         navigationTitleKey: LocalizedStringKey,
@@ -325,7 +350,6 @@ struct SettingsTabView: View {
             )
         } label: {
             content()
-                .modifier(SettingsCardChrome())
         }
         .buttonStyle(.plain)
     }
@@ -333,6 +357,9 @@ struct SettingsTabView: View {
     /// Card content row — `[icon] [title] [Spacer] [value?] [chevron]`.
     /// Matches Apple Settings.app row anatomy; icon column is fixed-
     /// width so titles align across rows of different icon widths.
+    /// Padding lives **here** (not in `SettingsCardChrome`) because the
+    /// chrome now wraps the whole section — the row owns its own
+    /// breathing room so multiple rows stack flush inside one card.
     @ViewBuilder
     private func cardRow(
         titleKey: LocalizedStringKey,
@@ -368,7 +395,10 @@ struct SettingsTabView: View {
                 .foregroundStyle(Color.app.textTertiary)
                 .accessibilityHidden(true)
         }
-        .frame(minHeight: 28) // ensures 44pt+ tap zone after card padding
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 44) // Apple-recommended minimum tap zone
+        .contentShape(Rectangle())
     }
 
     // MARK: - Version string
@@ -387,28 +417,24 @@ struct SettingsTabView: View {
 
 // MARK: - Card chrome
 
-/// The "coffee pill" recipe used by every Settings card. Pulled out as
-/// a `ViewModifier` so the card visual stays identical across all four
-/// helpers (`plainCard`, `valueCard`, `destinationCard`, and any future
-/// destructive variants in C74). Mirrors `HomeInsightTile`:
+/// The "coffee pill" recipe — applied **per section**, not per row, so
+/// every section reads as a single grouped island (Apple Settings.app
+/// inset-grouped semantics) while keeping the visual recipe identical
+/// to `HomeInsightTile` (`surfaceRaised` fill + `borderSubtle` 0.5pt
+/// stroke + `appShadow(.soft)` + `AppShape.lg` 16pt corners).
 ///
-/// ```
-/// .padding(AppSpacing.md)
-/// .background(AppShape.lg.fill(Color.app.surfaceRaised))
-/// .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
-/// .compositingGroup()
-/// .appShadow(.soft)
-/// ```
+/// The padding lives inside `cardRow` (the row content), not here —
+/// otherwise the chrome would double-pad the section. Tap zones are
+/// rectangular per-row (`Rectangle` content shape inside `cardRow`),
+/// the rounded outer corners are decoration that clips no hit zones.
 private struct SettingsCardChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(AppSpacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(AppShape.lg.fill(Color.app.surfaceRaised))
             .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
             .compositingGroup()
             .appShadow(.soft)
-            .contentShape(AppShape.lg)
     }
 }
 
