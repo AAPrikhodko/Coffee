@@ -251,7 +251,7 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 
 - **Account section** (drill-down) — re-use `EditProfileSheet` поля inline (имя, страна, base currency, avatar если Storage разблокируется), Sign Out (переезжает из `AccountHeader`), Delete Account (Apple-required с iOS 14: re-auth → Firestore data cleanup → `Auth.deleteUser()`).
 - **Appearance section** — Theme (system/light/dark, опционально 4-й вариант "warm/sepia") через `@AppStorage("appTheme")` + `.preferredColorScheme(_:)` на `RootView`. App icon picker — отложен.
-- **Preferences section** — Units (ml/oz) через доменный `UnitSystem` enum + Base currency drill-down (re-use existing currency picker) + My Catalogs CRUD (Drinks/Sizes/Places — закрывает gap inline-creation в AddRecord без возможности удалить/переименовать).
+- **Preferences section** — Base currency drill-down (re-use existing currency picker) + My Catalogs CRUD (Drinks/Sizes/Places — закрывает gap inline-creation в AddRecord без возможности удалить/переименовать). **Units toggle (ml/fl oz) — отложен индефинитно** (см. `docs/phase-status.md` → "Открытые решения"): `MeasurementFormatter(usage: .asProvided)` уже locale-локализует символ "ml"/"мл"/"ml" автоматически, текущее поведение покрывает 100% аудитории читаемо. Реальная польза toggle'а — только US (Starbucks Tall/Grande/Venti = 12/16/20 fl oz), это ~10% audience с awkward decimals на наших ml-buckets (3.4/8.5/11.8 fl oz vs 100/250/350 ml). Reintroduce — +1 средний C через `UnitSystem` enum + format-call-site migration, ноль архитектурных долгов сейчас.
 - **Data section** — Export CSV (move from Charts toolbar) + Clear cache (`URLCache` + image previews когда появятся).
 - **About section** — Privacy policy + Terms (external GitHub Pages), Contact us (`mailto:`), Share app (`ShareLink`), Rate (`SKStoreReviewController.requestReview(in:)`), **Version row → drill-down What's New** (changelog по версиям).
 
@@ -270,7 +270,7 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 | **C73** | TabBar 5-tab + `SettingsTabView` каркас + `SettingsRouter` для drill-down + xcstrings shell + DEBUG section перенос | мелкий |
 | **C74** | Account section + Sign Out перенос из AccountHeader + Delete Account flow (re-auth + cleanup) | средний |
 | **C75** | Appearance: Theme picker + `@AppStorage` + `.preferredColorScheme` на RootView | мелкий |
-| **C76** | Preferences: Units (`UnitSystem` enum + миграция format-call-site'ов) + Base currency drill-down | средний |
+| **C76** | Preferences: Base currency drill-down (re-use `CurrencyPickerSheet` body как push-destination) | мелкий |
 | **C77** | My Catalogs CRUD: list view, swipe delete, edit name/icon, "default item" protection | средний-большой |
 | **C78** | Data: Export CSV (move from Charts) + Clear cache | мелкий |
 | **C79** | About: версия + drill-down What's New + 5 ссылок + ShareLink + StoreReviewController | мелкий |

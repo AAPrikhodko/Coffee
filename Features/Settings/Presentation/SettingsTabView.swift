@@ -12,8 +12,7 @@ import SwiftUI
 /// Appearance
 ///   ▸ Theme                       → C75
 /// Preferences
-///   ▸ Units                       → C76
-///   ▸ Base currency               → C76
+///   ▸ Base currency               → C76 (Units toggle deferred — see phase-status)
 ///   ▸ My catalogs                 → C77
 /// Data
 ///   ▸ Export CSV                  → C78
@@ -157,22 +156,28 @@ struct SettingsTabView: View {
 
     private var preferencesSection: some View {
         section(headerKey: "settings.section.preferences") {
-            // Units gets its trailing value (`ml` / `oz`) in C76 once
-            // `@AppStorage("settings.units")` lands. Plain card for now.
-            plainCard(
-                titleKey: "settings.preferences.units.row",
-                systemImage: "ruler",
-                checkpoint: "C76"
-            )
+            // C76: real destination — drills into `BaseCurrencyDetailView`
+            // (currency picker). Trailing value shows the current code
+            // (Apple Settings.app row pattern). Units toggle (ml/fl oz)
+            // intentionally **not** shipped — see `docs/phase-status.md`
+            // → "Открытые решения" → "Units toggle". `MeasurementFormatter`
+            // already locale-resolves the symbol; honest YAGNI for v1.
+            NavigationLink {
+                BaseCurrencyDetailView(
+                    profile: profile,
+                    userProfileService: userProfileService
+                )
+            } label: {
+                cardRow(
+                    titleKey: "settings.preferences.baseCurrency.row",
+                    systemImage: "dollarsign.circle",
+                    value: profile.baseCurrencyCode
+                )
+            }
+            .buttonStyle(.plain)
+
             rowDivider
-            // Base currency already has a real value in `profile`.
-            valueCard(
-                titleKey: "settings.preferences.baseCurrency.row",
-                systemImage: "dollarsign.circle",
-                value: profile.baseCurrencyCode,
-                checkpoint: "C76"
-            )
-            rowDivider
+
             plainCard(
                 titleKey: "settings.preferences.myCatalogs.row",
                 systemImage: "list.bullet.rectangle",

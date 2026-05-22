@@ -12031,23 +12031,6 @@
         }
       }
     },
-    "settings.preferences.units.row" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Units"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Единицы измерения"
-          }
-        }
-      }
-    },
     "settings.section.about" : {
       "extractionState" : "manual",
       "localizations" : {
