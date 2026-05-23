@@ -82,6 +82,25 @@ public final class FirestoreUserDrinkTypeRepository: UserDrinkTypeRepository, @u
         }
     }
 
+    public func update(_ type: UserDrinkType, userID: String) async throws {
+        try Self.assertCallerOwns(userID, currentUserID: currentUserID)
+        let docRef = self.firestore
+            .collection("users")
+            .document(userID)
+            .collection("drinkTypes")
+            .document(type.id.uuidString)
+        do {
+            // Full-document write (not `merge: true`) — `add` and
+            // `update` are byte-for-byte identical at the wire
+            // level, but they're separate methods so call-sites
+            // (and security rules) read clearly. Caller is
+            // responsible for preserving `id` + `createdAt`.
+            try await docRef.setData(mapper.encode(type))
+        } catch {
+            throw Self.translate(error)
+        }
+    }
+
     public func delete(id: UUID, userID: String) async throws {
         try Self.assertCallerOwns(userID, currentUserID: currentUserID)
         let docRef = self.firestore

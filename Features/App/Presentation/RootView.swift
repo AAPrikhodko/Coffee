@@ -224,7 +224,13 @@ public struct RootView: View {
                 // surfaced by `AccountDetailView` as an alert so the user
                 // can sign out and back in, then retry.
                 try await router.deleteAccount()
-            }
+            },
+            // C77: pulled straight from the container — same instances
+            // already used by HomeViewModel / AddRecord pickers, so the
+            // Settings observer re-uses the cached Firestore snapshot.
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository
         )
     }
 

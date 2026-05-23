@@ -61,6 +61,53 @@ final class InMemoryUserDrinkTypeRepositoryTests: XCTestCase {
         XCTAssertEqual(Set(next ?? []), [toKeep])
     }
 
+    // MARK: - update()
+
+    func test_update_replacesByIdAndPreservesCreatedAt() async throws {
+        let original = sampleType(name: "Matcha Latte", emoji: "🍵")
+        let repo = InMemoryUserDrinkTypeRepository(seed: [Self.userID: [original]])
+
+        var iterator = repo.observe(userID: Self.userID).makeAsyncIterator()
+        _ = await iterator.next() // drain initial
+
+        // Caller's contract: rebuild value-object preserving id +
+        // createdAt, change name + emoji. Mirrors what
+        // `MyCatalogsViewModel.updateDrinkType` does.
+        let edited = UserDrinkType(
+            id: original.id,
+            name: "Matcha (cold)",
+            emoji: "🥤",
+            createdAt: original.createdAt
+        )
+        try await repo.update(edited, userID: Self.userID)
+
+        let next = await iterator.next()
+        XCTAssertEqual(next?.count, 1)
+        XCTAssertEqual(next?.first?.id, original.id)
+        XCTAssertEqual(next?.first?.name, "Matcha (cold)")
+        XCTAssertEqual(next?.first?.emoji, "🥤")
+        XCTAssertEqual(next?.first?.createdAt, original.createdAt)
+    }
+
+    func test_update_doesNotMutateOtherEntries() async throws {
+        let kept = sampleType(name: "Espresso", emoji: "☕")
+        let target = sampleType(name: "Mocha", emoji: "🍫")
+        let repo = InMemoryUserDrinkTypeRepository(seed: [Self.userID: [kept, target]])
+
+        let edited = UserDrinkType(
+            id: target.id,
+            name: "Mocha (decaf)",
+            emoji: "🍫",
+            createdAt: target.createdAt
+        )
+        try await repo.update(edited, userID: Self.userID)
+
+        let snapshot = await firstEmission(repo.observe(userID: Self.userID)) ?? []
+        XCTAssertEqual(Set(snapshot.map(\.id)), Set([kept.id, target.id]))
+        XCTAssertEqual(snapshot.first(where: { $0.id == kept.id })?.name, "Espresso")
+        XCTAssertEqual(snapshot.first(where: { $0.id == target.id })?.name, "Mocha (decaf)")
+    }
+
     // MARK: - User isolation
 
     func test_observe_isolatesUsers() async throws {

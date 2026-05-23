@@ -82,6 +82,20 @@ public final class FirestoreUserPlaceTypeRepository: UserPlaceTypeRepository, @u
         }
     }
 
+    public func update(_ type: UserPlaceType, userID: String) async throws {
+        try Self.assertCallerOwns(userID, currentUserID: currentUserID)
+        let docRef = self.firestore
+            .collection("users")
+            .document(userID)
+            .collection("placeTypes")
+            .document(type.id.uuidString)
+        do {
+            try await docRef.setData(mapper.encode(type))
+        } catch {
+            throw Self.translate(error)
+        }
+    }
+
     public func delete(id: UUID, userID: String) async throws {
         try Self.assertCallerOwns(userID, currentUserID: currentUserID)
         let docRef = self.firestore

@@ -78,6 +78,21 @@ struct SettingsTabView: View {
     /// Throws so the destination can surface `AuthError.requiresRecentLogin`
     /// (Apple-required prompt: sign back in, then retry).
     let onDeleteAccount: () async throws -> Void
+    /// C77: three user-catalog repos threaded into Settings → My Catalogs.
+    /// We could lazily construct `MyCatalogsViewModel` only when the user
+    /// taps the row, but doing it here keeps the constructor symmetric
+    /// with `MainTabView` (every external dep is named) and the listeners
+    /// are cheap (Firestore caches snapshots locally).
+    let userDrinkTypeRepository: any UserDrinkTypeRepository
+    let userDrinkSizeRepository: any UserDrinkSizeRepository
+    let userPlaceTypeRepository: any UserPlaceTypeRepository
+
+    /// C77: instantiated lazily on first read — the VM owns three live
+    /// snapshot listeners so we don't want to build it at `init` time
+    /// (that would start the listeners before the user even taps the
+    /// Settings tab). `@State` is the cleanest "lazy + retains across
+    /// view rebuilds" container for an `@Observable` VM.
+    @State private var myCatalogsViewModel: MyCatalogsViewModel?
 
     /// C75 — read here only to render the trailing value on the Theme
     /// row (Apple Settings.app pattern: row label · current value ›).
@@ -178,12 +193,38 @@ struct SettingsTabView: View {
 
             rowDivider
 
-            plainCard(
-                titleKey: "settings.preferences.myCatalogs.row",
-                systemImage: "list.bullet.rectangle",
-                checkpoint: "C77"
-            )
+            // C77: real destination — drills into `MyCatalogsHubView`
+            // (3 sub-lists: Drinks · Sizes · Places). VM is constructed
+            // lazily on first link render and cached in `@State` so the
+            // Firestore listener subscriptions survive nav back-and-forth.
+            NavigationLink {
+                MyCatalogsHubView(viewModel: ensuredMyCatalogsViewModel())
+            } label: {
+                cardRow(
+                    titleKey: "settings.preferences.myCatalogs.row",
+                    systemImage: "list.bullet.rectangle",
+                    value: nil
+                )
+            }
+            .buttonStyle(.plain)
         }
+    }
+
+    /// Lazy + memoised `MyCatalogsViewModel` factory. Stored in `@State`
+    /// so the same instance is returned across body re-evaluations.
+    /// Listeners on the three repositories spin up only when the user
+    /// taps the row (the destination's `.task { await vm.start() }`
+    /// drives the actual `for await` loops).
+    private func ensuredMyCatalogsViewModel() -> MyCatalogsViewModel {
+        if let existing = myCatalogsViewModel { return existing }
+        let vm = MyCatalogsViewModel(
+            userID: profile.userID,
+            drinkTypeRepository: userDrinkTypeRepository,
+            drinkSizeRepository: userDrinkSizeRepository,
+            placeTypeRepository: userPlaceTypeRepository
+        )
+        myCatalogsViewModel = vm
+        return vm
     }
 
     private var dataSection: some View {
@@ -491,7 +532,10 @@ private struct SettingsCardChrome: ViewModifier {
         userProfileService: UserProfileServiceMock(),
         entitlementsService: FreeEntitlementsService(),
         onSignOut: {},
-        onDeleteAccount: {}
+        onDeleteAccount: {},
+        userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
+        userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
+        userPlaceTypeRepository: InMemoryUserPlaceTypeRepository()
     )
 }
 #endif

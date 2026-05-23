@@ -57,6 +57,14 @@ public final class InMemoryUserPlaceTypeRepository: UserPlaceTypeRepository, @un
         }
     }
 
+    public func update(_ type: UserPlaceType, userID: String) async throws {
+        mutate(userID: userID) { bucket in
+            // Same write path as `add` — keys on `id`. Caller
+            // preserves `id` + `createdAt` (see protocol doc).
+            bucket[type.id] = type
+        }
+    }
+
     public func delete(id: UUID, userID: String) async throws {
         mutate(userID: userID) { bucket in
             bucket.removeValue(forKey: id)

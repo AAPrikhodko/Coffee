@@ -65,6 +65,13 @@ struct MainTabView: View {
     /// throws so the UI can surface `AuthError.requiresRecentLogin`
     /// (Apple-required prompt: sign back in, then retry).
     let onDeleteAccount: () async throws -> Void
+    /// C77: three user-catalog repos threaded into Settings → My Catalogs.
+    /// `HomeViewModel` already observes them for record-row resolution;
+    /// Settings adds a second observer per repo (cheap — listeners share
+    /// the underlying Firestore snapshot cache).
+    let userDrinkTypeRepository: any UserDrinkTypeRepository
+    let userDrinkSizeRepository: any UserDrinkSizeRepository
+    let userPlaceTypeRepository: any UserPlaceTypeRepository
 
     init(
         homeViewModel: HomeViewModel,
@@ -81,7 +88,10 @@ struct MainTabView: View {
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void,
-        onDeleteAccount: @escaping () async throws -> Void
+        onDeleteAccount: @escaping () async throws -> Void,
+        userDrinkTypeRepository: any UserDrinkTypeRepository,
+        userDrinkSizeRepository: any UserDrinkSizeRepository,
+        userPlaceTypeRepository: any UserPlaceTypeRepository
     ) {
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
@@ -98,6 +108,9 @@ struct MainTabView: View {
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
+        self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.userPlaceTypeRepository = userPlaceTypeRepository
     }
 
     var body: some View {
@@ -150,7 +163,10 @@ struct MainTabView: View {
                 userProfileService: userProfileService,
                 entitlementsService: entitlementsService,
                 onSignOut: onSignOut,
-                onDeleteAccount: onDeleteAccount
+                onDeleteAccount: onDeleteAccount,
+                userDrinkTypeRepository: userDrinkTypeRepository,
+                userDrinkSizeRepository: userDrinkSizeRepository,
+                userPlaceTypeRepository: userPlaceTypeRepository
             )
             .tabItem {
                 Label("tab.settings.title", app: .tabSettings)

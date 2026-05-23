@@ -59,6 +59,31 @@ final class InMemoryUserPlaceTypeRepositoryTests: XCTestCase {
         XCTAssertEqual(Set(next ?? []), [toKeep])
     }
 
+    // MARK: - update()
+
+    func test_update_replacesByIdAndPreservesCreatedAt() async throws {
+        let original = samplePlace(name: "Bookshop café", emoji: "📚")
+        let repo = InMemoryUserPlaceTypeRepository(seed: [Self.userID: [original]])
+
+        var iterator = repo.observe(userID: Self.userID).makeAsyncIterator()
+        _ = await iterator.next() // drain initial
+
+        let edited = UserPlaceType(
+            id: original.id,
+            name: "Bookshop & café",
+            emoji: "🍵",
+            createdAt: original.createdAt
+        )
+        try await repo.update(edited, userID: Self.userID)
+
+        let next = await iterator.next()
+        XCTAssertEqual(next?.count, 1)
+        XCTAssertEqual(next?.first?.id, original.id)
+        XCTAssertEqual(next?.first?.name, "Bookshop & café")
+        XCTAssertEqual(next?.first?.emoji, "🍵")
+        XCTAssertEqual(next?.first?.createdAt, original.createdAt)
+    }
+
     // MARK: - User isolation
 
     func test_observe_isolatesUsers() async throws {

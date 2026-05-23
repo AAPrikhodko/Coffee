@@ -201,6 +201,10 @@ private final class ThrowingUserDrinkTypeRepository: UserDrinkTypeRepository, @u
         throw error
     }
 
+    func update(_ type: UserDrinkType, userID: String) async throws {
+        throw error
+    }
+
     func delete(id: UUID, userID: String) async throws {
         throw error
     }

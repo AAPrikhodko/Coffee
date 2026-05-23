@@ -271,7 +271,7 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 | **C74** | Account section + Sign Out перенос из AccountHeader + Delete Account flow (re-auth + cleanup) | средний |
 | **C75** | Appearance: Theme picker + `@AppStorage` + `.preferredColorScheme` на RootView | мелкий |
 | **C76** | Preferences: Base currency drill-down (re-use `CurrencyPickerSheet` body как push-destination) | мелкий |
-| **C77** | My Catalogs CRUD: list view, swipe delete, edit name/icon, "default item" protection | средний-большой |
+| **C77** | My Catalogs CRUD (mid-scope vs phase-plan): hub view + 3 list views + shared edit sheet (drinks/places rename + delete; sizes delete-only — volume edit anti-feature). System catalog protection через data source split. | средний |
 | **C78** | Data: Export CSV (move from Charts) + Clear cache | мелкий |
 | **C79** | About: версия + drill-down What's New + 5 ссылок + ShareLink + StoreReviewController | мелкий |
 

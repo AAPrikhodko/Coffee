@@ -23,6 +23,15 @@ public protocol UserPlaceTypeRepository: Sendable {
     /// assert on its fields end-to-end.
     func add(_ type: UserPlaceType, userID: String) async throws
 
+    /// Persists an edit (rename / change emoji) of an existing
+    /// place type (Phase 7 / C77 — Settings → My Catalogs).
+    ///
+    /// Mirrors `UserDrinkTypeRepository.update` byte-for-byte —
+    /// caller preserves `id` and `createdAt`, repository writes the
+    /// full document. Records referencing this id re-render with
+    /// the new label automatically.
+    func update(_ type: UserPlaceType, userID: String) async throws
+
     /// Removes the place type with the given id. Records that
     /// still reference the deleted id keep their `placeTypeID`
     /// value — UI renders a neutral fallback. We don't try to

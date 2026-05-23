@@ -56,6 +56,15 @@ public final class InMemoryUserDrinkTypeRepository: UserDrinkTypeRepository, @un
         }
     }
 
+    public func update(_ type: UserDrinkType, userID: String) async throws {
+        mutate(userID: userID) { bucket in
+            // Same write path as `add` — the dictionary keys on
+            // `id` so this is an upsert. Caller's responsibility to
+            // preserve `id` and `createdAt` (see protocol doc).
+            bucket[type.id] = type
+        }
+    }
+
     public func delete(id: UUID, userID: String) async throws {
         mutate(userID: userID) { bucket in
             bucket.removeValue(forKey: id)

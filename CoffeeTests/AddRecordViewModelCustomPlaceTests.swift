@@ -232,6 +232,10 @@ private final class ThrowingUserPlaceTypeRepository: UserPlaceTypeRepository, @u
         throw error
     }
 
+    func update(_ type: UserPlaceType, userID: String) async throws {
+        throw error
+    }
+
     func delete(id: UUID, userID: String) async throws {
         throw error
     }

@@ -33,6 +33,19 @@ public protocol UserDrinkTypeRepository: Sendable {
     /// fields end-to-end.
     func add(_ type: UserDrinkType, userID: String) async throws
 
+    /// Persists an edit (rename / change emoji) of an existing
+    /// drink type (Phase 7 / C77 — Settings → My Catalogs).
+    ///
+    /// The id and `createdAt` MUST be preserved by the caller
+    /// (`MyCatalogsViewModel.updateDrinkType` rebuilds the value
+    /// object with the same `id` + `createdAt` but new `name` and
+    /// `emoji`). The repository writes the full document, not a
+    /// merge — keeps Firestore + InMemory parity simple, no
+    /// `FieldValue` bookkeeping. Records referencing this id
+    /// re-render with the new label automatically (id is the
+    /// stable foreign key, name/emoji are display).
+    func update(_ type: UserDrinkType, userID: String) async throws
+
     /// Removes the drink type with the given id. Records that still
     /// reference the deleted id keep their `drinkTypeID` value —
     /// UI renders an "Unknown drink" fallback. We don't try to
