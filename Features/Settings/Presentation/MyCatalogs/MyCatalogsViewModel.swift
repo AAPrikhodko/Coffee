@@ -126,22 +126,57 @@ public final class MyCatalogsViewModel {
 
     private func observeDrinkTypes() async {
         for await batch in drinkTypeRepository.observe(userID: userID) {
-            drinkTypes = batch.sorted { $0.createdAt > $1.createdAt }
+            drinkTypes = Self.sortedRecencyDescendingTypes(batch)
             isLoading = false
         }
     }
 
     private func observeDrinkSizes() async {
         for await batch in drinkSizeRepository.observe(userID: userID) {
-            drinkSizes = batch.sorted { $0.createdAt > $1.createdAt }
+            drinkSizes = Self.sortedRecencyDescendingSizes(batch)
             isLoading = false
         }
     }
 
     private func observePlaceTypes() async {
         for await batch in placeTypeRepository.observe(userID: userID) {
-            placeTypes = batch.sorted { $0.createdAt > $1.createdAt }
+            placeTypes = Self.sortedRecencyDescendingPlaceTypes(batch)
             isLoading = false
+        }
+    }
+
+    // MARK: - Sort helpers
+
+    /// Recency-first sort with a stable secondary key on
+    /// `id.uuidString` so identical `createdAt` (possible on
+    /// emulator / test seeds) doesn't produce flicker between
+    /// observation ticks. Mirrors `AddRecordViewModel`'s helpers
+    /// byte-for-byte so the same picker order shows up in both
+    /// surfaces.
+    private static func sortedRecencyDescendingTypes(_ types: [UserDrinkType]) -> [UserDrinkType] {
+        types.sorted { lhs, rhs in
+            if lhs.createdAt == rhs.createdAt {
+                return lhs.id.uuidString > rhs.id.uuidString
+            }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    private static func sortedRecencyDescendingSizes(_ sizes: [UserDrinkSize]) -> [UserDrinkSize] {
+        sizes.sorted { lhs, rhs in
+            if lhs.createdAt == rhs.createdAt {
+                return lhs.id.uuidString > rhs.id.uuidString
+            }
+            return lhs.createdAt > rhs.createdAt
+        }
+    }
+
+    private static func sortedRecencyDescendingPlaceTypes(_ types: [UserPlaceType]) -> [UserPlaceType] {
+        types.sorted { lhs, rhs in
+            if lhs.createdAt == rhs.createdAt {
+                return lhs.id.uuidString > rhs.id.uuidString
+            }
+            return lhs.createdAt > rhs.createdAt
         }
     }
 
@@ -241,9 +276,20 @@ public final class MyCatalogsViewModel {
                 emoji: pair.emoji,
                 createdAt: original.createdAt
             )
-            return await mutate {
+            let didCommit = await mutate {
                 try await self.drinkTypeRepository.update(updated, userID: self.userID)
             }
+            // Optimistic local replace — without it the sheet
+            // dismisses on the same SwiftUI tick the row would
+            // otherwise need to redraw, and the listener-driven
+            // batch arrives one async hop later. User sees stale
+            // name/emoji until pop+push of the list view (same
+            // bug pattern as the C77 polish v2.1 delete fix).
+            if didCommit, let idx = drinkTypes.firstIndex(where: { $0.id == id }) {
+                drinkTypes[idx] = updated
+                drinkTypes = Self.sortedRecencyDescendingTypes(drinkTypes)
+            }
+            return didCommit
         }
     }
 
@@ -277,9 +323,18 @@ public final class MyCatalogsViewModel {
                 emoji: pair.emoji,
                 createdAt: clock()
             )
-            return await mutate {
+            let didCommit = await mutate {
                 try await self.drinkTypeRepository.add(new, userID: self.userID)
             }
+            // Optimistic local insert — same rationale as the
+            // delete branch (and matching `AddRecordViewModel.
+            // addCustomDrinkType`). Re-sort with the canonical
+            // helper so secondary-key tiebreakers stay stable
+            // until the listener-delivered batch overwrites.
+            if didCommit, !drinkTypes.contains(where: { $0.id == new.id }) {
+                drinkTypes = Self.sortedRecencyDescendingTypes(drinkTypes + [new])
+            }
+            return didCommit
         }
     }
 
@@ -333,9 +388,13 @@ public final class MyCatalogsViewModel {
                 volumeML: cleaned,
                 createdAt: clock()
             )
-            return await mutate {
+            let didCommit = await mutate {
                 try await self.drinkSizeRepository.add(new, userID: self.userID)
             }
+            if didCommit, !drinkSizes.contains(where: { $0.id == new.id }) {
+                drinkSizes = Self.sortedRecencyDescendingSizes(drinkSizes + [new])
+            }
+            return didCommit
         }
     }
 
@@ -369,9 +428,14 @@ public final class MyCatalogsViewModel {
                 emoji: pair.emoji,
                 createdAt: original.createdAt
             )
-            return await mutate {
+            let didCommit = await mutate {
                 try await self.placeTypeRepository.update(updated, userID: self.userID)
             }
+            if didCommit, let idx = placeTypes.firstIndex(where: { $0.id == id }) {
+                placeTypes[idx] = updated
+                placeTypes = Self.sortedRecencyDescendingPlaceTypes(placeTypes)
+            }
+            return didCommit
         }
     }
 
@@ -395,9 +459,13 @@ public final class MyCatalogsViewModel {
                 emoji: pair.emoji,
                 createdAt: clock()
             )
-            return await mutate {
+            let didCommit = await mutate {
                 try await self.placeTypeRepository.add(new, userID: self.userID)
             }
+            if didCommit, !placeTypes.contains(where: { $0.id == new.id }) {
+                placeTypes = Self.sortedRecencyDescendingPlaceTypes(placeTypes + [new])
+            }
+            return didCommit
         }
     }
 
