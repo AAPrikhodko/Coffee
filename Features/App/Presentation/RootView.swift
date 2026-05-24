@@ -230,12 +230,7 @@ public struct RootView: View {
             // Settings observer re-uses the cached Firestore snapshot.
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository,
-            // C79: same record repo every other tab observes —
-            // Settings → About → Export taps it for the live row
-            // count + the one-shot all-records snapshot at share
-            // time. Snapshot cache makes the second listener free.
-            recordRepository: container.recordRepository
+            userPlaceTypeRepository: container.userPlaceTypeRepository
         )
     }
 

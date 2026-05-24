@@ -1,7 +1,6 @@
-import StoreKit
 import SwiftUI
 
-/// Settings tab — Phase 7 root (C73 shell + polish v3, completed in C79).
+/// Settings tab — Phase 7 root (C73 shell + polish v3, completed in C80).
 ///
 /// Shape (Apple-style sectioning, but rendered as **individual coffee
 /// pill cards** rather than `Form` inset-grouped sections — see polish
@@ -16,35 +15,47 @@ import SwiftUI
 ///   ▸ Base currency               → C76 (Units toggle deferred — see phase-status)
 ///   ▸ My catalogs                 → C77
 /// About
-///   ▸ Privacy policy              → opens external (placeholder URL)
-///   ▸ Terms of service            → opens external (placeholder URL)
-///   ▸ Contact us                  → mailto: (placeholder address)
+///   ▸ Contact us                  → drill-down (C80: ContactUsView)
 ///   ▸ Share app                   → ShareLink (App Store URL placeholder)
-///   ▸ Rate on App Store           → requestReview (in-app prompt)
-///   ▸ Export records as CSV       → SettingsCSVExportService → ShareSheet
-///   ▸ Version  →  1.0.0           → drill-down "What's New"
 /// Developer (#if DEBUG only)
 ///   ▸ Design System Showcase
 ///   ▸ App Router debug
 ///   ▸ Force Premium toggle
+/// ─────────────────────────────────  ← end of sections, scroll continues
+///       [cup.and.saucer.fill]              ← footer (C80)
+///            Coffee
+///          1.0 (1)                  ← tap → WhatsNewView
+///   Terms of Use · Privacy Policy   ← inline links (open Safari)
+///   © 2026 GeoLoCoffee. All rights reserved.
 /// ```
 ///
-/// ## C79 — close Phase 7 v1
+/// ## C80 — About slim-down + Settings footer
 ///
-/// - **Data section dropped.** Clear cache: no-op until Phase 9 image
-///   previews land + Firestore self-LRU-evicts already, surfacing it
-///   would confuse users without buying anything. Export CSV: kept,
-///   but consolidated into About as a single row (the data-portability
-///   trust signal lives one tap from Settings root, no orphan section
-///   for one row).
-/// - **About section made real.** Five external rows (privacy, terms,
-///   contact, share, rate) wire to placeholder URLs — see
-///   `AppLinks.swift` + `phase-status.md` → `phase10-legal-content-and-hosting`.
-///   Version row drills into `WhatsNewView` (changelog).
-/// - **Empty Export state.** When the user has zero records, the
-///   Export row reads "No records yet" in the trailing slot and is
-///   disabled (Apple Settings.app empty-state pattern, e.g. iCloud
-///   Backup row before the first backup completes).
+/// - **About shrinks to two rows** (Contact us + Share app). Privacy /
+///   Terms moved out of prominent rows into a **quiet inline footer**
+///   below the developer section — Apple's Apple-ID-screen pattern.
+///   Power users still find the legal links; casual users no longer
+///   pause on legal jargon while scrolling.
+/// - **Contact us is now a drill-down** (`ContactUsView`) with three
+///   pre-categorized mailto entries (bug / feature / hi) instead of
+///   an unceremonious mailto-on-tap. Better support inbox triage; a
+///   warm coffee-themed welcome screen.
+/// - **Rate on App Store removed.** Apple's HIG explicitly discourages
+///   prominent rate-this-app rows — `requestReview()` should fire at
+///   moments of delight, not on demand. Tracked under
+///   `app-review-prompt-contextual-trigger` debt for Phase 9/10.
+/// - **Export records as CSV removed.** Charts → records sheet still
+///   exports per-slice (the actionable scenario); a global "all
+///   records" export was an unclear scope. Frees us from threading
+///   `recordRepository` into Settings.
+/// - **Version moves to the footer** as the tappable handle to
+///   `WhatsNewView` — single source of truth for "which build am I
+///   on?". The dedicated About → Version row is gone.
+///
+/// ## C79 (preserved) — share sheet plumbing
+///
+/// `Shared/UIKitBridges/ShareSheet` (the imperative
+/// `UIActivityViewController` wrapper) still lives — Charts uses it.
 ///
 /// ## C73 polish v3 — drop `Form`, mirror `HomeInsightTile`
 ///
@@ -110,14 +121,6 @@ struct SettingsTabView: View {
     /// the whole struct keeps the constructor symmetric with
     /// `AddRecord` (and is dirt-cheap to copy).
     let appCatalogs: AppCatalogs
-    /// C79: needed by Settings → About → Export records as CSV.
-    /// We observe `observeAll()` for the live record count (drives
-    /// the Export row's disabled state when empty) and read a
-    /// one-shot snapshot inside `SettingsCSVExportService` when
-    /// the user actually taps share. The repository is the same
-    /// instance every other tab uses, so the listener piggybacks
-    /// on the Firestore snapshot cache.
-    let recordRepository: any RecordRepository
 
     /// C77: instantiated lazily on first read — the VM owns three live
     /// snapshot listeners so we don't want to build it at `init` time
@@ -134,42 +137,11 @@ struct SettingsTabView: View {
     @AppStorage(AppTheme.storageKey) private var appThemeRaw: String = AppTheme.system.rawValue
     private var appTheme: AppTheme { AppTheme.resolve(rawValue: appThemeRaw) }
 
-    // MARK: - C79 — About row state
+    // MARK: - C80 — About + footer
 
-    /// Live record count, driven by `recordRepository.observeAll()`.
-    /// Starts at `nil` (= "haven't loaded yet"); first snapshot
-    /// flips it to `Int`, and the Export row trailing-slot copy
-    /// switches from blank to "No records yet" / "N records".
-    @State private var recordCount: Int? = nil
-
-    /// URL of the freshly-written CSV the share sheet should hand
-    /// to the recipient. Set just before flipping
-    /// `isExportSharePresented = true`. See `RecordsSheet` for
-    /// the same "set URL → flip flag" pattern.
-    @State private var exportShareURL: URL? = nil
-
-    /// Drives the system share sheet over the Settings tab.
-    @State private var isExportSharePresented: Bool = false
-
-    /// User-visible export error (filesystem write failures, etc).
-    /// `nil` = no error; non-nil presents an alert.
-    @State private var exportErrorMessage: String? = nil
-
-    /// `true` while the export task is running. Disables the
-    /// Export row and swaps in a small `ProgressView` so a slow
-    /// device doesn't read as a frozen tap.
-    @State private var isExportRunning: Bool = false
-
-    /// SwiftUI's URL-opening environment — used by the four
-    /// external About rows (privacy / terms / contact / share-app
-    /// fallback). Available since iOS 14.
+    /// SwiftUI's URL-opening environment — used by the footer's
+    /// Privacy + Terms inline links. Available since iOS 14.
     @Environment(\.openURL) private var openURL
-
-    /// Apple's in-app review prompt environment value — used by
-    /// the Rate row. iOS 16+. The system rate-limits this to ~3
-    /// prompts per user per year and silently no-ops afterwards;
-    /// the prompt is best-effort.
-    @Environment(\.requestReview) private var requestReview
 
     var body: some View {
         NavigationStack {
@@ -183,6 +155,9 @@ struct SettingsTabView: View {
                     #if DEBUG
                     developerSection
                     #endif
+
+                    SettingsFooterView(versionString: Self.versionString)
+                        .padding(.top, AppSpacing.lg)
                 }
                 .padding(.horizontal, AppSpacing.lg)
                 .padding(.top, AppSpacing.md)
@@ -192,43 +167,7 @@ struct SettingsTabView: View {
             // tiles read as the same "card on recessed cream" pattern.
             .background(Color.app.backgroundSecondary.ignoresSafeArea())
             .navigationTitle("settings.title")
-            // Live record count — drives the Export row's
-            // disabled state. `.task` auto-cancels on tab leave
-            // and restarts on re-enter; Firestore snapshot cache
-            // makes the second-and-subsequent-runs free.
-            .task(id: profile.userID) {
-                for await batch in recordRepository.observeAll() {
-                    recordCount = batch.count
-                }
-            }
-            // System share sheet for the exported CSV.
-            .sheet(isPresented: $isExportSharePresented) {
-                if let url = exportShareURL {
-                    ShareSheet(items: [url])
-                }
-            }
-            .alert(
-                "settings.about.export.errorTitle",
-                isPresented: exportErrorAlertBinding,
-                presenting: exportErrorMessage
-            ) { _ in
-                Button("common.ok", role: .cancel) { exportErrorMessage = nil }
-            } message: { message in
-                Text(verbatim: message)
-            }
         }
-    }
-
-    /// Two-way binding flipped from any branch that wants to
-    /// dismiss the export error alert. Mirrors the pattern in
-    /// `RecordsSheet` so the two surfaces stay parallel.
-    private var exportErrorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { exportErrorMessage != nil },
-            set: { isPresented in
-                if !isPresented { exportErrorMessage = nil }
-            }
-        )
     }
 
     // MARK: - Sections
@@ -333,101 +272,33 @@ struct SettingsTabView: View {
         return vm
     }
 
-    // C79: Data section dropped. See type-doc above.
+    // C79: Data section dropped. C80: About slim-down — Privacy /
+    // Terms / Rate / Export / Version all moved out (see type-doc).
 
     private var aboutSection: some View {
         section(headerKey: "settings.section.about") {
-            externalLinkRow(
-                titleKey: "settings.about.privacy.row",
-                systemImage: "lock.shield",
-                url: AppLinks.privacyPolicy
-            )
-            rowDivider
-            externalLinkRow(
-                titleKey: "settings.about.terms.row",
-                systemImage: "doc.text",
-                url: AppLinks.termsOfService
-            )
-            rowDivider
-            actionRow(
-                titleKey: "settings.about.contact.row",
-                systemImage: "envelope",
-                action: { openSupportMail() }
-            )
-            rowDivider
-            shareAppRow
-            rowDivider
-            actionRow(
-                titleKey: "settings.about.rate.row",
-                systemImage: "star",
-                action: { requestReview() }
-            )
-            rowDivider
-            exportCSVRow
-            rowDivider
-            // Version — drills into `WhatsNewView` changelog. Same
-            // `valueCard` pattern as Account & Base currency.
+            // C80: Contact us is now a drill-down to `ContactUsView`
+            // (variant E — hero + 3 categorized mailto entries +
+            // direct email tail). Better support inbox triage than
+            // the C79 fire-and-forget mailto.
             NavigationLink {
-                WhatsNewView()
+                ContactUsView()
             } label: {
                 cardRow(
-                    titleKey: "settings.about.version.row",
-                    systemImage: "info.circle",
-                    value: Self.versionString
+                    titleKey: "settings.about.contact.row",
+                    systemImage: "envelope",
+                    value: nil
                 )
             }
             .buttonStyle(.plain)
+
+            rowDivider
+
+            shareAppRow
         }
     }
 
-    // MARK: - About helper rows (C79)
-
-    /// Tappable row that opens an external URL via SwiftUI
-    /// `openURL`. Used for Privacy + Terms — both link to web
-    /// pages on GitHub Pages / similar. We don't drop into
-    /// `SFSafariViewController` because Apple-style Settings
-    /// rows traditionally hand the user off to Safari proper
-    /// (Settings → General → About → Legal Information opens
-    /// in Safari).
-    @ViewBuilder
-    private func externalLinkRow(
-        titleKey: LocalizedStringKey,
-        systemImage: String,
-        url: URL
-    ) -> some View {
-        Button {
-            openURL(url)
-        } label: {
-            cardRow(
-                titleKey: titleKey,
-                systemImage: systemImage,
-                value: nil,
-                trailingGlyph: "arrow.up.right"
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
-    }
-
-    /// Tappable row that runs an arbitrary action (mailto, rate,
-    /// requestReview). No chevron — these rows don't drill, they
-    /// fire-and-forget.
-    @ViewBuilder
-    private func actionRow(
-        titleKey: LocalizedStringKey,
-        systemImage: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            cardRow(
-                titleKey: titleKey,
-                systemImage: systemImage,
-                value: nil,
-                trailingGlyph: nil
-            )
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: - About helper rows
 
     /// Share app row — uses native SwiftUI `ShareLink` directly
     /// in the row's leading button slot. Wrapped in our `cardRow`
@@ -446,112 +317,6 @@ struct SettingsTabView: View {
             )
         }
         .buttonStyle(.plain)
-    }
-
-    /// Export records as CSV row. Disabled when there are no
-    /// records yet (trailing slot reads "No records yet" — Apple
-    /// iCloud Backup empty-state pattern). When running, swaps
-    /// the chevron for a small `ProgressView` so a slow tap
-    /// doesn't read as a frozen UI.
-    @ViewBuilder
-    private var exportCSVRow: some View {
-        let trailingValue: String? = {
-            if isExportRunning { return nil }
-            switch recordCount {
-            case .none: return nil
-            case .some(0): return String(localized: "settings.about.export.empty.value")
-            default: return nil
-            }
-        }()
-        let canExport = (recordCount ?? 0) > 0 && !isExportRunning
-        Button {
-            handleExportCSV()
-        } label: {
-            HStack(spacing: AppSpacing.md) {
-                Image(systemName: "arrow.up.doc.on.clipboard")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(canExport ? Color.app.brandPrimary : Color.app.textTertiary)
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: 24, alignment: .leading)
-                    .accessibilityHidden(true)
-
-                Text("settings.about.export.row")
-                    .font(.app.body)
-                    .foregroundStyle(canExport ? Color.app.textPrimary : Color.app.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-
-                Spacer(minLength: AppSpacing.sm)
-
-                if let trailingValue {
-                    Text(verbatim: trailingValue)
-                        .font(.app.subheadline)
-                        .foregroundStyle(Color.app.textTertiary)
-                        .lineLimit(1)
-                }
-
-                if isExportRunning {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(Text("common.loading"))
-                } else {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(canExport ? Color.app.textTertiary : Color.app.textTertiary.opacity(0.5))
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.md)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!canExport)
-    }
-
-    // MARK: - About handlers (C79)
-
-    /// Opens the user's mail composer pre-addressed to support.
-    /// Falls back to a bare `mailto:` URL if the percent-encoded
-    /// query string fails (shouldn't happen with constants, but
-    /// the row still does something useful in that case).
-    private func openSupportMail() {
-        let subject = String(
-            localized: "settings.about.contact.subject \(Self.versionString)"
-        )
-        openURL(AppLinks.supportMailto(subject: subject))
-    }
-
-    /// Tap-handler for Export records as CSV. Fires off the
-    /// async export, flips the share sheet flag once we have a
-    /// URL, surfaces any error as an alert. Synchronous on the
-    /// main actor — the underlying `ChartsCSVExporter.format`
-    /// is fast (a few KB even for hundreds of records) but we
-    /// run it inside a `Task` so the UI responds immediately
-    /// (button shows progress spinner, row disables).
-    private func handleExportCSV() {
-        guard !isExportRunning else { return }
-        isExportRunning = true
-        Task { @MainActor in
-            defer { isExportRunning = false }
-            do {
-                let url = try await SettingsCSVExportService.exportAllRecords(
-                    userID: profile.userID,
-                    recordRepository: recordRepository,
-                    drinkTypeRepository: userDrinkTypeRepository,
-                    drinkSizeRepository: userDrinkSizeRepository,
-                    placeTypeRepository: userPlaceTypeRepository,
-                    catalogs: appCatalogs,
-                    calendar: Calendar(identifier: .gregorian),
-                    now: Date()
-                )
-                exportShareURL = url
-                isExportSharePresented = true
-            } catch {
-                exportErrorMessage = error.localizedDescription
-            }
-        }
     }
 
     #if DEBUG
@@ -851,6 +616,135 @@ private struct SettingsCardChrome: ViewModifier {
     }
 }
 
+// MARK: - Settings footer (C80)
+
+/// Quiet end-of-Settings footer: hero glyph + product name + tappable
+/// version handle to "What's New" + inline Terms / Privacy links +
+/// copyright line. Mirrors the Apple-ID-screen pattern in iOS Settings,
+/// where legal links live as tertiary footer text rather than competing
+/// with primary navigation rows.
+///
+/// **Image is an SF Symbol placeholder** (`cup.and.saucer.fill`). When
+/// a real launcher icon ships (Phase 10), swap to `Image("AppIcon")` /
+/// a duplicated 1024×1024 asset under `AppIconLarge` — same dimensions,
+/// rounded mask via `AppShape.lg`. Tracked under
+/// `phase10-legal-content-and-hosting` debt as "footer image (visual)".
+///
+/// **Why version is tappable here, not in About:** there's value in
+/// having one canonical version handle. Two readouts in two places
+/// invite "are these the same?" friction. Footer placement also nudges
+/// the user to find What's New after they've scrolled the whole screen
+/// — discoverable by intent, not by chrome competition.
+private struct SettingsFooterView: View {
+
+    let versionString: String
+
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: AppSpacing.md) {
+            heroGlyph
+
+            VStack(spacing: 2) {
+                Text("settings.footer.appName")
+                    .font(.app.headline)
+                    .foregroundStyle(Color.app.textPrimary)
+                versionLink
+            }
+
+            legalLinks
+
+            Text("settings.footer.copyright")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.lg)
+    }
+
+    // MARK: - Hero glyph
+
+    /// SF Symbol placeholder. Sized + tinted to read like a soft brand
+    /// mark; Phase 10 will swap in the real `AppIcon` asset.
+    @ViewBuilder
+    private var heroGlyph: some View {
+        Image(systemName: "cup.and.saucer.fill")
+            .font(.system(size: 56, weight: .semibold))
+            .foregroundStyle(Color.app.brandPrimary)
+            .symbolRenderingMode(.hierarchical)
+            .frame(width: 88, height: 88)
+            .background(
+                Circle()
+                    .fill(Color.app.surfaceRaised)
+                    .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
+            )
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - Version → What's New
+
+    @ViewBuilder
+    private var versionLink: some View {
+        NavigationLink {
+            WhatsNewView()
+        } label: {
+            HStack(spacing: AppSpacing.xs) {
+                Text(verbatim: versionString)
+                    .font(.app.subheadline.monospacedDigit())
+                    .foregroundStyle(Color.app.textTertiary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.app.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, AppSpacing.sm)
+            .padding(.vertical, AppSpacing.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("settings.about.version.row"))
+        .accessibilityValue(Text(verbatim: versionString))
+        .accessibilityHint(Text("settings.about.version.detail.title"))
+    }
+
+    // MARK: - Inline legal links
+
+    /// "Terms of Use · Privacy Policy" — two `Button`s flanking a thin
+    /// dot separator. Tertiary-text colour so the row reads as a
+    /// footer, not as competing with the rows above. Tapping each opens
+    /// the corresponding URL in Safari (`AppLinks.swift` constants —
+    /// placeholders until Phase 10).
+    @ViewBuilder
+    private var legalLinks: some View {
+        HStack(spacing: AppSpacing.sm) {
+            Button {
+                openURL(AppLinks.termsOfService)
+            } label: {
+                Text("settings.about.terms.row")
+                    .font(.app.footnote.weight(.medium))
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
+
+            Text(verbatim: "·")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textTertiary)
+
+            Button {
+                openURL(AppLinks.privacyPolicy)
+            } label: {
+                Text("settings.about.privacy.row")
+                    .font(.app.footnote.weight(.medium))
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
+        }
+    }
+}
+
 #if DEBUG
 #Preview {
     SettingsTabView(
@@ -872,8 +766,7 @@ private struct SettingsCardChrome: ViewModifier {
         userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
-        appCatalogs: AppCatalogs.preview,
-        recordRepository: RecordRepositoryMock()
+        appCatalogs: AppCatalogs.preview
     )
 }
 #endif
