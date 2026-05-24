@@ -106,15 +106,10 @@ struct MyDrinkSizesListView: View {
 
             Spacer(minLength: 0)
 
-            if let limit = viewModel.customEntityLimit(.drinkSize) {
-                Text(verbatim: "\(viewModel.drinkSizes.count)/\(limit)")
-                    .font(.app.footnote.monospacedDigit())
-                    .foregroundStyle(
-                        viewModel.drinkSizes.count >= limit
-                            ? Color.app.brandPrimary
-                            : Color.app.textTertiary
-                    )
-            }
+            MyCatalogsSectionCounter(
+                count: viewModel.drinkSizes.count,
+                limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkSize)
+            )
         }
         .padding(.horizontal, AppSpacing.md)
     }

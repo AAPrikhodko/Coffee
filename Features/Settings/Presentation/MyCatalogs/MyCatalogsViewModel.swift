@@ -199,9 +199,16 @@ public final class MyCatalogsViewModel {
     // MARK: - Drink type mutations
 
     public func deleteDrinkType(id: UUID) async {
-        await mutate {
+        let didCommit = await mutate {
             try await self.drinkTypeRepository.delete(id: id, userID: self.userID)
         }
+        // Optimistic local removal — mirrors `AddRecordViewModel`
+        // post-delete drop. Without it the row can linger on screen
+        // until the Firestore snapshot listener delivers the next
+        // batch (race with in-flight `SwipeableRow` slide-back
+        // animation), and a `pop + push` of the list view makes it
+        // disappear — exactly the bug pattern reported in C77 polish v2.
+        if didCommit { drinkTypes.removeAll { $0.id == id } }
     }
 
     /// Caller passes the new `name` and `emoji`; we rebuild the
@@ -279,9 +286,10 @@ public final class MyCatalogsViewModel {
     // MARK: - Drink size mutations
 
     public func deleteDrinkSize(id: UUID) async {
-        await mutate {
+        let didCommit = await mutate {
             try await self.drinkSizeRepository.delete(id: id, userID: self.userID)
         }
+        if didCommit { drinkSizes.removeAll { $0.id == id } }
     }
 
     /// Adds a custom drink size with smart dedup. Mirrors
@@ -334,9 +342,10 @@ public final class MyCatalogsViewModel {
     // MARK: - Place type mutations
 
     public func deletePlaceType(id: UUID) async {
-        await mutate {
+        let didCommit = await mutate {
             try await self.placeTypeRepository.delete(id: id, userID: self.userID)
         }
+        if didCommit { placeTypes.removeAll { $0.id == id } }
     }
 
     @discardableResult

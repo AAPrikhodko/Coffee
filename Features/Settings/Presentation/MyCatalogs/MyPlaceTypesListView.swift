@@ -117,15 +117,10 @@ struct MyPlaceTypesListView: View {
 
             Spacer(minLength: 0)
 
-            if let limit = viewModel.customEntityLimit(.placeType) {
-                Text(verbatim: "\(viewModel.placeTypes.count)/\(limit)")
-                    .font(.app.footnote.monospacedDigit())
-                    .foregroundStyle(
-                        viewModel.placeTypes.count >= limit
-                            ? Color.app.brandPrimary
-                            : Color.app.textTertiary
-                    )
-            }
+            MyCatalogsSectionCounter(
+                count: viewModel.placeTypes.count,
+                limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.placeType)
+            )
         }
         .padding(.horizontal, AppSpacing.md)
     }

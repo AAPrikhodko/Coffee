@@ -141,15 +141,13 @@ struct MyDrinkTypesListView: View {
 
             Spacer(minLength: 0)
 
-            if let limit = viewModel.customEntityLimit(.drinkType) {
-                Text(verbatim: "\(viewModel.drinkTypes.count)/\(limit)")
-                    .font(.app.footnote.monospacedDigit())
-                    .foregroundStyle(
-                        viewModel.drinkTypes.count >= limit
-                            ? Color.app.brandPrimary
-                            : Color.app.textTertiary
-                    )
-            }
+            // Counter mirrors AddRecord picker headers byte-for-byte
+            // (visibility rules + lock glyph + brand CTA colour).
+            // See `MyCatalogsSectionCounter` for the full rationale.
+            MyCatalogsSectionCounter(
+                count: viewModel.drinkTypes.count,
+                limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkType)
+            )
         }
         .padding(.horizontal, AppSpacing.md)
     }
