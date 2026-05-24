@@ -72,6 +72,10 @@ struct MainTabView: View {
     let userDrinkTypeRepository: any UserDrinkTypeRepository
     let userDrinkSizeRepository: any UserDrinkSizeRepository
     let userPlaceTypeRepository: any UserPlaceTypeRepository
+    /// C79: needed by Settings → About → Export records as CSV.
+    /// Same instance every other tab uses; the Settings observer
+    /// piggybacks on the cached Firestore snapshot.
+    let recordRepository: any RecordRepository
 
     init(
         homeViewModel: HomeViewModel,
@@ -91,7 +95,8 @@ struct MainTabView: View {
         onDeleteAccount: @escaping () async throws -> Void,
         userDrinkTypeRepository: any UserDrinkTypeRepository,
         userDrinkSizeRepository: any UserDrinkSizeRepository,
-        userPlaceTypeRepository: any UserPlaceTypeRepository
+        userPlaceTypeRepository: any UserPlaceTypeRepository,
+        recordRepository: any RecordRepository
     ) {
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
@@ -111,6 +116,7 @@ struct MainTabView: View {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
+        self.recordRepository = recordRepository
     }
 
     var body: some View {
@@ -167,7 +173,8 @@ struct MainTabView: View {
                 userDrinkTypeRepository: userDrinkTypeRepository,
                 userDrinkSizeRepository: userDrinkSizeRepository,
                 userPlaceTypeRepository: userPlaceTypeRepository,
-                appCatalogs: appCatalogs
+                appCatalogs: appCatalogs,
+                recordRepository: recordRepository
             )
             .tabItem {
                 Label("tab.settings.title", app: .tabSettings)

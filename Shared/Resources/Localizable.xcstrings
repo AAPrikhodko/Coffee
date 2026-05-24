@@ -11498,6 +11498,96 @@
         }
       }
     },
+    "settings.about.contact.subject %@" : {
+      "comment" : "Mailto subject pre-filled when the user taps Settings → About → Contact us. %@ is the app version string (e.g. \"1.0 (42)\") to help support triage.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coffee · v%@ · Support"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coffee · v%@ · Поддержка"
+          }
+        }
+      }
+    },
+    "settings.about.export.empty.value" : {
+      "comment" : "Trailing-slot value on Settings → About → Export records when the user has zero records. Mirrors the Apple Settings.app empty-state pattern (e.g. iCloud Backup before the first backup completes).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No records yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нет записей"
+          }
+        }
+      }
+    },
+    "settings.about.export.errorTitle" : {
+      "comment" : "Alert title when Settings → About → Export fails (filesystem write error etc).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export failed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось экспортировать"
+          }
+        }
+      }
+    },
+    "settings.about.export.row" : {
+      "comment" : "Settings → About → row that triggers a CSV export of all the user's records.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export records as CSV"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспортировать записи в CSV"
+          }
+        }
+      }
+    },
+    "settings.about.externalLink.a11yHint" : {
+      "comment" : "VoiceOver hint for Settings → About rows that open external URLs (Privacy, Terms).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens in browser"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откроется в браузере"
+          }
+        }
+      }
+    },
     "settings.about.privacy.row" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11958,40 +12048,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скоро"
-          }
-        }
-      }
-    },
-    "settings.data.clearCache.row" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear cache"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистить кэш"
-          }
-        }
-      }
-    },
-    "settings.data.exportCsv.row" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Export CSV"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Экспорт в CSV"
           }
         }
       }
@@ -13174,23 +13230,6 @@
         }
       }
     },
-    "settings.section.data" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Data"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Данные"
-          }
-        }
-      }
-    },
     "settings.section.preferences" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13222,6 +13261,168 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Настройки"
+          }
+        }
+      }
+    },
+    "settings.whatsNew.empty.message" : {
+      "comment" : "What's New empty-state body. Defensive — shipping builds always have at least the seed v1.0 entry.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each update will list what changed and what's new."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С каждым обновлением мы будем рассказывать, что изменилось и что нового."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.empty.title" : {
+      "comment" : "What's New empty-state title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release notes will appear here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки о релизах появятся здесь"
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.calendar" : {
+      "comment" : "Seed v1.0 release-notes bullet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browse your coffee history by month and day in the Calendar tab."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Листайте историю по месяцам и дням во вкладке «Календарь»."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.catalogs" : {
+      "comment" : "Seed v1.0 release-notes bullet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Build your own drinks, sizes, and places — your taste, your way."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создавайте свои напитки, объёмы и места — на ваш вкус."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.charts" : {
+      "comment" : "Seed v1.0 release-notes bullet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See your habits in charts: spend, drinks, places, time of day."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видите свои привычки в графиках: расходы, напитки, места, время дня."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.geomap" : {
+      "comment" : "Seed v1.0 release-notes bullet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Map of every place you've had coffee in the GeoMap tab."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карта всех мест, где вы пили кофе, во вкладке «Карта»."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.tracking" : {
+      "comment" : "Seed v1.0 release-notes bullet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track every sip — drink, size, place, rating, photo, and notes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраняйте каждую чашку — напиток, объём, место, оценка, фото и заметки."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.title" : {
+      "comment" : "Seed v1.0 release-notes headline.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome to Coffee"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добро пожаловать в Coffee"
+          }
+        }
+      }
+    },
+    "settings.whatsNew.versionPrefix %@" : {
+      "comment" : "Eyebrow prefix shown above each What's New entry, e.g. \"VERSION 1.0\". %@ is the marketing version.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия %@"
           }
         }
       }

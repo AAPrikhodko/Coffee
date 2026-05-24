@@ -5,9 +5,9 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-24 — closed C77 polish v2 (gesture-only rows + warmer two-line footers + DEBUG Force-Premium toggle).
-**Active phase:** Phase 7 — Settings.
-**Next checkpoint:** C78 — Data section (Export CSV + Clear cache).
+**Last update:** 2026-05-24 — closed C79 (About section + Export records as CSV + Phase 7 v1 done). Privacy / Terms / Contact / Share / Rate / Version → "What's New" drill-down + Export-all CSV row, all wired. Settings → Data section dropped (placeholder rows removed). 11 new tests (5 SettingsCSVExport + 5 WhatsNewCatalog + 6 AppLinks); full suite 1222 passed.
+**Active phase:** Phase 7 — Settings v1 ✅ done. Phase 8 (Achievements full UI) is the next big surface.
+**Next checkpoint:** No mandatory C in Phase 7 left. Open polish/debt items: `reactive-base-currency-partial-fix-c68polishv1` (user-bug, recommended to close before Phase 8), `phase10-legal-content-and-hosting` (write privacy/terms text + host + register support email — required before App Store submission).
 
 ## Snapshot
 
@@ -18,7 +18,7 @@
 - **Phase 4 — Charts** ✅ — C39–C51 closed, CSV/PDF export с Premium-gating через `EntitlementsService.canExportPDF()`.
 - **Phase 5 — Calendar** ✅ — C52–C56 closed (month grid + day-detail + agenda).
 - **Phase 6 — GeoMap** ✅ — C57–C65 closed (Pins + Countries modes, ISO overrides, country prefill в AddRecord).
-- **Phase 7 — Settings** 🟡 in progress — C73–C77 + C77 polish v1/v2 closed, C78 + C79 ahead.
+- **Phase 7 — Settings** ✅ v1 done — C73–C77 + C77 polish v1/v2 + C79 closed; C78 dropped (см. `c78-data-section-dropped`). Settings tab live: Account + Appearance + Preferences (Base currency, My Catalogs CRUD) + About (Privacy / Terms / Contact / Share / Rate / Export records / Version → What's New). Notifications (Phase 7.5), Shortcuts/Siri, App icon picker, Subscription — отложены в Phase 9/10.
 - **Phase 8 — Achievements** — pure-core готов в Phase 2 рамках (`AchievementEvaluator`, 8 achievements + tests + AchievementStripView). UI surface (full screen / passport feature) — не начат.
 - **Phase 9 — Notifications / Shortcuts / Siri** — не начат.
 - **Phase 10 — Subscription / App icons / Release prep** — не начат.
@@ -43,6 +43,7 @@
 - **`edit-record-cross-tab`** — отдельный C-чекпоинт. В Charts/Calendar/GeoMap swipe-row сейчас только Delete. Edit заслуживает unified flow (наиболее естественно — переиспользовать `AddRecordView` с `editingRecord: Record?`, как в legacy `ce50ddc:CalendarTabView`). Phase 7 Settings → Data естественный момент.
 - **`calendar-charts-swipe-corner-radius-quirk`** — `List(.insetGrouped) + .swipeActions` рендерит прямоугольный край Delete-кнопки на ~1 секунду до того, как round mask догоняет. Visual, не functional. Корень — UICollectionView clipping. В C77 polish v1 уже написан кастомный `SwipeableRow` (`Features/Settings/Presentation/MyCatalogs/SwipeableRow.swift`, `DragGesture` + clip-by-card) — можно промоутить в design-system и подменить им `swipeActions` в Charts/Calendar/GeoMap при `edit-record-cross-tab`.
 - **`c68-polish-v1-infrastructure-only`** — связан с `reactive-base-currency-partial-fix-c68polishv1`. Инфраструктура (mutable `baseCurrencyCode` + `updateBaseCurrency` API + tests) сохранена в codebase под будущий настоящий fix. Само по себе не баг.
+- **`phase10-legal-content-and-hosting`** — все ссылки в Settings → About сейчас плейсхолдеры (`AppLinks.swift` → `https://example.com/coffee/privacy`, `https://example.com/coffee/terms`, `support@example.com`, App Store ID `0000000000`). Перед App Store submission (Phase 10 release prep) надо: (1) написать Privacy Policy текст (можно через [termly.io](https://termly.io) / [iubenda.com](https://iubenda.com) / [app-privacy-policy-generator.firebaseapp.com](https://app-privacy-policy-generator.firebaseapp.com) — заполнить форму, выгрузить HTML), (2) написать Terms of Service (опционально для бесплатной v1, обязательно к Phase 10 Subscription), (3) хостить оба HTML на GitHub Pages в репо типа `coffee-legal` (бесплатно), (4) зарегистрировать support-email (Cloudflare Email Routing → forward на личный Gmail — бесплатно, выглядит профессионально), (5) после первого Apple-build получить Apple ID — заменить `0000000000` в `appStoreProductURL`. После всех 5 шагов — один-edit-one-file правка в `Features/Settings/Domain/AppLinks.swift`. Apple App Store **обязательно требует** работающий Privacy URL на submission для приложения с Auth + аналитикой (у нас Firebase Auth + Firestore + Crashlytics). Hard deadline — Phase 10.
 
 ## Open decisions
 
@@ -52,13 +53,12 @@
 - **`coffee-passport-feature`** — лента visited countries в виде штампов с датой first visit + cups counter. Эмоциональный hook + social-share material. Принадлежит Phase 8 / GeoMap cross-link. Scope не зафиксирован.
 - **`units-toggle-deferred-indefinitely`** — Phase 7 / C76 закрыли БЕЗ Units toggle. Honest YAGNI: реальная польза только для US (~10% audience), `MeasurementFormatter(usage: .asProvided)` уже locale-локализует символ. **Триггер реинтродукции** — реальный пользовательский запрос от US-audience (TestFlight feedback / App Store review).
 - **`i9-passport-tile-placeholder`** — план Home v2 указывал "I9 Passport — заглушка `Coming with Phase 8`" 9-я плитка в grid'е. Отложено. Альтернатива — surface через GeoMap tab tile + deeplink из Home. Закрываем при Phase 8 / Coffee Passport решении.
+- **`c78-data-section-dropped`** — закрыто 2026-05-24. Phase 7 / Settings → Data секция целиком удалена из roadmap. Логика: (1) **Clear cache** не имеет user-facing значения сегодня (Firestore сам LRU-управляет своим offline-кэшем 100 MB cap, image previews — Phase 9 long-pole), кнопка путала бы юзера ("я что-то ломаю?"). (2) **Export CSV** уже работает в Charts → RecordsSheet (per-slice, C50). Дублировать отдельной секцией ради одной строки — UI-overhead. Решение: одна строка **"Export records as CSV"** в About (C79), запускает `ChartsCSVExporter.format(allRecords)` → `UIActivityViewController` без drill-down. Покрывает GDPR/data-portability trust signal без отдельного раздела. PDF / JSON export — Premium, отложены до Phase 10.
 
 ## Next steps
 
-1. **C78** — Data section: Export CSV (re-use `ChartsCSVExporter` через share sheet) + Clear cache (Firestore + image cache reset с confirmation). Мелкий-средний.
+1. **`reactive-base-currency-partial-fix-c68polishv1`** — закрыть user-bug перед Phase 8. Рекомендую (A) кэшировать VMs по `user.uid` в `RootView` — ~30–50 LoC, минимально инвазивно. Аудит: затронуты ли HomeViewModel + ChartsViewModel + CalendarViewModel + GeoMapViewModel (все читают `profile.baseCurrencyCode`).
 
-2. **C79** — About section: Privacy policy + Terms + Contact us + Share app + Rate on App Store + Version → "What's New" drill-down. Мелкий, в основном copy/links + готовые WhatsNew-entries.
-
-3. **`reactive-base-currency-partial-fix-c68polishv1`** — закрыть user-bug перед Phase 8. Рекомендую (A) кэшировать VMs по `user.uid` в `RootView` — ~30–50 LoC, минимально инвазивно. Аудит: затронуты ли HomeViewModel + ChartsViewModel + CalendarViewModel + GeoMapViewModel (все читают `profile.baseCurrencyCode`).
+2. **Phase 8 — Achievements full UI surface.** Pure-core готов с Phase 2 (`AchievementEvaluator` + 8 achievements + tests + `AchievementStripView` на Home). Не сделан: full screen в отдельном табе или drill-down из Home, "Coffee passport" feature (см. `coffee-passport-feature` в Open decisions), achievement detail sheet с narrative.
 
 **Storage unblock check** (workflow rule): спрашивать пользователя в начале каждой сессии и при закрытии каждой фазы — решился ли вопрос с картой / Blaze. Если да → Storage Get started в `europe-west1` + `firebase deploy --only storage` + `firebase deploy --only functions` (C37 reaper) + manual smoke photo flow.

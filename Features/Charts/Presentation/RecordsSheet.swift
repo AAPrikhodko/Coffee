@@ -506,23 +506,8 @@ struct RecordsSheet: View {
     }
 }
 
-// MARK: - UIActivityViewController bridge
-
-/// Thin `UIViewControllerRepresentable` wrapper around
-/// `UIActivityViewController` so SwiftUI can present the system
-/// share sheet via plain `.sheet(isPresented:)`. Items are
-/// captured at construction time — typically a single `URL` to a
-/// freshly-written temp CSV.
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {
-        // Items are immutable for the lifetime of one share. If the
-        // user taps share twice, SwiftUI tears down + remakes this
-        // controller, so there's nothing to update here.
-    }
-}
+// `ShareSheet` (the `UIViewControllerRepresentable` wrapper around
+// `UIActivityViewController`) was promoted to
+// `Shared/UIKitBridges/ShareSheet.swift` in Phase 7 / C79 — Settings
+// → About also exports CSV, so the wrapper is now a shared bridge
+// rather than a private struct in this file.

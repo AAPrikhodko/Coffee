@@ -252,8 +252,8 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 - **Account section** (drill-down) — re-use `EditProfileSheet` поля inline (имя, страна, base currency, avatar если Storage разблокируется), Sign Out (переезжает из `AccountHeader`), Delete Account (Apple-required с iOS 14: re-auth → Firestore data cleanup → `Auth.deleteUser()`).
 - **Appearance section** — Theme (system/light/dark, опционально 4-й вариант "warm/sepia") через `@AppStorage("appTheme")` + `.preferredColorScheme(_:)` на `RootView`. App icon picker — отложен.
 - **Preferences section** — Base currency drill-down (re-use existing currency picker) + My Catalogs CRUD (Drinks/Sizes/Places — закрывает gap inline-creation в AddRecord без возможности удалить/переименовать). **Units toggle (ml/fl oz) — отложен индефинитно** (см. `docs/phase-status.md` → "Открытые решения"): `MeasurementFormatter(usage: .asProvided)` уже locale-локализует символ "ml"/"мл"/"ml" автоматически, текущее поведение покрывает 100% аудитории читаемо. Реальная польза toggle'а — только US (Starbucks Tall/Grande/Venti = 12/16/20 fl oz), это ~10% audience с awkward decimals на наших ml-buckets (3.4/8.5/11.8 fl oz vs 100/250/350 ml). Reintroduce — +1 средний C через `UnitSystem` enum + format-call-site migration, ноль архитектурных долгов сейчас.
-- **Data section** — Export CSV (move from Charts toolbar) + Clear cache (`URLCache` + image previews когда появятся).
-- **About section** — Privacy policy + Terms (external GitHub Pages), Contact us (`mailto:`), Share app (`ShareLink`), Rate (`SKStoreReviewController.requestReview(in:)`), **Version row → drill-down What's New** (changelog по версиям).
+- **Data section** — **dropped 2026-05-24.** Clear cache — на сегодня no-op (Firestore сам управляет своим offline-кэшем, image previews не существуют до Phase 9), удалили. Export CSV — feature остаётся (`ChartsCSVExporter` + `RecordsSheet` per-slice export уже работают с C50), но отдельная Settings-секция с одной строкой смотрелась бы странно — переехала одной строкой **"Export records as CSV (all)"** в About section (см. ниже). Roadmap: `Settings → About → Export records` запускает share sheet со **всеми** записями юзера; Charts остаётся для per-slice экспорта.
+- **About section** — Privacy policy + Terms (external GitHub Pages), Contact us (`mailto:`), Share app (`ShareLink`), Rate (`SKStoreReviewController.requestReview(in:)`), **Version row → drill-down What's New** (changelog по версиям), **Export records as CSV** (`ChartsCSVExporter.format(allRecords)` → ShareSheet).
 
 **v1 НЕ включает (отложено):**
 
@@ -272,10 +272,10 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 | **C75** | Appearance: Theme picker + `@AppStorage` + `.preferredColorScheme` на RootView | мелкий |
 | **C76** | Preferences: Base currency drill-down (re-use `CurrencyPickerSheet` body как push-destination) | мелкий |
 | **C77** | My Catalogs CRUD (mid-scope vs phase-plan): hub view + 3 list views + shared edit sheet (drinks/places rename + delete; sizes delete-only — volume edit anti-feature). System catalog protection через data source split. | средний |
-| **C78** | Data: Export CSV (move from Charts) + Clear cache | мелкий |
-| **C79** | About: версия + drill-down What's New + 5 ссылок + ShareLink + StoreReviewController | мелкий |
+| ~~**C78**~~ | ~~Data: Export CSV (move from Charts) + Clear cache~~ — **dropped 2026-05-24** (см. описание Data section выше). Settings root теряет одну секцию; Export CSV переезжает строкой в About (C79). | — |
+| **C79** | About: версия + drill-down What's New + 5 ссылок + ShareLink + StoreReviewController + **Export records as CSV** (re-use `ChartsCSVExporter.format(...)` → `UIActivityViewController` через imperative path как в `RecordsSheet.handleExportCSV`). Удаление placeholder Data-секции из `SettingsTabView` идёт тем же коммитом. | мелкий-средний |
 
-**Итого:** 7 C-чекпоинтов, ~1.3K LoC + тесты + l10n. Manual smoke pause после каждого.
+**Итого:** 6 C-чекпоинтов (после drop C78), ~1.0K LoC + тесты + l10n. Manual smoke pause после каждого.
 
 ### Free vs Premium split (Settings часть, закрыто 2026-05-20)
 

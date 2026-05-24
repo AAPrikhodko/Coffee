@@ -1,6 +1,7 @@
+import StoreKit
 import SwiftUI
 
-/// Settings tab — Phase 7 root (C73 shell + polish v3).
+/// Settings tab — Phase 7 root (C73 shell + polish v3, completed in C79).
 ///
 /// Shape (Apple-style sectioning, but rendered as **individual coffee
 /// pill cards** rather than `Form` inset-grouped sections — see polish
@@ -14,20 +15,36 @@ import SwiftUI
 /// Preferences
 ///   ▸ Base currency               → C76 (Units toggle deferred — see phase-status)
 ///   ▸ My catalogs                 → C77
-/// Data
-///   ▸ Export CSV                  → C78
-///   ▸ Clear cache                 → C78
 /// About
-///   ▸ Privacy policy              → C79
-///   ▸ Terms of service            → C79
-///   ▸ Contact us                  → C79
-///   ▸ Share app                   → C79
-///   ▸ Rate on App Store           → C79
-///   ▸ Version  →  1.0.0           → C79  (drill-down "What's New")
+///   ▸ Privacy policy              → opens external (placeholder URL)
+///   ▸ Terms of service            → opens external (placeholder URL)
+///   ▸ Contact us                  → mailto: (placeholder address)
+///   ▸ Share app                   → ShareLink (App Store URL placeholder)
+///   ▸ Rate on App Store           → requestReview (in-app prompt)
+///   ▸ Export records as CSV       → SettingsCSVExportService → ShareSheet
+///   ▸ Version  →  1.0.0           → drill-down "What's New"
 /// Developer (#if DEBUG only)
 ///   ▸ Design System Showcase
 ///   ▸ App Router debug
+///   ▸ Force Premium toggle
 /// ```
+///
+/// ## C79 — close Phase 7 v1
+///
+/// - **Data section dropped.** Clear cache: no-op until Phase 9 image
+///   previews land + Firestore self-LRU-evicts already, surfacing it
+///   would confuse users without buying anything. Export CSV: kept,
+///   but consolidated into About as a single row (the data-portability
+///   trust signal lives one tap from Settings root, no orphan section
+///   for one row).
+/// - **About section made real.** Five external rows (privacy, terms,
+///   contact, share, rate) wire to placeholder URLs — see
+///   `AppLinks.swift` + `phase-status.md` → `phase10-legal-content-and-hosting`.
+///   Version row drills into `WhatsNewView` (changelog).
+/// - **Empty Export state.** When the user has zero records, the
+///   Export row reads "No records yet" in the trailing slot and is
+///   disabled (Apple Settings.app empty-state pattern, e.g. iCloud
+///   Backup row before the first backup completes).
 ///
 /// ## C73 polish v3 — drop `Form`, mirror `HomeInsightTile`
 ///
@@ -93,6 +110,14 @@ struct SettingsTabView: View {
     /// the whole struct keeps the constructor symmetric with
     /// `AddRecord` (and is dirt-cheap to copy).
     let appCatalogs: AppCatalogs
+    /// C79: needed by Settings → About → Export records as CSV.
+    /// We observe `observeAll()` for the live record count (drives
+    /// the Export row's disabled state when empty) and read a
+    /// one-shot snapshot inside `SettingsCSVExportService` when
+    /// the user actually taps share. The repository is the same
+    /// instance every other tab uses, so the listener piggybacks
+    /// on the Firestore snapshot cache.
+    let recordRepository: any RecordRepository
 
     /// C77: instantiated lazily on first read — the VM owns three live
     /// snapshot listeners so we don't want to build it at `init` time
@@ -109,6 +134,43 @@ struct SettingsTabView: View {
     @AppStorage(AppTheme.storageKey) private var appThemeRaw: String = AppTheme.system.rawValue
     private var appTheme: AppTheme { AppTheme.resolve(rawValue: appThemeRaw) }
 
+    // MARK: - C79 — About row state
+
+    /// Live record count, driven by `recordRepository.observeAll()`.
+    /// Starts at `nil` (= "haven't loaded yet"); first snapshot
+    /// flips it to `Int`, and the Export row trailing-slot copy
+    /// switches from blank to "No records yet" / "N records".
+    @State private var recordCount: Int? = nil
+
+    /// URL of the freshly-written CSV the share sheet should hand
+    /// to the recipient. Set just before flipping
+    /// `isExportSharePresented = true`. See `RecordsSheet` for
+    /// the same "set URL → flip flag" pattern.
+    @State private var exportShareURL: URL? = nil
+
+    /// Drives the system share sheet over the Settings tab.
+    @State private var isExportSharePresented: Bool = false
+
+    /// User-visible export error (filesystem write failures, etc).
+    /// `nil` = no error; non-nil presents an alert.
+    @State private var exportErrorMessage: String? = nil
+
+    /// `true` while the export task is running. Disables the
+    /// Export row and swaps in a small `ProgressView` so a slow
+    /// device doesn't read as a frozen tap.
+    @State private var isExportRunning: Bool = false
+
+    /// SwiftUI's URL-opening environment — used by the four
+    /// external About rows (privacy / terms / contact / share-app
+    /// fallback). Available since iOS 14.
+    @Environment(\.openURL) private var openURL
+
+    /// Apple's in-app review prompt environment value — used by
+    /// the Rate row. iOS 16+. The system rate-limits this to ~3
+    /// prompts per user per year and silently no-ops afterwards;
+    /// the prompt is best-effort.
+    @Environment(\.requestReview) private var requestReview
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -116,7 +178,6 @@ struct SettingsTabView: View {
                     accountSection
                     appearanceSection
                     preferencesSection
-                    dataSection
                     aboutSection
 
                     #if DEBUG
@@ -131,7 +192,43 @@ struct SettingsTabView: View {
             // tiles read as the same "card on recessed cream" pattern.
             .background(Color.app.backgroundSecondary.ignoresSafeArea())
             .navigationTitle("settings.title")
+            // Live record count — drives the Export row's
+            // disabled state. `.task` auto-cancels on tab leave
+            // and restarts on re-enter; Firestore snapshot cache
+            // makes the second-and-subsequent-runs free.
+            .task(id: profile.userID) {
+                for await batch in recordRepository.observeAll() {
+                    recordCount = batch.count
+                }
+            }
+            // System share sheet for the exported CSV.
+            .sheet(isPresented: $isExportSharePresented) {
+                if let url = exportShareURL {
+                    ShareSheet(items: [url])
+                }
+            }
+            .alert(
+                "settings.about.export.errorTitle",
+                isPresented: exportErrorAlertBinding,
+                presenting: exportErrorMessage
+            ) { _ in
+                Button("common.ok", role: .cancel) { exportErrorMessage = nil }
+            } message: { message in
+                Text(verbatim: message)
+            }
         }
+    }
+
+    /// Two-way binding flipped from any branch that wants to
+    /// dismiss the export error alert. Mirrors the pattern in
+    /// `RecordsSheet` so the two surfaces stay parallel.
+    private var exportErrorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { exportErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented { exportErrorMessage = nil }
+            }
+        )
     }
 
     // MARK: - Sections
@@ -236,63 +333,224 @@ struct SettingsTabView: View {
         return vm
     }
 
-    private var dataSection: some View {
-        section(headerKey: "settings.section.data") {
-            plainCard(
-                titleKey: "settings.data.exportCsv.row",
-                systemImage: "square.and.arrow.up",
-                checkpoint: "C78"
-            )
-            rowDivider
-            plainCard(
-                titleKey: "settings.data.clearCache.row",
-                systemImage: "trash",
-                checkpoint: "C78"
-            )
-        }
-    }
+    // C79: Data section dropped. See type-doc above.
 
     private var aboutSection: some View {
         section(headerKey: "settings.section.about") {
-            plainCard(
+            externalLinkRow(
                 titleKey: "settings.about.privacy.row",
                 systemImage: "lock.shield",
-                checkpoint: "C79"
+                url: AppLinks.privacyPolicy
             )
             rowDivider
-            plainCard(
+            externalLinkRow(
                 titleKey: "settings.about.terms.row",
                 systemImage: "doc.text",
-                checkpoint: "C79"
+                url: AppLinks.termsOfService
             )
             rowDivider
-            plainCard(
+            actionRow(
                 titleKey: "settings.about.contact.row",
                 systemImage: "envelope",
-                checkpoint: "C79"
+                action: { openSupportMail() }
             )
             rowDivider
-            plainCard(
-                titleKey: "settings.about.share.row",
-                systemImage: "square.and.arrow.up",
-                checkpoint: "C79"
-            )
+            shareAppRow
             rowDivider
-            plainCard(
+            actionRow(
                 titleKey: "settings.about.rate.row",
                 systemImage: "star",
-                checkpoint: "C79"
+                action: { requestReview() }
             )
             rowDivider
-            // Version — same `valueCard` pattern as Account & Base
-            // currency. Tap drills into "What's New" changelog (C79).
-            valueCard(
-                titleKey: "settings.about.version.row",
-                systemImage: "info.circle",
-                value: Self.versionString,
-                checkpoint: "C79",
-                navigationTitleKey: "settings.about.version.detail.title"
+            exportCSVRow
+            rowDivider
+            // Version — drills into `WhatsNewView` changelog. Same
+            // `valueCard` pattern as Account & Base currency.
+            NavigationLink {
+                WhatsNewView()
+            } label: {
+                cardRow(
+                    titleKey: "settings.about.version.row",
+                    systemImage: "info.circle",
+                    value: Self.versionString
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - About helper rows (C79)
+
+    /// Tappable row that opens an external URL via SwiftUI
+    /// `openURL`. Used for Privacy + Terms — both link to web
+    /// pages on GitHub Pages / similar. We don't drop into
+    /// `SFSafariViewController` because Apple-style Settings
+    /// rows traditionally hand the user off to Safari proper
+    /// (Settings → General → About → Legal Information opens
+    /// in Safari).
+    @ViewBuilder
+    private func externalLinkRow(
+        titleKey: LocalizedStringKey,
+        systemImage: String,
+        url: URL
+    ) -> some View {
+        Button {
+            openURL(url)
+        } label: {
+            cardRow(
+                titleKey: titleKey,
+                systemImage: systemImage,
+                value: nil,
+                trailingGlyph: "arrow.up.right"
             )
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
+    }
+
+    /// Tappable row that runs an arbitrary action (mailto, rate,
+    /// requestReview). No chevron — these rows don't drill, they
+    /// fire-and-forget.
+    @ViewBuilder
+    private func actionRow(
+        titleKey: LocalizedStringKey,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            cardRow(
+                titleKey: titleKey,
+                systemImage: systemImage,
+                value: nil,
+                trailingGlyph: nil
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Share app row — uses native SwiftUI `ShareLink` directly
+    /// in the row's leading button slot. Wrapped in our `cardRow`
+    /// styling so the row reads identical to its neighbours.
+    /// `ShareLink` here is **safe** (no `Transferable` body
+    /// re-render hazard like the C50 issue) because we hand it
+    /// a plain `URL`, not a custom value type.
+    @ViewBuilder
+    private var shareAppRow: some View {
+        ShareLink(item: AppLinks.appStoreProductURL) {
+            cardRow(
+                titleKey: "settings.about.share.row",
+                systemImage: "square.and.arrow.up",
+                value: nil,
+                trailingGlyph: nil
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Export records as CSV row. Disabled when there are no
+    /// records yet (trailing slot reads "No records yet" — Apple
+    /// iCloud Backup empty-state pattern). When running, swaps
+    /// the chevron for a small `ProgressView` so a slow tap
+    /// doesn't read as a frozen UI.
+    @ViewBuilder
+    private var exportCSVRow: some View {
+        let trailingValue: String? = {
+            if isExportRunning { return nil }
+            switch recordCount {
+            case .none: return nil
+            case .some(0): return String(localized: "settings.about.export.empty.value")
+            default: return nil
+            }
+        }()
+        let canExport = (recordCount ?? 0) > 0 && !isExportRunning
+        Button {
+            handleExportCSV()
+        } label: {
+            HStack(spacing: AppSpacing.md) {
+                Image(systemName: "arrow.up.doc.on.clipboard")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(canExport ? Color.app.brandPrimary : Color.app.textTertiary)
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: 24, alignment: .leading)
+                    .accessibilityHidden(true)
+
+                Text("settings.about.export.row")
+                    .font(.app.body)
+                    .foregroundStyle(canExport ? Color.app.textPrimary : Color.app.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                Spacer(minLength: AppSpacing.sm)
+
+                if let trailingValue {
+                    Text(verbatim: trailingValue)
+                        .font(.app.subheadline)
+                        .foregroundStyle(Color.app.textTertiary)
+                        .lineLimit(1)
+                }
+
+                if isExportRunning {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(Text("common.loading"))
+                } else {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(canExport ? Color.app.textTertiary : Color.app.textTertiary.opacity(0.5))
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.md)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canExport)
+    }
+
+    // MARK: - About handlers (C79)
+
+    /// Opens the user's mail composer pre-addressed to support.
+    /// Falls back to a bare `mailto:` URL if the percent-encoded
+    /// query string fails (shouldn't happen with constants, but
+    /// the row still does something useful in that case).
+    private func openSupportMail() {
+        let subject = String(
+            localized: "settings.about.contact.subject \(Self.versionString)"
+        )
+        openURL(AppLinks.supportMailto(subject: subject))
+    }
+
+    /// Tap-handler for Export records as CSV. Fires off the
+    /// async export, flips the share sheet flag once we have a
+    /// URL, surfaces any error as an alert. Synchronous on the
+    /// main actor — the underlying `ChartsCSVExporter.format`
+    /// is fast (a few KB even for hundreds of records) but we
+    /// run it inside a `Task` so the UI responds immediately
+    /// (button shows progress spinner, row disables).
+    private func handleExportCSV() {
+        guard !isExportRunning else { return }
+        isExportRunning = true
+        Task { @MainActor in
+            defer { isExportRunning = false }
+            do {
+                let url = try await SettingsCSVExportService.exportAllRecords(
+                    userID: profile.userID,
+                    recordRepository: recordRepository,
+                    drinkTypeRepository: userDrinkTypeRepository,
+                    drinkSizeRepository: userDrinkSizeRepository,
+                    placeTypeRepository: userPlaceTypeRepository,
+                    catalogs: appCatalogs,
+                    calendar: Calendar(identifier: .gregorian),
+                    now: Date()
+                )
+                exportShareURL = url
+                isExportSharePresented = true
+            } catch {
+                exportErrorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -500,17 +758,24 @@ struct SettingsTabView: View {
         .buttonStyle(.plain)
     }
 
-    /// Card content row — `[icon] [title] [Spacer] [value?] [chevron]`.
+    /// Card content row — `[icon] [title] [Spacer] [value?] [trailingGlyph?]`.
     /// Matches Apple Settings.app row anatomy; icon column is fixed-
     /// width so titles align across rows of different icon widths.
     /// Padding lives **here** (not in `SettingsCardChrome`) because the
     /// chrome now wraps the whole section — the row owns its own
     /// breathing room so multiple rows stack flush inside one card.
+    ///
+    /// `trailingGlyph` defaults to `chevron.right` (drill-down /
+    /// value-card affordance). Pass an alternative SF Symbol
+    /// (e.g. `arrow.up.right` for external-URL rows) or `nil` to
+    /// suppress the trailing glyph entirely (action rows that
+    /// fire-and-forget, e.g. Rate, mailto Contact).
     @ViewBuilder
     private func cardRow(
         titleKey: LocalizedStringKey,
         systemImage: String,
-        value: String?
+        value: String?,
+        trailingGlyph: String? = "chevron.right"
     ) -> some View {
         HStack(spacing: AppSpacing.md) {
             Image(systemName: systemImage)
@@ -536,10 +801,12 @@ struct SettingsTabView: View {
                     .truncationMode(.tail)
             }
 
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.app.textTertiary)
-                .accessibilityHidden(true)
+            if let trailingGlyph {
+                Image(systemName: trailingGlyph)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.app.textTertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.md)
@@ -605,7 +872,8 @@ private struct SettingsCardChrome: ViewModifier {
         userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
-        appCatalogs: AppCatalogs.preview
+        appCatalogs: AppCatalogs.preview,
+        recordRepository: RecordRepositoryMock()
     )
 }
 #endif
