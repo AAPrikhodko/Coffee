@@ -17,25 +17,24 @@ import SwiftUI
 /// About
 ///   ▸ Contact us                  → drill-down (C80: ContactUsView)
 ///   ▸ Share app                   → ShareLink (App Store URL placeholder)
+///   ▸ Version  →  1.0 (1)         → drill-down WhatsNewView
 /// Developer (#if DEBUG only)
 ///   ▸ Design System Showcase
 ///   ▸ App Router debug
 ///   ▸ Force Premium toggle
 /// ─────────────────────────────────  ← end of sections, scroll continues
-///       [cup.and.saucer.fill]              ← footer (C80)
-///            Coffee
-///          1.0 (1)                  ← tap → WhatsNewView
-///   Terms of Use · Privacy Policy   ← inline links (open Safari)
+///       [cup.and.saucer.fill]              ← footer (C80 polish v1)
+///   Terms of Use · Privacy Policy
 ///   © 2026 GeoLoCoffee. All rights reserved.
 /// ```
 ///
 /// ## C80 — About slim-down + Settings footer
 ///
-/// - **About shrinks to two rows** (Contact us + Share app). Privacy /
-///   Terms moved out of prominent rows into a **quiet inline footer**
-///   below the developer section — Apple's Apple-ID-screen pattern.
-///   Power users still find the legal links; casual users no longer
-///   pause on legal jargon while scrolling.
+/// - **About shrinks to three rows** (Contact us + Share app + Version).
+///   Privacy / Terms moved out of prominent rows into a **quiet inline
+///   footer** below the developer section — Apple's Apple-ID-screen
+///   pattern. Power users still find the legal links; casual users no
+///   longer pause on legal jargon while scrolling.
 /// - **Contact us is now a drill-down** (`ContactUsView`) with three
 ///   pre-categorized mailto entries (bug / feature / hi) instead of
 ///   an unceremonious mailto-on-tap. Better support inbox triage; a
@@ -48,9 +47,11 @@ import SwiftUI
 ///   exports per-slice (the actionable scenario); a global "all
 ///   records" export was an unclear scope. Frees us from threading
 ///   `recordRepository` into Settings.
-/// - **Version moves to the footer** as the tappable handle to
-///   `WhatsNewView` — single source of truth for "which build am I
-///   on?". The dedicated About → Version row is gone.
+/// - **Version stays in About** (`Version → 1.0 (1) ›` row drilling
+///   to `WhatsNewView`). C80 v1 tried to demote it into the footer
+///   to free About of one row; reverted on user feedback — the
+///   trailing-value handle is too useful where users intuitively
+///   look. Footer keeps just the brand glyph + legal links + ©.
 ///
 /// ## C79 (preserved) — share sheet plumbing
 ///
@@ -156,7 +157,7 @@ struct SettingsTabView: View {
                     developerSection
                     #endif
 
-                    SettingsFooterView(versionString: Self.versionString)
+                    SettingsFooterView()
                         .padding(.top, AppSpacing.lg)
                 }
                 .padding(.horizontal, AppSpacing.lg)
@@ -295,6 +296,24 @@ struct SettingsTabView: View {
             rowDivider
 
             shareAppRow
+
+            rowDivider
+
+            // C80 polish v1: Version stays in About (user feedback —
+            // version is too useful as a trailing-value row to demote
+            // into a tertiary footer pill). Footer keeps the legal
+            // links + copyright; the discoverable version handle
+            // lives here, where users intuitively look.
+            NavigationLink {
+                WhatsNewView()
+            } label: {
+                cardRow(
+                    titleKey: "settings.about.version.row",
+                    systemImage: "info.circle",
+                    value: Self.versionString
+                )
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -618,11 +637,10 @@ private struct SettingsCardChrome: ViewModifier {
 
 // MARK: - Settings footer (C80)
 
-/// Quiet end-of-Settings footer: hero glyph + product name + tappable
-/// version handle to "What's New" + inline Terms / Privacy links +
-/// copyright line. Mirrors the Apple-ID-screen pattern in iOS Settings,
-/// where legal links live as tertiary footer text rather than competing
-/// with primary navigation rows.
+/// Quiet end-of-Settings footer: hero glyph (placeholder for the
+/// future AppIcon asset) + inline Terms / Privacy links + copyright
+/// line. Apple-ID-screen pattern: legal links live as tertiary footer
+/// text rather than competing with primary navigation rows.
 ///
 /// **Image is an SF Symbol placeholder** (`cup.and.saucer.fill`). When
 /// a real launcher icon ships (Phase 10), swap to `Image("AppIcon")` /
@@ -630,14 +648,14 @@ private struct SettingsCardChrome: ViewModifier {
 /// rounded mask via `AppShape.lg`. Tracked under
 /// `phase10-legal-content-and-hosting` debt as "footer image (visual)".
 ///
-/// **Why version is tappable here, not in About:** there's value in
-/// having one canonical version handle. Two readouts in two places
-/// invite "are these the same?" friction. Footer placement also nudges
-/// the user to find What's New after they've scrolled the whole screen
-/// — discoverable by intent, not by chrome competition.
+/// **Polish v1 (post-C80 user feedback):** dropped the "Coffee" word
+/// mark + tappable version pill. Version belongs in About → Version
+/// row (where users intuitively look); the footer is now purely the
+/// brand-glyph mark + legal/copyright tail. Tightened the gap between
+/// the legal links row and the copyright line — the previous
+/// `spacing: AppSpacing.md` (16pt) read as two unrelated lines, the
+/// new `AppSpacing.xs` (4pt) reads as one paragraph block.
 private struct SettingsFooterView: View {
-
-    let versionString: String
 
     @Environment(\.openURL) private var openURL
 
@@ -645,19 +663,14 @@ private struct SettingsFooterView: View {
         VStack(spacing: AppSpacing.md) {
             heroGlyph
 
-            VStack(spacing: 2) {
-                Text("settings.footer.appName")
-                    .font(.app.headline)
-                    .foregroundStyle(Color.app.textPrimary)
-                versionLink
+            VStack(spacing: AppSpacing.xs) {
+                legalLinks
+
+                Text("settings.footer.copyright")
+                    .font(.app.caption2)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .multilineTextAlignment(.center)
             }
-
-            legalLinks
-
-            Text("settings.footer.copyright")
-                .font(.app.caption2)
-                .foregroundStyle(Color.app.textTertiary)
-                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.lg)
@@ -680,32 +693,6 @@ private struct SettingsFooterView: View {
                     .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
             )
             .accessibilityHidden(true)
-    }
-
-    // MARK: - Version → What's New
-
-    @ViewBuilder
-    private var versionLink: some View {
-        NavigationLink {
-            WhatsNewView()
-        } label: {
-            HStack(spacing: AppSpacing.xs) {
-                Text(verbatim: versionString)
-                    .font(.app.subheadline.monospacedDigit())
-                    .foregroundStyle(Color.app.textTertiary)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.app.textTertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, AppSpacing.sm)
-            .padding(.vertical, AppSpacing.xs)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("settings.about.version.row"))
-        .accessibilityValue(Text(verbatim: versionString))
-        .accessibilityHint(Text("settings.about.version.detail.title"))
     }
 
     // MARK: - Inline legal links

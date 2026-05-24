@@ -13990,24 +13990,6 @@
         }
       }
     },
-    "settings.footer.appName" : {
-      "comment" : "Product name displayed under the hero glyph in the Settings footer. Brand, kept identical across locales.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coffee"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coffee"
-          }
-        }
-      }
-    },
     "settings.footer.copyright" : {
       "comment" : "Copyright line at the very bottom of Settings. Year is hardcoded; updated on each yearly release.",
       "extractionState" : "manual",
