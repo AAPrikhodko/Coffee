@@ -194,35 +194,34 @@ struct MyDrinkTypesListView: View {
         .clipShape(AppShape.lg)
     }
 
+    /// Static row body — no `Button` wrapper, no chevron.
+    /// Edit / delete actions live exclusively under the swipe gesture
+    /// (C77 polish v2): we removed tap-to-edit because it duplicated
+    /// swipe-Edit and created a `Button` × `DragGesture` conflict
+    /// where short swipes registered as taps and dropped the user
+    /// straight into the edit sheet. Discoverability of the swipe
+    /// affordance is carried by the section footer copy.
     @ViewBuilder
     private func rowBody(for item: UserDrinkType) -> some View {
-        Button { editing = item } label: {
-            HStack(spacing: AppSpacing.md) {
-                Text(item.emoji)
-                    .font(.system(size: 28))
-                    .frame(width: 36, height: 36)
+        HStack(spacing: AppSpacing.md) {
+            Text(item.emoji)
+                .font(.system(size: 28))
+                .frame(width: 36, height: 36)
 
-                Text(item.name)
-                    .font(.app.body)
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+            Text(item.name)
+                .font(.app.body)
+                .foregroundStyle(Color.app.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
 
-                Spacer(minLength: AppSpacing.sm)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.app.textTertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.md)
-            .frame(minHeight: 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.app.surfaceRaised)
-            .contentShape(Rectangle())
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 56)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.app.surfaceRaised)
+        .contentShape(Rectangle())
     }
 
     private var rowDivider: some View {
@@ -233,13 +232,25 @@ struct MyDrinkTypesListView: View {
             .accessibilityHidden(true)
     }
 
+    /// Two-line footer — first line carries the **value framing**
+    /// ("your personal drink shelf"), second line is a subtle
+    /// gesture hint replacing the chevron+button affordances we
+    /// dropped in polish v2. Visual hierarchy mirrors Apple's
+    /// inset-grouped Form footer (`footnote textSecondary` over
+    /// `caption2 textTertiary`), so the row reads as "warm copy
+    /// with a procedural tail" rather than two equally-loud lines.
     @ViewBuilder
     private var footerHint: some View {
-        Text("settings.myCatalogs.drinks.footer")
-            .font(.app.footnote)
-            .foregroundStyle(Color.app.textSecondary)
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.top, AppSpacing.xs)
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("settings.myCatalogs.drinks.footer.value")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+            Text("settings.myCatalogs.drinks.footer.gesture")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.xs)
     }
 
     // MARK: - Empty state

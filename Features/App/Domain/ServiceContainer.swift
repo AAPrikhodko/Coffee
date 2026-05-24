@@ -188,16 +188,17 @@ public final class ServiceContainer {
     }
 
     /// Returns the entitlements implementation used by the live
-    /// container. DEBUG builds get `PremiumEntitlementsService`
-    /// so internal builds can exercise Premium-gated features
-    /// (PDF export, future period-comparison overlays). Release
-    /// builds stay on `FreeEntitlementsService` until the
-    /// StoreKit-backed implementation lands in C35.x. The choice
-    /// of static helper (rather than inlining the `#if`) keeps
-    /// the call site at line 174 readable as a single value.
+    /// container. DEBUG builds get `DebugOverrideEntitlementsService`
+    /// — a thin proxy that forwards to either `Free` or `Premium`
+    /// based on a `UserDefaults`-backed toggle in
+    /// `Settings → Developer → Force Premium` (defaults to `true`,
+    /// matching the pre-polish-v2 "DEBUG = always Premium" behaviour
+    /// so internal builds can still exercise unlocked features out
+    /// of the box). Release builds stay on `FreeEntitlementsService`
+    /// until the StoreKit-backed implementation lands in C35.x.
     private static func developmentEntitlementsService() -> any EntitlementsService {
         #if DEBUG
-        return PremiumEntitlementsService()
+        return DebugOverrideEntitlementsService()
         #else
         return FreeEntitlementsService()
         #endif

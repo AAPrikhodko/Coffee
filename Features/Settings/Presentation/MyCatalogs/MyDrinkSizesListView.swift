@@ -184,13 +184,23 @@ struct MyDrinkSizesListView: View {
             .accessibilityHidden(true)
     }
 
+    /// Two-line footer — first line is value framing, second line is
+    /// the **edit-restriction explainer** (sizes can't be renamed —
+    /// audit-data invariant on records that already reference the
+    /// volume). Sizes don't get a gesture hint because the only
+    /// affordance is delete, which is universally understood.
     @ViewBuilder
     private var footerHint: some View {
-        Text("settings.myCatalogs.sizes.footer")
-            .font(.app.footnote)
-            .foregroundStyle(Color.app.textSecondary)
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.top, AppSpacing.xs)
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("settings.myCatalogs.sizes.footer.value")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+            Text("settings.myCatalogs.sizes.footer.restriction")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.xs)
     }
 
     // MARK: - Empty state

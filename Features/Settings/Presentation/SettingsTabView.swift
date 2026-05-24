@@ -297,6 +297,18 @@ struct SettingsTabView: View {
     }
 
     #if DEBUG
+    /// C77 polish v2: Force-Premium toggle. `@AppStorage` writes to
+    /// the same key `DebugOverrideEntitlementsService` reads at every
+    /// gate call. Live re-render of already-presented Settings views
+    /// is best-effort (SwiftUI re-evaluates this view tree because of
+    /// the AppStorage write, but other tabs and pushed surfaces don't
+    /// observe the flag) — the post-toggle alert tells the user to
+    /// restart the app for guaranteed propagation.
+    @AppStorage(DebugOverrideEntitlementsService.storageKey)
+    private var devForcePremium: Bool = DebugOverrideEntitlementsService.defaultForcePremium
+
+    @State private var devShowRestartAlert: Bool = false
+
     private var developerSection: some View {
         section(headerKey: "Developer") {
             destinationCard(
@@ -312,7 +324,55 @@ struct SettingsTabView: View {
             ) {
                 AppRouterDebugView()
             }
+            rowDivider
+            forcePremiumToggleRow
         }
+        .alert(
+            "settings.developer.forcePremium.restart.title",
+            isPresented: $devShowRestartAlert
+        ) {
+            Button("common.ok", role: .cancel) {}
+        } message: {
+            Text("settings.developer.forcePremium.restart.message")
+        }
+    }
+
+    /// Toggle row mirroring the design-system `cardRow` recipe but
+    /// with a trailing `Toggle` instead of a chevron. We don't reuse
+    /// `cardRow` directly because that helper assumes a value+chevron
+    /// trailing — a toggle has different semantics (control, not nav).
+    @ViewBuilder
+    private var forcePremiumToggleRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 24, alignment: .leading)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("settings.developer.forcePremium.row")
+                    .font(.app.body)
+                    .foregroundStyle(Color.app.textPrimary)
+                Text("settings.developer.forcePremium.subtitle")
+                    .font(.app.caption2)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: AppSpacing.sm)
+
+            Toggle("", isOn: $devForcePremium)
+                .labelsHidden()
+                .onChange(of: devForcePremium) { _, _ in
+                    devShowRestartAlert = true
+                }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
     #endif
 

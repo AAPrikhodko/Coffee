@@ -5,7 +5,7 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-24 — closed C77 polish v1 (My Catalogs visual consistency + Add CTA + warmer copy + swipe Edit/Delete pair).
+**Last update:** 2026-05-24 — closed C77 polish v2 (gesture-only rows + warmer two-line footers + DEBUG Force-Premium toggle).
 **Active phase:** Phase 7 — Settings.
 **Next checkpoint:** C78 — Data section (Export CSV + Clear cache).
 
@@ -18,7 +18,7 @@
 - **Phase 4 — Charts** ✅ — C39–C51 closed, CSV/PDF export с Premium-gating через `EntitlementsService.canExportPDF()`.
 - **Phase 5 — Calendar** ✅ — C52–C56 closed (month grid + day-detail + agenda).
 - **Phase 6 — GeoMap** ✅ — C57–C65 closed (Pins + Countries modes, ISO overrides, country prefill в AddRecord).
-- **Phase 7 — Settings** 🟡 in progress — C73–C77 + C77 polish v1 closed, C78 + C79 ahead.
+- **Phase 7 — Settings** 🟡 in progress — C73–C77 + C77 polish v1/v2 closed, C78 + C79 ahead.
 - **Phase 8 — Achievements** — pure-core готов в Phase 2 рамках (`AchievementEvaluator`, 8 achievements + tests + AchievementStripView). UI surface (full screen / passport feature) — не начат.
 - **Phase 9 — Notifications / Shortcuts / Siri** — не начат.
 - **Phase 10 — Subscription / App icons / Release prep** — не начат.

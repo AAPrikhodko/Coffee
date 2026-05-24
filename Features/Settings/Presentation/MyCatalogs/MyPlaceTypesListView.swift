@@ -170,35 +170,30 @@ struct MyPlaceTypesListView: View {
         .clipShape(AppShape.lg)
     }
 
+    /// Static row body — see `MyDrinkTypesListView.rowBody(for:)` for
+    /// the rationale behind dropping the `Button` wrapper + chevron
+    /// in C77 polish v2. Tap-to-edit was replaced by swipe-Edit.
     @ViewBuilder
     private func rowBody(for item: UserPlaceType) -> some View {
-        Button { editing = item } label: {
-            HStack(spacing: AppSpacing.md) {
-                Text(item.emoji)
-                    .font(.system(size: 28))
-                    .frame(width: 36, height: 36)
+        HStack(spacing: AppSpacing.md) {
+            Text(item.emoji)
+                .font(.system(size: 28))
+                .frame(width: 36, height: 36)
 
-                Text(item.name)
-                    .font(.app.body)
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+            Text(item.name)
+                .font(.app.body)
+                .foregroundStyle(Color.app.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
 
-                Spacer(minLength: AppSpacing.sm)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.app.textTertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.md)
-            .frame(minHeight: 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.app.surfaceRaised)
-            .contentShape(Rectangle())
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 56)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.app.surfaceRaised)
+        .contentShape(Rectangle())
     }
 
     private var rowDivider: some View {
@@ -209,13 +204,20 @@ struct MyPlaceTypesListView: View {
             .accessibilityHidden(true)
     }
 
+    /// Two-line footer — see `MyDrinkTypesListView.footerHint` for
+    /// the rationale (value framing + subtle gesture tail).
     @ViewBuilder
     private var footerHint: some View {
-        Text("settings.myCatalogs.places.footer")
-            .font(.app.footnote)
-            .foregroundStyle(Color.app.textSecondary)
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.top, AppSpacing.xs)
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            Text("settings.myCatalogs.places.footer.value")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+            Text("settings.myCatalogs.places.footer.gesture")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.xs)
     }
 
     // MARK: - Empty state

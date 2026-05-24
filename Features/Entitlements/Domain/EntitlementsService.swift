@@ -199,3 +199,78 @@ public struct PremiumEntitlementsService: EntitlementsService {
 
     public func canExportPDF() -> EntitlementCheck { .allowed }
 }
+
+// MARK: - Debug override (DEBUG-only)
+
+#if DEBUG
+/// Developer-mode entitlements override. Reads a `UserDefaults` flag
+/// (`dev.forcePremium`, default `true`) and forwards every protocol
+/// member to either `PremiumEntitlementsService` or
+/// `FreeEntitlementsService`. Lets us flip Free/Premium from a Toggle
+/// in `Settings → Developer` while exercising the same gating paths
+/// real users will hit (counter "N/3", paywall sheet, photo cap).
+///
+/// Read on every method call — no caching — so a force-quit + cold
+/// launch reflects the latest toggle state. Live re-render of already-
+/// presented views is **not** guaranteed; the toggle row instructs
+/// the user to restart the app. We deliberately don't wire this up
+/// as `@Observable` because the only consumer that needs reactive
+/// updates is the picker counter, and the cost (threading an Observable
+/// EntitlementsService through every VM that holds `any
+/// EntitlementsService`) outweighs the value of a developer convenience.
+///
+/// Compiled out of Release builds via `#if DEBUG`. Storage key is
+/// stable and namespaced (`dev.*`) so user-visible features can't
+/// collide with it — even if a Release build ever loads the same
+/// `UserDefaults` domain, the absence of this type means the flag
+/// is harmless dead data.
+public final class DebugOverrideEntitlementsService: EntitlementsService {
+
+    /// `UserDefaults` key. Public so the Settings toggle and any
+    /// future debug menu read/write the same constant — drift would
+    /// silently break the toggle.
+    public static let storageKey: String = "dev.forcePremium"
+
+    /// Default for the flag when it has never been written. `true`
+    /// matches the pre-polish-v2 behaviour (DEBUG builds defaulted
+    /// to Premium so internal builds could exercise unlocked UI).
+    public static let defaultForcePremium: Bool = true
+
+    private let free = FreeEntitlementsService()
+    private let premium = PremiumEntitlementsService()
+
+    public init() {}
+
+    private var forcePremium: Bool {
+        // `object(forKey:)` distinguishes "absent" (use default) from
+        // "explicitly set to false". `bool(forKey:)` returns `false`
+        // for both, which would make the default flip silently.
+        if let stored = UserDefaults.standard.object(forKey: Self.storageKey) as? Bool {
+            return stored
+        }
+        return Self.defaultForcePremium
+    }
+
+    private var underlying: any EntitlementsService {
+        forcePremium ? premium : free
+    }
+
+    public var isPremium: Bool { underlying.isPremium }
+
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
+        underlying.customEntityLimit(kind)
+    }
+
+    public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
+        underlying.canAddCustomEntity(kind, currentCount: currentCount)
+    }
+
+    public func photoLimit() -> Int { underlying.photoLimit() }
+
+    public func canAddPhoto(currentCount: Int) -> EntitlementCheck {
+        underlying.canAddPhoto(currentCount: currentCount)
+    }
+
+    public func canExportPDF() -> EntitlementCheck { underlying.canExportPDF() }
+}
+#endif
