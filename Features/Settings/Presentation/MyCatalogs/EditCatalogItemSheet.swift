@@ -1,9 +1,18 @@
 import SwiftUI
 
-/// Shared edit sheet for `UserDrinkType` and `UserPlaceType`
-/// (Phase 7 / C77). Both kinds have identical shape — `id` (locked)
-/// + `name` (string ≤30 chars) + `emoji` (single grapheme) + `createdAt`
-/// (locked) — so a single sheet handles both, dispatched on `Kind`.
+/// Shared edit / add sheet for `UserDrinkType` and `UserPlaceType`
+/// (Phase 7 / C77 + polish v1). Both kinds have identical shape —
+/// `id` (locked) + `name` (string ≤30 chars) + `emoji` (single grapheme)
+/// + `createdAt` (locked) — so a single sheet handles add and edit
+/// for both, dispatched on `Kind`.
+///
+/// C77 polish v1: added `.newDrinkType` / `.newPlaceType` cases so
+/// the same sheet drives the toolbar `+` add flow on the list views.
+/// Visual recipe stays identical for add and edit; only the title,
+/// pre-fill, and Save-enable predicate differ. We deliberately do
+/// **not** use `AddCustom*Sheet` from AddRecord here — those are
+/// tightly coupled to `AddRecordViewModel`, while this sheet just
+/// returns `(name, emoji)` through a closure.
 ///
 /// Visual recipe is intentionally byte-for-byte identical to the
 /// `AddCustom*Sheet` family in `AddRecord/Presentation/`:
@@ -36,11 +45,30 @@ struct EditCatalogItemSheet: View {
     enum Kind {
         case drinkType(initial: UserDrinkType)
         case placeType(initial: UserPlaceType)
+        case newDrinkType
+        case newPlaceType
+
+        /// Default emoji seeded for the add flow. Picked to match
+        /// `AddCustomDrinkTypeSheet.defaultEmoji` / `AddCustomPlaceTypeSheet.defaultEmoji`
+        /// — same form-validity-on-open guarantee.
+        static let newDrinkTypeDefaultEmoji = "☕"
+        static let newPlaceTypeDefaultEmoji = "🏠"
+
+        /// `true` for the add flow — drives `canSave` (skip change
+        /// detection) and a slightly different copy in the toolbar
+        /// title.
+        var isNew: Bool {
+            switch self {
+            case .newDrinkType, .newPlaceType: return true
+            case .drinkType, .placeType: return false
+            }
+        }
 
         var initialName: String {
             switch self {
             case .drinkType(let initial): return initial.name
             case .placeType(let initial): return initial.name
+            case .newDrinkType, .newPlaceType: return ""
             }
         }
 
@@ -48,6 +76,8 @@ struct EditCatalogItemSheet: View {
             switch self {
             case .drinkType(let initial): return initial.emoji
             case .placeType(let initial): return initial.emoji
+            case .newDrinkType: return Self.newDrinkTypeDefaultEmoji
+            case .newPlaceType: return Self.newPlaceTypeDefaultEmoji
             }
         }
 
@@ -57,25 +87,27 @@ struct EditCatalogItemSheet: View {
             // so the picker on AddRecord and the edit sheet on Settings
             // offer the same set — users don't see one tool with extra
             // glyphs and another without.
-            case .drinkType:
+            case .drinkType, .newDrinkType:
                 return ["☕", "🍵", "🧋", "🥤", "🥛", "🌱", "🍫", "🍨", "🍯"]
             // Mirrors `AddCustomPlaceTypeSheet.quickPicks` byte-for-byte.
-            case .placeType:
+            case .placeType, .newPlaceType:
                 return ["🏠", "🏢", "☕", "🍽️", "🍸", "✈️", "🚆", "🌳", "🏨"]
             }
         }
 
         var navigationTitleKey: LocalizedStringKey {
             switch self {
-            case .drinkType: return "settings.myCatalogs.edit.drinkType.title"
-            case .placeType: return "settings.myCatalogs.edit.placeType.title"
+            case .drinkType:    return "settings.myCatalogs.edit.drinkType.title"
+            case .placeType:    return "settings.myCatalogs.edit.placeType.title"
+            case .newDrinkType: return "settings.myCatalogs.add.drinkType.title"
+            case .newPlaceType: return "settings.myCatalogs.add.placeType.title"
             }
         }
 
         var maxNameCharacters: Int {
             switch self {
-            case .drinkType: return UserDrinkType.maxNameCharacters
-            case .placeType: return UserPlaceType.maxNameCharacters
+            case .drinkType, .newDrinkType: return UserDrinkType.maxNameCharacters
+            case .placeType, .newPlaceType: return UserPlaceType.maxNameCharacters
             }
         }
 
@@ -84,9 +116,9 @@ struct EditCatalogItemSheet: View {
         /// the same set of errors), but we do gate the Save button.
         func validate(name: String, emoji: String) -> Bool {
             switch self {
-            case .drinkType:
+            case .drinkType, .newDrinkType:
                 return (try? UserDrinkType.validate(name: name, emoji: emoji).get()) != nil
-            case .placeType:
+            case .placeType, .newPlaceType:
                 return (try? UserPlaceType.validate(name: name, emoji: emoji).get()) != nil
             }
         }
@@ -152,15 +184,18 @@ struct EditCatalogItemSheet: View {
         }
     }
 
-    /// Save is enabled iff (a) inputs validate AND (b) at least one
-    /// of name/emoji actually changed (Apple no-op-write idiom).
+    /// Save is enabled iff (a) inputs validate AND (b) — for edit
+    /// only — at least one of name/emoji actually changed (Apple
+    /// no-op-write idiom). Add flow skips (b) since "no change vs
+    /// initial" is meaningless for an empty draft.
     /// Trim-comparison on name avoids "save" lighting up just
     /// because the user added a trailing space.
     private var canSave: Bool {
         guard !isSaving else { return false }
+        guard kind.validate(name: name, emoji: emoji) else { return false }
+        if kind.isNew { return true }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasChange = (trimmed != kind.initialName) || (emoji != kind.initialEmoji)
-        return hasChange && kind.validate(name: name, emoji: emoji)
+        return (trimmed != kind.initialName) || (emoji != kind.initialEmoji)
     }
 
     // MARK: - Preview

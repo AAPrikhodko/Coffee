@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// Settings → My Catalogs → Drinks (Phase 7 / C77).
+/// Settings → My Catalogs → Drinks (Phase 7 / C77 + polish v1).
 ///
-/// Lists the user's custom drink types with swipe-to-delete and a
-/// trailing "Edit" button on each row that raises
-/// `EditCatalogItemSheet`. System (bundled) catalog drinks are
-/// **not** shown — they're shipped with the app and have no UI for
-/// rename / delete by design (that's the "default item protection"
-/// referenced in the phase-plan, satisfied implicitly via the data
-/// source split — we read from `UserDrinkTypeRepository`, not from
-/// `AppCatalogs`).
+/// Lists the user's custom drink types with swipe Edit + Delete and
+/// a toolbar `+` for adding new drinks (gated by entitlements; Free
+/// users beyond the cap raise `PaywallSheet`).
 ///
-/// Empty state: friendly help text with a hint that points users
-/// at the `+` toolbar in the AddRecord drink picker. We don't
-/// surface an "Add" button here on purpose — Settings is for
-/// managing existing items; creation belongs in AddRecord where
-/// the new drink is committed against a real record.
+/// C77 polish v1 — visual consistency
+/// ----------------------------------
+/// Switched from `List(.insetGrouped)` to a coffee-pill `ScrollView { VStack }`
+/// to match the My Catalogs hub and the Settings root. Inset divider
+/// between rows, single rounded card per section, brand shadow.
+/// Swipe gesture is custom (`SwipeableRow`) — see that file for the
+/// gesture model. We deliberately surface two actions on swipe
+/// (Edit + Delete) since `Catalog item` is a namable atom and
+/// "edit-on-swipe" is a natural primary affordance — the existing
+/// "tap row → open edit sheet" stays as the obvious primary tap
+/// target, swipe is the shortcut.
+///
+/// Empty state — coffee-warm copy
+/// ------------------------------
+/// Headline + body that reads like a friendly invitation rather than
+/// a "go away and find a +" instruction. Primary CTA goes straight
+/// into the add flow (gated by entitlements — same gate as the
+/// toolbar `+`).
 ///
 /// Delete confirmation alert tells the user that records still
 /// referencing the drink will render as "Unknown drink" — this is
@@ -28,6 +36,8 @@ struct MyDrinkTypesListView: View {
 
     @State private var editing: UserDrinkType?
     @State private var pendingDelete: UserDrinkType?
+    @State private var isAddSheetPresented: Bool = false
+    @State private var openRowID: UUID?
 
     var body: some View {
         Group {
@@ -40,6 +50,7 @@ struct MyDrinkTypesListView: View {
         .background(Color.app.backgroundSecondary.ignoresSafeArea())
         .navigationTitle("settings.myCatalogs.drinks.title")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { addToolbar }
         .sheet(item: $editing) { item in
             EditCatalogItemSheet(
                 kind: .drinkType(initial: item),
@@ -51,6 +62,19 @@ struct MyDrinkTypesListView: View {
                     )
                 }
             )
+        }
+        .sheet(isPresented: $isAddSheetPresented) {
+            EditCatalogItemSheet(
+                kind: .newDrinkType,
+                onSave: { name, emoji in
+                    await viewModel.addDrinkType(name: name, emoji: emoji)
+                }
+            )
+        }
+        .sheet(isPresented: paywallSheetBinding) {
+            PaywallSheet(block: viewModel.paywallBlock) {
+                viewModel.dismissPaywall()
+            }
         }
         .alert(
             "settings.myCatalogs.delete.confirm.title",
@@ -68,37 +92,110 @@ struct MyDrinkTypesListView: View {
         .overlay { if viewModel.isMutating { mutatingOverlay } }
     }
 
-    // MARK: - List
+    // MARK: - Toolbar
+
+    @ToolbarContentBuilder
+    private var addToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                presentAddSheet()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+            }
+            .accessibilityLabel("settings.myCatalogs.drinks.add.a11y")
+        }
+    }
+
+    private func presentAddSheet() {
+        if viewModel.requestPresentAddCustomSheet(.drinkType) {
+            isAddSheetPresented = true
+        }
+        // else: VM populated `paywallBlock` and `paywallSheetBinding`
+        // raises PaywallSheet automatically.
+    }
+
+    // MARK: - List (coffee-pill)
 
     @ViewBuilder
     private var list: some View {
-        List {
-            Section {
-                ForEach(viewModel.drinkTypes) { item in
-                    row(for: item)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                pendingDelete = item
-                            } label: {
-                                Label("common.delete", systemImage: "trash")
-                            }
-                        }
-                }
-            } footer: {
-                // Apple-style footer hint — explains where to ADD
-                // items so users don't search for a `+` toolbar
-                // we deliberately didn't ship.
-                Text("settings.myCatalogs.drinks.footer")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                sectionHeader
+                cardSection
+                footerHint
             }
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.md)
+            .padding(.bottom, AppSpacing.xl)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder
-    private func row(for item: UserDrinkType) -> some View {
+    private var sectionHeader: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text("settings.myCatalogs.drinks.section.header")
+                .font(.app.footnote.weight(.semibold))
+                .foregroundStyle(Color.app.textSecondary)
+                .textCase(.uppercase)
+
+            Spacer(minLength: 0)
+
+            if let limit = viewModel.customEntityLimit(.drinkType) {
+                Text(verbatim: "\(viewModel.drinkTypes.count)/\(limit)")
+                    .font(.app.footnote.monospacedDigit())
+                    .foregroundStyle(
+                        viewModel.drinkTypes.count >= limit
+                            ? Color.app.brandPrimary
+                            : Color.app.textTertiary
+                    )
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+    }
+
+    @ViewBuilder
+    private var cardSection: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(viewModel.drinkTypes.enumerated()), id: \.element.id) { index, item in
+                SwipeableRow(
+                    rowID: item.id,
+                    openRowID: $openRowID,
+                    actions: [
+                        SwipeableRow.Action(
+                            titleKey: "common.edit",
+                            systemImage: "pencil",
+                            role: nil,
+                            tint: Color.orange,
+                            perform: { editing = item }
+                        ),
+                        SwipeableRow.Action(
+                            titleKey: "common.delete",
+                            systemImage: "trash",
+                            role: .destructive,
+                            tint: Color.app.error,
+                            perform: { pendingDelete = item }
+                        ),
+                    ]
+                ) {
+                    rowBody(for: item)
+                }
+
+                if index < viewModel.drinkTypes.count - 1 {
+                    rowDivider
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppShape.lg.fill(Color.app.surfaceRaised))
+        .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+        .compositingGroup()
+        .appShadow(.soft)
+        .clipShape(AppShape.lg)
+    }
+
+    @ViewBuilder
+    private func rowBody(for item: UserDrinkType) -> some View {
         Button { editing = item } label: {
             HStack(spacing: AppSpacing.md) {
                 Text(item.emoji)
@@ -113,15 +210,36 @@ struct MyDrinkTypesListView: View {
 
                 Spacer(minLength: AppSpacing.sm)
 
-                Image(systemName: "pencil")
-                    .font(.system(size: 14, weight: .semibold))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.app.textTertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, AppSpacing.xs)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.md)
+            .frame(minHeight: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.app.surfaceRaised)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color.app.borderSubtle)
+            .frame(height: 0.5)
+            .padding(.leading, AppSpacing.md + 36 + AppSpacing.md)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var footerHint: some View {
+        Text("settings.myCatalogs.drinks.footer")
+            .font(.app.footnote)
+            .foregroundStyle(Color.app.textSecondary)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.top, AppSpacing.xs)
     }
 
     // MARK: - Empty state
@@ -131,7 +249,9 @@ struct MyDrinkTypesListView: View {
         EmptyState(
             "settings.myCatalogs.drinks.empty.title",
             description: "settings.myCatalogs.drinks.empty.description",
-            icon: .coffee
+            icon: .coffee,
+            actionTitle: "settings.myCatalogs.drinks.empty.cta",
+            action: presentAddSheet
         )
     }
 
@@ -155,6 +275,15 @@ struct MyDrinkTypesListView: View {
         Binding(
             get: { pendingDelete != nil },
             set: { newValue in if !newValue { pendingDelete = nil } }
+        )
+    }
+
+    private var paywallSheetBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.paywallBlock != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissPaywall() }
+            }
         )
     }
 }

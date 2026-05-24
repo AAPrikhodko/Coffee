@@ -141,7 +141,9 @@ struct MyCatalogsHubView: View {
                 // is loading so the row doesn't flash "0" before
                 // real data arrives. Subtle, monospaced for digit
                 // alignment if multiple rows differ in count width.
-                Text(isLoading ? "—" : "\(count)")
+                // `Text(verbatim:)` so Xcode's auto-localization
+                // doesn't extract the em-dash as a localizable key.
+                Text(verbatim: isLoading ? "—" : "\(count)")
                     .font(.app.subheadline.monospacedDigit())
                     .foregroundStyle(Color.app.textSecondary)
 

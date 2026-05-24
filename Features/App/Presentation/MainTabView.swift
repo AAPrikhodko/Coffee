@@ -166,7 +166,8 @@ struct MainTabView: View {
                 onDeleteAccount: onDeleteAccount,
                 userDrinkTypeRepository: userDrinkTypeRepository,
                 userDrinkSizeRepository: userDrinkSizeRepository,
-                userPlaceTypeRepository: userPlaceTypeRepository
+                userPlaceTypeRepository: userPlaceTypeRepository,
+                appCatalogs: appCatalogs
             )
             .tabItem {
                 Label("tab.settings.title", app: .tabSettings)

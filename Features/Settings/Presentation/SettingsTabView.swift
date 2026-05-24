@@ -86,6 +86,13 @@ struct SettingsTabView: View {
     let userDrinkTypeRepository: any UserDrinkTypeRepository
     let userDrinkSizeRepository: any UserDrinkSizeRepository
     let userPlaceTypeRepository: any UserPlaceTypeRepository
+    /// C77 polish v1: bundled system catalog. Threaded so
+    /// `MyCatalogsViewModel` can dedup add-size requests against
+    /// the standard sizes (`100/150/.../500 ml`) without re-reading
+    /// from the bundle. Only used by the size-add path; passing
+    /// the whole struct keeps the constructor symmetric with
+    /// `AddRecord` (and is dirt-cheap to copy).
+    let appCatalogs: AppCatalogs
 
     /// C77: instantiated lazily on first read — the VM owns three live
     /// snapshot listeners so we don't want to build it at `init` time
@@ -221,7 +228,9 @@ struct SettingsTabView: View {
             userID: profile.userID,
             drinkTypeRepository: userDrinkTypeRepository,
             drinkSizeRepository: userDrinkSizeRepository,
-            placeTypeRepository: userPlaceTypeRepository
+            placeTypeRepository: userPlaceTypeRepository,
+            appCatalogs: appCatalogs,
+            entitlementsService: entitlementsService
         )
         myCatalogsViewModel = vm
         return vm
@@ -535,7 +544,8 @@ private struct SettingsCardChrome: ViewModifier {
         onDeleteAccount: {},
         userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
-        userPlaceTypeRepository: InMemoryUserPlaceTypeRepository()
+        userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
+        appCatalogs: AppCatalogs.preview
     )
 }
 #endif

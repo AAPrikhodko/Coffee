@@ -5,9 +5,9 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-24 — closed C77 (My Catalogs CRUD).
+**Last update:** 2026-05-24 — closed C77 polish v1 (My Catalogs visual consistency + Add CTA + warmer copy + swipe Edit/Delete pair).
 **Active phase:** Phase 7 — Settings.
-**Next checkpoint:** C77 polish v1 (visual consistency + Add CTA + warmer copy + 2-action swipe — после фидбека пользователя по C77 smoke).
+**Next checkpoint:** C78 — Data section (Export CSV + Clear cache).
 
 ## Snapshot
 
@@ -18,7 +18,7 @@
 - **Phase 4 — Charts** ✅ — C39–C51 closed, CSV/PDF export с Premium-gating через `EntitlementsService.canExportPDF()`.
 - **Phase 5 — Calendar** ✅ — C52–C56 closed (month grid + day-detail + agenda).
 - **Phase 6 — GeoMap** ✅ — C57–C65 closed (Pins + Countries modes, ISO overrides, country prefill в AddRecord).
-- **Phase 7 — Settings** 🟡 in progress — C73–C77 closed, C77 polish v1 + C78 + C79 ahead.
+- **Phase 7 — Settings** 🟡 in progress — C73–C77 + C77 polish v1 closed, C78 + C79 ahead.
 - **Phase 8 — Achievements** — pure-core готов в Phase 2 рамках (`AchievementEvaluator`, 8 achievements + tests + AchievementStripView). UI surface (full screen / passport feature) — не начат.
 - **Phase 9 — Notifications / Shortcuts / Siri** — не начат.
 - **Phase 10 — Subscription / App icons / Release prep** — не начат.
@@ -41,7 +41,7 @@
 - **`reactive-base-currency-partial-fix-c68polishv1`** — **не закрытый user bug**. Edit Profile → меняешь baseCurrencyCode → Save → на Home `lifetime.totalSpent` НЕ пересчитывается reactively. Tab-switch даёт частичное обновление (только same-currency records). C68 polish v1 (коммит `6cbc742`) сделал инфраструктуру (`updateBaseCurrency` методы + `.onChange` + 7 тестов passing), **симптом остался**. Гипотеза: `RootView.mainTab(...)` пересоздаёт `HomeViewModel` на profile change → fresh VM с `fxSnapshot = nil` → recompute в degraded mode → `.task` SwiftUI не re-fires для нового VM из-за structural identity. Fix-направления (от дешёвого к дорогому): (A) кэшировать VMs по `user.uid` в RootView, (B) force FX reload в `updateBaseCurrency` async, (C) глобальный FX cache на ServiceContainer level. Workaround сейчас — force-quit + cold launch. Должен затронуть Calendar и GeoMap VMs тоже — нужен аудит.
 - **`dev-account-orphan-records`** — у dev-аккаунта `kolpGhkjsZhpoX5FOxRPfbhYsoM2` есть записи с `record.date < profile.createdAt` (4 из 6). Старые testdata, сделанные до того, как закрепили инвариант "никаких записей до регистрации". Чистка вручную в Firestore консоли когда удобно.
 - **`edit-record-cross-tab`** — отдельный C-чекпоинт. В Charts/Calendar/GeoMap swipe-row сейчас только Delete. Edit заслуживает unified flow (наиболее естественно — переиспользовать `AddRecordView` с `editingRecord: Record?`, как в legacy `ce50ddc:CalendarTabView`). Phase 7 Settings → Data естественный момент.
-- **`calendar-charts-swipe-corner-radius-quirk`** — `List(.insetGrouped) + .swipeActions` рендерит прямоугольный край Delete-кнопки на ~1 секунду до того, как round mask догоняет. Visual, не functional. Корень — UICollectionView clipping. Fix — кастомный `SwipeableListRow` через `ScrollView { LazyVStack }` + `DragGesture` + `UnevenRoundedRectangle(cornerRadii:)` (~80–120 LoC reusable component). Возврат — design-system C-чекпоинт между Phase 5 и Phase 6 (или в C77 polish v1, если идём через custom swipe для visual consistency).
+- **`calendar-charts-swipe-corner-radius-quirk`** — `List(.insetGrouped) + .swipeActions` рендерит прямоугольный край Delete-кнопки на ~1 секунду до того, как round mask догоняет. Visual, не functional. Корень — UICollectionView clipping. В C77 polish v1 уже написан кастомный `SwipeableRow` (`Features/Settings/Presentation/MyCatalogs/SwipeableRow.swift`, `DragGesture` + clip-by-card) — можно промоутить в design-system и подменить им `swipeActions` в Charts/Calendar/GeoMap при `edit-record-cross-tab`.
 - **`c68-polish-v1-infrastructure-only`** — связан с `reactive-base-currency-partial-fix-c68polishv1`. Инфраструктура (mutable `baseCurrencyCode` + `updateBaseCurrency` API + tests) сохранена в codebase под будущий настоящий fix. Само по себе не баг.
 
 ## Open decisions
@@ -55,15 +55,10 @@
 
 ## Next steps
 
-1. **C77 polish v1** (рекомендован после смока C77 — пользователь подсветил 4 пункта):
-   - (a) **Visual consistency** hub ↔ lists — переписать 3 list view'а с `List(.insetGrouped)` на coffee-pill `ScrollView { VStack(spacing: 0) { ForEach { row + rowDivider } } }` (как Settings root). Либо custom `SwipeableListRow` через `DragGesture` (~80–120 LoC, заодно закрывает `calendar-charts-swipe-corner-radius-quirk`), либо компромисс — оставить `List` с подкраской (теряем shadow + 16pt corners).
-   - (b) **`+` toolbar в каждом list view** + counter "N/3" в section header (Free) — зеркало `AddRecordPickers` (`ToolbarItem(.topBarTrailing) { Button { Image("plus") } }` + `requestPresentAddCustomSheet` gate + `PaywallSheet` через `paywallSheetBinding`). Расширить `MyCatalogsViewModel` методами `requestPresentAddCustomSheet` + `paywallBlock` (~50–80 LoC, зеркало `AddRecordViewModel`). Расширить `EditCatalogItemSheet.Kind` с `.newDrinkType / .newPlaceType / .newDrinkSize` cases (или отдельный sheet для размеров — там numpad).
-   - (c) **Empty state copy + footer rewrite** — убрать "Add new from + button on AddRecord" (anti-paragraph "уйди отсюда"), переписать в кофейном тоне ("Make it yours / your dalgona, your grandma's mocha…"). Premium hint строкой ниже когда Free и квота 0/3.
-   - (d) **Swipe Edit + Delete pair** — расширение паттерна (текущий проект имеет swipe Delete-only во всех 4 records-list surfaces). Catalog item — namable atom, edit-on-swipe для него естественнее. Делать только в drinks/places (sizes остаются delete-only).
-   - Размер: средний (~400–500 LoC + ~10–12 новых l10n keys).
+1. **C78** — Data section: Export CSV (re-use `ChartsCSVExporter` через share sheet) + Clear cache (Firestore + image cache reset с confirmation). Мелкий-средний.
 
-2. **C78** — Data section: Export CSV (re-use `ChartsCSVExporter` через share sheet) + Clear cache (Firestore + image cache reset с confirmation). Мелкий-средний.
+2. **C79** — About section: Privacy policy + Terms + Contact us + Share app + Rate on App Store + Version → "What's New" drill-down. Мелкий, в основном copy/links + готовые WhatsNew-entries.
 
-3. **C79** — About section: Privacy policy + Terms + Contact us + Share app + Rate on App Store + Version → "What's New" drill-down. Мелкий, в основном copy/links + готовые WhatsNew-entries.
+3. **`reactive-base-currency-partial-fix-c68polishv1`** — закрыть user-bug перед Phase 8. Рекомендую (A) кэшировать VMs по `user.uid` в `RootView` — ~30–50 LoC, минимально инвазивно. Аудит: затронуты ли HomeViewModel + ChartsViewModel + CalendarViewModel + GeoMapViewModel (все читают `profile.baseCurrencyCode`).
 
 **Storage unblock check** (workflow rule): спрашивать пользователя в начале каждой сессии и при закрытии каждой фазы — решился ли вопрос с картой / Blaze. Если да → Storage Get started в `europe-west1` + `firebase deploy --only storage` + `firebase deploy --only functions` (C37 reaper) + manual smoke photo flow.

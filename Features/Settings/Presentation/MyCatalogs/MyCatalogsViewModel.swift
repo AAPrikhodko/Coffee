@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// View-model for Settings → My Catalogs (C77).
+/// View-model for Settings → My Catalogs (C77 + polish v1).
 ///
 /// One ViewModel for all three drill-downs (Drinks · Sizes · Places) —
 /// the trio is conceptually a single "user catalogs" surface and the
@@ -20,24 +20,38 @@ import Observation
 ///   list views; rendered via `.alert(item:)`. Mirrors the
 ///   `EditProfileSheet` / `BaseCurrencyDetailView` pattern (C76).
 /// - `isMutating: Bool` — coarse-grained busy flag flipped during
-///   any in-flight `delete` / `update`. Drives a `ProgressView`
+///   any in-flight `delete` / `update` / `add`. Drives a `ProgressView`
 ///   overlay on the active list view + disables further taps.
+/// - `paywallBlock: BlockReason?` — single field shared by all three
+///   list views (only one paywall sheet on screen at a time, so the
+///   list the user is currently in owns the binding). Mirror of
+///   `AddRecordViewModel.paywallBlock` byte-for-byte.
 ///
-/// Does **not** own
-/// ----------------
+/// Add path (C77 polish v1)
+/// ------------------------
 ///
-/// - **Edit form state** — that lives in `EditCatalogItemSheet` as
-///   `@State` (it's pure UI state, no need to round-trip through the
-///   VM). The sheet calls `vm.updateDrinkType(...)` on Save and the
-///   live snapshot stream re-yields the updated list.
-/// - **Custom-size add/edit** — Sizes are delete-only by C77 design
-///   (volume edit would mutate audit data on records that already
-///   reference the size; users delete + re-add via AddRecord).
-/// - **System catalog items** — `CatalogDrinkType` / `CatalogPlaceType`
-///   / `CatalogDrinkSize` are bundled, read-only, never shown here.
-///   "Default item protection" by virtue of the data source split —
-///   the VM physically can't reach the bundled JSON catalog through
-///   any of the user-side repositories.
+/// Added in C77 polish v1 — Settings → list view'ы получили `+` toolbar
+/// button, который теперь существует параллельно с `+` в AddRecord
+/// pickers. Same gate (`requestPresentAddCustomSheet(_:) -> Bool`),
+/// same `PaywallSheet` reuse — no new monetization surface to design,
+/// just another entry point into the existing flow.
+///
+/// Sizes — `addDrinkSize(volumeML:)` mirrors `AddRecordViewModel`'s
+/// dedup logic byte-for-byte: bundled-system match → friendly hint
+/// "you already have this in the standard catalog"; existing-custom
+/// match → "you already have this size". Volume edit on existing
+/// custom sizes остаётся out-of-scope (волумь в записи стал бы
+/// retroactively misleading; полное обоснование — C77 closure).
+///
+/// "Default item protection"
+/// -------------------------
+///
+/// System-bundled `CatalogDrinkType` / `CatalogPlaceType` /
+/// `CatalogDrinkSize` items are **never** visible here — the VM
+/// physically reads only from user-side repositories, the bundled
+/// JSON catalog comes from a separate dependency (`appCatalogs`)
+/// which we use here purely for **dedup** at add-time (not for
+/// listing). Listing UI shows only user customs.
 @MainActor
 @Observable
 public final class MyCatalogsViewModel {
@@ -50,21 +64,50 @@ public final class MyCatalogsViewModel {
     public private(set) var isMutating: Bool = false
     public var error: MyCatalogsError?
 
+    /// Active paywall block, if any. Set when an add-flow gate
+    /// rejects the entitlement check. The list views drive
+    /// `PaywallSheet` presentation through `paywallSheetBinding(_:)`.
+    /// Cleared on `dismissPaywall()` (and implicitly the next time
+    /// `requestPresentAddCustomSheet(_:)` succeeds).
+    public var paywallBlock: BlockReason?
+
+    /// Toast-style hint after a Settings-side size add — e.g.
+    /// "You already have 350 ml" or "350 ml is already in the
+    /// standard catalog, no need to add a custom one." Cleared
+    /// when the user dismisses or after a `clock`-driven delay
+    /// in the view (we just expose the field; presentation owns
+    /// the timer). nil on success / no-op.
+    public var sizeAddHint: SizeAddHint?
+
     private let userID: String
     private let drinkTypeRepository: any UserDrinkTypeRepository
     private let drinkSizeRepository: any UserDrinkSizeRepository
     private let placeTypeRepository: any UserPlaceTypeRepository
+    /// Bundled system catalog. Used **only** by `addDrinkSize` for
+    /// dedup hints; not used for listing. Threaded so the VM stays
+    /// pure (no `AppCatalogs.shared` access) and tests can swap.
+    private let appCatalogs: AppCatalogs
+    private let entitlementsService: any EntitlementsService
+    /// Wall-clock for `createdAt` stamping. Defaulted, swappable
+    /// for tests. Mirrors `AddRecordViewModel.clock` exactly.
+    private let clock: () -> Date
 
     public init(
         userID: String,
         drinkTypeRepository: any UserDrinkTypeRepository,
         drinkSizeRepository: any UserDrinkSizeRepository,
-        placeTypeRepository: any UserPlaceTypeRepository
+        placeTypeRepository: any UserPlaceTypeRepository,
+        appCatalogs: AppCatalogs,
+        entitlementsService: any EntitlementsService,
+        clock: @escaping () -> Date = { Date() }
     ) {
         self.userID = userID
         self.drinkTypeRepository = drinkTypeRepository
         self.drinkSizeRepository = drinkSizeRepository
         self.placeTypeRepository = placeTypeRepository
+        self.appCatalogs = appCatalogs
+        self.entitlementsService = entitlementsService
+        self.clock = clock
     }
 
     // MARK: - Observation
@@ -100,6 +143,57 @@ public final class MyCatalogsViewModel {
             placeTypes = batch.sorted { $0.createdAt > $1.createdAt }
             isLoading = false
         }
+    }
+
+    // MARK: - Entitlements / paywall
+
+    /// Whether the user is on Premium. Drives counter visibility
+    /// in section headers and toolbar `+` lock-icon glyph (when
+    /// we add it in a future polish — for v1, list views show the
+    /// counter "N/3" only for Free).
+    public var isPremium: Bool { entitlementsService.isPremium }
+
+    /// Cap on the given custom-entity kind. `nil` means unlimited
+    /// (Premium). The list views read this to render the section
+    /// header counter "n/3".
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
+        entitlementsService.customEntityLimit(kind)
+    }
+
+    /// Current count of user-authored entities of `kind`. Drives
+    /// the numerator in the section-header counter and the gate's
+    /// `currentCount` argument. Mirrors `AddRecordViewModel`.
+    public func customEntityCount(_ kind: CustomEntityKind) -> Int {
+        switch kind {
+        case .drinkType: return drinkTypes.count
+        case .drinkSize: return drinkSizes.count
+        case .placeType: return placeTypes.count
+        }
+    }
+
+    /// Toolbar `+` hook. Consults the entitlements gate before
+    /// opening the add sheet — at the limit, sets `paywallBlock` so
+    /// the list view presents the paywall instead of the add sheet.
+    /// Returns `true` if the caller should proceed with opening the
+    /// add sheet, `false` if the paywall takes over.
+    @discardableResult
+    public func requestPresentAddCustomSheet(_ kind: CustomEntityKind) -> Bool {
+        let count = customEntityCount(kind)
+        switch entitlementsService.canAddCustomEntity(kind, currentCount: count) {
+        case .allowed:
+            return true
+        case .blocked(let reason):
+            paywallBlock = reason
+            return false
+        }
+    }
+
+    public func dismissPaywall() {
+        paywallBlock = nil
+    }
+
+    public func dismissSizeAddHint() {
+        sizeAddHint = nil
     }
 
     // MARK: - Drink type mutations
@@ -146,11 +240,94 @@ public final class MyCatalogsViewModel {
         }
     }
 
+    /// Adds a brand-new custom drink type. Validates → gate →
+    /// persists. Returns `true` on success (sheet dismisses) or
+    /// `false` on validation/network/paywall failure (sheet stays
+    /// open with hint or paywall takes over). Mirror of
+    /// `AddRecordViewModel.addCustomDrinkType` minus the
+    /// `draft.drinkTypeID` selection (Settings has no draft).
+    @discardableResult
+    public func addDrinkType(name: String, emoji: String) async -> Bool {
+        switch UserDrinkType.validate(name: name, emoji: emoji) {
+        case .failure:
+            error = .validation
+            return false
+        case .success(let pair):
+            // Defense-in-depth: toolbar `+` already gated through
+            // `requestPresentAddCustomSheet`, but the sheet might
+            // be opened by other paths in the future (Siri Shortcut,
+            // deeplink) — keep the gate at the write boundary too.
+            let gate = entitlementsService.canAddCustomEntity(
+                .drinkType, currentCount: drinkTypes.count
+            )
+            if case .blocked(let reason) = gate {
+                paywallBlock = reason
+                return false
+            }
+            let new = UserDrinkType(
+                id: UUID(),
+                name: pair.name,
+                emoji: pair.emoji,
+                createdAt: clock()
+            )
+            return await mutate {
+                try await self.drinkTypeRepository.add(new, userID: self.userID)
+            }
+        }
+    }
+
     // MARK: - Drink size mutations
 
     public func deleteDrinkSize(id: UUID) async {
         await mutate {
             try await self.drinkSizeRepository.delete(id: id, userID: self.userID)
+        }
+    }
+
+    /// Adds a custom drink size with smart dedup. Mirrors
+    /// `AddRecordViewModel.addCustomDrinkSize` byte-for-byte:
+    /// - If the volume already exists in the bundled catalog →
+    ///   `sizeAddHint = .duplicateSystem(volumeML:)` (no write,
+    ///   user closes sheet without adding).
+    /// - If it already exists in the user's customs →
+    ///   `sizeAddHint = .duplicateCustom(volumeML:)` (no write).
+    /// - Otherwise → entitlements gate → persist → success.
+    /// Returns `true` if the sheet should dismiss (write succeeded
+    /// OR friendly dup hint shown — both are "ok, you're done"
+    /// outcomes), `false` if it should stay open (validation/paywall/
+    /// network failure).
+    @discardableResult
+    public func addDrinkSize(volumeML: Int) async -> Bool {
+        switch UserDrinkSize.validate(volumeML: volumeML) {
+        case .failure:
+            error = .validation
+            return false
+        case .success(let cleaned):
+            if appCatalogs.drinkSizes.first(where: { $0.volumeML == cleaned }) != nil {
+                sizeAddHint = .duplicateSystem(volumeML: cleaned)
+                return true
+            }
+            if drinkSizes.first(where: { $0.volumeML == cleaned }) != nil {
+                sizeAddHint = .duplicateCustom(volumeML: cleaned)
+                return true
+            }
+            // Gate runs after dedup so Free users at the cap still
+            // get the silent dedup outcome (no paywall on a no-op).
+            let gate = entitlementsService.canAddCustomEntity(
+                .drinkSize, currentCount: drinkSizes.count
+            )
+            if case .blocked(let reason) = gate {
+                paywallBlock = reason
+                return false
+            }
+            let new = UserDrinkSize(
+                id: UUID(),
+                volumeML: cleaned,
+                createdAt: clock()
+            )
+            return await mutate {
+                try await self.drinkSizeRepository.add(new, userID: self.userID)
+            }
         }
     }
 
@@ -189,6 +366,32 @@ public final class MyCatalogsViewModel {
         }
     }
 
+    @discardableResult
+    public func addPlaceType(name: String, emoji: String) async -> Bool {
+        switch UserPlaceType.validate(name: name, emoji: emoji) {
+        case .failure:
+            error = .validation
+            return false
+        case .success(let pair):
+            let gate = entitlementsService.canAddCustomEntity(
+                .placeType, currentCount: placeTypes.count
+            )
+            if case .blocked(let reason) = gate {
+                paywallBlock = reason
+                return false
+            }
+            let new = UserPlaceType(
+                id: UUID(),
+                name: pair.name,
+                emoji: pair.emoji,
+                createdAt: clock()
+            )
+            return await mutate {
+                try await self.placeTypeRepository.add(new, userID: self.userID)
+            }
+        }
+    }
+
     // MARK: - Mutation helper
 
     /// Wraps a write with the `isMutating` flag and error mapping.
@@ -217,6 +420,17 @@ public final class MyCatalogsViewModel {
             return false
         }
     }
+}
+
+// MARK: - Size add hint
+
+/// Friendly outcome of `addDrinkSize(_:)` when the requested volume
+/// already exists somewhere. Used by the size-add sheet (and by the
+/// list view as a transient toast on dismiss) to explain why no
+/// new row showed up — without classifying it as an error.
+public enum SizeAddHint: Equatable {
+    case duplicateSystem(volumeML: Int)
+    case duplicateCustom(volumeML: Int)
 }
 
 // MARK: - Error model

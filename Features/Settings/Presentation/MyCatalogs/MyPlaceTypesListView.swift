@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// Settings → My Catalogs → Places (Phase 7 / C77).
+/// Settings → My Catalogs → Places (Phase 7 / C77 + polish v1).
 ///
 /// Mirror of `MyDrinkTypesListView` for `UserPlaceType`. Same row
-/// recipe (emoji + name + edit chevron), same swipe-to-delete with
-/// confirmation, same edit sheet (`EditCatalogItemSheet` with
-/// `.placeType` kind), same empty state pattern. System catalog
-/// place types are not shown — implicit "default item protection"
-/// via the data source split.
+/// recipe (emoji + name + chevron), same swipe Edit + Delete pair,
+/// same `EditCatalogItemSheet` (`.placeType` and `.newPlaceType`
+/// kinds), same paywall gate. System catalog place types are not
+/// shown — implicit "default item protection" via the data source
+/// split.
 struct MyPlaceTypesListView: View {
 
     @Bindable var viewModel: MyCatalogsViewModel
 
     @State private var editing: UserPlaceType?
     @State private var pendingDelete: UserPlaceType?
+    @State private var isAddSheetPresented: Bool = false
+    @State private var openRowID: UUID?
 
     var body: some View {
         Group {
@@ -26,6 +28,7 @@ struct MyPlaceTypesListView: View {
         .background(Color.app.backgroundSecondary.ignoresSafeArea())
         .navigationTitle("settings.myCatalogs.places.title")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { addToolbar }
         .sheet(item: $editing) { item in
             EditCatalogItemSheet(
                 kind: .placeType(initial: item),
@@ -37,6 +40,19 @@ struct MyPlaceTypesListView: View {
                     )
                 }
             )
+        }
+        .sheet(isPresented: $isAddSheetPresented) {
+            EditCatalogItemSheet(
+                kind: .newPlaceType,
+                onSave: { name, emoji in
+                    await viewModel.addPlaceType(name: name, emoji: emoji)
+                }
+            )
+        }
+        .sheet(isPresented: paywallSheetBinding) {
+            PaywallSheet(block: viewModel.paywallBlock) {
+                viewModel.dismissPaywall()
+            }
         }
         .alert(
             "settings.myCatalogs.delete.confirm.title",
@@ -54,32 +70,108 @@ struct MyPlaceTypesListView: View {
         .overlay { if viewModel.isMutating { mutatingOverlay } }
     }
 
+    // MARK: - Toolbar
+
+    @ToolbarContentBuilder
+    private var addToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                presentAddSheet()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+            }
+            .accessibilityLabel("settings.myCatalogs.places.add.a11y")
+        }
+    }
+
+    private func presentAddSheet() {
+        if viewModel.requestPresentAddCustomSheet(.placeType) {
+            isAddSheetPresented = true
+        }
+    }
+
+    // MARK: - List (coffee-pill)
+
     @ViewBuilder
     private var list: some View {
-        List {
-            Section {
-                ForEach(viewModel.placeTypes) { item in
-                    row(for: item)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                pendingDelete = item
-                            } label: {
-                                Label("common.delete", systemImage: "trash")
-                            }
-                        }
-                }
-            } footer: {
-                Text("settings.myCatalogs.places.footer")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                sectionHeader
+                cardSection
+                footerHint
             }
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.md)
+            .padding(.bottom, AppSpacing.xl)
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder
-    private func row(for item: UserPlaceType) -> some View {
+    private var sectionHeader: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Text("settings.myCatalogs.places.section.header")
+                .font(.app.footnote.weight(.semibold))
+                .foregroundStyle(Color.app.textSecondary)
+                .textCase(.uppercase)
+
+            Spacer(minLength: 0)
+
+            if let limit = viewModel.customEntityLimit(.placeType) {
+                Text(verbatim: "\(viewModel.placeTypes.count)/\(limit)")
+                    .font(.app.footnote.monospacedDigit())
+                    .foregroundStyle(
+                        viewModel.placeTypes.count >= limit
+                            ? Color.app.brandPrimary
+                            : Color.app.textTertiary
+                    )
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+    }
+
+    @ViewBuilder
+    private var cardSection: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(viewModel.placeTypes.enumerated()), id: \.element.id) { index, item in
+                SwipeableRow(
+                    rowID: item.id,
+                    openRowID: $openRowID,
+                    actions: [
+                        SwipeableRow.Action(
+                            titleKey: "common.edit",
+                            systemImage: "pencil",
+                            role: nil,
+                            tint: Color.orange,
+                            perform: { editing = item }
+                        ),
+                        SwipeableRow.Action(
+                            titleKey: "common.delete",
+                            systemImage: "trash",
+                            role: .destructive,
+                            tint: Color.app.error,
+                            perform: { pendingDelete = item }
+                        ),
+                    ]
+                ) {
+                    rowBody(for: item)
+                }
+
+                if index < viewModel.placeTypes.count - 1 {
+                    rowDivider
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppShape.lg.fill(Color.app.surfaceRaised))
+        .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+        .compositingGroup()
+        .appShadow(.soft)
+        .clipShape(AppShape.lg)
+    }
+
+    @ViewBuilder
+    private func rowBody(for item: UserPlaceType) -> some View {
         Button { editing = item } label: {
             HStack(spacing: AppSpacing.md) {
                 Text(item.emoji)
@@ -94,25 +186,52 @@ struct MyPlaceTypesListView: View {
 
                 Spacer(minLength: AppSpacing.sm)
 
-                Image(systemName: "pencil")
-                    .font(.system(size: 14, weight: .semibold))
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.app.textTertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, AppSpacing.xs)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.md)
+            .frame(minHeight: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.app.surfaceRaised)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color.app.borderSubtle)
+            .frame(height: 0.5)
+            .padding(.leading, AppSpacing.md + 36 + AppSpacing.md)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var footerHint: some View {
+        Text("settings.myCatalogs.places.footer")
+            .font(.app.footnote)
+            .foregroundStyle(Color.app.textSecondary)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.top, AppSpacing.xs)
+    }
+
+    // MARK: - Empty state
 
     @ViewBuilder
     private var emptyState: some View {
         EmptyState(
             "settings.myCatalogs.places.empty.title",
             description: "settings.myCatalogs.places.empty.description",
-            icon: .map
+            icon: .map,
+            actionTitle: "settings.myCatalogs.places.empty.cta",
+            action: presentAddSheet
         )
     }
+
+    // MARK: - Mutating overlay
 
     @ViewBuilder
     private var mutatingOverlay: some View {
@@ -126,10 +245,21 @@ struct MyPlaceTypesListView: View {
             }
     }
 
+    // MARK: - Helpers
+
     private var deleteConfirmBinding: Binding<Bool> {
         Binding(
             get: { pendingDelete != nil },
             set: { newValue in if !newValue { pendingDelete = nil } }
+        )
+    }
+
+    private var paywallSheetBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.paywallBlock != nil },
+            set: { isPresented in
+                if !isPresented { viewModel.dismissPaywall() }
+            }
         )
     }
 }
