@@ -104,8 +104,8 @@ public final class HomeViewModel {
     public private(set) var topLevelError: HomeError?
 
     /// Unlocked achievements from `AchievementEvaluator.evaluate(...)`,
-    /// already sorted by tier desc → unlockedAt desc → id (N1 in the
-    /// Home v2 plan, C66 pure-core). Recomputed on every records
+    /// already sorted by `AchievementCatalog.entries` declaration order
+    /// (newcomer → … → traveller). Recomputed on every records
     /// observation tick + FX snapshot load + base-currency change —
     /// same triggers as `stats`. The view reads this directly to
     /// render `AchievementStripView` and decide which slots are

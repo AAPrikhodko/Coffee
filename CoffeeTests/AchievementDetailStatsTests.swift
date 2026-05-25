@@ -87,7 +87,7 @@ final class AchievementDetailStatsTests: XCTestCase {
     // MARK: - Newcomer
 
     func test_newcomer_daysSinceJoined_returnsCalendarDelta() {
-        let achievement = Achievement(id: .newcomer, tier: .common, unlockedAt: date(daysAgo: 5))
+        let achievement = Achievement(id: .newcomer)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: [],
@@ -101,7 +101,7 @@ final class AchievementDetailStatsTests: XCTestCase {
     func test_newcomer_freshProfile_returnsZero() {
         // Profile created at the exact "now" instant — start-of-day on
         // both sides collapses the delta to 0 calendar days.
-        let achievement = Achievement(id: .newcomer, tier: .common, unlockedAt: Self.now)
+        let achievement = Achievement(id: .newcomer)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: [],
@@ -121,7 +121,7 @@ final class AchievementDetailStatsTests: XCTestCase {
             record(drink: "cappuccino", date: date(daysAgo: 2)),
             record(drink: "americano", date: date(daysAgo: 3))
         ]
-        let achievement = Achievement(id: .experimenter, tier: .common, unlockedAt: Self.now)
+        let achievement = Achievement(id: .experimenter)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -133,7 +133,7 @@ final class AchievementDetailStatsTests: XCTestCase {
     }
 
     func test_experimenter_emptyRecords_returnsNil() {
-        let achievement = Achievement(id: .experimenter, tier: .common, unlockedAt: Self.now)
+        let achievement = Achievement(id: .experimenter)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: [],
@@ -154,7 +154,7 @@ final class AchievementDetailStatsTests: XCTestCase {
             record(date: date(daysAgo: 2, hour: 9)),
             record(date: date(daysAgo: 3, hour: 14))
         ]
-        let achievement = Achievement(id: .morningPerson, tier: .common, unlockedAt: Self.now)
+        let achievement = Achievement(id: .morningPerson)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -176,9 +176,7 @@ final class AchievementDetailStatsTests: XCTestCase {
         for index in 7..<10 {
             records.append(record(drink: "americano", date: date(daysAgo: index)))
         }
-        let achievement = Achievement(
-            id: .drinkLover, tier: .rare, unlockedAt: Self.now, parameter: "cappuccino"
-        )
+        let achievement = Achievement(id: .drinkLover, parameter: "cappuccino")
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -192,7 +190,7 @@ final class AchievementDetailStatsTests: XCTestCase {
     func test_drinkLover_missingParameter_returnsNil() {
         // Should never happen in practice (evaluator always emits the
         // parameter), but defensive — view layer expects nil-safety.
-        let achievement = Achievement(id: .drinkLover, tier: .rare, unlockedAt: Self.now, parameter: nil)
+        let achievement = Achievement(id: .drinkLover, parameter: nil)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: [record(date: date(daysAgo: 0))],
@@ -209,7 +207,7 @@ final class AchievementDetailStatsTests: XCTestCase {
         // 5-day run + gap + 3-day run + gap + 7-day run.
         let dayOffsets = [0, 1, 2, 3, 4] + [10, 11, 12] + [20, 21, 22, 23, 24, 25, 26]
         let records = dayOffsets.map { record(date: date(daysAgo: $0)) }
-        let achievement = Achievement(id: .streakKeeper, tier: .rare, unlockedAt: Self.now)
+        let achievement = Achievement(id: .streakKeeper)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -227,7 +225,7 @@ final class AchievementDetailStatsTests: XCTestCase {
             record(date: date(daysAgo: 0), price: Money(amount: 5, currencyCode: "USD")),
             record(date: date(daysAgo: 1), price: Money(amount: 3, currencyCode: "USD"))
         ]
-        let achievement = Achievement(id: .bigSpender, tier: .rare, unlockedAt: Self.now)
+        let achievement = Achievement(id: .bigSpender)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -246,7 +244,7 @@ final class AchievementDetailStatsTests: XCTestCase {
         let records = [
             record(date: date(daysAgo: 0), price: Money(amount: 10, currencyCode: "EUR"))
         ]
-        let achievement = Achievement(id: .bigSpender, tier: .rare, unlockedAt: Self.now)
+        let achievement = Achievement(id: .bigSpender)
         guard case .lifetimeSpend(let money)? = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -267,7 +265,7 @@ final class AchievementDetailStatsTests: XCTestCase {
         let records = [
             record(date: date(daysAgo: 0), price: Money(amount: 10, currencyCode: "EUR"))
         ]
-        let achievement = Achievement(id: .bigSpender, tier: .rare, unlockedAt: Self.now)
+        let achievement = Achievement(id: .bigSpender)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -287,7 +285,7 @@ final class AchievementDetailStatsTests: XCTestCase {
             record(date: date(daysAgo: 1), place: place(address: "  cafe one, london  ")),
             record(date: date(daysAgo: 2), place: place(address: "Cafe Two, Paris"))
         ]
-        let achievement = Achievement(id: .explorer, tier: .epic, unlockedAt: Self.now)
+        let achievement = Achievement(id: .explorer)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -308,7 +306,7 @@ final class AchievementDetailStatsTests: XCTestCase {
             record(date: date(daysAgo: 2), place: place(address: "c", country: "fr")),
             record(date: date(daysAgo: 3), place: place(address: "d", country: nil))
         ]
-        let achievement = Achievement(id: .traveller, tier: .epic, unlockedAt: Self.now)
+        let achievement = Achievement(id: .traveller)
         let stat = AchievementDetailStats.stat(
             for: achievement,
             records: records,
@@ -328,8 +326,6 @@ final class AchievementDetailStatsTests: XCTestCase {
         for id in AchievementID.allCases {
             let achievement = Achievement(
                 id: id,
-                tier: AchievementCatalog.entry(for: id)?.tier ?? .common,
-                unlockedAt: Self.now,
                 parameter: id == .drinkLover ? "americano" : nil
             )
             _ = AchievementDetailStats.stat(

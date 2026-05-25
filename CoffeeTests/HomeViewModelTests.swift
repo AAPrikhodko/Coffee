@@ -444,37 +444,27 @@ final class HomeViewModelTests: XCTestCase {
         XCTAssertTrue(vm.achievements.contains(where: { $0.id == AchievementID.newcomer }))
     }
 
-    func test_achievements_orderedByTierDescThenRecencyDesc() async {
-        // Two newcomers with explicit unlock dates from different
-        // tiers — we don't seed a "real" multi-tier scenario from
-        // records (that's `AchievementEvaluatorTests`' job); instead
-        // we just verify that whatever the evaluator returns the VM
-        // surfaces in the canonical order.
-        // For this we leverage the fact that `evaluate(...)` itself
-        // is sorted; the VM contract is "passes through evaluator
-        // output unchanged".
+    func test_achievements_orderedByCatalogDeclaration() async {
+        // VM contract is "passes through evaluator output unchanged".
+        // The evaluator sorts by catalog declaration order (C81 spec
+        // change — see `AchievementEvaluatorTests
+        // .test_evaluate_ordersByCatalogDeclaration` for the deep
+        // assertion). Here we just verify the VM doesn't reshuffle.
         let r = record(amount: 1, currency: "EUR", date: Self.now)
         let (vm, _, _) = makeViewModel(records: [r])
         let task = Task { await vm.start() }
         defer { task.cancel() }
         await waitUntil { vm.isLoading == false }
 
-        // Monotonic check: each next achievement's tier ≤ previous,
-        // and within a tier the unlockedAt date is monotonically
-        // non-increasing. zip(achievements, achievements.dropFirst())
-        // safely yields nothing for count ∈ {0, 1} (would crash with
-        // `1..<count` style indexing).
+        // Render-index must be strictly increasing. zip( ..., dropFirst())
+        // safely yields nothing for count ∈ {0, 1}.
         for (prev, curr) in zip(vm.achievements, vm.achievements.dropFirst()) {
-            XCTAssertGreaterThanOrEqual(
-                prev.tier.rawValue, curr.tier.rawValue,
-                "tier should be monotonically non-increasing"
+            let prevIdx = AchievementCatalog.renderIndex(prev.id)
+            let currIdx = AchievementCatalog.renderIndex(curr.id)
+            XCTAssertLessThan(
+                prevIdx, currIdx,
+                "VM must render achievements in catalog order"
             )
-            if prev.tier == curr.tier {
-                XCTAssertGreaterThanOrEqual(
-                    prev.unlockedAt, curr.unlockedAt,
-                    "within-tier order should be unlockedAt desc"
-                )
-            }
         }
     }
 

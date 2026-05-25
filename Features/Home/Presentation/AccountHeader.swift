@@ -178,9 +178,9 @@ private enum AccountHeaderPreviewFixtures {
         updatedAt: .now
     )
     static let achievements: [Achievement] = [
-        .init(id: .traveller,    tier: .epic,   unlockedAt: .now.addingTimeInterval(-86_400 * 1)),
-        .init(id: .streakKeeper, tier: .rare,   unlockedAt: .now.addingTimeInterval(-86_400 * 4)),
-        .init(id: .newcomer,     tier: .common, unlockedAt: .now.addingTimeInterval(-86_400 * 90)),
+        .init(id: .newcomer),
+        .init(id: .streakKeeper),
+        .init(id: .traveller),
     ]
 }
 

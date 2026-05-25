@@ -12,7 +12,6 @@ import Foundation
 public struct AchievementCatalogEntry: Equatable, Hashable, Sendable {
 
     public let id: AchievementID
-    public let tier: AchievementTier
 
     /// SF Symbol name — strip badge, detail-sheet header. Picked from
     /// SF Symbols 5+; all ship system-wide so no Asset Catalog work
@@ -31,13 +30,11 @@ public struct AchievementCatalogEntry: Equatable, Hashable, Sendable {
 
     public init(
         id: AchievementID,
-        tier: AchievementTier,
         symbolName: String,
         titleKey: String,
         descriptionKey: String
     ) {
         self.id = id
-        self.tier = tier
         self.symbolName = symbolName
         self.titleKey = titleKey
         self.descriptionKey = descriptionKey
@@ -64,65 +61,78 @@ public enum AchievementCatalog {
         entries.first(where: { $0.id == id })
     }
 
-    /// All 8 catalog entries in their canonical declaration order.
-    /// Not the order they appear on Home — that's
-    /// `AchievementEvaluator` output (tier desc → recency desc).
+    /// All 8 catalog entries in their **canonical declaration order**.
+    /// Since C81 (tiers dropped), this **is** the render order on the
+    /// Home strip and the All Achievements full screen — both the
+    /// evaluator output and the strip iterate in this sequence so the
+    /// user always sees a stable left-to-right sequence regardless of
+    /// which subset is currently unlocked. Adding a new achievement
+    /// = appending to this array (and adding the matching id case +
+    /// rule).
     public static let entries: [AchievementCatalogEntry] = [
         .init(
             id: .newcomer,
-            tier: .common,
             symbolName: "sparkles",
             titleKey: "achievements.newcomer.title",
             descriptionKey: "achievements.newcomer.description"
         ),
         .init(
             id: .experimenter,
-            tier: .common,
             symbolName: "wand.and.stars",
             titleKey: "achievements.experimenter.title",
             descriptionKey: "achievements.experimenter.description"
         ),
         .init(
             id: .morningPerson,
-            tier: .common,
             symbolName: "sun.horizon.fill",
             titleKey: "achievements.morningPerson.title",
             descriptionKey: "achievements.morningPerson.description"
         ),
         .init(
             id: .drinkLover,
-            tier: .rare,
             symbolName: "heart.fill",
             titleKey: "achievements.drinkLover.title",
             descriptionKey: "achievements.drinkLover.description"
         ),
         .init(
             id: .streakKeeper,
-            tier: .rare,
             symbolName: "flame.fill",
             titleKey: "achievements.streakKeeper.title",
             descriptionKey: "achievements.streakKeeper.description"
         ),
         .init(
             id: .bigSpender,
-            tier: .rare,
             symbolName: "creditcard.fill",
             titleKey: "achievements.bigSpender.title",
             descriptionKey: "achievements.bigSpender.description"
         ),
         .init(
             id: .explorer,
-            tier: .epic,
             symbolName: "mappin.and.ellipse",
             titleKey: "achievements.explorer.title",
             descriptionKey: "achievements.explorer.description"
         ),
         .init(
             id: .traveller,
-            tier: .epic,
             symbolName: "airplane",
             titleKey: "achievements.traveller.title",
             descriptionKey: "achievements.traveller.description"
         )
     ]
+}
+
+extension AchievementCatalog {
+    /// Stable render order as `[AchievementID]` — used by the
+    /// evaluator's final sort and by the full-screen grid to lay
+    /// out tiles deterministically. Computed once at type init.
+    public static let orderedIDs: [AchievementID] = entries.map(\.id)
+
+    /// 0-based index of `id` in the render order. Returns
+    /// `Int.max` for unknown ids so unknown ids sink to the end
+    /// (defensive — every shipped id is in the catalog, this is
+    /// belt-and-braces for future Remote-Config-driven additions
+    /// that haven't synced yet).
+    public static func renderIndex(_ id: AchievementID) -> Int {
+        orderedIDs.firstIndex(of: id) ?? .max
+    }
 }

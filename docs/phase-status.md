@@ -5,9 +5,9 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-24 — closed C80 (Settings polish: footer + Contact us drill-down + About slim-down). Privacy / Terms moved to footer inline links under SF-Symbol hero + copyright; Version moved to footer (tap → What's New). Contact us → drill-down `ContactUsView` (variant E: hero + 3 mailto category cards + direct email). Removed Export records as CSV row (Charts already exports per-slice) — `SettingsCSVExportService` and tests deleted, `recordRepository` no longer threaded into Settings. Removed Rate on App Store row (HIG-aligned: `requestReview()` should fire at moments of delight, not on a row tap — see new debt). App icon picker deferred to Phase 10. Build green, full suite green (1216 tests after removing 5 SettingsCSVExport tests).
-**Active phase:** Phase 7 — Settings v1 ✅ done. Phase 8 (Achievements full UI) is the next big surface.
-**Next checkpoint:** No mandatory C in Phase 7 left. Open polish/debt items: `reactive-base-currency-partial-fix-c68polishv1` (user-bug, recommended to close before Phase 8), `phase10-legal-content-and-hosting` (write privacy/terms text + host + register support email — required before App Store submission), `app-review-prompt-contextual-trigger` (move `requestReview()` to a moment-of-delight trigger; see Open decisions).
+**Last update:** 2026-05-25 — closed C81 (Phase 8 v1 / Achievements cleanup pass). Dropped `AchievementTier` enum (file deleted) and `Achievement.unlockedAt` from public API per Phase 8 v1 spec — users see badges as equal value rather than sorted by rarity, and the unlock date had no surface that justified keeping it after `AchievementDetailSheet` lost its "Unlocked on" footer. New canonical render order is `AchievementCatalog.entries` declaration order (newcomer → experimenter → morningPerson → drinkLover → streakKeeper → bigSpender → explorer → traveller); evaluator + VM + tests rewritten around `AchievementCatalog.renderIndex(_:)` helper. Strip slot now plain brand-primary (no tier-tint switch); detail sheet lost tier chip + unlocked-on footer (locked-state progress bar + hint copy land in C82). Localisable strings `achievement.tier.{common,rare,epic}` + `achievement.detail.unlockedOn %@` removed. Build green, AchievementEvaluatorTests/AchievementDetailStatsTests/HomeViewModelTests all green.
+**Active phase:** Phase 8 — Achievements full UI v1. C81 ✅, next: C82.
+**Next checkpoint:** **C82** — `AchievementProgress` API + per-id evaluator + locked-state hint copy + detail sheet picks up locked branch (progress bar + motivating next-step copy).
 
 ## Snapshot
 
@@ -19,7 +19,7 @@
 - **Phase 5 — Calendar** ✅ — C52–C56 closed (month grid + day-detail + agenda).
 - **Phase 6 — GeoMap** ✅ — C57–C65 closed (Pins + Countries modes, ISO overrides, country prefill в AddRecord).
 - **Phase 7 — Settings** ✅ v1 done — C73–C77 + C77 polish v1/v2 + C79 + C80 closed; C78 dropped (см. `c78-data-section-dropped`). Settings tab live: Account + Appearance + Preferences (Base currency, My Catalogs CRUD) + About (Contact us drill-down + Share app) + footer (SF-Symbol hero + Coffee + version → What's New + Terms · Privacy + copyright). Rate on App Store row removed in C80 (см. `app-review-prompt-contextual-trigger`); Export records as CSV row removed in C80 (Charts → RecordsSheet still exports per-slice). Notifications (Phase 7.5), Shortcuts/Siri, App icon picker, Subscription — отложены в Phase 9/10.
-- **Phase 8 — Achievements** — pure-core готов в Phase 2 рамках (`AchievementEvaluator`, 8 achievements + tests + AchievementStripView). UI surface (full screen / passport feature) — не начат.
+- **Phase 8 — Achievements** — v1 в работе. C81 ✅ (drop tier + unlockedAt; render order = catalog declaration order). C82–C86 pending: per-id `AchievementProgress` + locked-state hint copy, home strip horizontal scroll redesign, All Achievements full screen (2-col grid), `UnlockEventStore` (UserDefaults) + celebration overlay, polish.
 - **Phase 9 — Notifications / Shortcuts / Siri** — не начат.
 - **Phase 10 — Subscription / App icons / Release prep** — не начат.
 

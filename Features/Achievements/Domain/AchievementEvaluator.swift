@@ -18,11 +18,15 @@ import Foundation
 /// Why ordering lives here (not in the View Model)
 /// -----------------------------------------------
 ///
-/// The Home v2 strip and the AchievementDetailSheet sort/scroll
-/// achievements identically (N1: tier desc → recency desc). Centralising
-/// the comparator in the evaluator means every caller — strip, sheet,
-/// Phase 8 profile screen, future widget — sees the same canonical
-/// order, and we get one place to test it (`evaluate_ordersByTierThenRecency`).
+/// Every caller (Home strip, All Achievements full screen, future
+/// widget) renders the same left-to-right sequence — the catalog's
+/// declaration order in `AchievementCatalog.entries` (newcomer →
+/// experimenter → morningPerson → drinkLover → streakKeeper →
+/// bigSpender → explorer → traveller). C81 (Phase 8 v1 spec)
+/// dropped the previous tier-desc → recency-desc ordering: with
+/// `tier` removed and the strip becoming a horizontal-scroll-of-N
+/// (C83), a stable catalog-order sequence reads more like Apple
+/// Fitness "rings" than a leaderboard.
 public enum AchievementEvaluator {
 
     // MARK: - Tunables (documented numbers, not magic literals)
@@ -130,12 +134,14 @@ public enum AchievementEvaluator {
             unlocked.append(achievement)
         }
 
-        // Canonical N1 order: tier desc → unlockedAt desc → id (final
-        // tiebreaker for stable output in pathological ties).
+        // Canonical render order: catalog declaration order
+        // (`AchievementCatalog.orderedIDs`). Stable left-to-right
+        // sequence so the strip and full-screen grid always look the
+        // same regardless of which subset is unlocked. Unknown ids
+        // (defensive) sink to the end via `Int.max` fallback.
         return unlocked.sorted { lhs, rhs in
-            if lhs.tier != rhs.tier { return lhs.tier > rhs.tier }
-            if lhs.unlockedAt != rhs.unlockedAt { return lhs.unlockedAt > rhs.unlockedAt }
-            return lhs.id.rawValue < rhs.id.rawValue
+            AchievementCatalog.renderIndex(lhs.id) <
+                AchievementCatalog.renderIndex(rhs.id)
         }
     }
 
@@ -165,11 +171,7 @@ public enum AchievementEvaluator {
         let secondsInWindow = TimeInterval(newcomerWindowDays * 24 * 60 * 60)
         let elapsed = now.timeIntervalSince(profile.createdAt)
         guard elapsed >= 0, elapsed <= secondsInWindow else { return nil }
-        return Achievement(
-            id: .newcomer,
-            tier: .common,
-            unlockedAt: profile.createdAt
-        )
+        return Achievement(id: .newcomer)
     }
 
     static func drinkLover(sortedRecords: [Record]) -> Achievement? {
@@ -184,15 +186,7 @@ public enum AchievementEvaluator {
               dominantCount >= threshold else {
             return nil
         }
-        // Unlock event happens at the moment we have enough first-20
-        // history to make the call — i.e. the 20th record's date.
-        let unlockDate = Array(firstWindow)[drinkLoverMinRecords - 1].date
-        return Achievement(
-            id: .drinkLover,
-            tier: .rare,
-            unlockedAt: unlockDate,
-            parameter: dominantID
-        )
+        return Achievement(id: .drinkLover, parameter: dominantID)
     }
 
     static func experimenter(sortedRecords: [Record]) -> Achievement? {
@@ -200,11 +194,7 @@ public enum AchievementEvaluator {
         for record in sortedRecords {
             seen.insert(record.drinkTypeID)
             if seen.count >= experimenterMinDistinctDrinks {
-                return Achievement(
-                    id: .experimenter,
-                    tier: .common,
-                    unlockedAt: record.date
-                )
+                return Achievement(id: .experimenter)
             }
         }
         return nil
@@ -217,30 +207,21 @@ public enum AchievementEvaluator {
         guard sortedRecords.count >= morningMinRecords else { return nil }
         var total = 0
         var morningCount = 0
-        var unlockDate: Date?
         for record in sortedRecords {
             total += 1
             let hour = calendar.component(.hour, from: record.date)
             if hour < morningHourCutoff {
                 morningCount += 1
             }
-            if total >= morningMinRecords,
-               Double(morningCount) / Double(total) >= morningRatio,
-               unlockDate == nil {
-                unlockDate = record.date
-            }
         }
-        // After the whole pass, check the FINAL ratio — the unlock
-        // event may have toggled off if later non-morning records
-        // dragged the ratio down. The badge is "currently" earned, so
-        // only return it if the condition still holds at end-of-stream.
-        guard
-            Double(morningCount) / Double(total) >= morningRatio,
-            let date = unlockDate
-        else {
+        // Check the FINAL ratio — the badge is "currently" earned,
+        // so only return it if the condition still holds at
+        // end-of-stream (later non-morning records can drag a
+        // previously-met ratio below threshold).
+        guard Double(morningCount) / Double(total) >= morningRatio else {
             return nil
         }
-        return Achievement(id: .morningPerson, tier: .common, unlockedAt: date)
+        return Achievement(id: .morningPerson)
     }
 
     static func streakKeeper(
@@ -258,7 +239,7 @@ public enum AchievementEvaluator {
         guard dayStarts.count >= streakKeeperDays else { return nil }
 
         var run = 1
-        var firstTenthDay: Date?
+        var hitThreshold = false
         for index in 1..<dayStarts.count {
             let prev = dayStarts[index - 1]
             let curr = dayStarts[index]
@@ -268,12 +249,13 @@ public enum AchievementEvaluator {
             } else {
                 run = 1
             }
-            if run >= streakKeeperDays, firstTenthDay == nil {
-                firstTenthDay = curr
+            if run >= streakKeeperDays {
+                hitThreshold = true
+                break
             }
         }
-        guard let date = firstTenthDay else { return nil }
-        return Achievement(id: .streakKeeper, tier: .rare, unlockedAt: date)
+        guard hitThreshold else { return nil }
+        return Achievement(id: .streakKeeper)
     }
 
     static func bigSpender(
@@ -281,17 +263,15 @@ public enum AchievementEvaluator {
         fxSnapshot: FXSnapshot?
     ) -> Achievement? {
         var cumulativeUSD: Decimal = 0
-        var unlockDate: Date?
         for record in sortedRecords {
             let usd = convertToAnchor(record.price, fxSnapshot: fxSnapshot)
             guard let usd else { continue }
             cumulativeUSD += usd.amount
-            if cumulativeUSD >= bigSpenderUSDThreshold, unlockDate == nil {
-                unlockDate = record.date
+            if cumulativeUSD >= bigSpenderUSDThreshold {
+                return Achievement(id: .bigSpender)
             }
         }
-        guard let date = unlockDate else { return nil }
-        return Achievement(id: .bigSpender, tier: .rare, unlockedAt: date)
+        return nil
     }
 
     static func explorer(sortedRecords: [Record]) -> Achievement? {
@@ -299,11 +279,7 @@ public enum AchievementEvaluator {
         for record in sortedRecords {
             seen.insert(placeKey(record.place))
             if seen.count >= explorerMinDistinctPlaces {
-                return Achievement(
-                    id: .explorer,
-                    tier: .epic,
-                    unlockedAt: record.date
-                )
+                return Achievement(id: .explorer)
             }
         }
         return nil
@@ -315,11 +291,7 @@ public enum AchievementEvaluator {
             guard let code = record.place.countryCode, !code.isEmpty else { continue }
             seen.insert(code.uppercased())
             if seen.count >= travellerMinDistinctCountries {
-                return Achievement(
-                    id: .traveller,
-                    tier: .epic,
-                    unlockedAt: record.date
-                )
+                return Achievement(id: .traveller)
             }
         }
         return nil

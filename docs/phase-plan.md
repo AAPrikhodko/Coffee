@@ -305,20 +305,35 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 
 **Назначение:** движок достижений, нотификации unlock-событий, полный экран All Achievements с прогрессом.
 
-**Scope:**
+**Scope (Phase 8 v1):**
 
-- Data-driven `Achievement` (struct, не enum) + отдельные evaluators. Позволяет добавлять новые достижения через Remote Config без релиза.
+- Data-driven `Achievement` (struct, не enum) + отдельные evaluators. Pure-core готов с Phase 2 (`AchievementEvaluator` + 8 правил + 25+ unit-тестов).
 - Правила из `coffee.md`: newcomer, любитель {drink}, экспериментатор, утренний кофе, постоянный кофеман (10 дней подряд), big spender, кофейный исследователь (10+ локаций), путешественник по кофе (3+ страны).
-- `AchievementEvaluator` — чистый, тестируемый, пересчёт при добавлении/удалении записи + при старте.
-- Нотификация unlock — полноэкранная модалка с конфетти, персист в `UserDefaults`.
-- Экран "All Achievements" — locked/unlocked + прогресс-бар + дата получения.
-- Локализация title через String Catalog (не русский хардкод).
+- **Tier (gold/silver/bronze) убран в C81** — все достижения равноценны, render order = `AchievementCatalog.entries` declaration order. **`unlockedAt` тоже убран** — детальный sheet больше не показывает дату получения, а unlock-detection в C85 сравнивает только set'ы id'ов.
+- Per-id `AchievementProgress` API → progress bar + motivating "next-step" copy для locked badges (C82).
+- Home strip — горизонтальный scroll **всех** N achievements (circular progress ring + lock badge для locked) + "View all" link → All Achievements full screen (2-col grid с inline title/description/progress, brand gradient для unlocked) (C83 + C84).
+- `UnlockEventStore` (UserDefaults `Set<String>`) — детектит first-time unlock, триггерит full-screen `UnlockCelebrationView` (Apple Fitness style: bounce-in badge + confetti + sparkles + haptics + CTA, queue для multi-unlocks) (C85).
+- Все 8 achievements **бесплатны** в Phase 8 v1; paywall для achievements — Phase 10. Coffee Passport (visited countries штампы) — отложен в Phase 8 v2 / Phase 9.
 
 **Ключевые развилки и рекомендации:**
 
 - Где считать → **на клиенте** через `AchievementEvaluator`. Cloud Function — позже, под "сравнение с другими".
 - Тип данных → **`struct Achievement` + evaluators**, не enum.
 - Прогресс → **прогресс-бар** ("5 из 10 дней подряд"), не "получено / не получено".
+- Persistence → **`UserDefaults` (set of unlocked id strings)**, не Firestore. Достаточно для unlock-detection; миграция в Firestore — Phase 10 при появлении кросс-устройственного UX.
+
+**Декомпозиция (Phase 8 v1):**
+
+| C-checkpoint | Scope | Размер |
+|---|---|---|
+| **C81** ✅ | Tier + `unlockedAt` cleanup: drop `AchievementTier`, убрать `Achievement.unlockedAt` из публичного API + UI, обновить evaluator (sort by catalog order через `AchievementCatalog.renderIndex`), strip + sheet, тесты, l10n. | мелкий |
+| **C82** | `AchievementProgress(current: Int, target: Int, hintKey: LocalizedStringKey)` API + per-id evaluator (8 helpers) + locked-state hint copy en/ru + `AchievementDetailSheet` подхватывает locked-branch (progress bar + hint). | средний |
+| **C83** | `AchievementStripView` redesign: горизонтальный scroll всех N achievements (circular progress ring для locked + filled circle для unlocked + lock badge), "View all" link → push на C84-screen. | средний |
+| **C84** | All Achievements full screen: 2-column grid, inline icon + title + description/hint + progress bar; unlocked tile = brand-tinted gradient + full-color icon, locked = desaturated. Tap → existing detail sheet (C82). | средний |
+| **C85** | `UnlockEventStore` (UserDefaults `Set<String>`) + diff-based unlock detection в `HomeViewModel` recompute path → `UnlockCelebrationView` overlay (bounce-in badge, coffee-bean confetti, sparkles, haptics, CTA "Awesome", auto-dismiss 4s, queue для multi-unlocks). RootView hooks. | крупный |
+| **C86** | Polish: empty/edge-case states, l10n review, manual smoke на real device, docs (`coffee.md` рассказ Phase 8). | мелкий |
+
+**Итого Phase 8 v1:** 6 C-чекпоинтов, ~1.2K LoC + tests + l10n. Manual smoke pause после каждого. Phase 8 v2 (Coffee Passport, Cloud-Function "сравнение с другими") — отдельный спринт после Phase 9 release prep.
 
 ---
 

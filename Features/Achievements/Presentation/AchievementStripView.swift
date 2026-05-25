@@ -144,7 +144,7 @@ private struct UnlockedAchievementSlot: View {
         Button(action: tapAction) {
             ZStack {
                 Circle()
-                    .fill(tierTint)
+                    .fill(Color.app.brandPrimary)
                 Circle()
                     .stroke(Color.white.opacity(0.55), lineWidth: 1.2)
                 Image(systemName: entry.symbolName)
@@ -165,17 +165,6 @@ private struct UnlockedAchievementSlot: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         #endif
         onTap()
-    }
-
-    /// Tier-driven tint — epic gets a stronger shade than common, so
-    /// rare achievements visually pop off the strip even before the
-    /// user opens the detail sheet.
-    private var tierTint: Color {
-        switch achievement.tier {
-        case .common: return Color.app.brandPrimary.opacity(0.55)
-        case .rare:   return Color.app.brandPrimary.opacity(0.80)
-        case .epic:   return Color.app.brandPrimary
-        }
     }
 }
 
@@ -239,9 +228,9 @@ private struct LockedAchievementSlot: View {
 #if DEBUG
 #Preview("Strip — 3 unlocked + 2 locked") {
     let unlocked: [Achievement] = [
-        .init(id: .traveller, tier: .epic, unlockedAt: .now.addingTimeInterval(-86_400 * 2)),
-        .init(id: .streakKeeper, tier: .rare, unlockedAt: .now.addingTimeInterval(-86_400 * 5)),
-        .init(id: .newcomer, tier: .common, unlockedAt: .now.addingTimeInterval(-86_400 * 10)),
+        .init(id: .newcomer),
+        .init(id: .streakKeeper),
+        .init(id: .traveller),
     ]
     return AchievementStripView(achievements: unlocked, onUnlockedTap: { _ in })
         .padding()
@@ -253,8 +242,8 @@ private struct LockedAchievementSlot: View {
 }
 
 #Preview("Strip — 5+ unlocked (truncated to 5)") {
-    let unlocked: [Achievement] = AchievementID.allCases.prefix(7).map { id in
-        Achievement(id: id, tier: AchievementCatalog.entry(for: id)?.tier ?? .common, unlockedAt: .now)
+    let unlocked: [Achievement] = AchievementID.allCases.prefix(7).map {
+        Achievement(id: $0)
     }
     return AchievementStripView(achievements: unlocked, onUnlockedTap: { _ in })
         .padding()

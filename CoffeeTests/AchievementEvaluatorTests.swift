@@ -97,8 +97,6 @@ final class AchievementEvaluatorTests: XCTestCase {
             calendar: Self.calendar
         )
         XCTAssertEqual(result.map(\.id), [.newcomer])
-        XCTAssertEqual(result.first?.unlockedAt, createdAt)
-        XCTAssertEqual(result.first?.tier, .common)
     }
 
     func test_newcomer_atExactWindowBoundary_stillUnlocked() {
@@ -144,7 +142,6 @@ final class AchievementEvaluatorTests: XCTestCase {
         let lover = result.first { $0.id == .drinkLover }
         XCTAssertNotNil(lover)
         XCTAssertEqual(lover?.parameter, "cappuccino")
-        XCTAssertEqual(lover?.tier, .rare)
     }
 
     func test_drinkLover_belowThreshold_notUnlocked() {
@@ -554,19 +551,22 @@ final class AchievementEvaluatorTests: XCTestCase {
 
     // MARK: - Ordering
 
-    func test_evaluate_ordersByTierThenRecency() {
-        // Build a rich record set that should unlock all three tiers
-        // simultaneously, then assert epic precedes rare precedes
-        // common in the result.
+    func test_evaluate_ordersByCatalogDeclaration() {
+        // Build a rich record set that unlocks several achievements
+        // simultaneously, then assert the result honours the catalog
+        // render order (newcomer → experimenter → morningPerson →
+        // drinkLover → streakKeeper → bigSpender → explorer →
+        // traveller). C81 dropped tier-desc ordering in favour of
+        // catalog declaration order.
         var records: [Record] = []
-        // Drink lover (rare): 14 cappuccino + 6 americano in the first 20.
+        // Drink lover: 14 cappuccino + 6 americano in the first 20.
         for index in 0..<14 {
             records.append(record(drink: "cappuccino", date: date(daysAgo: 100 - index)))
         }
         for index in 0..<6 {
             records.append(record(drink: "americano", date: date(daysAgo: 86 - index)))
         }
-        // Explorer (epic): 10 unique addresses, recent.
+        // Explorer: 10 unique addresses, recent.
         for index in 0..<10 {
             records.append(record(
                 drink: "latte",
@@ -574,8 +574,7 @@ final class AchievementEvaluatorTests: XCTestCase {
                 place: place(address: "Unique cafe #\(index)", country: "GB")
             ))
         }
-        // Traveller (epic): 3 distinct countries — reuse the explorer
-        // records but add IT and FR.
+        // Traveller: 3 distinct countries.
         records.append(record(
             drink: "espresso",
             date: date(daysAgo: 20),
@@ -594,18 +593,15 @@ final class AchievementEvaluatorTests: XCTestCase {
             calendar: Self.calendar
         )
 
-        // Walk the result and assert tiers are monotonically non-increasing.
+        // Walk the result; render-index must be monotonically
+        // non-decreasing (catalog declaration order).
         for index in 1..<result.count {
-            XCTAssertGreaterThanOrEqual(
-                result[index - 1].tier, result[index].tier,
-                "Achievement at \(index - 1) (\(result[index - 1].id)) should outrank " +
-                "achievement at \(index) (\(result[index].id))"
-            )
-        }
-        // Within the same tier, unlockedAt must be non-increasing.
-        for index in 1..<result.count where result[index - 1].tier == result[index].tier {
-            XCTAssertGreaterThanOrEqual(
-                result[index - 1].unlockedAt, result[index].unlockedAt
+            let prevIdx = AchievementCatalog.renderIndex(result[index - 1].id)
+            let currIdx = AchievementCatalog.renderIndex(result[index].id)
+            XCTAssertLessThan(
+                prevIdx, currIdx,
+                "Achievement at \(index - 1) (\(result[index - 1].id)) should " +
+                "render before achievement at \(index) (\(result[index].id))"
             )
         }
     }
@@ -616,27 +612,5 @@ final class AchievementEvaluatorTests: XCTestCase {
         let catalogIDs = Set(AchievementCatalog.entries.map(\.id))
         let allIDs = Set(AchievementID.allCases)
         XCTAssertEqual(catalogIDs, allIDs)
-    }
-
-    func test_catalog_tiersMatchEvaluatorOutput() {
-        // Evaluator and catalog must agree on tier per ID; otherwise the
-        // strip's tier sort and the detail-sheet's tier label disagree.
-        let records = (0..<10).map { index in
-            record(
-                drink: "americano",
-                date: date(daysAgo: 9 - index),
-                place: place(address: "Cafe #\(index)")
-            )
-        }
-        let evaluated = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 5)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        for achievement in evaluated {
-            let entry = AchievementCatalog.entry(for: achievement.id)
-            XCTAssertEqual(entry?.tier, achievement.tier, "Mismatch for \(achievement.id)")
-        }
     }
 }
