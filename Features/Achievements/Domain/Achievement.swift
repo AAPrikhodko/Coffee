@@ -8,7 +8,15 @@ import Foundation
 /// Raw values are persisted to `UserDefaults` (Phase 8 / C85 unlock
 /// detection — `UnlockEventStore`), so renames are breaking schema
 /// changes — only ever extend, never rename / reorder.
-public enum AchievementID: String, Hashable, Sendable, Codable, CaseIterable {
+public enum AchievementID: String, Hashable, Sendable, Codable, CaseIterable, Identifiable {
+
+    /// `Identifiable` conformance (C83) — needed for SwiftUI
+    /// `.sheet(item:)` / `.navigationDestination(item:)` bindings
+    /// keyed off the catalog id rather than a full `Achievement`
+    /// (locked achievements have no `Achievement` value, so the
+    /// strip's tap callback can only carry an id).
+    public var id: AchievementID { self }
+
     /// Granted on (or very shortly after) profile creation. Drops off
     /// the strip after 30 days — newcomer is a starter badge, not a
     /// forever-tag.

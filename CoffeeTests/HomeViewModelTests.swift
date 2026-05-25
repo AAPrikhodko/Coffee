@@ -468,6 +468,43 @@ final class HomeViewModelTests: XCTestCase {
         }
     }
 
+    // MARK: - Progresses (C83)
+
+    func test_progresses_alwaysHasOneEntryPerCatalogID() async {
+        // The strip + (C84) full screen iterate `progresses` directly,
+        // expecting exactly `AchievementCatalog.orderedIDs.count`
+        // entries in catalog declaration order. Empty records is the
+        // worst case — every progress should still be present, just
+        // locked.
+        let (vm, _, _) = makeViewModel(records: [])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.progresses.map(\.id), AchievementCatalog.orderedIDs)
+    }
+
+    func test_progresses_unlockedFlagAgreesWithAchievements() async {
+        // For every id, `progresses.first { $0.id == id }.isUnlocked`
+        // must equal `achievements.contains(where: { $0.id == id })` —
+        // otherwise the strip would render a "100% ring" on a locked
+        // badge or vice versa.
+        let r = record(amount: 1, currency: "EUR", date: Self.now)
+        let (vm, _, _) = makeViewModel(records: [r])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        let unlockedIDs = Set(vm.achievements.map(\.id))
+        for progress in vm.progresses {
+            XCTAssertEqual(
+                progress.isUnlocked,
+                unlockedIDs.contains(progress.id),
+                "progress.isUnlocked mismatch for \(progress.id)"
+            )
+        }
+    }
+
     func test_achievements_recomputeOnLiveRecordInsert() async {
         let (vm, repo, _) = makeViewModel(records: [])
         let task = Task { await vm.start() }

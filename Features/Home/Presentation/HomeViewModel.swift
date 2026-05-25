@@ -107,13 +107,27 @@ public final class HomeViewModel {
     /// already sorted by `AchievementCatalog.entries` declaration order
     /// (newcomer → … → traveller). Recomputed on every records
     /// observation tick + FX snapshot load + base-currency change —
-    /// same triggers as `stats`. The view reads this directly to
-    /// render `AchievementStripView` and decide which slots are
-    /// populated vs locked placeholders.
+    /// same triggers as `stats`.
     ///
-    /// Empty during loading state and when no rule fires. The view
-    /// renders 5 fixed locked slots as a discoverability cue.
+    /// Used by callers that need the **unlocked subset** with
+    /// `parameter` (e.g. `AchievementDetailStats.stat(...)` for
+    /// drinkLover narrative copy). The strip itself reads
+    /// `progresses` instead, so locked + unlocked render uniformly
+    /// (C83).
     public private(set) var achievements: [Achievement] = []
+
+    /// Per-id progress snapshot for **all** `AchievementID.allCases`
+    /// (C83). Always `AchievementCatalog.orderedIDs.count` entries
+    /// long, in the catalog declaration order. Recomputed on the
+    /// same triggers as `achievements` and `stats` —
+    /// `AchievementProgressEvaluator` is pure + deterministic, so
+    /// the output is value-equal when inputs haven't changed and
+    /// SwiftUI's diffing absorbs no-op emissions.
+    ///
+    /// The Home strip and (C84) the All Achievements full screen
+    /// both consume this — every slot's circle/ring is driven by
+    /// the per-id `AchievementProgress.fraction`.
+    public private(set) var progresses: [AchievementProgress] = []
 
     /// Narrative Home v2 insights from `HomeInsightEvaluator.evaluate(...)`,
     /// already ranked highest-priority-first (currentStreak → favourite
@@ -388,6 +402,21 @@ public final class HomeViewModel {
             now: nowDate,
             calendar: calendar
         )
+        // C83: per-id progress snapshot for every catalog id, used
+        // by the strip + (C84) full screen. Sibling evaluator shares
+        // the unlock evaluator's tunables + FX helper, so
+        // `progress.isUnlocked` for any id is guaranteed to match
+        // `achievements.contains(where: { $0.id == id })`.
+        progresses = AchievementCatalog.orderedIDs.map { id in
+            AchievementProgressEvaluator.progress(
+                for: id,
+                records: records,
+                profile: profile,
+                fxSnapshot: fxSnapshot,
+                now: nowDate,
+                calendar: calendar
+            )
+        }
         // C70: insights run on the same triggers — same purity,
         // same cost profile. Evaluator returns the deck sorted
         // hero-first; the view picks `.first` for the hero tile

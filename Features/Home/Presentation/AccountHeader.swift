@@ -54,13 +54,22 @@ import SwiftUI
 struct AccountHeader: View {
 
     let profile: UserProfile
-    let achievements: [Achievement]
+
+    /// Per-id progress for every catalog achievement, in render
+    /// order (C83). Unlocked + locked render uniformly via
+    /// `AchievementStripView`'s circular ring slots.
+    let progresses: [AchievementProgress]
 
     /// Tap on avatar/name/secondary lines → `EditProfileSheet`.
     let onIdentityTap: () -> Void
 
-    /// Tap on an unlocked achievement badge → `AchievementDetailSheet`.
-    let onAchievementTap: @MainActor (Achievement) -> Void
+    /// Tap on any strip slot (unlocked or locked) →
+    /// `AchievementDetailSheet`.
+    let onAchievementTap: @MainActor (AchievementID) -> Void
+
+    /// Tap on the trailing "View all" chip → push
+    /// `AllAchievementsView` (C84).
+    let onViewAllAchievementsTap: @MainActor () -> Void
 
     // MARK: - Geometry
 
@@ -73,8 +82,9 @@ struct AccountHeader: View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             identityRow
             AchievementStripView(
-                achievements: achievements,
-                onUnlockedTap: onAchievementTap
+                progresses: progresses,
+                onTap: onAchievementTap,
+                onViewAllTap: onViewAllAchievementsTap
             )
             .padding(.leading, avatarSize + AppSpacing.md)
         }
@@ -177,28 +187,38 @@ private enum AccountHeaderPreviewFixtures {
         createdAt: .now.addingTimeInterval(-86_400 * 90),
         updatedAt: .now
     )
-    static let achievements: [Achievement] = [
-        .init(id: .newcomer),
-        .init(id: .streakKeeper),
-        .init(id: .traveller),
+    static let mixedProgresses: [AchievementProgress] = [
+        .init(id: .newcomer, current: 1, target: 1),
+        .init(id: .experimenter, current: 3, target: 5),
+        .init(id: .morningPerson, current: 8, target: 20),
+        .init(id: .drinkLover, current: 12, target: 20),
+        .init(id: .streakKeeper, current: 1, target: 10),
+        .init(id: .bigSpender, current: 30, target: 60),
+        .init(id: .explorer, current: 4, target: 10),
+        .init(id: .traveller, current: 1, target: 3),
     ]
+    static let allLockedProgresses: [AchievementProgress] = AchievementCatalog
+        .orderedIDs
+        .map { AchievementProgress(id: $0, current: 0, target: 10) }
 }
 
-#Preview("Account header") {
+#Preview("Account header — mixed strip") {
     AccountHeader(
         profile: AccountHeaderPreviewFixtures.profile,
-        achievements: AccountHeaderPreviewFixtures.achievements,
+        progresses: AccountHeaderPreviewFixtures.mixedProgresses,
         onIdentityTap: {},
-        onAchievementTap: { _ in }
+        onAchievementTap: { _ in },
+        onViewAllAchievementsTap: {}
     )
 }
 
-#Preview("Account header — empty achievements") {
+#Preview("Account header — all locked") {
     AccountHeader(
         profile: AccountHeaderPreviewFixtures.profile,
-        achievements: [],
+        progresses: AccountHeaderPreviewFixtures.allLockedProgresses,
         onIdentityTap: {},
-        onAchievementTap: { _ in }
+        onAchievementTap: { _ in },
+        onViewAllAchievementsTap: {}
     )
 }
 #endif

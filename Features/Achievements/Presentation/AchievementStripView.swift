@@ -1,162 +1,245 @@
 import SwiftUI
 
-/// Horizontal 5-slot strip of achievement badges that lives inside
-/// the Home v2 identity hero (C69 — see Home v2 plan ME2 + N1).
+/// Horizontal achievement strip on Home (C69 introduced; **C83
+/// redesigned** as a horizontal scroll of all N catalog ids with
+/// per-slot circular progress rings — Apple Fitness "Activity rings"
+/// pattern, scaled to badges).
 ///
-/// Design
-/// ------
+/// Design (C83)
+/// ------------
 ///
-/// Apple Fitness rings inspiration: **fixed slot count (5)** so empty
-/// slots act as a discoverability cue — the user sees there's more
-/// to unlock without us shouting "0 / 8 achievements". 5 was picked
-/// over 8 (full catalog) because:
-///
-/// 1. **Strip fits next to the avatar** on standard iPhone widths
-///    without horizontal scroll. 8 badges would force scrolling and
-///    hurt the at-a-glance contract of the hero.
-/// 2. **Top-5 by tier** is what the user cares about — the rest live
-///    behind the Phase 8 Achievements tab when (if) it ships.
-/// 3. **Visual hierarchy** — 3 unlocked + 2 locked is a healthier
-///    ratio than 6 unlocked + 2 locked for the same screen real
-///    estate (over-density reduces "earned" feeling).
-///
-/// Sort order comes from the caller (`AchievementEvaluator.evaluate(...)`
-/// already returns tier desc → unlockedAt desc → id), we just take the
-/// first 5 unlocked and pad with locked placeholders.
+/// 1. **All catalog ids visible**, in `AchievementCatalog.orderedIDs`
+///    declaration order. Locked + unlocked render uniformly — locked
+///    slots show a circular progress ring around the symbol so the
+///    user can see "I'm 60% of the way to Streak Keeper" at a glance.
+///    No more padding with placeholder slots.
+/// 2. **Horizontal scroll** because 8 slots × ~52pt + gaps + view-all
+///    chip don't fit in standard iPhone width. `ScrollView(.horizontal,
+///    showsIndicators: false)` matches the Wallet / Music horizontal
+///    "shelf" idiom — content peeks past the right edge to invite
+///    swiping.
+/// 3. **View-all chip** at the trailing position — outline circle with
+///    `chevron.right` glyph. Taps trigger `onViewAllTap()`, which the
+///    parent (`HomeView`) wires to a `.navigationDestination` push to
+///    `AllAchievementsView` (C84).
 ///
 /// Interaction
 /// -----------
 ///
-/// - Tap **unlocked** badge → `onUnlockedTap(Achievement)` →
-///   `AchievementDetailSheet` (.medium detent).
-/// - Tap **locked** placeholder → light haptic, no sheet (don't
-///   teach the user how to unlock; that's the Phase 8 Achievements
-///   tab job). Could pop a `.tip()` here in v2, but for C69 silent.
+/// - Tap **any slot** (unlocked or locked) → `onTap(AchievementID)` →
+///   parent presents `AchievementDetailSheet` (the sheet picks the
+///   unlocked / locked branch from `progress.isUnlocked`).
+/// - Tap **view-all chip** → `onViewAllTap()` → parent navigation push.
+/// - All taps fire a light haptic.
 ///
 /// Hosting
 /// -------
 ///
 /// Lives inside `AccountHeader`, which is pinned via
-/// `safeAreaInset(.top)` in `HomeView` (C72 polish v3.3 dropped
-/// the collapse-on-scroll morph — the header is always full).
-/// No per-strip scroll logic.
+/// `safeAreaInset(.top)` in `HomeView`. The horizontal scroll's content
+/// stays inside the safe-area band — no overlap with the avatar block
+/// because `AccountHeader` lays the strip below the identity row.
 struct AchievementStripView: View {
 
-    /// Sorted by `AchievementEvaluator` (tier desc → unlockedAt
-    /// desc → id). Strip takes the first `slotCount` unlocked
-    /// and pads with locked placeholders to fill the row.
-    let achievements: [Achievement]
+    /// All catalog ids in render order, with their per-id progress
+    /// snapshot. Caller (`HomeViewModel.progresses`) is responsible
+    /// for ordering — typically `AchievementCatalog.orderedIDs.map { ... }`
+    /// to keep the catalog as the single source of truth.
+    let progresses: [AchievementProgress]
 
-    /// Tap callback fires only for unlocked slots. Locked slots
-    /// trigger a light haptic and a brief "Locked" tip — they do
-    /// not invoke this closure. (`@MainActor` because the parent
-    /// drives a `@State` sheet flag from this.)
-    let onUnlockedTap: @MainActor (Achievement) -> Void
+    /// Tap callback for any slot — unlocked OR locked. Carries the
+    /// `AchievementID` so the parent can present the same detail
+    /// sheet for both branches (the sheet inspects
+    /// `progress.isUnlocked` internally).
+    let onTap: @MainActor (AchievementID) -> Void
 
-    /// Number of horizontal slots. Default 5 — see type doc for
-    /// the "why fixed". Exposed for future surfaces (e.g. the
-    /// Phase 8 Achievements tab may want 8).
-    var slotCount: Int = 5
+    /// Tap callback for the trailing "View all" chip. Parent pushes
+    /// `AllAchievementsView` (C84).
+    let onViewAllTap: @MainActor () -> Void
 
     var body: some View {
-        let slots = buildSlots()
-        HStack(spacing: AppSpacing.sm) {
-            ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
-                slotView(slot)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppSpacing.md) {
+                ForEach(progresses) { progress in
+                    AchievementSlotView(
+                        progress: progress,
+                        entry: AchievementCatalog.entry(for: progress.id),
+                        onTap: { onTap(progress.id) }
+                    )
+                }
+                ViewAllChip(onTap: onViewAllTap)
             }
+            .padding(.horizontal, 2)  // breathing room for stroke ring
         }
-        // Accessibility: announce "{N} of {Total} achievements
-        // unlocked" once for the whole strip — VoiceOver swipes
-        // through individual slots inside.
+        .scrollClipDisabled()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(a11yLabel)
     }
 
-    // MARK: - Slot views
-
-    @ViewBuilder
-    private func slotView(_ slot: AchievementStripSlot) -> some View {
-        switch slot {
-        case .unlocked(let achievement, let entry):
-            UnlockedAchievementSlot(
-                achievement: achievement,
-                entry: entry,
-                onTap: { onUnlockedTap(achievement) }
-            )
-        case .locked:
-            LockedAchievementSlot()
-        }
-    }
-
-    // MARK: - Slot model
-
-    /// Internal sum type the layout iterates over. Keeps the
-    /// `ForEach` body branch-free at the SwiftUI level.
-    private enum AchievementStripSlot {
-        case unlocked(Achievement, AchievementCatalogEntry)
-        case locked
-    }
-
-    private func buildSlots() -> [AchievementStripSlot] {
-        var result: [AchievementStripSlot] = []
-        // Take first `slotCount` unlocked that have a catalog entry.
-        // (Catalog parity is tested in `AchievementEvaluatorTests`,
-        // so this filter is defensive — if an evaluator emits an id
-        // the catalog doesn't know we silently drop it from the
-        // strip rather than crash.)
-        for achievement in achievements {
-            if result.count >= slotCount { break }
-            if let entry = AchievementCatalog.entry(for: achievement.id) {
-                result.append(.unlocked(achievement, entry))
-            }
-        }
-        // Pad with locked placeholders.
-        while result.count < slotCount {
-            result.append(.locked)
-        }
-        return result
-    }
-
-    // MARK: - a11y
-
     private var a11yLabel: Text {
-        let unlocked = achievements.count
-        // Use multi-arg LocalizedStringKey so xcstrings can pick
-        // the right plural form.
-        return Text("home.achievementStrip.a11y \(unlocked) \(slotCount)")
+        let unlocked = progresses.filter(\.isUnlocked).count
+        let total = progresses.count
+        return Text("home.achievementStrip.a11y \(unlocked) \(total)")
     }
 }
 
-// MARK: - Unlocked slot
+// MARK: - AchievementProgress Identifiable
 
-/// Brand-tinted circle with the catalog's SF Symbol, tappable.
-/// Visually distinct from locked slots via:
-/// - filled brand-primary background (vs faded outline).
-/// - white symbol foreground (vs grey).
-/// - thin brand-tinted outline ring (mirrors Apple Fitness rings).
-private struct UnlockedAchievementSlot: View {
+extension AchievementProgress: Identifiable {}
 
-    let achievement: Achievement
-    let entry: AchievementCatalogEntry
+// MARK: - Single slot
+
+/// Renders one catalog id with its current progress. Visual branches:
+///
+/// - **Unlocked** — filled brand-primary circle + white symbol +
+///   thin white stroke ring (matches the C69 / C81 unlocked aesthetic).
+/// - **Locked** — faded outline circle (`brandPrimary.opacity(0.08)`
+///   fill) + tertiary-tinted symbol + circular progress ring on top.
+///   The ring track is `brandPrimary.opacity(0.15)`; the filled arc
+///   is `brandPrimary` at full opacity, swept clockwise from the top
+///   (`rotationEffect(-90°)`) over `progress.fraction`.
+/// - A small **lock badge** sits in the bottom-right when locked, so
+///   the meaning reads even at a glance / for users who can't see
+///   the colour shift.
+private struct AchievementSlotView: View {
+
+    let progress: AchievementProgress
+    let entry: AchievementCatalogEntry?
     let onTap: () -> Void
+
+    private let diameter: CGFloat = 52
+    private let ringWidth: CGFloat = 3
+
+    var body: some View {
+        Button(action: tapAction) {
+            ZStack {
+                if progress.isUnlocked {
+                    unlockedBody
+                } else {
+                    lockedBody
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .overlay(alignment: .bottomTrailing) {
+                if !progress.isUnlocked {
+                    lockBadge
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(a11yLabel)
+        .accessibilityValue(a11yValue)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func tapAction() {
+        #if canImport(UIKit)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+        onTap()
+    }
+
+    @ViewBuilder
+    private var unlockedBody: some View {
+        Circle()
+            .fill(Color.app.brandPrimary)
+        Circle()
+            .stroke(Color.white.opacity(0.55), lineWidth: 1.2)
+        if let entry {
+            Image(systemName: entry.symbolName)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .symbolRenderingMode(.monochrome)
+        }
+    }
+
+    @ViewBuilder
+    private var lockedBody: some View {
+        // Soft-tinted background.
+        Circle()
+            .fill(Color.app.brandPrimary.opacity(0.08))
+        // Ring track (full circumference, low opacity).
+        Circle()
+            .stroke(
+                Color.app.brandPrimary.opacity(0.15),
+                lineWidth: ringWidth
+            )
+        // Progress arc swept clockwise from 12 o'clock.
+        Circle()
+            .trim(from: 0, to: progress.fraction)
+            .stroke(
+                Color.app.brandPrimary,
+                style: StrokeStyle(lineWidth: ringWidth, lineCap: .round)
+            )
+            .rotationEffect(.degrees(-90))
+        if let entry {
+            Image(systemName: entry.symbolName)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Color.app.textTertiary)
+                .symbolRenderingMode(.monochrome)
+        }
+    }
+
+    /// Bottom-right lock pip. Slightly larger than the symbol's
+    /// optical centre so it reads as a separate signal even at
+    /// small sizes. Sits inside the slot frame; the parent's
+    /// `.scrollClipDisabled()` prevents clipping.
+    private var lockBadge: some View {
+        ZStack {
+            Circle()
+                .fill(Color.app.background)
+                .frame(width: 18, height: 18)
+            Image(systemName: "lock.fill")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .offset(x: 2, y: 2)
+        .accessibilityHidden(true)
+    }
+
+    private var a11yLabel: Text {
+        if let entry {
+            return Text(LocalizedStringKey(entry.titleKey))
+        }
+        return Text(verbatim: progress.id.rawValue)
+    }
+
+    private var a11yValue: Text {
+        if progress.isUnlocked {
+            return Text("home.achievementStrip.unlocked.a11y")
+        }
+        return Text("achievement.progress.a11y \(progress.current) \(progress.target)")
+    }
+}
+
+// MARK: - View-all chip
+
+/// Trailing chip that pushes `AllAchievementsView`. Same outer
+/// dimensions as a slot so the row reads as a uniform shelf — but
+/// styled as an outlined "more" affordance, not a badge.
+private struct ViewAllChip: View {
+
+    let onTap: @MainActor () -> Void
+
+    private let diameter: CGFloat = 52
 
     var body: some View {
         Button(action: tapAction) {
             ZStack {
                 Circle()
-                    .fill(Color.app.brandPrimary)
-                Circle()
-                    .stroke(Color.white.opacity(0.55), lineWidth: 1.2)
-                Image(systemName: entry.symbolName)
+                    .strokeBorder(
+                        Color.app.borderSubtle,
+                        lineWidth: 1
+                    )
+                Image(systemName: "chevron.right")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(Color.app.textSecondary)
             }
-            .frame(width: 40, height: 40)
+            .frame(width: diameter, height: diameter)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(LocalizedStringKey(entry.titleKey)))
-        .accessibilityHint("home.achievementStrip.unlocked.hint")
+        .accessibilityLabel("home.achievementStrip.viewAll.a11y")
+        .accessibilityHint("home.achievementStrip.viewAll.hint")
         .accessibilityAddTraits(.isButton)
     }
 
@@ -168,84 +251,52 @@ private struct UnlockedAchievementSlot: View {
     }
 }
 
-// MARK: - Locked slot
-
-/// Faded outline circle with a tiny `lock` glyph — Apple Fitness
-/// "rings not closed yet" aesthetic. Tappable for the haptic + tip
-/// affordance but doesn't invoke the parent's `onUnlockedTap`.
-private struct LockedAchievementSlot: View {
-
-    @State private var showTip: Bool = false
-
-    var body: some View {
-        Button(action: tapAction) {
-            ZStack {
-                Circle()
-                    .fill(Color.app.brandPrimary.opacity(0.08))
-                Circle()
-                    .strokeBorder(
-                        Color.app.brandPrimary.opacity(0.25),
-                        lineWidth: 1,
-                        antialiased: true
-                    )
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.app.brandPrimary.opacity(0.45))
-            }
-            .frame(width: 40, height: 40)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("home.achievementStrip.locked.a11y")
-        .accessibilityHint("home.achievementStrip.locked.hint")
-        // Inline tip — `.popover` lighter than presenting a sheet
-        // for a "just an FYI" affordance. Auto-dismisses after a
-        // short delay so the user doesn't have to tap-away.
-        .popover(isPresented: $showTip, arrowEdge: .top) {
-            Text("home.achievementStrip.locked.tip")
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-                .padding(.horizontal, AppSpacing.md)
-                .padding(.vertical, AppSpacing.sm)
-                .presentationCompactAdaptation(.popover)
-        }
-    }
-
-    private func tapAction() {
-        #if canImport(UIKit)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        #endif
-        showTip = true
-        // Auto-dismiss after 1.4s so users don't have to tap-away
-        // a "you can't do anything" popover. Matches Apple Health
-        // "metric locked" tip behaviour.
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            showTip = false
-        }
-    }
-}
-
 #if DEBUG
-#Preview("Strip — 3 unlocked + 2 locked") {
-    let unlocked: [Achievement] = [
-        .init(id: .newcomer),
-        .init(id: .streakKeeper),
-        .init(id: .traveller),
+private enum AchievementStripPreviewFixtures {
+    /// Mixed unlocked + locked progress fixtures, in catalog order.
+    static let mixed: [AchievementProgress] = [
+        AchievementProgress(id: .newcomer, current: 1, target: 1),         // unlocked
+        AchievementProgress(id: .experimenter, current: 3, target: 5),     // 60%
+        AchievementProgress(id: .morningPerson, current: 8, target: 20),   // 40%
+        AchievementProgress(id: .drinkLover, current: 12, target: 20),     // 60%
+        AchievementProgress(id: .streakKeeper, current: 6, target: 10),    // 60%
+        AchievementProgress(id: .bigSpender, current: 30, target: 60),     // 50%
+        AchievementProgress(id: .explorer, current: 4, target: 10),        // 40%
+        AchievementProgress(id: .traveller, current: 1, target: 3),        // 33%
     ]
-    return AchievementStripView(achievements: unlocked, onUnlockedTap: { _ in })
-        .padding()
+    static let allLocked: [AchievementProgress] = AchievementCatalog.orderedIDs
+        .map { AchievementProgress(id: $0, current: 0, target: 10) }
+    static let allUnlocked: [AchievementProgress] = AchievementCatalog.orderedIDs
+        .map { AchievementProgress(id: $0, current: 99, target: 1) }
 }
 
-#Preview("Strip — empty (all 5 locked)") {
-    AchievementStripView(achievements: [], onUnlockedTap: { _ in })
-        .padding()
+#Preview("Strip — mixed (newcomer unlocked)") {
+    AchievementStripView(
+        progresses: AchievementStripPreviewFixtures.mixed,
+        onTap: { _ in },
+        onViewAllTap: {}
+    )
+    .padding()
+    .background(Color.app.background)
 }
 
-#Preview("Strip — 5+ unlocked (truncated to 5)") {
-    let unlocked: [Achievement] = AchievementID.allCases.prefix(7).map {
-        Achievement(id: $0)
-    }
-    return AchievementStripView(achievements: unlocked, onUnlockedTap: { _ in })
-        .padding()
+#Preview("Strip — all locked (zero progress)") {
+    AchievementStripView(
+        progresses: AchievementStripPreviewFixtures.allLocked,
+        onTap: { _ in },
+        onViewAllTap: {}
+    )
+    .padding()
+    .background(Color.app.background)
+}
+
+#Preview("Strip — all unlocked") {
+    AchievementStripView(
+        progresses: AchievementStripPreviewFixtures.allUnlocked,
+        onTap: { _ in },
+        onViewAllTap: {}
+    )
+    .padding()
+    .background(Color.app.background)
 }
 #endif

@@ -40,17 +40,23 @@ public struct HomeView: View {
 
     @State private var addRecordViewModel: AddRecordViewModel?
     @State private var isPresentingEditProfile: Bool = false
-    /// C69: tap on an unlocked achievement strip badge surfaces a
-    /// `.medium` detent detail sheet. `Achievement` is `Identifiable`,
-    /// so `.sheet(item:)` is the cleanest binding — guarantees we
-    /// only ever present with a concrete value (no race between
-    /// "presenting" Bool and "selected" optional).
-    @State private var selectedAchievement: Achievement?
+    /// C69 introduced; **C83 generalised** to carry `AchievementID`
+    /// instead of a full `Achievement` — locked taps from the
+    /// redesigned strip have no `Achievement` value (only an id),
+    /// and the detail sheet now branches on
+    /// `AchievementProgress.isUnlocked` rather than on the presence
+    /// of an `Achievement`. `AchievementID` conforms to
+    /// `Identifiable` so `.sheet(item:)` works directly.
+    @State private var selectedAchievementID: AchievementID?
     /// C70: tap on an insight hero or grid tile surfaces a `.medium`
     /// detent detail sheet. `HomeInsight` is `Identifiable` (id =
-    /// `HomeInsightKind`), so `.sheet(item:)` is the cleanest binding
-    /// — same pattern as `selectedAchievement` above.
+    /// `HomeInsightKind`), so `.sheet(item:)` is the cleanest binding.
     @State private var selectedInsight: HomeInsight?
+    /// C83: navigation push state for the trailing "View all" chip
+    /// in the achievement strip. Toggling fires
+    /// `.navigationDestination(isPresented:)` to push
+    /// `AllAchievementsView`.
+    @State private var isPresentingAllAchievements: Bool = false
 
     public init(
         viewModel: HomeViewModel,
@@ -115,9 +121,10 @@ public struct HomeView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 AccountHeader(
                     profile: profile,
-                    achievements: viewModel.achievements,
+                    progresses: viewModel.progresses,
                     onIdentityTap: { isPresentingEditProfile = true },
-                    onAchievementTap: { selectedAchievement = $0 }
+                    onAchievementTap: { selectedAchievementID = $0 },
+                    onViewAllAchievementsTap: { isPresentingAllAchievements = true }
                 )
             }
             // C72 polish v1 (Доп 11): Add Coffee CTA via
@@ -185,33 +192,43 @@ public struct HomeView: View {
                     drinkTypeName: { viewModel.drinkTypeName(forID: $0) }
                 )
             }
-            .sheet(item: $selectedAchievement) { achievement in
-                if let entry = AchievementCatalog.entry(for: achievement.id) {
-                    // C82 — the sheet now reads `AchievementProgress`
-                    // and switches between unlocked branch (narrative
-                    // stat row, computed by `AchievementDetailStats`)
-                    // and locked branch (progress bar + hint copy,
-                    // computed by `AchievementProgressEvaluator`).
-                    // For taps from the current strip we always pass
-                    // an unlocked achievement, but C83 will route
-                    // locked taps through here too — the sheet is
-                    // already wired for both.
+            .sheet(item: $selectedAchievementID) { id in
+                if let entry = AchievementCatalog.entry(for: id) {
+                    // C83 — both unlocked and locked taps land here.
+                    // The sheet branches on `progress.isUnlocked`:
+                    // unlocked path renders the narrative stat row
+                    // (looking up `Achievement.parameter` from the VM
+                    // for drinkLover); locked path renders progress
+                    // bar + hint copy. `AchievementDetailStats.stat`
+                    // returns nil for locked ids so the unlocked
+                    // branch's stat slot is naturally empty.
                     AchievementDetailSheet(
                         entry: entry,
                         progress: AchievementProgressEvaluator.progress(
-                            for: achievement.id,
+                            for: id,
                             records: viewModel.records,
                             profile: profile,
                             fxSnapshot: viewModel.fxSnapshot
                         ),
-                        stat: AchievementDetailStats.stat(
-                            for: achievement,
-                            records: viewModel.records,
-                            profile: profile,
-                            fxSnapshot: viewModel.fxSnapshot
-                        )
+                        stat: viewModel.achievements
+                            .first(where: { $0.id == id })
+                            .flatMap { unlocked in
+                                AchievementDetailStats.stat(
+                                    for: unlocked,
+                                    records: viewModel.records,
+                                    profile: profile,
+                                    fxSnapshot: viewModel.fxSnapshot
+                                )
+                            }
                     )
                 }
+            }
+            // C83 — trailing "View all" chip pushes the All
+            // Achievements full screen. Today this is a placeholder
+            // (`AllAchievementsView`); C84 replaces the body with the
+            // 2-column grid layout, no routing changes needed.
+            .navigationDestination(isPresented: $isPresentingAllAchievements) {
+                AllAchievementsView(progresses: viewModel.progresses)
             }
         }
     }
