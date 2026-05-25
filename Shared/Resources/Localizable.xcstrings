@@ -220,6 +220,78 @@
         }
       }
     },
+    "celebration.headline" : {
+      "comment" : "Headline above the medal in the full-screen unlock celebration (C85). Sits in uppercase tracked supporting label form so the achievement title can stay the visual hero.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achievement Unlocked!"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Достижение открыто!"
+          }
+        }
+      }
+    },
+    "celebration.cta" : {
+      "comment" : "Full-width CTA button at the bottom of the unlock celebration. Tap dismisses the current celebration (advances the queue). C85.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nice!"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здорово!"
+          }
+        }
+      }
+    },
+    "celebration.a11yLabel" : {
+      "comment" : "VoiceOver label for the entire unlock celebration overlay. C85.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Achievement unlocked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Достижение открыто"
+          }
+        }
+      }
+    },
+    "celebration.a11yHint" : {
+      "comment" : "VoiceOver hint explaining that activating the CTA dismisses the celebration. C85.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activate the button to continue."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажми кнопку, чтобы продолжить."
+          }
+        }
+      }
+    },
     "achievement.bigSpender.sheet.description" : {
       "comment" : "Brand-voice 1-line sheet description for Big Spender (C84 polish v1). Distinct from the long rule copy at achievements.bigSpender.description used on the All Achievements grid tile.",
       "extractionState" : "manual",

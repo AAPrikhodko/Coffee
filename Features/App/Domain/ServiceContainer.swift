@@ -83,6 +83,14 @@ public final class ServiceContainer {
     /// repository (Countries view degrades to "no polygons" copy,
     /// which is the desirable preview state).
     public let countryGeometryRepository: CountryGeometryRepository
+    /// Achievement-unlock celebration memory (Phase 8 / C85). Per-user
+    /// `Set<String>` of `AchievementID.rawValue` that this device has
+    /// already shown the celebration overlay for. Lives in `UserDefaults`
+    /// in production, in-memory in tests / previews. See
+    /// `UnlockEventStore.swift` for the diff-vs-bootstrap state machine
+    /// and the rationale for keeping this device-local instead of
+    /// Firestore-backed for v1.
+    public let unlockEventStore: UnlockEventStore
 
     // MARK: - Init
 
@@ -108,7 +116,8 @@ public final class ServiceContainer {
         entitlementsService: EntitlementsService,
         photoUploadService: PhotoUploadService,
         chartsPreferences: ChartsPreferences,
-        countryGeometryRepository: CountryGeometryRepository
+        countryGeometryRepository: CountryGeometryRepository,
+        unlockEventStore: UnlockEventStore
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -132,6 +141,7 @@ public final class ServiceContainer {
         self.photoUploadService = photoUploadService
         self.chartsPreferences = chartsPreferences
         self.countryGeometryRepository = countryGeometryRepository
+        self.unlockEventStore = unlockEventStore
     }
 
     // MARK: - Factories
@@ -183,7 +193,8 @@ public final class ServiceContainer {
             entitlementsService: Self.developmentEntitlementsService(),
             photoUploadService: LiveStoragePhotoUploadService(),
             chartsPreferences: UserDefaultsChartsPreferences(),
-            countryGeometryRepository: NaturalEarthCountryRepository()
+            countryGeometryRepository: NaturalEarthCountryRepository(),
+            unlockEventStore: UserDefaultsUnlockEventStore()
         )
     }
 
@@ -230,7 +241,8 @@ public final class ServiceContainer {
             entitlementsService: FreeEntitlementsService(),
             photoUploadService: PhotoUploadServiceMock(),
             chartsPreferences: InMemoryChartsPreferences(),
-            countryGeometryRepository: InMemoryCountryGeometryRepository()
+            countryGeometryRepository: InMemoryCountryGeometryRepository(),
+            unlockEventStore: InMemoryUnlockEventStore()
         )
     }
     #endif

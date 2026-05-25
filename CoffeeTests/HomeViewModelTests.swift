@@ -37,6 +37,34 @@ final class HomeViewModelTests: XCTestCase {
         return (vm, repo, fx)
     }
 
+    /// Sibling helper used by C85 unlock-celebration tests (the
+    /// only suite that needs to inspect / seed the
+    /// `UnlockEventStore`). Kept separate from `makeViewModel` so
+    /// the 22 legacy stat / achievement call sites don't have to
+    /// destructure a 4-tuple they don't care about.
+    private func makeViewModelWithStore(
+        records: [Record] = [],
+        fxSnapshots: [String: FXSnapshot] = ["2026-04-26": .fixture()],
+        baseCurrencyCode: String = "EUR",
+        profile: UserProfile? = nil,
+        unlockEventStore: UnlockEventStore = InMemoryUnlockEventStore()
+    ) -> (vm: HomeViewModel, repo: RecordRepositoryMock, store: UnlockEventStore) {
+        let repo = RecordRepositoryMock(seed: records, clock: { Self.now })
+        let fx = FXServiceMock(snapshots: fxSnapshots)
+        let vm = HomeViewModel(
+            userID: "u1",
+            profile: profile ?? Self.makeProfile(baseCurrency: baseCurrencyCode),
+            recordRepository: repo,
+            fxService: fx,
+            appCatalogs: .preview,
+            baseCurrencyCode: baseCurrencyCode,
+            unlockEventStore: unlockEventStore,
+            clock: { Self.now },
+            calendar: Self.calendar
+        )
+        return (vm, repo, unlockEventStore)
+    }
+
     /// Helper so all tests that don't care about identity-block
     /// presentation can pass a minimal `UserProfile` shape. Created
     /// 60 days before `Self.now` so the Newcomer-window achievement
@@ -529,5 +557,168 @@ final class HomeViewModelTests: XCTestCase {
             vm.achievements.contains(where: { $0.id == AchievementID.experimenter })
         }
         XCTAssertGreaterThan(vm.achievements.count, initialCount)
+    }
+
+    // MARK: - Celebration queue (C85)
+
+    /// A user with multiple unlocks on the very first records
+    /// emission (cross-device sign-in / restore-from-backup) should
+    /// have all of them **silently merged** into the store and NOT
+    /// queued for celebration. The bootstrap heuristic uses
+    /// `bootstrapSilentThreshold = 2`, so any first-emission burst
+    /// that crosses 2+ unlocks is treated as synced history.
+    func test_celebrationQueue_crossDeviceBurstIsSilentlyBootstrapped() async {
+        // Newcomer profile (within 30-day window) + 5 distinct drink
+        // types → unlocks {newcomer, experimenter} on first emission.
+        // 2 ≥ threshold → silent bootstrap.
+        let newcomerProfile = UserProfile(
+            userID: "u1",
+            firstName: "Test", lastName: nil,
+            countryCode: "US", baseCurrencyCode: "EUR",
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now,
+            createdAt: Self.now,
+            updatedAt: Self.now
+        )
+        let drinkTypes = ["americano", "espresso", "cappuccino", "latte", "mocha"]
+        let records: [Record] = drinkTypes.enumerated().map { idx, drink in
+            Record.fixture(
+                userID: "u1",
+                drinkTypeID: drink,
+                price: Money(amount: Decimal(idx + 1), currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-Double(idx) * 3600)
+            )
+        }
+        let store = InMemoryUnlockEventStore()
+        let (vm, _, _) = makeViewModelWithStore(
+            records: records,
+            profile: newcomerProfile,
+            unlockEventStore: store
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        // Sanity: at least newcomer + experimenter must be unlocked.
+        XCTAssertGreaterThanOrEqual(vm.achievements.count, 2)
+
+        XCTAssertTrue(
+            vm.celebrationQueue.isEmpty,
+            "First-emission burst must be silent bootstrap, not a celebration"
+        )
+        XCTAssertEqual(
+            store.loadCelebratedIDs(for: "u1"),
+            Set(vm.achievements.map(\.id.rawValue)),
+            "Bootstrap must persist all currently-unlocked IDs"
+        )
+    }
+
+    /// A brand-new user opening Home for the first time gets the
+    /// **newcomer** celebration even on the very first emission —
+    /// `newcomer` fires on profile age alone (no record requirement),
+    /// so the bootstrap arm sees `toBootstrap = {newcomer}`, which is
+    /// 1 < threshold (2), and queues it normally. This is the
+    /// "welcome moment" — the most important first-impression the
+    /// achievement system has.
+    func test_celebrationQueue_brandNewUserGetsNewcomerCelebration() async {
+        let newcomerProfile = UserProfile(
+            userID: "u1",
+            firstName: "Test", lastName: nil,
+            countryCode: "US", baseCurrencyCode: "EUR",
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now,
+            createdAt: Self.now,
+            updatedAt: Self.now
+        )
+        let store = InMemoryUnlockEventStore()
+        let (vm, _, _) = makeViewModelWithStore(
+            records: [],
+            profile: newcomerProfile,
+            unlockEventStore: store
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        await waitUntil { !vm.celebrationQueue.isEmpty }
+
+        XCTAssertEqual(vm.celebrationQueue.first?.id, .newcomer)
+        XCTAssertTrue(
+            store.loadCelebratedIDs(for: "u1").contains(AchievementID.newcomer.rawValue),
+            "Queueing must persist the ID so a re-emission doesn't re-queue"
+        )
+    }
+
+    /// IDs already present in the store (e.g. user dismissed the
+    /// celebration in a previous session) must NOT re-queue, even
+    /// when a fresh `start()` re-evaluates them. Bootstrap arm sees
+    /// the IDs as already-celebrated and is a no-op.
+    func test_celebrationQueue_storeBackedIDsAreNotReQueued() async {
+        let newcomerProfile = UserProfile(
+            userID: "u1",
+            firstName: "Test", lastName: nil,
+            countryCode: "US", baseCurrencyCode: "EUR",
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now,
+            createdAt: Self.now,
+            updatedAt: Self.now
+        )
+        // Pre-seed the store as if newcomer was already celebrated
+        // in a previous session.
+        let store = InMemoryUnlockEventStore(
+            seed: ["u1": [AchievementID.newcomer.rawValue]]
+        )
+        let r = record(amount: 1, currency: "EUR", date: Self.now)
+        let (vm, _, _) = makeViewModelWithStore(
+            records: [r],
+            profile: newcomerProfile,
+            unlockEventStore: store
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertTrue(
+            vm.achievements.contains(where: { $0.id == AchievementID.newcomer }),
+            "Sanity: newcomer must be unlocked in this fixture"
+        )
+        XCTAssertTrue(
+            vm.celebrationQueue.isEmpty,
+            "Already-celebrated ID must not re-queue"
+        )
+    }
+
+    /// `dismissCurrentCelebration()` removes the head element so the
+    /// view advances to the next queued unlock. Idempotent on empty
+    /// queue.
+    func test_celebrationQueue_dismissAdvancesAndIsIdempotent() async {
+        let newcomerProfile = UserProfile(
+            userID: "u1",
+            firstName: "Test", lastName: nil,
+            countryCode: "US", baseCurrencyCode: "EUR",
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now,
+            createdAt: Self.now,
+            updatedAt: Self.now
+        )
+        let (vm, _, _) = makeViewModelWithStore(
+            records: [],
+            profile: newcomerProfile
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        await waitUntil { !vm.celebrationQueue.isEmpty }
+        let initialCount = vm.celebrationQueue.count
+        XCTAssertGreaterThanOrEqual(initialCount, 1)
+
+        vm.dismissCurrentCelebration()
+        XCTAssertEqual(vm.celebrationQueue.count, initialCount - 1)
+
+        // Drain remaining (if any from a multi-rule emission), then
+        // assert idempotency on empty.
+        while !vm.celebrationQueue.isEmpty {
+            vm.dismissCurrentCelebration()
+        }
+        vm.dismissCurrentCelebration()
+        XCTAssertTrue(vm.celebrationQueue.isEmpty)
     }
 }

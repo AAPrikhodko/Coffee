@@ -64,6 +64,12 @@ public final class HomeViewModel {
     private let userDrinkTypeRepository: UserDrinkTypeRepository
     private let userDrinkSizeRepository: UserDrinkSizeRepository
     private let userPlaceTypeRepository: UserPlaceTypeRepository
+    /// Achievement-celebration memory (Phase 8 / C85). Drives the diff
+    /// vs. bootstrap state machine in `recompute()` — see
+    /// `celebratedIDs` and `didBootstrapCelebrations` below for the
+    /// exact rules. `private` because no view should peek at the raw
+    /// "what's been celebrated"; views read `celebrationQueue` instead.
+    private let unlockEventStore: UnlockEventStore
     /// ISO 4217 base currency the lifetime / rolling totals report
     /// in. Mutable so the view layer can push profile updates without
     /// rebuilding the whole view-model (C68 polish v1 — fixes the
@@ -129,6 +135,52 @@ public final class HomeViewModel {
     /// the per-id `AchievementProgress.fraction`.
     public private(set) var progresses: [AchievementProgress] = []
 
+    /// FIFO queue of newly-unlocked achievements waiting to be
+    /// celebrated by `UnlockCelebrationView` (Phase 8 / C85).
+    ///
+    /// State machine
+    /// -------------
+    ///
+    /// On `start()`, `celebratedIDs` is hydrated from
+    /// `unlockEventStore.loadCelebratedIDs(for: userID)` (memory of
+    /// previous sessions on this device). The very first
+    /// `recompute()` after `start()` is treated as **bootstrap** —
+    /// any currently-unlocked IDs are silently merged into
+    /// `celebratedIDs` (and persisted) WITHOUT producing
+    /// celebration entries. This is what stops cross-device sign-in
+    /// (or restore-from-backup) from spamming N back-to-back
+    /// celebrations on first launch.
+    ///
+    /// On every subsequent `recompute()`, the diff
+    /// `currentUnlocked.subtracting(celebratedIDs)` is appended to
+    /// `celebrationQueue` in `AchievementCatalog.entries` declaration
+    /// order (the catalog order is also our display priority — newcomer
+    /// celebrates before traveller if both unlock on the same record).
+    /// `celebratedIDs` is updated and persisted in the same step so a
+    /// subsequent recompute doesn't re-queue the same ID.
+    ///
+    /// View contract
+    /// -------------
+    ///
+    /// The view watches `celebrationQueue.first` — when non-nil, it
+    /// presents `UnlockCelebrationView`. When the user taps the CTA
+    /// (or the 4s auto-dismiss timer fires), the view calls
+    /// `dismissCurrentCelebration()` which removes the head element
+    /// and exposes the next, if any. SwiftUI's diffing animates
+    /// in/out per element naturally because the queue is value-stable
+    /// across rebuilds (`Achievement` is `Equatable`).
+    ///
+    /// Why `[Achievement]` (not `[AchievementID]`)
+    /// -------------------------------------------
+    ///
+    /// The celebration view needs the full evaluated `Achievement`
+    /// (icon symbol, title key, drink-lover `parameter`, etc.) — same
+    /// data the strip and detail sheet show. Capturing the value at
+    /// queue time means the view doesn't have to re-look-up the
+    /// `Achievement` from `achievements` (which can race with a later
+    /// records re-emission that recomputes the array).
+    public private(set) var celebrationQueue: [Achievement] = []
+
     /// Narrative Home v2 insights from `HomeInsightEvaluator.evaluate(...)`,
     /// already ranked highest-priority-first (currentStreak → favourite
     /// drink → bestRated → favourite city → biggest spend → time-of-day →
@@ -180,6 +232,7 @@ public final class HomeViewModel {
         userDrinkTypeRepository: UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
+        unlockEventStore: UnlockEventStore = InMemoryUnlockEventStore(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current
     ) {
@@ -192,6 +245,7 @@ public final class HomeViewModel {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
+        self.unlockEventStore = unlockEventStore
         let resolvedBase = baseCurrencyCode ?? profile.baseCurrencyCode
         let uppercased = resolvedBase.uppercased()
         let normalised = uppercased.count == 3 ? uppercased : "USD"
@@ -235,11 +289,60 @@ public final class HomeViewModel {
     /// row, charts breakdown, future "by place" filters).
     public private(set) var customPlaceTypes: [UserPlaceType] = []
 
+    /// Mirror of `unlockEventStore.loadCelebratedIDs(for: userID)` —
+    /// loaded once in `start()` and kept in sync inside `recompute()`
+    /// so we don't hit the store on the hot path. `Set<String>` of
+    /// `AchievementID.rawValue`.
+    private var celebratedIDs: Set<String> = []
+
+    /// Latches once the records observer has emitted at least once
+    /// (real records snapshot — cached or live). Used by `recompute()`
+    /// to decide whether the celebration state machine should run.
+    /// `loadFXSnapshot()` triggers `recompute()` before records are
+    /// observed; without this gate, the FX-load pass would evaluate
+    /// achievements against an empty `records` array and prematurely
+    /// latch `didBootstrapCelebrations`, masking real unlocks once
+    /// records actually arrive.
+    private var hasObservedRecords: Bool = false
+
+    /// Latches once the celebration state machine has run its
+    /// bootstrap arm (i.e. on the first `recompute()` AFTER
+    /// `hasObservedRecords` flipped true). Subsequent runs go through
+    /// the diff arm. See `celebrationQueue` doc-comment for the full
+    /// rationale.
+    private var didBootstrapCelebrations: Bool = false
+
+    /// Threshold above (or at) which the bootstrap arm treats the
+    /// first-emission unlock burst as cross-device replay rather than
+    /// a real session-start unlock. 2 is chosen empirically: a brand-
+    /// new user's first session realistically unlocks at most one
+    /// achievement at a time (newcomer, possibly morningPerson if
+    /// they onboard pre-11 AM with their first record), so 2+
+    /// concurrent unlocks on first emission is overwhelmingly likely
+    /// to be Firestore-synced history from a previous device.
+    private static let bootstrapSilentThreshold: Int = 2
+
+    /// Removes the head element of `celebrationQueue`. Called by the
+    /// view from the CTA tap, the auto-dismiss timer, and
+    /// VoiceOver's escape gesture handler. Idempotent on an empty
+    /// queue (the view shouldn't call it then, but guarding here
+    /// avoids a crash if a stray timer fires after dismissal).
+    public func dismissCurrentCelebration() {
+        guard !celebrationQueue.isEmpty else { return }
+        celebrationQueue.removeFirst()
+    }
+
     /// Starts observing records and loads the FX snapshot. Holds the
     /// caller's task open for the lifetime of the screen.
     public func start() async {
         guard !hasStarted else { return }
         hasStarted = true
+
+        // C85: hydrate the celebration memory before any recompute()
+        // pass. Done synchronously and before the FX load so even an
+        // immediate first records emission (test path / cached
+        // listener) sees the right state machine wiring.
+        celebratedIDs = unlockEventStore.loadCelebratedIDs(for: userID)
 
         // Snapshot first so the very first records emission already
         // has FX context. If the snapshot fails we don't block the
@@ -376,6 +479,10 @@ public final class HomeViewModel {
             if lhs.date == rhs.date { return lhs.id.uuidString > rhs.id.uuidString }
             return lhs.date > rhs.date
         }
+        // C85 gate: celebration state machine only runs after the
+        // records observer has produced at least one snapshot. See
+        // `hasObservedRecords` doc-comment.
+        hasObservedRecords = true
         isLoading = false
         recompute()
     }
@@ -402,6 +509,85 @@ public final class HomeViewModel {
             now: nowDate,
             calendar: calendar
         )
+        // C85: detect newly-unlocked IDs and queue them for celebration.
+        // The state machine has two arms:
+        //
+        //   1. **Bootstrap** (first recompute() after start()):
+        //      - If `toBootstrap.count >= bootstrapSilentThreshold`,
+        //        treat as cross-device sign-in / restore-from-backup
+        //        and silently merge — no celebration. A brand-new
+        //        user can't realistically cross multiple thresholds
+        //        in a single recompute (drinkLover needs 20 records,
+        //        traveller needs 3 distinct countries, etc.), so a
+        //        burst is almost certainly synced history.
+        //      - Else (0 or 1 unlocks), treat as a real session-start
+        //        unlock and queue normally. This preserves the
+        //        most-important first-impression: a brand-new user's
+        //        very first opening of Home celebrates `newcomer`
+        //        (which fires on profile age alone — see
+        //        `AchievementEvaluator.newcomer(...)`).
+        //
+        //   2. **Diff** (every subsequent recompute()): newly-unlocked
+        //      IDs go to celebrationQueue (in catalog declaration
+        //      order — same order achievements is sorted in by the
+        //      evaluator), and celebratedIDs+store are updated to
+        //      match. Persisting in the same step is what makes the
+        //      detection robust against re-emissions of the same
+        //      records snapshot.
+        //
+        // Why a count-based heuristic and not "is the store empty?"
+        // -----------------------------------------------------------
+        //
+        // A truly clean install (brand-new user) and a cross-device
+        // sign-in both arrive with an empty store on first emission,
+        // so the store alone can't distinguish them. The shape of the
+        // unlock burst (1 vs N) is a much sharper signal: a real first
+        // session unlocks at most newcomer (and maybe morningPerson if
+        // they happen to onboard before 11 AM with their first record),
+        // while a cross-device replay is N achievements at once.
+        //
+        // The `hasObservedRecords` gate skips the celebration logic
+        // entirely on FX-load-driven recomputes that fire before
+        // records are observed — those snapshots evaluate against
+        // `records = []` and would otherwise prematurely latch the
+        // bootstrap arm with the wrong unlocked set. The rest of
+        // recompute() (progresses, insights) still runs unguarded
+        // since their value-equal re-emissions are absorbed by SwiftUI
+        // diffing.
+        if hasObservedRecords {
+            let currentUnlocked = Set(achievements.map { $0.id.rawValue })
+            if !didBootstrapCelebrations {
+                didBootstrapCelebrations = true
+                let toBootstrap = currentUnlocked.subtracting(celebratedIDs)
+                if toBootstrap.count >= Self.bootstrapSilentThreshold {
+                    // Cross-device replay path: silently mark and skip.
+                    celebratedIDs.formUnion(toBootstrap)
+                    unlockEventStore.markCelebrated(toBootstrap, for: userID)
+                } else if !toBootstrap.isEmpty {
+                    // Real session-start unlock: queue it.
+                    let queueAdditions = achievements.filter {
+                        toBootstrap.contains($0.id.rawValue)
+                    }
+                    celebrationQueue.append(contentsOf: queueAdditions)
+                    celebratedIDs.formUnion(toBootstrap)
+                    unlockEventStore.markCelebrated(toBootstrap, for: userID)
+                }
+            } else {
+                let newlyUnlocked = currentUnlocked.subtracting(celebratedIDs)
+                if !newlyUnlocked.isEmpty {
+                    // Preserve catalog declaration order so a multi-
+                    // unlock (e.g. submitting one record that crosses
+                    // N thresholds at once) celebrates newcomer first,
+                    // traveller last.
+                    let queueAdditions = achievements.filter {
+                        newlyUnlocked.contains($0.id.rawValue)
+                    }
+                    celebrationQueue.append(contentsOf: queueAdditions)
+                    celebratedIDs.formUnion(newlyUnlocked)
+                    unlockEventStore.markCelebrated(newlyUnlocked, for: userID)
+                }
+            }
+        }
         // C83: per-id progress snapshot for every catalog id, used
         // by the strip + (C84) full screen. Sibling evaluator shares
         // the unlock evaluator's tunables + FX helper, so

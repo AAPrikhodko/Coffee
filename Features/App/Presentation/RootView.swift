@@ -251,6 +251,34 @@ private struct MainAuthenticatedShell: View {
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             userPlaceTypeRepository: container.userPlaceTypeRepository
         )
+        // C85: full-screen unlock celebration takeover. Driven by
+        // `homeVM.celebrationQueue.first` so multi-unlocks queue
+        // naturally (head element pops in, dismiss removes head,
+        // next celebration pops on the same overlay slot). Rendered
+        // at the shell level so it sits above MainTabView's tab bar
+        // and any in-tab navigation; SwiftUI sheets presented from
+        // inside MainTabView (AddRecord, etc.) cover the overlay
+        // visually until they dismiss — at which point the queue is
+        // still populated and the celebration appears. That ordering
+        // matches the Apple Fitness pattern (an award celebration
+        // earned during a workout shows up after the workout summary
+        // sheet closes, not on top of it).
+        //
+        // `.id(achievement.id)` on the celebration view forces a
+        // fresh `@State` storage between queued elements so the
+        // entry spring + sparkle TimelineView reset cleanly between
+        // back-to-back unlocks.
+        .overlay {
+            if let head = vms.homeVM.celebrationQueue.first {
+                UnlockCelebrationView(
+                    achievement: head,
+                    onDismiss: { vms.homeVM.dismissCurrentCelebration() }
+                )
+                .id(head.id)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: vms.homeVM.celebrationQueue.first?.id)
     }
 }
 
@@ -288,7 +316,8 @@ private struct MainTabViewModels {
             appCatalogs: container.appCatalogs,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository
+            userPlaceTypeRepository: container.userPlaceTypeRepository,
+            unlockEventStore: container.unlockEventStore
         )
         let chartsVM = ChartsViewModel(
             userID: user.id,
