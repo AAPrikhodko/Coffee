@@ -1,86 +1,96 @@
 import SwiftUI
 
-/// Full-screen "All Achievements" surface (C83 placeholder; C84
-/// replaces with the polished 2-column grid layout per Phase 8 v1
-/// spec — brand-tinted gradient tiles for unlocked, desaturated
-/// for locked, inline title + description + progress bar, tap →
-/// `AchievementDetailSheet`).
+/// Full-screen "All Achievements" surface (C84 — replaces the C83
+/// placeholder). Renders all 8 catalog achievements as a 2-column
+/// `LazyVGrid` of `AchievementGridTile`s; tap on any tile bubbles
+/// up via `onTap` so the parent (`HomeView`) can present its
+/// existing `AchievementDetailSheet`.
 ///
-/// Today this view exists solely so the strip's "View all" chip
-/// has a working `.navigationDestination` target end-to-end. The
-/// nav wiring (HomeView → AccountHeader → strip → onViewAllTap →
-/// HomeView's destination push) is exercised by the placeholder
-/// body; C84 swaps the body without changing any of the routing.
+/// Why the sheet lives on the parent
+/// ----------------------------------
+///
+/// The detail sheet needs `records` + `profile` + `fxSnapshot` to
+/// build the unlocked-branch narrative stat (Big Spender's lifetime
+/// total, Drink Lover's percentage share, …). All three live on
+/// `HomeViewModel`, and the C83 routing already wires them in
+/// `HomeView`. Re-threading them through `AccountHeader` and the
+/// strip just to also reach this screen would duplicate the
+/// dependency chain. The `onTap: (AchievementID) -> Void` callback
+/// keeps this view a pure renderer of `[AchievementProgress]`,
+/// matching the strip's shape — one less boundary to maintain.
+///
+/// Ordering matches the strip (`sortedUnlockedFirst`) so navigating
+/// between the two screens never reshuffles the user's mental list.
 struct AllAchievementsView: View {
 
     let progresses: [AchievementProgress]
+    let onTap: (AchievementID) -> Void
+
+    private let columns: [GridItem] = [
+        GridItem(.flexible(), spacing: AppSpacing.md),
+        GridItem(.flexible(), spacing: AppSpacing.md)
+    ]
 
     var body: some View {
         ScrollView {
-            VStack(spacing: AppSpacing.md) {
-                // C83 polish v1: same unlocked-first ordering as the
-                // Home strip, so the screen feels continuous when the
-                // user taps "View all". C84 will revisit if grouping
-                // headers ("Unlocked 3/8" / "Locked") get added.
+            LazyVGrid(columns: columns, spacing: AppSpacing.md) {
                 ForEach(progresses.sortedUnlockedFirst) { progress in
-                    placeholderRow(progress)
+                    if let entry = AchievementCatalog.entry(for: progress.id) {
+                        AchievementGridTile(
+                            progress: progress,
+                            entry: entry,
+                            onTap: { onTap(progress.id) }
+                        )
+                    }
                 }
             }
-            .padding(AppSpacing.lg)
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.top, AppSpacing.md)
+            .padding(.bottom, AppSpacing.xl)
         }
         .background(Color.app.backgroundSecondary.ignoresSafeArea())
         .navigationTitle("home.achievementStrip.viewAll.title")
         .navigationBarTitleDisplayMode(.inline)
     }
-
-    /// Minimal "id + state + count" row — pure placeholder. C84
-    /// replaces this with a 2-column LazyVGrid of brand-tinted
-    /// tiles (icon + title + description + progress bar inline).
-    @ViewBuilder
-    private func placeholderRow(_ progress: AchievementProgress) -> some View {
-        HStack(spacing: AppSpacing.md) {
-            if let entry = AchievementCatalog.entry(for: progress.id) {
-                Image(systemName: entry.symbolName)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(
-                        progress.isUnlocked
-                            ? Color.app.brandPrimary
-                            : Color.app.textTertiary
-                    )
-                    .frame(width: 32)
-                VStack(alignment: .leading, spacing: AppSpacing.xs) {
-                    Text(LocalizedStringKey(entry.titleKey))
-                        .font(.app.headline)
-                        .foregroundStyle(Color.app.textPrimary)
-                    if !progress.isUnlocked {
-                        Text("achievement.progress.count \(progress.current) \(progress.target)")
-                            .font(.app.footnote)
-                            .foregroundStyle(Color.app.textSecondary)
-                            .monospacedDigit()
-                    }
-                }
-            }
-            Spacer()
-        }
-        .padding(AppSpacing.md)
-        .background(Color.app.surfaceRaised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
 }
 
 #if DEBUG
-#Preview("All achievements — mixed (placeholder)") {
+#Preview("All achievements — mixed (3 unlocked / 5 locked)") {
     NavigationStack {
         AllAchievementsView(
             progresses: [
                 .init(id: .newcomer, current: 1, target: 1),
-                .init(id: .experimenter, current: 3, target: 5),
+                .init(id: .experimenter, current: 5, target: 5),
                 .init(id: .morningPerson, current: 8, target: 20),
                 .init(id: .drinkLover, current: 12, target: 20),
-                .init(id: .streakKeeper, current: 1, target: 10),
+                .init(id: .streakKeeper, current: 6, target: 10),
                 .init(id: .bigSpender, current: 30, target: 60),
-                .init(id: .explorer, current: 4, target: 10),
+                .init(id: .explorer, current: 10, target: 10),
                 .init(id: .traveller, current: 1, target: 3)
-            ]
+            ],
+            onTap: { _ in }
+        )
+    }
+}
+
+#Preview("All achievements — all locked") {
+    NavigationStack {
+        AllAchievementsView(
+            progresses: AchievementCatalog.orderedIDs.map {
+                .init(id: $0, current: 0, target: 10)
+            },
+            onTap: { _ in }
+        )
+    }
+}
+
+#Preview("All achievements — all unlocked") {
+    NavigationStack {
+        AllAchievementsView(
+            progresses: AchievementCatalog.orderedIDs.map {
+                .init(id: $0, current: 1, target: 1)
+            },
+            onTap: { _ in }
         )
     }
 }

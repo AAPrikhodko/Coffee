@@ -184,6 +184,24 @@
         }
       }
     },
+    "achievement.grid.tile.a11yHint" : {
+      "comment" : "VoiceOver hint for one tile of the All Achievements 2-column grid (C84). Activating opens the achievement detail sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the achievement details."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает подробности достижения."
+          }
+        }
+      }
+    },
     "achievement.progress.a11y %lld %lld" : {
       "comment" : "VoiceOver value for the locked-state progress bar. First %lld = current, second %lld = target.",
       "extractionState" : "manual",

@@ -224,11 +224,18 @@ public struct HomeView: View {
                 }
             }
             // C83 — trailing "View all" chip pushes the All
-            // Achievements full screen. Today this is a placeholder
-            // (`AllAchievementsView`); C84 replaces the body with the
-            // 2-column grid layout, no routing changes needed.
+            // Achievements full screen. C84 swapped the body for a
+            // 2-column LazyVGrid of `AchievementGridTile`s; tap on
+            // any tile reuses this view's `selectedAchievementID`
+            // sheet binding so the detail card layers on top of the
+            // pushed grid (no detail-sheet duplication, no
+            // records/profile/fxSnapshot replumbing into the grid
+            // view itself).
             .navigationDestination(isPresented: $isPresentingAllAchievements) {
-                AllAchievementsView(progresses: viewModel.progresses)
+                AllAchievementsView(
+                    progresses: viewModel.progresses,
+                    onTap: { selectedAchievementID = $0 }
+                )
             }
         }
     }
