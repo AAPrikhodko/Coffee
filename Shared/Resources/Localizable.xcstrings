@@ -184,6 +184,186 @@
         }
       }
     },
+    "achievement.detail.status.earned" : {
+      "comment" : "Top-trailing status pill on the unlocked detail sheet hero (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earned"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено"
+          }
+        }
+      }
+    },
+    "achievement.detail.status.locked" : {
+      "comment" : "VoiceOver-only label for the locked status pill when the count line is suppressed (newcomer expired window). C84 polish v1.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокировано"
+          }
+        }
+      }
+    },
+    "achievement.bigSpender.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Big Spender (C84 polish v1). Distinct from the long rule copy at achievements.bigSpender.description used on the All Achievements grid tile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small daily joys add up."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Маленькие радости складываются."
+          }
+        }
+      }
+    },
+    "achievement.drinkLover.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Drink Lover (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One sip, and you knew."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Один глоток — и всё ясно."
+          }
+        }
+      }
+    },
+    "achievement.experimenter.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Experimenter (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Curiosity has a flavour."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У любопытства есть вкус."
+          }
+        }
+      }
+    },
+    "achievement.explorer.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Explorer (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The city, one cup at a time."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Город — по одной чашке."
+          }
+        }
+      }
+    },
+    "achievement.morningPerson.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Morning Person (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mornings, brewed by you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Утро, заваренное тобой."
+          }
+        }
+      }
+    },
+    "achievement.newcomer.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Newcomer (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome to your coffee journey."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добро пожаловать в свою кофейную историю."
+          }
+        }
+      }
+    },
+    "achievement.streakKeeper.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Streak Keeper (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten days, one ritual."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Десять дней, один ритуал."
+          }
+        }
+      }
+    },
+    "achievement.traveller.sheet.description" : {
+      "comment" : "Brand-voice 1-line sheet description for Traveller (C84 polish v1).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coffee speaks every language."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кофе говорит на всех языках."
+          }
+        }
+      }
+    },
     "achievement.grid.tile.a11yHint" : {
       "comment" : "VoiceOver hint for one tile of the All Achievements 2-column grid (C84). Activating opens the achievement detail sheet.",
       "extractionState" : "manual",

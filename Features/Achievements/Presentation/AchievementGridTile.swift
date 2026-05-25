@@ -8,10 +8,10 @@ import SwiftUI
 ///
 /// ```
 /// ┌──────────────────────────┐
-/// │ [icon]            [badge]│   icon top-leading, corner badge
-/// │                          │   (checkmark.seal.fill if unlocked,
-/// │ Title                    │   lock.fill if locked)
-/// │                          │
+/// │ [chip]            [badge]│   40×40 icon-chip top-leading,
+/// │                          │   corner badge top-trailing
+/// │ Title                    │   (medal.fill if unlocked,
+/// │                          │   lock.fill if locked)
 /// │ Description (≤3 lines)   │
 /// │                          │
 /// │                          │
@@ -21,20 +21,47 @@ import SwiftUI
 ///                                tallest tile drives the height)
 /// ```
 ///
-/// Visual modes:
+/// Visual modes (C84 polish v1 changed the icon treatment — see
+/// "Icon-chip" below; before, the SF Symbol drew naked on top of
+/// the gradient, which had two compounding issues: (a) intrinsic
+/// SF Symbol bounding boxes vary per glyph so the title row didn't
+/// align across tiles, (b) gold-on-cream-gradient washed out in
+/// dark mode because `brandAccent` and the dark-mode `brandPrimary`
+/// flip both sit in similar luminance bands):
 ///
 /// - **Unlocked** — diagonal gradient `brandPrimary → brandSecondary`
 ///   (espresso → cinnamon, the two warm browns of the palette),
-///   `brandAccent` (gold) for the SF Symbol so the icon pops as a
-///   celebration cue, `textOnBrand` for title + description copy,
-///   `checkmark.seal.fill` corner badge in `brandAccent`.
+///   icon-chip 40×40 with a `Color.white.opacity(0.18)` glass fill
+///   that auto-flips to `Color.black.opacity(0.18)` via
+///   `Color.primary` mix in dark mode, SF Symbol in `textOnBrand`
+///   (auto-flips: cream-on-espresso in light, near-black-on-cream
+///   in dark — stable contrast both modes), `medal.fill` corner
+///   badge in `brandAccent` (gold) on a tiny `textOnBrand`-tinted
+///   disc so the medal pip reads against any gradient sweep.
 /// - **Locked** — flat `surfaceRaised` background with a subtle
 ///   `borderSubtle` hairline outline (matches the rest of the app's
-///   "card on warm paper" rhythm); SF Symbol in `textTertiary`
+///   "card on warm paper" rhythm); icon-chip 40×40 with
+///   `brandPrimary.opacity(0.08)` paper-tinted fill so the chip
+///   reads as a soft anchor; SF Symbol in `textTertiary`
 ///   (desaturated, no chroma); `textPrimary` title + `textSecondary`
 ///   description; a custom thin progress track (`brandPrimary` fill
 ///   over `brandPrimary.opacity(0.15)` track) and a "X of Y" count
-///   line in `textTertiary` monospaced.
+///   line in `textTertiary` monospaced; `lock.fill` corner badge in
+///   `textTertiary`.
+///
+/// **Icon-chip** (C84 polish v1) — fixed-dimension 40×40 container
+/// behind the SF Symbol. Two jobs in one component:
+///
+/// 1. **Alignment** — every tile has a 40×40 icon row regardless of
+///    which symbol fills it (`airplane` is wider than `flame.fill`,
+///    `mappin.and.ellipse` is taller than `creditcard.fill` — the
+///    chip frame absorbs all of that), so the title row beneath
+///    starts at the same Y across every tile.
+/// 2. **Dark-mode contrast** — the chip's tinted fill isolates the
+///    SF Symbol from the gradient/surface behind it, so the icon
+///    glyph never has to fight the dark-mode `brandPrimary` cream
+///    luminance. Apple Wallet card icons + iOS Settings rows use
+///    the same backplate idiom for the same reason.
 ///
 /// Why a custom track instead of `ProgressView` (used in the detail
 /// sheet)
@@ -104,27 +131,56 @@ struct AchievementGridTile: View {
 
     // MARK: - Icon row
 
+    /// Fixed-dimension chip + corner badge. The chip is 40×40 with a
+    /// state-dependent backplate fill (see file-header). The HStack
+    /// pins the chip to the leading edge and the badge to the
+    /// trailing — both at the SAME y-anchor (`alignment: .top`)
+    /// so a 22pt symbol inside the 40pt chip and an 18pt corner
+    /// badge appear on the same horizontal axis even when the chip
+    /// is taller than the badge intrinsic size.
     @ViewBuilder
     private var iconRow: some View {
         HStack(alignment: .top, spacing: 0) {
-            Image(systemName: entry.symbolName)
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(iconColor)
-                .symbolRenderingMode(.monochrome)
-                .accessibilityHidden(true)
+            iconChip
             Spacer(minLength: 0)
             cornerBadge
         }
     }
 
+    private var iconChip: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(iconChipFill)
+                .frame(width: 40, height: 40)
+            Image(systemName: entry.symbolName)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(iconColor)
+                .symbolRenderingMode(.monochrome)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// `medal.fill` for unlocked, `lock.fill` for locked. C84 polish
+    /// v1 swapped `checkmark.seal.fill` → `medal.fill` so the
+    /// "you've earned this" semantics are unambiguous and consistent
+    /// with the Home strip's unlocked corner pip. The medal is
+    /// tinted `brandAccent` (gold) on a tiny `textOnBrand`-coloured
+    /// disc — the disc gives the gold a stable backplate so it reads
+    /// in dark mode where `brandAccent` and the gradient's `cream`
+    /// flip can blend luminance-wise.
     @ViewBuilder
     private var cornerBadge: some View {
         if progress.isUnlocked {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.app.brandAccent)
-                .symbolRenderingMode(.monochrome)
-                .accessibilityHidden(true)
+            ZStack {
+                Circle()
+                    .fill(Color.app.textOnBrand)
+                    .frame(width: 22, height: 22)
+                Image(systemName: "medal.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Color.app.brandAccent)
+                    .symbolRenderingMode(.monochrome)
+            }
+            .accessibilityHidden(true)
         } else {
             Image(systemName: "lock.fill")
                 .font(.system(size: 13, weight: .semibold))
@@ -202,8 +258,26 @@ struct AchievementGridTile: View {
         }
     }
 
+    /// SF Symbol foreground inside the icon-chip. C84 polish v1
+    /// flipped unlocked from `brandAccent` (gold) to `textOnBrand`
+    /// (auto-flips: cream-on-espresso in light, near-black-on-cream
+    /// in dark) so the icon contrast holds in both schemes — the
+    /// gold variant of `brandAccent` sits in similar luminance to
+    /// the dark-mode `brandPrimary` cream-flip and washed out
+    /// previously.
     private var iconColor: Color {
-        progress.isUnlocked ? Color.app.brandAccent : Color.app.textTertiary
+        progress.isUnlocked ? Color.app.textOnBrand : Color.app.textTertiary
+    }
+
+    /// Backplate fill of the 40×40 icon-chip. Glass-tinted on the
+    /// brand gradient (unlocked) so the icon glyph has a stable
+    /// container against any sweep position; paper-tinted on the
+    /// `surfaceRaised` panel (locked) so the chip reads as a soft
+    /// anchor, not an island.
+    private var iconChipFill: Color {
+        progress.isUnlocked
+            ? Color.white.opacity(0.18)
+            : Color.app.brandPrimary.opacity(0.08)
     }
 
     private var titleColor: Color {

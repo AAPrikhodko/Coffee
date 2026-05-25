@@ -127,9 +127,15 @@ extension Array where Element == AchievementProgress {
 ///   The ring track is `brandPrimary.opacity(0.15)`; the filled arc
 ///   is `brandPrimary` at full opacity, swept clockwise from the top
 ///   (`rotationEffect(-90°)`) over `progress.fraction`.
-/// - A small **lock badge** sits in the bottom-right when locked, so
-///   the meaning reads even at a glance / for users who can't see
-///   the colour shift.
+/// - A small **corner pip** sits in the bottom-right of every slot
+///   regardless of state (C84 polish v1): `lock.fill` for locked,
+///   `medal.fill` for unlocked. Both render as a tiny disc in
+///   `Color.app.background` so the pip "pops out" of the slot's
+///   primary fill. The medal pip is the C84 polish v1 addition —
+///   it gives unlocked slots a clear "this is an achievement"
+///   marker symmetrical with the lock pip, where before only the
+///   lock side was tagged. The pip uses the same shape + offset
+///   for both states so the strip's silhouette stays uniform.
 private struct AchievementSlotView: View {
 
     let progress: AchievementProgress
@@ -150,9 +156,7 @@ private struct AchievementSlotView: View {
             }
             .frame(width: diameter, height: diameter)
             .overlay(alignment: .bottomTrailing) {
-                if !progress.isUnlocked {
-                    lockBadge
-                }
+                cornerPip
             }
         }
         .buttonStyle(.plain)
@@ -209,21 +213,36 @@ private struct AchievementSlotView: View {
         }
     }
 
-    /// Bottom-right lock pip. Slightly larger than the symbol's
-    /// optical centre so it reads as a separate signal even at
-    /// small sizes. Sits inside the slot frame; the parent's
-    /// `.scrollClipDisabled()` prevents clipping.
-    private var lockBadge: some View {
+    /// Bottom-right corner pip. C84 polish v1 made the pip
+    /// universal — `lock.fill` for locked slots, `medal.fill` for
+    /// unlocked. Same disc shape (18pt, `Color.app.background`
+    /// fill) and same offset for both so the strip's silhouette
+    /// reads as one uniform shelf with state-dependent decorations,
+    /// not two visually different shapes. Sits inside the slot
+    /// frame; the parent's `.scrollClipDisabled()` prevents
+    /// clipping when the pip overshoots the bottom-right corner.
+    private var cornerPip: some View {
         ZStack {
             Circle()
                 .fill(Color.app.background)
                 .frame(width: 18, height: 18)
-            Image(systemName: "lock.fill")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Color.app.textSecondary)
+            Image(systemName: progress.isUnlocked ? "medal.fill" : "lock.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(pipForeground)
         }
         .offset(x: 2, y: 2)
         .accessibilityHidden(true)
+    }
+
+    /// `brandAccent` (gold) for the medal pip — celebratory, matches
+    /// the unlocked tile's corner badge in `AchievementGridTile`.
+    /// `textSecondary` for the lock pip — quiet "not yet" tone, no
+    /// chromatic emphasis competing with the locked slot's progress
+    /// ring.
+    private var pipForeground: Color {
+        progress.isUnlocked
+            ? Color.app.brandAccent
+            : Color.app.textSecondary
     }
 
     private var a11yLabel: Text {

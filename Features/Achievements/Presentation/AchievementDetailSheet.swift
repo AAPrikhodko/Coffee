@@ -2,41 +2,79 @@ import SwiftUI
 
 /// Half-sheet detail card for one catalog achievement (C69 introduced;
 /// C81 dropped tier chip + "Unlocked on" footer; C82 added the locked
-/// branch — progress bar + motivating hint copy — so the sheet works
-/// for both unlocked and locked taps once C83 routes locked taps from
-/// the redesigned strip).
+/// branch — progress bar + motivating hint copy; **C84 polish v1
+/// rewrote the whole sheet** with a hero zone + body zone layout that
+/// gives unlocked taps a celebratory feel and locked taps a clear
+/// "almost there" cue, replacing the previous flat single-column
+/// layout that felt scarce against the `.medium` detent's whitespace).
 ///
 /// Layout (top → bottom)
 /// ---------------------
 ///
-/// **Unlocked** (`progress.isUnlocked == true`):
-/// 1. Hero — 96pt SF Symbol on brand-primary filled circle.
-/// 2. Title (rounded-semibold).
-/// 3. Description.
-/// 4. Optional narrative stat row ("Longest streak: 12 days", …).
-///    Hidden when `stat` is nil.
+/// **Hero zone** (240pt, full-bleed):
 ///
-/// **Locked** (`progress.isUnlocked == false`):
-/// 1. Hero — same SF Symbol, **desaturated** (no brand fill, faded
-///    outline ring + tertiary-tinted glyph). Reads "not yet" without
-///    needing a separate lock badge — the colour shift carries it.
-/// 2. Title.
-/// 3. Description.
-/// 4. Linear `ProgressView` over `progress.fraction` + count line
-///    ("8 of 10").
-/// 5. Hint copy — single localised line per id (`achievement.hint.*`),
-///    interpolating `remaining` for the 5 ids that have a count, or
-///    a fixed sentence for the 3 that don't (newcomer / drinkLover /
-///    morningPerson).
+/// - **Unlocked** — diagonal `LinearGradient(brandPrimary →
+///   brandSecondary)` with 5 static SF `sparkle` decorations
+///   scattered across the zone (`brandAccent` + white at low
+///   opacity). Centred 96pt `brandAccent` (gold) circle holding the
+///   SF Symbol in `textOnBrand`, behind it a soft 150pt
+///   `brandAccent.opacity(0.35)` blurred halo for chromatic glow.
+///   Title under the medal in `.title2.rounded.bold` rendered in
+///   `textOnBrand`. Top-trailing: status pill ("Получено" + medal
+///   glyph) on a `textOnBrand`-tinted capsule so the gold pill copy
+///   reads against any gradient sweep position.
+/// - **Locked** — flat `surfaceRaised` background (no gradient — the
+///   absence of celebration carries the "not yet"). Same 96pt outer
+///   diameter but rendered as a circular progress ring: track at
+///   `brandPrimary.opacity(0.15)`, arc at full `brandPrimary` swept
+///   clockwise from 12 o'clock over `progress.fraction`. Inside the
+///   ring, the SF Symbol in `textTertiary` (no chroma). Title in
+///   `textPrimary`. Top-trailing pill: lock glyph + "X of Y" count.
+///
+/// **Body zone** (under hero, on `backgroundSecondary`):
+///
+/// 1. **Brand-voice 1-line description** — `achievement.X.sheet.description`
+///    (NEW C84 polish v1 keys, distinct from the long
+///    `achievements.X.description` rule copy now used on the All
+///    Achievements grid tile). Poetic single sentence ("Curiosity
+///    has a flavour", "Mornings, brewed by you") capturing the
+///    *spirit* of the achievement, not the rule (which would
+///    duplicate the tile copy) or the stat (which would duplicate
+///    the card below).
+/// 2. **Stat card / progress card** — capped at one card so the
+///    sheet has a single visual anchor below the hero, no flat
+///    "wall of text".
+///    - Unlocked + `stat != nil`: brand-tinted `Capsule` with
+///      `chart.line.uptrend.xyaxis` + the per-id stat sentence
+///      ("Visited 11 distinct places"). Same shape as the C82
+///      `statRow` — kept identical for visual continuity.
+///    - Locked: rounded-rect card with `ProgressView(value:)` +
+///      "X of Y" + percentage on the same row, with the per-id
+///      hint sentence inline directly below — no separate "free
+///      floating" hint paragraph the C82 layout had, which read as
+///      a duplicate of the description.
+///
+/// Why no bottom CTA
+/// -----------------
+///
+/// "Add coffee" already lives on Home as the sticky CTA, and "Share"
+/// would need a properly-designed `ImageRenderer` social card to be
+/// worth implementing — that's deferred to Phase 10 release prep
+/// (`achievement-share-deferred-phase10`). The sheet relies on the
+/// hero's visual weight + the brand-voice line + the card to feel
+/// rich without filling space with a button that mostly nobody
+/// would tap.
 ///
 /// Presentation
 /// ------------
 ///
-/// `.medium` detent only — the content fits comfortably in half-sheet
-/// height for both branches, and locking to one detent keeps the
-/// dismiss-by-drag-down gesture predictable. No CTA at the bottom:
-/// tapping outside or the drag indicator dismisses. C85 (unlock
-/// celebration) is a separate full-screen overlay, not a CTA here.
+/// `.medium` detent only — content fits in half-sheet height for
+/// both branches with the redesigned hero (240pt) + body (~140pt for
+/// description + card + paddings). `.presentationBackground` set to
+/// `Color.app.backgroundSecondary` so the body zone has a flat sheet
+/// base while the hero owns its own fill. Drag indicator visible.
+/// C85 (unlock celebration) is a separate full-screen overlay, not
+/// a CTA here.
 struct AchievementDetailSheet: View {
 
     let entry: AchievementCatalogEntry
@@ -55,37 +93,26 @@ struct AchievementDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
+    private let heroHeight: CGFloat = 240
+    private let medalDiameter: CGFloat = 96
+    private let progressRingWidth: CGFloat = 6
+
     var body: some View {
-        VStack(spacing: AppSpacing.md) {
-            hero
-                .padding(.top, AppSpacing.xl)
+        ScrollView {
+            VStack(spacing: 0) {
+                hero
+                    .frame(height: heroHeight)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
 
-            Text(LocalizedStringKey(entry.titleKey))
-                .font(.system(.title2, design: .rounded, weight: .semibold))
-                .foregroundStyle(Color.app.textPrimary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, AppSpacing.lg)
-
-            Text(LocalizedStringKey(entry.descriptionKey))
-                .font(.app.body)
-                .foregroundStyle(Color.app.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, AppSpacing.xl)
-
-            if progress.isUnlocked {
-                if let stat {
-                    statRow(stat)
-                        .padding(.top, AppSpacing.sm)
-                }
-            } else {
-                lockedFooter
-                    .padding(.top, AppSpacing.sm)
+                bodyZone
+                    .padding(.horizontal, AppSpacing.xl)
+                    .padding(.top, AppSpacing.xl)
+                    .padding(.bottom, AppSpacing.xl)
             }
-
-            Spacer(minLength: AppSpacing.lg)
         }
+        .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity)
-        .padding(.bottom, AppSpacing.xl)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.app.backgroundSecondary)
@@ -96,47 +123,268 @@ struct AchievementDetailSheet: View {
     @ViewBuilder
     private var hero: some View {
         if progress.isUnlocked {
-            ZStack {
-                Circle()
-                    .fill(Color.app.brandPrimary)
-                    .frame(width: 96, height: 96)
-                Image(systemName: entry.symbolName)
-                    .font(.system(size: 40, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .symbolRenderingMode(.monochrome)
-            }
-            .accessibilityHidden(true)
+            unlockedHero
         } else {
-            // Locked hero: faded outline ring + tertiary-tinted
-            // symbol. No separate lock badge — the colour shift
-            // already reads as "not yet" (Apple Fitness pattern for
-            // un-earned awards).
-            ZStack {
-                Circle()
-                    .fill(Color.app.brandPrimary.opacity(0.08))
-                    .frame(width: 96, height: 96)
-                Circle()
-                    .strokeBorder(
-                        Color.app.brandPrimary.opacity(0.25),
-                        lineWidth: 1.5
-                    )
-                    .frame(width: 96, height: 96)
-                Image(systemName: entry.symbolName)
-                    .font(.system(size: 40, weight: .semibold))
-                    .foregroundStyle(Color.app.textTertiary)
-                    .symbolRenderingMode(.monochrome)
-            }
-            .accessibilityHidden(true)
+            lockedHero
         }
     }
 
-    // MARK: - Unlocked: narrative stat row
+    private var unlockedHero: some View {
+        ZStack(alignment: .top) {
+            LinearGradient(
+                colors: [Color.app.brandPrimary, Color.app.brandSecondary],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
 
-    /// Narrative stat row — small chart-tick icon + localised line.
-    /// Apple Fitness "Activity awards" pattern: one number is enough
-    /// to make the badge feel earned rather than ceremonial.
+            sparkleDecorations
+
+            VStack(spacing: AppSpacing.md) {
+                medalArtwork
+                Text(LocalizedStringKey(entry.titleKey))
+                    .font(.system(.title2, design: .rounded, weight: .bold))
+                    .foregroundStyle(Color.app.textOnBrand)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppSpacing.xl)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack {
+                Spacer()
+                statusPillUnlocked
+            }
+            .padding(.top, AppSpacing.md)
+            .padding(.trailing, AppSpacing.lg)
+        }
+    }
+
+    private var lockedHero: some View {
+        ZStack(alignment: .top) {
+            // No gradient — the flat `surfaceRaised` carries the
+            // "neutral, waiting" feel. Adding a tint here would
+            // muddle the unlocked / locked distinction; the contrast
+            // between unlocked's gradient hero and locked's flat
+            // hero is the strongest at-a-glance state signal.
+            Color.app.surfaceRaised
+
+            VStack(spacing: AppSpacing.md) {
+                progressRingArtwork
+                Text(LocalizedStringKey(entry.titleKey))
+                    .font(.system(.title2, design: .rounded, weight: .bold))
+                    .foregroundStyle(Color.app.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppSpacing.xl)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack {
+                Spacer()
+                statusPillLocked
+            }
+            .padding(.top, AppSpacing.md)
+            .padding(.trailing, AppSpacing.lg)
+        }
+    }
+
+    // MARK: - Hero artwork
+
+    /// Unlocked: gold medal disc with halo glow + symbol in
+    /// `textOnBrand` (auto-flips for dark-mode contrast — gold disc
+    /// + cream symbol in light, gold disc + near-black symbol in
+    /// dark). The blurred halo in `brandAccent.opacity(0.35)` adds
+    /// a chromatic glow without being a hard shape.
+    private var medalArtwork: some View {
+        ZStack {
+            Circle()
+                .fill(Color.app.brandAccent.opacity(0.35))
+                .frame(width: 150, height: 150)
+                .blur(radius: 24)
+            Circle()
+                .fill(Color.app.brandAccent)
+                .overlay {
+                    Circle()
+                        .strokeBorder(
+                            Color.white.opacity(0.5),
+                            lineWidth: 1.5
+                        )
+                }
+                .frame(width: medalDiameter, height: medalDiameter)
+            Image(systemName: entry.symbolName)
+                .font(.system(size: 38, weight: .semibold))
+                .foregroundStyle(Color.app.textOnBrand)
+                .symbolRenderingMode(.monochrome)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Locked: 96pt circular progress ring around the SF Symbol.
+    /// Same visual idiom as the strip's locked slot but scaled up —
+    /// the ring is the dominant element so the user can see "I'm
+    /// 60% of the way there" before reading any text.
+    private var progressRingArtwork: some View {
+        ZStack {
+            Circle()
+                .fill(Color.app.brandPrimary.opacity(0.06))
+                .frame(width: medalDiameter, height: medalDiameter)
+            Circle()
+                .stroke(
+                    Color.app.brandPrimary.opacity(0.15),
+                    lineWidth: progressRingWidth
+                )
+                .frame(width: medalDiameter, height: medalDiameter)
+            Circle()
+                .trim(from: 0, to: progress.fraction)
+                .stroke(
+                    Color.app.brandPrimary,
+                    style: StrokeStyle(
+                        lineWidth: progressRingWidth,
+                        lineCap: .round
+                    )
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: medalDiameter, height: medalDiameter)
+            Image(systemName: entry.symbolName)
+                .font(.system(size: 38, weight: .semibold))
+                .foregroundStyle(Color.app.textTertiary)
+                .symbolRenderingMode(.monochrome)
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Sparkles (unlocked decoration)
+
+    /// 5 static SF `sparkle` / `circle.fill` glyphs scattered across
+    /// the hero zone. Coordinates are absolute offsets from the
+    /// hero's centre — coarse but predictable. We deliberately don't
+    /// animate (Apple's award detail uses subtle motion only on
+    /// first reveal — that's what C85 unlock celebration is for; the
+    /// detail sheet is read-only afterwards). All sparkles are
+    /// `accessibilityHidden`.
+    private var sparkleDecorations: some View {
+        ZStack {
+            Image(systemName: "sparkle")
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(Color.app.brandAccent.opacity(0.55))
+                .offset(x: -110, y: -60)
+            Image(systemName: "sparkle")
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(Color.app.brandAccent.opacity(0.4))
+                .offset(x: 90, y: -70)
+            Image(systemName: "sparkle")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Color.white.opacity(0.45))
+                .offset(x: -90, y: 50)
+            Image(systemName: "sparkle")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(Color.app.brandAccent.opacity(0.5))
+                .offset(x: 110, y: 40)
+            Image(systemName: "circle.fill")
+                .font(.system(size: 4, weight: .regular))
+                .foregroundStyle(Color.white.opacity(0.4))
+                .offset(x: 60, y: -20)
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Status pills
+
+    private var statusPillUnlocked: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "medal.fill")
+                .font(.system(size: 11, weight: .bold))
+            Text("achievement.detail.status.earned")
+                .font(.app.caption1.weight(.semibold))
+        }
+        .foregroundStyle(Color.app.brandAccent)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            Capsule()
+                .fill(Color.app.textOnBrand.opacity(0.95))
+        )
+        .accessibilityLabel(Text("achievement.detail.status.earned"))
+    }
+
+    private var statusPillLocked: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 10, weight: .semibold))
+            // Newcomer's count line ("0 of 1") doesn't read well —
+            // hide the count for that id and let the lock glyph
+            // alone carry the pill. Same suppression as the detail
+            // sheet's body and the grid tile's progress block.
+            if progress.id != .newcomer {
+                Text("achievement.progress.count \(progress.current) \(progress.target)")
+                    .font(.app.caption1.weight(.medium))
+                    .monospacedDigit()
+            }
+        }
+        .foregroundStyle(Color.app.textSecondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            Capsule()
+                .fill(Color.app.brandPrimary.opacity(0.10))
+        )
+        .accessibilityLabel(progressA11yLabel)
+    }
+
+    private var progressA11yLabel: Text {
+        if progress.id == .newcomer {
+            return Text("achievement.detail.status.locked")
+        }
+        return Text("achievement.progress.a11y \(progress.current) \(progress.target)")
+    }
+
+    // MARK: - Body zone
+
     @ViewBuilder
-    private func statRow(_ stat: AchievementDetailStat) -> some View {
+    private var bodyZone: some View {
+        VStack(spacing: AppSpacing.lg) {
+            Text(LocalizedStringKey(brandVoiceKey))
+                .font(.app.body)
+                .foregroundStyle(Color.app.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if progress.isUnlocked {
+                if let stat {
+                    statCard(stat)
+                }
+            } else {
+                progressCard
+            }
+        }
+    }
+
+    /// Per-id sheet description key (NEW C84 polish v1). Distinct
+    /// from `entry.descriptionKey` (= `achievements.X.description`)
+    /// which now stays on the All Achievements grid tile carrying
+    /// the long "Awarded for X" rule copy. The sheet shows the
+    /// poetic 1-line "spirit" sentence so the user gets a different
+    /// flavour of copy on each surface — avoids the C82 issue where
+    /// description + hint duplicated each other on the locked sheet.
+    private var brandVoiceKey: String {
+        switch progress.id {
+        case .newcomer:      return "achievement.newcomer.sheet.description"
+        case .experimenter:  return "achievement.experimenter.sheet.description"
+        case .morningPerson: return "achievement.morningPerson.sheet.description"
+        case .drinkLover:    return "achievement.drinkLover.sheet.description"
+        case .streakKeeper:  return "achievement.streakKeeper.sheet.description"
+        case .bigSpender:    return "achievement.bigSpender.sheet.description"
+        case .explorer:      return "achievement.explorer.sheet.description"
+        case .traveller:     return "achievement.traveller.sheet.description"
+        }
+    }
+
+    // MARK: - Unlocked: stat card
+
+    /// Brand-tinted capsule with chart-tick icon + per-id stat
+    /// sentence. Identical visual to the C82 `statRow` design —
+    /// kept on purpose, so users who already learned to recognise
+    /// the unlocked-stat pill don't have to relearn it.
+    @ViewBuilder
+    private func statCard(_ stat: AchievementDetailStat) -> some View {
         HStack(spacing: AppSpacing.sm) {
             Image(systemName: "chart.line.uptrend.xyaxis")
                 .font(.app.subheadline.weight(.semibold))
@@ -145,12 +393,11 @@ struct AchievementDetailSheet: View {
             statText(stat)
                 .font(.app.subheadline.weight(.medium))
                 .foregroundStyle(Color.app.textPrimary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(.leading)
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.sm)
         .background(Color.app.brandPrimary.opacity(0.08), in: Capsule())
-        .padding(.horizontal, AppSpacing.lg)
     }
 
     /// Per-stat `Text` builder — kept as `switch` (not a string-key
@@ -178,46 +425,59 @@ struct AchievementDetailSheet: View {
         }
     }
 
-    // MARK: - Locked: progress bar + hint
+    // MARK: - Locked: progress card
 
-    private var lockedFooter: some View {
-        VStack(spacing: AppSpacing.sm) {
-            VStack(spacing: AppSpacing.xs) {
+    /// Locked-state card replaces the C82 layout's free-floating
+    /// `ProgressView` + count line + hint paragraph. Stacking those
+    /// elements inside one rounded-rect card gives the body zone a
+    /// single visual anchor (matching the unlocked branch's stat
+    /// pill) and consolidates the "where you are + what's next"
+    /// message — no more two-paragraph repetition with the
+    /// description.
+    private var progressCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .center, spacing: AppSpacing.sm) {
                 ProgressView(value: progress.fraction)
                     .tint(Color.app.brandPrimary)
-                    .accessibilityValue(progressA11yValue)
-                progressCountLine
+                    .accessibilityValue(
+                        Text("achievement.progress.a11y \(progress.current) \(progress.target)")
+                    )
+                Text(percentLabel)
+                    .font(.app.caption1.weight(.semibold))
+                    .foregroundStyle(Color.app.textSecondary)
+                    .monospacedDigit()
             }
 
             hintText
-                .font(.app.subheadline)
+                .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, AppSpacing.xl)
-    }
-
-    /// "8 of 10" — purely informational, sub-ProgressView footnote.
-    /// Newcomer (target = 1) doesn't read meaningfully as "0 of 1",
-    /// so we hide the count for that id and let the hint copy carry
-    /// the message.
-    @ViewBuilder
-    private var progressCountLine: some View {
-        if progress.id == .newcomer {
-            EmptyView()
-        } else {
-            Text("achievement.progress.count \(progress.current) \(progress.target)")
-                .font(.app.caption1.weight(.medium))
-                .foregroundStyle(Color.app.textTertiary)
-                .monospacedDigit()
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.app.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.app.borderSubtle, lineWidth: 0.5)
         }
     }
 
-    /// Per-id hint copy. Five ids (experimenter / streakKeeper /
-    /// bigSpender / explorer / traveller) interpolate `remaining`;
-    /// the other three (newcomer / drinkLover / morningPerson) use a
-    /// fixed sentence — see the rationale in
-    /// `AchievementProgressEvaluator` per-helper docs.
+    /// Integer percentage for the locked card's progress label.
+    /// Multiplied by 100 + clamped to 100 (newcomer locked has
+    /// fraction = 0, an "expired" achievement reads "0%" which is
+    /// honest — the user genuinely missed the 30-day window).
+    private var percentLabel: String {
+        let pct = Int((progress.fraction * 100).rounded())
+        return "\(min(max(pct, 0), 100))%"
+    }
+
+    /// Per-id hint copy — same ids and same `achievement.hint.X`
+    /// keys as the C82 detail sheet, just rendered inline inside
+    /// the progress card instead of as a separate paragraph below
+    /// the bar. Keeps the existing pluralised translations from
+    /// C82 — no l10n churn.
     @ViewBuilder
     private var hintText: some View {
         switch progress.id {
@@ -239,10 +499,6 @@ struct AchievementDetailSheet: View {
             Text("achievement.hint.traveller \(progress.remaining)")
         }
     }
-
-    private var progressA11yValue: Text {
-        Text("achievement.progress.a11y \(progress.current) \(progress.target)")
-    }
 }
 
 #if DEBUG
@@ -255,6 +511,19 @@ struct AchievementDetailSheet: View {
                 entry: entry,
                 progress: AchievementProgress(id: .traveller, current: 4, target: 3),
                 stat: .distinctCountries(4)
+            )
+        }
+}
+
+#Preview("Detail — Unlocked (Newcomer, no stat)") {
+    let entry = AchievementCatalog.entry(for: .newcomer)!
+    return Color.app.background
+        .ignoresSafeArea()
+        .sheet(isPresented: .constant(true)) {
+            AchievementDetailSheet(
+                entry: entry,
+                progress: AchievementProgress(id: .newcomer, current: 1, target: 1),
+                stat: .daysSinceJoined(3)
             )
         }
 }
