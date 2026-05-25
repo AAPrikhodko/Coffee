@@ -304,7 +304,13 @@ public enum AchievementEvaluator {
     /// degrade rather than silently summing zero across foreign
     /// currencies. Records in unsupported currencies return nil and
     /// are skipped by the caller.
-    private static func convertToAnchor(
+    ///
+    /// Internal (not private) so `AchievementProgressEvaluator` can
+    /// reuse the exact same FX-conversion semantics — Big Spender's
+    /// progress bar must converge to the unlocked state on the same
+    /// records as `evaluate(...)`, otherwise the bar would say
+    /// "60/60" while the badge is still locked (or vice-versa).
+    static func convertToAnchor(
         _ money: Money,
         fxSnapshot: FXSnapshot?
     ) -> Money? {

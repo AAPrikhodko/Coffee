@@ -187,16 +187,23 @@ public struct HomeView: View {
             }
             .sheet(item: $selectedAchievement) { achievement in
                 if let entry = AchievementCatalog.entry(for: achievement.id) {
-                    // C69 polish v1 (G3): the sheet renders a per-
-                    // achievement narrative number ("Longest streak:
-                    // 12 days", "Visited 4 countries", …). The helper
-                    // returns nil when there's nothing honest to say
-                    // (no convertible FX records for Big Spender,
-                    // missing drinkLover parameter); the sheet then
-                    // simply omits the stat row.
+                    // C82 — the sheet now reads `AchievementProgress`
+                    // and switches between unlocked branch (narrative
+                    // stat row, computed by `AchievementDetailStats`)
+                    // and locked branch (progress bar + hint copy,
+                    // computed by `AchievementProgressEvaluator`).
+                    // For taps from the current strip we always pass
+                    // an unlocked achievement, but C83 will route
+                    // locked taps through here too — the sheet is
+                    // already wired for both.
                     AchievementDetailSheet(
-                        achievement: achievement,
                         entry: entry,
+                        progress: AchievementProgressEvaluator.progress(
+                            for: achievement.id,
+                            records: viewModel.records,
+                            profile: profile,
+                            fxSnapshot: viewModel.fxSnapshot
+                        ),
                         stat: AchievementDetailStats.stat(
                             for: achievement,
                             records: viewModel.records,

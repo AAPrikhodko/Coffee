@@ -184,6 +184,306 @@
         }
       }
     },
+    "achievement.progress.a11y %lld %lld" : {
+      "comment" : "VoiceOver value for the locked-state progress bar. First %lld = current, second %lld = target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "achievement.progress.count %lld %lld" : {
+      "comment" : "Locked-state progress count line under the progress bar. First %lld = current, second %lld = target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "achievement.hint.bigSpender %lld" : {
+      "comment" : "Locked-state hint copy for the Big Spender achievement (C82). %lld = remaining USD-equivalent to spend.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About $%lld more on coffee."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё около $%lld на кофе."
+          }
+        }
+      }
+    },
+    "achievement.hint.drinkLover" : {
+      "comment" : "Locked-state hint copy for the Drink Lover achievement (C82). No count interpolation — copy works in both phases (records<20 and records≥20 without dominance).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your favourite reveals itself in your first 20 records."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Любимый напиток откроется в первых 20 записях."
+          }
+        }
+      }
+    },
+    "achievement.hint.experimenter %lld" : {
+      "comment" : "Locked-state hint copy for the Experimenter achievement (C82). %lld = remaining distinct drink types.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more drink type to discover."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more drink types to discover."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld вид напитков впереди."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld вида напитков впереди."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld видов напитков впереди."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld видов напитков впереди."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievement.hint.explorer %lld" : {
+      "comment" : "Locked-state hint copy for the Explorer achievement (C82). %lld = remaining distinct cafés.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more café to discover."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more cafés to discover."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё %lld кафе впереди."
+          }
+        }
+      }
+    },
+    "achievement.hint.morningPerson" : {
+      "comment" : "Locked-state hint copy for the Morning Person achievement (C82). No count — single sentence covers both gates (records<20, ratio<60%).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60% of your coffee before 11 am, with 20+ records logged."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "60% кофе до 11:00 — и минимум 20 записей."
+          }
+        }
+      }
+    },
+    "achievement.hint.newcomer" : {
+      "comment" : "Locked-state hint copy for the Newcomer achievement (C82). Shown only after the 30-day window has elapsed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your 30-day welcome window has passed."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30-дневное окно новичка истекло."
+          }
+        }
+      }
+    },
+    "achievement.hint.streakKeeper %lld" : {
+      "comment" : "Locked-state hint copy for the Streak Keeper achievement (C82). %lld = remaining consecutive days needed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more day in a row to keep going."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more days in a row to keep going."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld день подряд — и готово."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld дня подряд — и готово."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld дней подряд — и готово."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld дней подряд — и готово."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievement.hint.traveller %lld" : {
+      "comment" : "Locked-state hint copy for the Traveller achievement (C82). %lld = remaining distinct countries.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more country to taste."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more countries to taste."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld страна впереди."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld страны впереди."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld стран впереди."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Ещё %lld стран впереди."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "achievements.bigSpender.description" : {
       "extractionState" : "manual",
       "localizations" : {
