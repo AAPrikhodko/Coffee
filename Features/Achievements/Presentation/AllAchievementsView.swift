@@ -18,7 +18,11 @@ struct AllAchievementsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: AppSpacing.md) {
-                ForEach(progresses) { progress in
+                // C83 polish v1: same unlocked-first ordering as the
+                // Home strip, so the screen feels continuous when the
+                // user taps "View all". C84 will revisit if grouping
+                // headers ("Unlocked 3/8" / "Locked") get added.
+                ForEach(progresses.sortedUnlockedFirst) { progress in
                     placeholderRow(progress)
                 }
             }

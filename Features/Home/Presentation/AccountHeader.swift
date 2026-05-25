@@ -73,20 +73,29 @@ struct AccountHeader: View {
 
     // MARK: - Geometry
 
-    /// Avatar diameter. Drives both the avatar `frame` and the
-    /// leading indent of the achievement strip (so the strip aligns
-    /// under the name, not under the avatar circle).
+    /// Avatar diameter. Drives the avatar `frame`. (C83 polish v1
+    /// dropped the strip's leading indent — the strip now bleeds to
+    /// the screen edges instead of aligning under the name.)
     private let avatarSize: CGFloat = 56
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             identityRow
+            // C83 polish v1: strip bleeds to both screen edges
+            // (`.padding(.horizontal, -AppSpacing.lg)`) and owns its
+            // own internal leading inset (`AppSpacing.md`, set inside
+            // `AchievementStripView`). Net effect: first slot sits
+            // visibly left of the avatar, trailing content peeks past
+            // the right edge — Apple-style horizontal shelf affordance
+            // that screams "scroll me". Replaces the C83 v0 design,
+            // where the strip was indented under the user's name and
+            // the horizontal-scroll cue was buried.
             AchievementStripView(
                 progresses: progresses,
                 onTap: onAchievementTap,
                 onViewAllTap: onViewAllAchievementsTap
             )
-            .padding(.leading, avatarSize + AppSpacing.md)
+            .padding(.horizontal, -AppSpacing.lg)
         }
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.md)

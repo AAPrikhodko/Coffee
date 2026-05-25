@@ -60,7 +60,14 @@ struct AchievementStripView: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.md) {
-                ForEach(progresses) { progress in
+                // C83 polish v1: unlocked badges come first, then
+                // locked, preserving catalog declaration order within
+                // each group. The user reads the unlocked subset
+                // left-to-right at-a-glance and only scrolls past
+                // them to see what else is in reach. Swift's `filter`
+                // is order-preserving, so the within-group sequence
+                // stays canonical.
+                ForEach(progresses.sortedUnlockedFirst) { progress in
                     AchievementSlotView(
                         progress: progress,
                         entry: AchievementCatalog.entry(for: progress.id),
@@ -69,7 +76,14 @@ struct AchievementStripView: View {
                 }
                 ViewAllChip(onTap: onViewAllTap)
             }
-            .padding(.horizontal, 2)  // breathing room for stroke ring
+            // C83 polish v1: small leading/trailing inset inside the
+            // scroll content, not on the scroll-view frame, so the
+            // overscroll bounces freely against the screen edge.
+            // Picked AppSpacing.md so the first slot reads "even more
+            // flush-left than the avatar" (which sits at AppSpacing.lg
+            // from the screen edge in AccountHeader) — a visible cue
+            // that the strip is a horizontal shelf.
+            .padding(.horizontal, AppSpacing.md)
         }
         .scrollClipDisabled()
         .accessibilityElement(children: .contain)
@@ -86,6 +100,21 @@ struct AchievementStripView: View {
 // MARK: - AchievementProgress Identifiable
 
 extension AchievementProgress: Identifiable {}
+
+// MARK: - Sort helpers
+
+extension Array where Element == AchievementProgress {
+    /// Unlocked-first ordering used by Home strip + All Achievements
+    /// full screen (C83 polish v1). Within each group (unlocked /
+    /// locked) the input order is preserved — typically catalog
+    /// declaration order, since `HomeViewModel.progresses` is built
+    /// from `AchievementCatalog.orderedIDs.map(...)`. Swift's
+    /// `filter(_:)` is documented as order-preserving, so the
+    /// within-group sequence is stable.
+    var sortedUnlockedFirst: [AchievementProgress] {
+        filter(\.isUnlocked) + filter { !$0.isUnlocked }
+    }
+}
 
 // MARK: - Single slot
 
