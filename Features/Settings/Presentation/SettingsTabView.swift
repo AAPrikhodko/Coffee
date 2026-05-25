@@ -237,6 +237,39 @@ struct SettingsTabView: View {
 
             rowDivider
 
+            // C84 polish v2: Language row deeplinks into iOS Settings →
+            // Coffee → Language. iOS auto-generates the per-app language
+            // picker for any app with multiple `*.lproj` resources (we
+            // ship `en` + `ru` via `Localizable.xcstrings`), so the
+            // picker UX is already there for free — we just surface it
+            // in-app. Apple HIG explicitly recommends this pattern over
+            // shipping an in-app language picker (Telegram / Spotify /
+            // Discord all use this exact deeplink). Trailing glyph
+            // `arrow.up.right` (instead of the default `chevron.right`)
+            // signals "leaves the app" so the user isn't surprised by
+            // the iOS Settings hand-off.
+            //
+            // Trailing value shows the language autonym ("English",
+            // "Русский") — same labelling iOS Settings uses, so the
+            // user sees consistent terminology on both sides of the
+            // hop.
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            } label: {
+                cardRow(
+                    titleKey: "settings.preferences.language.row",
+                    systemImage: "globe",
+                    value: Self.currentLanguageAutonym,
+                    trailingGlyph: "arrow.up.right"
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("settings.preferences.language.a11yHint"))
+
+            rowDivider
+
             // C77: real destination — drills into `MyCatalogsHubView`
             // (3 sub-lists: Drinks · Sizes · Places). VM is constructed
             // lazily on first link render and cached in `@State` so the
@@ -610,6 +643,28 @@ struct SettingsTabView: View {
         let build = info?["CFBundleVersion"] as? String ?? "—"
         return "\(short) (\(build))"
     }()
+
+    // MARK: - Language autonym (C84 polish v2)
+
+    /// Trailing-value string for the Language row — the language's own
+    /// name in itself ("English", "Русский"), matching how iOS Settings
+    /// labels per-app language entries. We deliberately don't translate
+    /// it into the *current* locale (e.g. "Russian" / «Русский» when
+    /// running in EN) because the autonym is what the user actually
+    /// sees once they land inside iOS Settings → Coffee → Language, and
+    /// matching that terminology on both sides of the hop avoids the
+    /// "wait, this said `Russian`, why does iOS now show `Русский`?"
+    /// confusion.
+    ///
+    /// Falls back to the language code uppercase ("EN") when the
+    /// autonym lookup fails — should only happen for codes we don't
+    /// ship as resources, but the row still renders sanely.
+    private static var currentLanguageAutonym: String {
+        let code = Bundle.main.preferredLocalizations.first ?? "en"
+        let autoLocale = Locale(identifier: code)
+        return autoLocale.localizedString(forLanguageCode: code)?.localizedCapitalized
+            ?? code.uppercased()
+    }
 }
 
 // MARK: - Card chrome

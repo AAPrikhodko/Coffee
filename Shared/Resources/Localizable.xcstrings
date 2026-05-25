@@ -13494,6 +13494,42 @@
         }
       }
     },
+    "settings.preferences.language.row" : {
+      "comment" : "Settings → Preferences row that deeplinks into iOS Settings → Coffee → Language. C84 polish v2.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык"
+          }
+        }
+      }
+    },
+    "settings.preferences.language.a11yHint" : {
+      "comment" : "VoiceOver hint for the Language row — describes that activating it opens iOS Settings outside the app. C84 polish v2.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens iOS Settings to change the app language."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает Настройки iOS для смены языка приложения."
+          }
+        }
+      }
+    },
     "settings.preferences.myCatalogs.row" : {
       "comment" : "Manage user-created drink types / sizes / place types.",
       "extractionState" : "manual",

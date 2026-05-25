@@ -92,28 +92,194 @@ public struct RootView: View {
             .transition(.opacity)
 
         case .main(let user, let profile):
-            mainTab(user: user, profile: profile)
-                .transition(.opacity)
+            // C84 polish v2: VMs live inside `MainAuthenticatedShell`
+            // (a private struct below) and are cached in `@State` so
+            // they survive `RootView.body` re-evaluations. The
+            // previous implementation built them inline on every
+            // body refresh — any `@AppStorage` write (theme change,
+            // debug entitlements toggle) or `profile` mutation
+            // recreated the whole VM bundle, wiping `progresses`,
+            // `stats`, `fxSnapshot`, etc. and breaking deep-pushed
+            // destinations like the All Achievements grid (which
+            // would re-render with an empty data source while the
+            // navigation title and back button stayed pinned —
+            // exactly the symptom the C84 polish v2 bug report
+            // described). Closes both `theme-change-empty-page-bug`
+            // and `reactive-base-currency-partial-fix-c68polishv1`.
+            //
+            // `.id(user.id)` invalidates the shell on sign-in /
+            // sign-out, forcing fresh `@State` storage and brand-new
+            // VMs per user — the only invalidation we actually want.
+            // Profile edits (currency, country, name) flow into the
+            // existing per-VM `.onChange(of:)` propagators
+            // (`HomeViewModel.updateBaseCurrency(_:)` etc.) without
+            // touching the cache.
+            MainAuthenticatedShell(
+                user: user,
+                profile: profile,
+                container: container,
+                onSignOut: { Task { await router.signOut() } },
+                onDeleteAccount: { try await router.deleteAccount() }
+            )
+            .id(user.id)
+            .transition(.opacity)
         }
     }
 
-    // MARK: - Main destination
+    // MARK: - Helpers
 
-    /// Builds the post-auth tab container.
-    ///
-    /// Why a function (vs inline in `content`)
-    /// ----------------------------------------
-    ///
-    /// Three view-models + the `HomeAddRecordServices` bundle + the
-    /// `makeCalendarAddRecord` closure all reference each other
-    /// (the closure captures `homeVM` and `services`), so they
-    /// have to be declared as `let`s in the same lexical scope.
-    /// `@ViewBuilder` doesn't accept `let`-then-View bodies — a
-    /// plain method does, and returning a single concrete
-    /// `MainTabView` keeps the `some View` opaque return type
-    /// stable.
-    @MainActor
-    private func mainTab(user: AuthUser, profile: UserProfile) -> some View {
+    /// Pre-fills the profile wizard with any display name the auth
+    /// provider handed us. Google and Apple both populate `displayName`
+    /// (Apple only on the very first sign-in, but Firebase persists it
+    /// afterwards), so most users never have to type their first name
+    /// manually.
+    private func seededDraft(for user: AuthUser) -> UserProfileDraft {
+        guard let full = user.displayName?.trimmingCharacters(in: .whitespaces),
+              !full.isEmpty else {
+            return UserProfileDraft()
+        }
+        let parts = full.split(separator: " ", maxSplits: 1)
+        let first = parts.first.map(String.init) ?? ""
+        let last = parts.count > 1 ? String(parts[1]) : ""
+        return UserProfileDraft(firstName: first, lastName: last)
+    }
+}
+
+// MARK: - Main authenticated shell (C84 polish v2)
+
+/// Wraps the post-auth tab container with `@State`-cached view models
+/// so they survive `RootView` re-evaluations.
+///
+/// Why this exists
+/// ---------------
+///
+/// `RootView.body` reads `@AppStorage(AppTheme.storageKey)` to apply
+/// `.preferredColorScheme(_:)` globally. Any write to that storage
+/// (e.g. user picks a theme in Settings → Appearance) re-runs
+/// `RootView.body` → re-runs the `case .main` branch. Before this
+/// shell existed, that branch called a plain `mainTab(...)` method
+/// that built fresh `HomeViewModel` / `ChartsViewModel` /
+/// `CalendarTabViewModel` / `GeoMapTabViewModel` instances on every
+/// invocation and threaded them into `MainTabView`. The MainTabView
+/// struct identity stayed stable (so `@State` like the tab selection
+/// and any pushed `navigationDestination` survived), but the VM
+/// references it received changed every time — so deep destinations
+/// (e.g. `AllAchievementsView` reading `viewModel.progresses`) re-
+/// rendered against a brand-new VM whose data source hadn't been
+/// hydrated yet, painting an empty body under the still-pinned nav
+/// title.
+///
+/// Same root cause as the long-standing
+/// `reactive-base-currency-partial-fix-c68polishv1` debt: profile
+/// edits also bounced through `RootView.body` and gave us new VMs
+/// with `fxSnapshot = nil`. C84 polish v2 closes both at once.
+///
+/// How it fixes
+/// ------------
+///
+/// - **`@State private var vms: MainTabViewModels`** — created once
+///   per shell instance via `_vms = State(initialValue: …)` in
+///   `init`. SwiftUI uses `initialValue` only for the very first
+///   instantiation; subsequent re-inits (from parent re-evals)
+///   construct throwaway VMs that are immediately discarded — the
+///   pre-existing storage is preserved. View-model `init` is
+///   listener-less (each VM uses a `hasStarted` guard inside an
+///   async `start()` method called from the view's `.task`), so the
+///   throwaway construction is just brief allocation noise.
+/// - **`.id(user.id)` on the call site** — when `user` changes
+///   (sign-out / sign-in flow, including silent token refresh that
+///   produces a fresh `AuthUser`), the parent assigns a new view
+///   identity, SwiftUI tears down the old `@State` storage and
+///   rebuilds the shell with VMs scoped to the new user. Sign-out
+///   side-effects (Firestore listener cancellation, etc.) flow
+///   through normal SwiftUI deinit + the existing `RootView.task`
+///   stream-driven router, no extra plumbing here.
+///
+/// Profile mutations on the **same** user (currency, country,
+/// avatar) keep the same `user.id` → same shell identity → same
+/// VMs. The existing per-VM `.onChange(of: profile.X)` hooks
+/// (`HomeView.onChange(of: profile.baseCurrencyCode)` etc.)
+/// propagate the change without forcing a VM swap.
+@MainActor
+private struct MainAuthenticatedShell: View {
+
+    let user: AuthUser
+    let profile: UserProfile
+    let container: ServiceContainer
+    let onSignOut: () -> Void
+    let onDeleteAccount: () async throws -> Void
+
+    @State private var vms: MainTabViewModels
+
+    init(
+        user: AuthUser,
+        profile: UserProfile,
+        container: ServiceContainer,
+        onSignOut: @escaping () -> Void,
+        onDeleteAccount: @escaping () async throws -> Void
+    ) {
+        self.user = user
+        self.profile = profile
+        self.container = container
+        self.onSignOut = onSignOut
+        self.onDeleteAccount = onDeleteAccount
+        self._vms = State(initialValue: MainTabViewModels.make(
+            user: user,
+            profile: profile,
+            container: container
+        ))
+    }
+
+    var body: some View {
+        MainTabView(
+            homeViewModel: vms.homeVM,
+            chartsViewModel: vms.chartsVM,
+            calendarViewModel: vms.calendarVM,
+            geoMapViewModel: vms.geoMapVM,
+            user: user,
+            profile: profile,
+            addRecordServices: vms.addRecordServices,
+            entitlementsService: container.entitlementsService,
+            appCatalogs: container.appCatalogs,
+            countryGeometryRepository: container.countryGeometryRepository,
+            userProfileService: container.userProfileService,
+            makeCalendarAddRecord: vms.makeCalendarAddRecord,
+            makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
+            onSignOut: onSignOut,
+            onDeleteAccount: onDeleteAccount,
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository
+        )
+    }
+}
+
+/// Bundle of all per-user view models + the AddRecord factory
+/// closures (which capture `homeVM`/`services`). Constructed once
+/// per `MainAuthenticatedShell` instance and stored in `@State` so
+/// the references stay stable across parent re-evaluations.
+///
+/// All VM `init`s are listener-less (heavy work happens in `start()`
+/// guarded by `hasStarted`), so the throwaway construction that
+/// happens on every `MainAuthenticatedShell.init` re-eval is safe —
+/// it's pure value/reference plumbing with no Firestore subscription
+/// side-effects.
+@MainActor
+private struct MainTabViewModels {
+
+    let homeVM: HomeViewModel
+    let chartsVM: ChartsViewModel
+    let calendarVM: CalendarTabViewModel
+    let geoMapVM: GeoMapTabViewModel
+    let addRecordServices: HomeAddRecordServices
+    let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel
+    let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
+
+    static func make(
+        user: AuthUser,
+        profile: UserProfile,
+        container: ServiceContainer
+    ) -> MainTabViewModels {
         let homeVM = HomeViewModel(
             userID: user.id,
             profile: profile,
@@ -198,57 +364,14 @@ public struct RootView: View {
                 onSubmitted: nil
             )
         }
-        return MainTabView(
-            homeViewModel: homeVM,
-            chartsViewModel: chartsVM,
-            calendarViewModel: calendarVM,
-            geoMapViewModel: geoMapVM,
-            user: user,
-            profile: profile,
+        return MainTabViewModels(
+            homeVM: homeVM,
+            chartsVM: chartsVM,
+            calendarVM: calendarVM,
+            geoMapVM: geoMapVM,
             addRecordServices: services,
-            entitlementsService: container.entitlementsService,
-            appCatalogs: container.appCatalogs,
-            countryGeometryRepository: container.countryGeometryRepository,
-            // C68: threaded so `HomeView` → `EditProfileSheet`
-            // can persist profile edits without re-importing the
-            // full service container into the presentation layer.
-            // Phase 7 (Settings) will use the same path.
-            userProfileService: container.userProfileService,
             makeCalendarAddRecord: makeCalendarAddRecord,
-            makeGeoMapAddRecord: makeGeoMapAddRecord,
-            onSignOut: {
-                Task { await router.signOut() }
-            },
-            onDeleteAccount: {
-                // C74: throws `AuthError` (notably `requiresRecentLogin`),
-                // surfaced by `AccountDetailView` as an alert so the user
-                // can sign out and back in, then retry.
-                try await router.deleteAccount()
-            },
-            // C77: pulled straight from the container — same instances
-            // already used by HomeViewModel / AddRecord pickers, so the
-            // Settings observer re-uses the cached Firestore snapshot.
-            userDrinkTypeRepository: container.userDrinkTypeRepository,
-            userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository
+            makeGeoMapAddRecord: makeGeoMapAddRecord
         )
-    }
-
-    // MARK: - Helpers
-
-    /// Pre-fills the profile wizard with any display name the auth
-    /// provider handed us. Google and Apple both populate `displayName`
-    /// (Apple only on the very first sign-in, but Firebase persists it
-    /// afterwards), so most users never have to type their first name
-    /// manually.
-    private func seededDraft(for user: AuthUser) -> UserProfileDraft {
-        guard let full = user.displayName?.trimmingCharacters(in: .whitespaces),
-              !full.isEmpty else {
-            return UserProfileDraft()
-        }
-        let parts = full.split(separator: " ", maxSplits: 1)
-        let first = parts.first.map(String.init) ?? ""
-        let last = parts.count > 1 ? String(parts[1]) : ""
-        return UserProfileDraft(firstName: first, lastName: last)
     }
 }
