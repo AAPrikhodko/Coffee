@@ -686,6 +686,112 @@ final class HomeViewModelTests: XCTestCase {
         )
     }
 
+    /// One record creation that crosses two unlock thresholds at once
+    /// (5th distinct drink AND 3rd distinct country) must queue both
+    /// celebrations in **catalog declaration order**, not insertion
+    /// order or set-ordering. This mirrors the real-world
+    /// "user submits a record at a new café in a new country and that
+    /// happens to be their 5th distinct drink type" path. C86 polish C.
+    ///
+    /// Catalog order is newcomer → experimenter → morningPerson →
+    /// drinkLover → streakKeeper → bigSpender → explorer → traveller,
+    /// so {experimenter, traveller} → [experimenter, traveller].
+    func test_celebrationQueue_multiUnlockBurstFollowsCatalogOrder() async {
+        // Profile 60 days old → newcomer rule expired → not in the
+        // unlock set, can't pollute the queue.
+        let veteranProfile = UserProfile(
+            userID: "u1",
+            firstName: "Test", lastName: nil,
+            countryCode: "US", baseCurrencyCode: "EUR",
+            avatarURL: nil,
+            privacyAcceptedAt: Self.now.addingTimeInterval(-60 * 86400),
+            createdAt: Self.now.addingTimeInterval(-60 * 86400),
+            updatedAt: Self.now.addingTimeInterval(-60 * 86400)
+        )
+        // Seed: 4 records, 4 distinct drinks, 2 distinct countries —
+        // one short of both experimenter (5) and traveller (3).
+        // Place coordinates differ so each is a distinct `placeKey`,
+        // but explorer needs 10 places so we stay well below it.
+        func place(country: String, address: String) -> Location.Place {
+            Location.Place(
+                name: nil,
+                coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+                address: address,
+                cityName: nil,
+                countryCode: country,
+                placeTypeID: "cafe"
+            )
+        }
+        let seed: [Record] = [
+            Record.fixture(
+                userID: "u1",
+                drinkTypeID: "americano",
+                price: Money(amount: 1, currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-4 * 3600),
+                place: place(country: "US", address: "addr-1")
+            ),
+            Record.fixture(
+                userID: "u1",
+                drinkTypeID: "espresso",
+                price: Money(amount: 1, currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-3 * 3600),
+                place: place(country: "US", address: "addr-2")
+            ),
+            Record.fixture(
+                userID: "u1",
+                drinkTypeID: "cappuccino",
+                price: Money(amount: 1, currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-2 * 3600),
+                place: place(country: "GB", address: "addr-3")
+            ),
+            Record.fixture(
+                userID: "u1",
+                drinkTypeID: "latte",
+                price: Money(amount: 1, currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-1 * 3600),
+                place: place(country: "GB", address: "addr-4")
+            )
+        ]
+        let store = InMemoryUnlockEventStore()
+        let (vm, repo, _) = makeViewModelWithStore(
+            records: seed,
+            profile: veteranProfile,
+            unlockEventStore: store
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+        // Sanity: bootstrap arm closed with zero unlocks → empty queue,
+        // empty store. If anything was unlocked at this point the test
+        // setup is wrong (a threshold accidentally crossed by the seed).
+        XCTAssertTrue(vm.celebrationQueue.isEmpty, "Bootstrap leaked a celebration")
+        XCTAssertTrue(store.loadCelebratedIDs(for: "u1").isEmpty, "Bootstrap leaked store IDs")
+        XCTAssertTrue(vm.achievements.isEmpty, "Seed crossed an unlock threshold")
+
+        // One record that pushes past BOTH thresholds at once:
+        // 5th distinct drink (mocha) + 3rd distinct country (FR).
+        let burstRecord = Record.fixture(
+            userID: "u1",
+            drinkTypeID: "mocha",
+            price: Money(amount: 1, currencyCode: "EUR"),
+            date: Self.now,
+            place: place(country: "FR", address: "addr-5")
+        )
+        _ = try? await repo.create(burstRecord)
+        await waitUntil { vm.celebrationQueue.count >= 2 }
+
+        XCTAssertEqual(
+            vm.celebrationQueue.map(\.id),
+            [.experimenter, .traveller],
+            "Multi-unlock burst must queue in catalog declaration order"
+        )
+        XCTAssertEqual(
+            store.loadCelebratedIDs(for: "u1"),
+            [AchievementID.experimenter.rawValue, AchievementID.traveller.rawValue],
+            "Both burst IDs must persist in the store on the same recompute"
+        )
+    }
+
     /// `dismissCurrentCelebration()` removes the head element so the
     /// view advances to the next queued unlock. Idempotent on empty
     /// queue.

@@ -202,6 +202,19 @@ public struct HomeView: View {
                     // bar + hint copy. `AchievementDetailStats.stat`
                     // returns nil for locked ids so the unlocked
                     // branch's stat slot is naturally empty.
+                    let wasCelebrated = viewModel.celebratedIDs.contains(id.rawValue)
+                    // Look up the live unlocked Achievement first
+                    // (carries `parameter` for drinkLover). When the
+                    // rule no longer fires (today only newcomer past
+                    // day 30) but the celebration store still
+                    // remembers the unlock, synthesize a stat lookup
+                    // with a parameter-less Achievement so the
+                    // sticky-earned hero still gets its stat capsule
+                    // (e.g. "Joined 47 days ago" for newcomer).
+                    // C86 polish A1.
+                    let liveAchievement = viewModel.achievements.first(where: { $0.id == id })
+                    let statLookupAchievement = liveAchievement
+                        ?? (wasCelebrated ? Achievement(id: id, parameter: nil) : nil)
                     AchievementDetailSheet(
                         entry: entry,
                         progress: AchievementProgressEvaluator.progress(
@@ -210,16 +223,15 @@ public struct HomeView: View {
                             profile: profile,
                             fxSnapshot: viewModel.fxSnapshot
                         ),
-                        stat: viewModel.achievements
-                            .first(where: { $0.id == id })
-                            .flatMap { unlocked in
-                                AchievementDetailStats.stat(
-                                    for: unlocked,
-                                    records: viewModel.records,
-                                    profile: profile,
-                                    fxSnapshot: viewModel.fxSnapshot
-                                )
-                            }
+                        stat: statLookupAchievement.flatMap { unlocked in
+                            AchievementDetailStats.stat(
+                                for: unlocked,
+                                records: viewModel.records,
+                                profile: profile,
+                                fxSnapshot: viewModel.fxSnapshot
+                            )
+                        },
+                        wasCelebrated: wasCelebrated
                     )
                 }
             }

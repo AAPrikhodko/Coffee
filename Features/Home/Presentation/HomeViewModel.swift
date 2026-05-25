@@ -293,7 +293,14 @@ public final class HomeViewModel {
     /// loaded once in `start()` and kept in sync inside `recompute()`
     /// so we don't hit the store on the hot path. `Set<String>` of
     /// `AchievementID.rawValue`.
-    private var celebratedIDs: Set<String> = []
+    ///
+    /// Exposed read-only (C86 polish A1) so the detail sheet can flip
+    /// `newcomer` to its earned-state hero after the 30-day window
+    /// expires — without this set, `progress.isUnlocked` alone would
+    /// regress the badge to "locked" UI, contradicting the celebration
+    /// the user already saw. See `AchievementDetailSheet.wasCelebrated`
+    /// for the call-site rationale.
+    public private(set) var celebratedIDs: Set<String> = []
 
     /// Latches once the records observer has emitted at least once
     /// (real records snapshot — cached or live). Used by `recompute()`

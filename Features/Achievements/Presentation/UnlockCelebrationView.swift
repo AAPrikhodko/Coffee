@@ -126,18 +126,26 @@ struct UnlockCelebrationView: View {
     /// achievement always produces the same sparkle layout — useful
     /// for screenshot tests + reproducible previews.
     private var sparkleLayer: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-            let elapsed = context.date.timeIntervalSince(startDate)
-            // Clamp to the auto-dismiss window so we don't churn
-            // particles during the dismiss-fade frames.
-            let cycle = max(0, min(elapsed, 4.0))
-            ZStack {
-                ForEach(particles(for: achievement.id), id: \.index) { particle in
-                    sparkleParticle(particle, elapsed: cycle)
+        // Single GeometryReader at the layer root (C86 polish B) —
+        // previously each of the 14 particles wrapped itself in its
+        // own GeometryReader, which meant 14 nested layout passes
+        // ticking every animation frame. One reader at the root + a
+        // ZStack of plain `position(x:y:)` overlays is functionally
+        // identical and noticeably cheaper on the layout system.
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                let elapsed = context.date.timeIntervalSince(startDate)
+                // Clamp to the auto-dismiss window so we don't churn
+                // particles during the dismiss-fade frames.
+                let cycle = max(0, min(elapsed, 4.0))
+                ZStack {
+                    ForEach(particles(for: achievement.id), id: \.index) { particle in
+                        sparkleParticle(particle, elapsed: cycle, in: geo.size)
+                    }
                 }
             }
-            .accessibilityHidden(true)
         }
+        .accessibilityHidden(true)
     }
 
     /// One sparkle particle: position, size, kind, hue, and
@@ -180,9 +188,14 @@ struct UnlockCelebrationView: View {
     /// One particle = one drifting glyph at a deterministic position.
     /// Computation is intentionally outside `@ViewBuilder` (lets us
     /// have multi-statement progress / opacity math without fighting
-    /// the result builder), and the GeometryReader's content closure
-    /// receives the precomputed offset / opacity as captured values.
-    private func sparkleParticle(_ p: Particle, elapsed: Double) -> some View {
+    /// the result builder); the resulting glyph is positioned with
+    /// the size measured by the parent `GeometryReader` in
+    /// `sparkleLayer`.
+    private func sparkleParticle(
+        _ p: Particle,
+        elapsed: Double,
+        in size: CGSize
+    ) -> some View {
         // Each particle's progress = (elapsed - phase) / cycleLength,
         // clamped to [0, 1]. Phase staggers the particles so they
         // don't all fade in / out at once — gives the layer a
@@ -197,14 +210,12 @@ struct UnlockCelebrationView: View {
             if progress > 0.8 { return ((1 - progress) / 0.2) * p.hueOpacity }
             return p.hueOpacity
         }()
-        return GeometryReader { geo in
-            sparkleGlyph(p)
-                .opacity(opacity)
-                .position(
-                    x: p.xUnit * geo.size.width,
-                    y: p.startYUnit * geo.size.height + yOffset
-                )
-        }
+        return sparkleGlyph(p)
+            .opacity(opacity)
+            .position(
+                x: p.xUnit * size.width,
+                y: p.startYUnit * size.height + yOffset
+            )
     }
 
     @ViewBuilder

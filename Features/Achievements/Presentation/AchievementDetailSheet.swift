@@ -81,7 +81,8 @@ struct AchievementDetailSheet: View {
 
     /// Pre-computed by the caller (`HomeView`) so the sheet stays
     /// free of `[Record]` / `FXSnapshot` deps. `progress.isUnlocked`
-    /// drives the layout branch.
+    /// drives the layout branch alongside `wasCelebrated` (see
+    /// `isEarned`).
     let progress: AchievementProgress
 
     /// Pre-computed narrative stat for unlocked branch. `nil` is
@@ -90,6 +91,49 @@ struct AchievementDetailSheet: View {
     /// pass a stat for a locked achievement, but we no-op safely if
     /// they do).
     let stat: AchievementDetailStat?
+
+    /// `true` iff this achievement's id is in the per-user
+    /// `UnlockEventStore.celebratedIDs` set — i.e., the user has
+    /// already seen the C85 unlock celebration for it on this device.
+    /// Combined with `progress.isUnlocked` via `isEarned` to drive
+    /// the layout branch (C86 polish A1).
+    ///
+    /// Why this exists
+    /// ---------------
+    ///
+    /// `newcomer` is the only achievement whose unlock rule is
+    /// **transient by design** — it fires while the profile is in the
+    /// 30-day welcome window, then `progress.isUnlocked` flips back
+    /// to `false` on day 31 (see `phase-plan.md` § Phase 8 → "newcomer
+    /// is a starter badge, not a forever-tag"). On the strip and the
+    /// All Achievements grid that's the desired behaviour: newcomer
+    /// quietly drops off as a "starter cue" the user has outgrown.
+    ///
+    /// But on the **detail sheet** it produced a UX contradiction —
+    /// the user saw the C85 celebration on day 0, yet on day 31 tap
+    /// on the badge would render the locked branch with a 0-of-1
+    /// progress ring, like the achievement was never earned. The
+    /// store's `celebratedIDs` is the single source of truth for "has
+    /// the user been told they earned this?", and is the natural
+    /// override here. All other ids (drinkLover, experimenter, etc.)
+    /// have monotonic rules — once unlocked, `progress.isUnlocked`
+    /// stays `true` — so this flag is a no-op for them and the
+    /// override is safe to apply uniformly.
+    ///
+    /// Default `false` keeps the existing previews + any non-Home
+    /// callsite at the legacy "unlock state = `progress.isUnlocked`"
+    /// behaviour without forcing every preview to thread an
+    /// `UnlockEventStore`.
+    var wasCelebrated: Bool = false
+
+    /// Effective "earned" state. Hero / status pill / body branch all
+    /// read this, not `progress.isUnlocked` directly, so the override
+    /// applies uniformly. Stays in sync with `progress.isUnlocked` for
+    /// every id except newcomer past day 30 — see `wasCelebrated`
+    /// doc-comment for the rationale.
+    private var isEarned: Bool {
+        progress.isUnlocked || wasCelebrated
+    }
 
     @Environment(\.dismiss) private var dismiss
 
@@ -122,7 +166,7 @@ struct AchievementDetailSheet: View {
 
     @ViewBuilder
     private var hero: some View {
-        if progress.isUnlocked {
+        if isEarned {
             unlockedHero
         } else {
             lockedHero
@@ -347,7 +391,7 @@ struct AchievementDetailSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if progress.isUnlocked {
+            if isEarned {
                 if let stat {
                     statCard(stat)
                 }
