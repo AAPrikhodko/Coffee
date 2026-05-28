@@ -109,14 +109,23 @@ struct AuthEntryView: View {
     }
 
     private var divider: some View {
-        HStack(spacing: AppSpacing.md) {
-            dividerLine
-            Text("auth.entry.divider")
-                .font(.app.footnote)
-                .fontWeight(.medium)
+        // C87 polish (#12): caption under "OR" disambiguates the secondary
+        // actions block — the buttons below let the user proceed *without* an
+        // account, while the link further down handles returning users.
+        VStack(spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.md) {
+                dividerLine
+                Text("auth.entry.divider")
+                    .font(.app.footnote)
+                    .fontWeight(.medium)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .textCase(.uppercase)
+                dividerLine
+            }
+            Text("auth.entry.divider.subtitle")
+                .font(.app.caption1)
                 .foregroundStyle(Color.app.textTertiary)
-                .textCase(.uppercase)
-            dividerLine
+                .multilineTextAlignment(.center)
         }
     }
 

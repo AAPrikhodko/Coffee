@@ -51,16 +51,23 @@ final class PasswordValidatorTests: XCTestCase {
         XCTAssertEqual(result.reason, .passwordTooShort(minimum: PasswordValidator.minimumLength))
     }
 
-    func test_missingLetter_isMissingLetter() {
-        XCTAssertEqual(PasswordValidator.validate("12345678").reason, .passwordMissingLetter)
+    // C87 polish (#14): the hard validate gate only enforces the 6-char
+    // Firebase minimum. Letter/digit composition feeds the strength meter
+    // instead of blocking submit, so passwords like "12345678" or "password"
+    // are accepted (server-side they exceed the 6-char floor) and surfaced as
+    // "weak" via `strength(_:)`.
+
+    func test_digitsOnlyAtLeastSix_isValid() {
+        XCTAssertTrue(PasswordValidator.validate("12345678").isValid)
     }
 
-    func test_missingDigit_isMissingDigit() {
-        XCTAssertEqual(PasswordValidator.validate("password").reason, .passwordMissingDigit)
+    func test_lettersOnlyAtLeastSix_isValid() {
+        XCTAssertTrue(PasswordValidator.validate("password").isValid)
     }
 
     func test_validPassword_passes() {
         XCTAssertTrue(PasswordValidator.validate("password1").isValid)
+        XCTAssertTrue(PasswordValidator.validate("abc123").isValid)
     }
 
     func test_matches_comparesExactly() {

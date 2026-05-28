@@ -78,7 +78,7 @@ struct EmailSignUpView: View {
                     label: "auth.field.password",
                     placeholder: "auth.field.password.placeholder",
                     text: $viewModel.password,
-                    kind: .password,
+                    kind: .newPassword,
                     helper: "auth.field.password.helper",
                     error: viewModel.passwordError?.messageKey,
                     leadingIcon: .password,
@@ -93,13 +93,27 @@ struct EmailSignUpView: View {
                     isVisible: !viewModel.password.isEmpty
                 )
                 .padding(.horizontal, AppSpacing.xs)
+
+                if viewModel.shouldShowWeakPasswordWarning {
+                    Label {
+                        Text("auth.field.password.warning.weak")
+                            .font(.app.footnote)
+                    } icon: {
+                        Image(app: .warning)
+                            .imageScale(.small)
+                    }
+                    .foregroundStyle(Color.app.warning)
+                    .padding(.horizontal, AppSpacing.xs)
+                    .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.15), value: viewModel.shouldShowWeakPasswordWarning)
 
             AppTextField(
                 label: "auth.field.passwordConfirmation",
                 placeholder: "auth.field.passwordConfirmation.placeholder",
                 text: $viewModel.passwordConfirmation,
-                kind: .password,
+                kind: .newPassword,
                 error: viewModel.confirmationError?.messageKey,
                 leadingIcon: .password,
                 submitLabel: .go,

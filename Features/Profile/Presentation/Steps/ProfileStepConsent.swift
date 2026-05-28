@@ -84,9 +84,17 @@ struct ProfileStepConsent: View {
         Button {
             viewModel.togglePrivacy()
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: AppSpacing.md) {
+            // C87 polish (#16): the previous `.firstTextBaseline` alignment
+            // recomputed the HStack baseline whenever the checkmark Image
+            // appeared / disappeared inside the ZStack, which made the
+            // multi-line consent text "jump" by ~1pt on every tap. `.top` is
+            // visually equivalent (checkbox sits next to the first line) and
+            // independent of the checkmark's font baseline, so toggling the
+            // state no longer reflows the surrounding text.
+            HStack(alignment: .top, spacing: AppSpacing.md) {
                 checkbox
                 consentText
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(AppSpacing.md)
             .background(AppShape.md.fill(Color.app.surfaceRaised))
@@ -103,13 +111,18 @@ struct ProfileStepConsent: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(viewModel.draft.hasAcceptedPrivacy ? Color.app.brandPrimary : .clear)
                 )
-                .frame(width: 22, height: 22)
             if viewModel.draft.hasAcceptedPrivacy {
                 Image(app: .checkmark)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.app.textOnBrand)
             }
         }
+        // Pin the entire stack to a fixed footprint so the checkmark Image
+        // can't push the HStack around when it appears (see #16).
+        .frame(width: 22, height: 22)
+        // Nudge to the cap-height baseline of the consent text so the box
+        // visually "anchors" to the first line rather than its top edge.
+        .padding(.top, 2)
     }
 
     private var consentText: some View {

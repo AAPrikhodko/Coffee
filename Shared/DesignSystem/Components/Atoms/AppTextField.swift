@@ -15,31 +15,51 @@ public struct AppTextField: View {
         case plain
         case email
         case password
+        /// Sign-up password field. Reports `.newPassword` content type so iOS
+        /// suggests a strong password from Keychain instead of presenting the
+        /// "fill from saved password" half-sheet, which is both visually empty
+        /// and irrelevant during account creation. C87 polish (#13).
+        case newPassword
         case numeric
         case decimal
 
         var keyboardType: UIKeyboardType {
             switch self {
-            case .plain:    return .default
-            case .email:    return .emailAddress
-            case .password: return .default
-            case .numeric:  return .numberPad
-            case .decimal:  return .decimalPad
+            case .plain:                       return .default
+            case .email:                       return .emailAddress
+            case .password, .newPassword:      return .default
+            case .numeric:                     return .numberPad
+            case .decimal:                     return .decimalPad
             }
         }
 
         var contentType: UITextContentType? {
             switch self {
-            case .email:    return .emailAddress
-            case .password: return .password
-            default:        return nil
+            case .email:        return .emailAddress
+            case .password:     return .password
+            case .newPassword:  return .newPassword
+            default:            return nil
             }
         }
 
         var autocapitalization: TextInputAutocapitalization {
             switch self {
-            case .email, .password: return .never
-            default:                return .sentences
+            case .email, .password, .newPassword: return .never
+            default:                              return .sentences
+            }
+        }
+
+        var isSecure: Bool {
+            switch self {
+            case .password, .newPassword: return true
+            default:                      return false
+            }
+        }
+
+        var disablesAutocorrect: Bool {
+            switch self {
+            case .email, .password, .newPassword: return true
+            default:                              return false
             }
         }
     }
@@ -104,7 +124,7 @@ public struct AppTextField: View {
                 }
 
                 Group {
-                    if kind == .password {
+                    if kind.isSecure {
                         SecureField(placeholderKey, text: $text)
                     } else {
                         TextField(placeholderKey, text: $text)
@@ -115,7 +135,7 @@ public struct AppTextField: View {
                 .keyboardType(kind.keyboardType)
                 .textContentType(kind.contentType)
                 .textInputAutocapitalization(kind.autocapitalization)
-                .autocorrectionDisabled(kind == .email || kind == .password)
+                .autocorrectionDisabled(kind.disablesAutocorrect)
                 .submitLabel(submitLabel)
                 .focused($isFocused)
                 .onSubmit { onSubmit?() }

@@ -87,6 +87,18 @@ public final class AuthFlowViewModel {
         PasswordValidator.strength(password)
     }
 
+    /// True when the user has entered a password that passes the hard 6-char
+    /// gate but is still weak (no length headroom, missing letter+digit mix).
+    /// Sign-up shows an inline warning instead of blocking submit, see #14.
+    public var shouldShowWeakPasswordWarning: Bool {
+        guard mode == .signUp,
+              !password.isEmpty,
+              PasswordValidator.validate(password).isValid else {
+            return false
+        }
+        return passwordStrength == .weak
+    }
+
     // MARK: - Actions — email/password
 
     public func submit() async {
