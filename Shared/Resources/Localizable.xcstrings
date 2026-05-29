@@ -2778,35 +2778,55 @@
       }
     },
     "auth.action.continueAsGuest" : {
+      "comment" : "Tertiary text-link below the provider stack on AuthEntryView (C87.2 Variant J). Renders without a button capsule in textSecondary so the visual weight stays low — it's an exit ramp for friction-averse users, not a primary CTA. Wording shifted from 'Continue as guest' to 'Try without an account' to make the trade-off explicit (you don't have an account, you're just exploring).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continue as guest"
+            "value" : "Try without an account"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжить как гость"
+            "value" : "Попробовать без аккаунта"
           }
         }
       }
     },
     "auth.action.continueWithEmail" : {
+      "comment" : "Email-aware primary CTA on AuthEntryView (C87.2 Variant J). The slash separator is intentional — it signals dual-purpose at a glance without doubling the line length. VoiceOver receives a fuller spelled-out form via auth.action.continueWithEmail.a11y so the screen reader doesn't read the slash literally.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continue with Email"
+            "value" : "Sign in / Sign up"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжить с Email"
+            "value" : "Войти / Создать"
+          }
+        }
+      }
+    },
+    "auth.action.continueWithEmail.a11y" : {
+      "comment" : "Spelled-out VoiceOver label for the dual-purpose email CTA on AuthEntryView. Read instead of the slash form. C87.2 Variant J.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in or sign up with email"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войти или создать аккаунт по email"
           }
         }
       }
@@ -2930,41 +2950,6 @@
         }
       }
     },
-    "auth.entry.divider" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "or"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "или"
-          }
-        }
-      }
-    },
-    "auth.entry.divider.subtitle" : {
-      "comment" : "Caption shown directly under the OR divider on the auth entry screen, clarifying that the buttons below let the user proceed without an account. C87 polish (#12).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "without an account"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "без аккаунта"
-          }
-        }
-      }
-    },
     "auth.field.password.warning.weak" : {
       "comment" : "Inline warning under the password field on sign-up when the password is weak (passes the 6-char minimum but easy to crack). The user can still submit. C87 polish (#14).",
       "extractionState" : "manual",
@@ -3055,18 +3040,19 @@
       }
     },
     "auth.entry.subtitle" : {
+      "comment" : "Hero subtitle on AuthEntryView. Sets up the dual-purpose intent of the screen (sign in OR create) in one breath, with a soft coffee-tone metaphor that ties it to the brand without over-promising technical features (the previous copy mentioned 'sync across devices' which we don't ship in v1). C87.2 Variant J rewrite.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to sync your coffee diary across devices — or create a new account to start fresh."
+            "value" : "Sign in or create an account — keep your coffee story with you."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войди, чтобы синхронизировать свой кофейный дневник между устройствами, или создай новый аккаунт."
+            "value" : "Войти или создать аккаунт — кофейная история всегда с тобой."
           }
         }
       }

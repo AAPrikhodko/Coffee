@@ -2,9 +2,30 @@ import SwiftUI
 
 /// Provider picker — the first screen a user sees after onboarding.
 ///
-/// Offers Apple, Google, and email sign-up side by side, with a
-/// lower-emphasis "Continue as guest" path for friction-averse users, a
-/// "Sign in" link for returning users, and a compact legal disclosure.
+/// **C87.2 Variant J layout:**
+///
+///     ┌──────────────────────────────────┐
+///     │           Coffee glyph           │
+///     │       Welcome to Coffee          │  hero (title + subtitle)
+///     │  Sign in or create an account…   │
+///     │                                  │
+///     │   ✉  Sign in / Sign up           │  primary email-aware CTA
+///     │                                  │
+///     │  (24 pt gap, no divider)         │
+///     │                                  │
+///     │   🍎  Continue with Apple         │  OAuth secondary
+///     │   G  Continue with Google         │  OAuth secondary
+///     │                                  │
+///     │      Try without an account      │  guest text-link (tertiary)
+///     │      [error banner slot]         │  flex slot — content auto-scrolls
+///     ├──────────────────────────────────┤
+///     │   Продолжая, ты соглашаешься…    │  pinned via .safeAreaInset(.bottom)
+///     └──────────────────────────────────┘
+///
+/// The split places the dual-purpose email button first so users without an
+/// Apple ID / Google account can still see "create new" affordance without
+/// hunting for it (C87.2 → addresses Variant J #1 and #2 from the smoke
+/// session).
 ///
 /// The third-party buttons are wired to injected coordinators when provided.
 /// When `appleCoordinator` / `googleCoordinator` are `nil` (previews, mock
@@ -17,6 +38,11 @@ struct AuthEntryView: View {
     let appleCoordinator: SignInWithAppleCoordinator?
     let googleCoordinator: SignInWithGoogleCoordinator?
     let navigate: (AuthRoute) -> Void
+
+    /// Anchor we scroll to whenever a top-level error appears so users on
+    /// small phones (SE / mini) don't miss the banner that lands below the
+    /// guest link.
+    private static let errorAnchor = "auth.entry.errorAnchor"
 
     init(
         viewModel: AuthFlowViewModel,
@@ -31,33 +57,46 @@ struct AuthEntryView: View {
     }
 
     var body: some View {
-        // C87.1 polish (Variant D): the entry view now reads top-to-bottom as
-        // a clean two-block split — three "have or want an account" provider
-        // buttons up top (Apple, Google, email-aware lookup), then an OR
-        // divider with the genuinely accurate "without an account" caption,
-        // and finally a single guest affordance below it. The old "Already
-        // have an account? Sign in" link is gone — its job is now subsumed
-        // by the email-aware routing on the Continue-with-Email button,
-        // which probes Firebase and pushes either the sign-in or sign-up
-        // screen pre-filled.
-        ScrollView {
-            VStack(spacing: AppSpacing.xl) {
-                header
-                if let error = viewModel.topLevelError {
-                    errorBanner(for: error)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: AppSpacing.xl) {
+                    header
+
+                    emailCTA
+                        .padding(.top, AppSpacing.md)
+
+                    oauthStack
+
+                    guestLink
+                        .padding(.top, AppSpacing.sm)
+
+                    errorSlot
+                        .id(Self.errorAnchor)
+
+                    Color.clear.frame(height: AppSpacing.md)
                 }
-                providerStack
-                divider
-                guestAction
-                legal
+                .padding(.horizontal, AppSpacing.xl)
+                .padding(.top, AppSpacing.xxl)
+                .padding(.bottom, AppSpacing.xl)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, AppSpacing.xl)
-            .padding(.top, AppSpacing.xxl)
-            .padding(.bottom, AppSpacing.xl)
-            .frame(maxWidth: .infinity)
+            .background(Color.app.background.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                legal
+                    .padding(.horizontal, AppSpacing.xl)
+                    .padding(.top, AppSpacing.sm)
+                    .padding(.bottom, AppSpacing.md)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.app.background)
+            }
+            .onChange(of: viewModel.topLevelError != nil) { _, hasError in
+                guard hasError else { return }
+                withAnimation(.easeOut(duration: 0.25)) {
+                    proxy.scrollTo(Self.errorAnchor, anchor: .bottom)
+                }
+            }
         }
-        .background(Color.app.background.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Sections
@@ -85,7 +124,28 @@ struct AuthEntryView: View {
         }
     }
 
-    private var providerStack: some View {
+    /// Primary, brand-filled email-aware CTA. Sits above the OAuth pair so
+    /// users without an Apple ID / Google account see "create or sign in"
+    /// affordance immediately. The slash separator in the localized title
+    /// reads naturally for sighted users; VoiceOver gets a spelled-out
+    /// `auth.action.continueWithEmail.a11y` label to avoid pronouncing the
+    /// slash literally.
+    private var emailCTA: some View {
+        AppButton.primary(
+            "auth.action.continueWithEmail",
+            size: .large,
+            leadingIcon: .email
+        ) {
+            navigate(.emailLookup)
+        }
+        .accessibilityLabel("auth.action.continueWithEmail.a11y")
+        .accessibilityIdentifier("auth.entry.email")
+    }
+
+    /// Apple + Google grouped together with a small gap between them, but
+    /// no `OR` divider or caption between the email button and this stack —
+    /// per Variant J the visual rhythm itself signals grouping.
+    private var oauthStack: some View {
         VStack(spacing: AppSpacing.md) {
             SocialAuthButton(
                 provider: .apple,
@@ -104,55 +164,46 @@ struct AuthEntryView: View {
                 handleGoogleTapped()
             }
             .accessibilityIdentifier("auth.entry.google")
-
-            AppButton(
-                "auth.action.continueWithEmail",
-                variant: .secondary,
-                size: .large,
-                leadingIcon: .email
-            ) {
-                navigate(.emailLookup)
-            }
-            .accessibilityIdentifier("auth.entry.email")
         }
     }
 
-    private var divider: some View {
-        // C87 polish (#12): caption under "OR" disambiguates the secondary
-        // actions block — the buttons below let the user proceed *without* an
-        // account, while the link further down handles returning users.
-        VStack(spacing: AppSpacing.xs) {
-            HStack(spacing: AppSpacing.md) {
-                dividerLine
-                Text("auth.entry.divider")
-                    .font(.app.footnote)
-                    .fontWeight(.medium)
-                    .foregroundStyle(Color.app.textTertiary)
-                    .textCase(.uppercase)
-                dividerLine
-            }
-            Text("auth.entry.divider.subtitle")
-                .font(.app.caption1)
-                .foregroundStyle(Color.app.textTertiary)
-                .multilineTextAlignment(.center)
-        }
-    }
-
-    private var dividerLine: some View {
-        Rectangle()
-            .fill(Color.app.borderSubtle)
-            .frame(height: 1)
-    }
-
-    private var guestAction: some View {
-        AppButton.tertiary(
-            "auth.action.continueAsGuest",
-            size: .medium,
-            leadingIcon: .anonymous
-        ) {
+    /// Tertiary text-link rendered without a button capsule. The lowest
+    /// possible visual weight — the user's primary path is up the screen
+    /// (provider buttons), this is a soft "just exploring" exit ramp.
+    private var guestLink: some View {
+        Button {
             Task { await viewModel.continueAsGuest() }
+        } label: {
+            HStack(spacing: AppSpacing.xs) {
+                if viewModel.activeProviderSubmission == .anonymous {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+                Text("auth.action.continueAsGuest")
+                    .font(.app.subheadline)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
         }
+        .buttonStyle(.plain)
+        .disabled(viewModel.activeProviderSubmission != nil)
         .accessibilityIdentifier("auth.entry.guest")
+    }
+
+    /// Reserved error slot. Always rendered so `ScrollViewReader.scrollTo`
+    /// has a stable target, but stays empty (zero-height) when there is no
+    /// error to surface.
+    @ViewBuilder
+    private var errorSlot: some View {
+        if let error = viewModel.topLevelError {
+            errorBanner(for: error)
+                .transition(.asymmetric(
+                    insertion: .opacity.combined(with: .scale(scale: 0.97)),
+                    removal: .opacity
+                ))
+                .animation(.easeOut(duration: 0.2), value: viewModel.topLevelError)
+        } else {
+            Color.clear.frame(height: 0)
+        }
     }
 
     private var legal: some View {
@@ -161,7 +212,6 @@ struct AuthEntryView: View {
             .foregroundStyle(Color.app.textTertiary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, AppSpacing.md)
-            .padding(.top, AppSpacing.sm)
     }
 
     private func errorBanner(for error: AuthError) -> some View {
