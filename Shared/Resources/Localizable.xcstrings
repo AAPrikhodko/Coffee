@@ -2795,38 +2795,74 @@
         }
       }
     },
-    "auth.action.continueWithEmail" : {
-      "comment" : "Email-aware primary CTA on AuthEntryView (C87.2 Variant J). The slash separator is intentional — it signals dual-purpose at a glance without doubling the line length. VoiceOver receives a fuller spelled-out form via auth.action.continueWithEmail.a11y so the screen reader doesn't read the slash literally.",
+    "auth.action.signInWithEmail" : {
+      "comment" : "Primary email CTA on AuthEntryView (C87.5 — replaces the slash-form 'Sign in / Sign up' that relied on a Firebase email-aware probe; see AuthRoute history note). Routes directly to EmailSignInView. The companion 'auth.action.signUpWithEmail' lives below the OR divider as a secondary outline button for the explicit sign-up path.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in / Sign up"
+            "value" : "Sign in with Email"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войти / Создать"
+            "value" : "Войти с Email"
           }
         }
       }
     },
-    "auth.action.continueWithEmail.a11y" : {
-      "comment" : "Spelled-out VoiceOver label for the dual-purpose email CTA on AuthEntryView. Read instead of the slash form. C87.2 Variant J.",
+    "auth.action.signInWithEmail.a11y" : {
+      "comment" : "VoiceOver label for the primary email CTA on AuthEntryView. C87.5.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in or sign up with email"
+            "value" : "Sign in with email"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войти или создать аккаунт по email"
+            "value" : "Войти по email"
+          }
+        }
+      }
+    },
+    "auth.action.signUpWithEmail" : {
+      "comment" : "Secondary email CTA on AuthEntryView (C87.5). Renders below the OR divider, between the OAuth stack and the guest text-link. Routes directly to EmailSignUpView.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign up"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать аккаунт"
+          }
+        }
+      }
+    },
+    "auth.action.signUpWithEmail.a11y" : {
+      "comment" : "VoiceOver label for the secondary email CTA on AuthEntryView. C87.5.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create new account with email"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать новый аккаунт по email"
           }
         }
       }
@@ -2964,60 +3000,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Слабый пароль — легко подобрать. Рекомендуем длиннее, с буквами и цифрами."
-          }
-        }
-      }
-    },
-    "auth.action.continue" : {
-      "comment" : "Generic next-step CTA used on the email-lookup screen (C87.1 Variant D). After tapping the button the app probes the backend and pushes either the sign-in or the sign-up form pre-filled with the entered email.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Продолжить"
-          }
-        }
-      }
-    },
-    "auth.emailLookup.subtitle" : {
-      "comment" : "Subtitle on the email-lookup screen (C87.1 Variant D). Explains that the same screen handles both new and returning users — the app routes automatically based on whether the address is already registered.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "We'll sign you in if your account already exists, or help you create a new one."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Если аккаунт уже есть — войдём в него, если нет — создадим новый."
-          }
-        }
-      }
-    },
-    "auth.emailLookup.title" : {
-      "comment" : "Title on the email-lookup screen (C87.1 Variant D). Apple-style intermediate step — the user enters an email, the app probes Firebase, then routes to sign-in or sign-up.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What's your email?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Какой у тебя email?"
           }
         }
       }

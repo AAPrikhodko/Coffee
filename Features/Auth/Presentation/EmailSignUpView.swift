@@ -28,7 +28,6 @@ struct EmailSignUpView: View {
                 }
 
                 formFields
-                submitButton
             }
             .padding(.horizontal, AppSpacing.xl)
             .padding(.top, AppSpacing.xxl)
@@ -36,8 +35,21 @@ struct EmailSignUpView: View {
         }
         .background(Color.app.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        // C87.5: pinned CTA — see EmailSignInView for the rationale.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            submitButton
+                .padding(.horizontal, AppSpacing.xl)
+                .padding(.top, AppSpacing.sm)
+                .padding(.bottom, AppSpacing.md)
+                .frame(maxWidth: .infinity)
+                .background(Color.app.background)
+        }
         .onAppear {
             viewModel.mode = .signUp
+            Task {
+                try? await Task.sleep(for: .milliseconds(120))
+                focusedField = .email
+            }
         }
     }
 

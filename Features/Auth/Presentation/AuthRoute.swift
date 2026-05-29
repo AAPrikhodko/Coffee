@@ -7,13 +7,16 @@ import Foundation
 /// needs to distinguish "sign in" from "sign up" once the user has chosen
 /// the email path.
 ///
-/// `.emailLookup` is the Apple-style intermediate step that asks for the
-/// email first, probes Firebase via `AuthService.emailExists(_:)`, and then
-/// routes the user into either `.signIn` (existing account) or `.signUp`
-/// (new account). C87.1 polish — replaces the old `Continue with Email →
-/// always Create your account` flow that confused returning users.
+/// **History note (C87.5):** an earlier `.emailLookup` route probed
+/// Firebase with `fetchSignInMethods(forEmail:)` to auto-route the user
+/// into either `.signIn` or `.signUp` after a single email entry. Firebase
+/// **Email Enumeration Protection** (default-on for new projects) makes
+/// that probe always return empty, which silently broke the routing —
+/// returning users got pushed into sign-up and then blocked with
+/// `emailAlreadyInUse` server-side. We replaced the lookup with two
+/// explicit entry points on `AuthEntryView` (Sign in with Email / Sign up)
+/// that skip the probe entirely. EEP-immune and honest about intent.
 public enum AuthRoute: Hashable, Sendable {
-    case emailLookup
     case signIn
     case signUp
 }

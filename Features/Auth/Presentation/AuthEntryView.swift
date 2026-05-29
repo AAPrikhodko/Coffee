@@ -81,6 +81,8 @@ struct AuthEntryView: View {
                     orDivider
                         .padding(.top, AppSpacing.sm)
 
+                    signUpCTA
+
                     guestLink
 
                     errorSlot
@@ -139,16 +141,40 @@ struct AuthEntryView: View {
 
     private var emailCTA: some View {
         AuthProviderButton(
-            titleKey: "auth.action.continueWithEmail",
-            accessibilityLabelKey: "auth.action.continueWithEmail.a11y",
+            titleKey: "auth.action.signInWithEmail",
+            accessibilityLabelKey: "auth.action.signInWithEmail.a11y",
             foreground: Color.app.textOnBrand,
             background: Color.app.brandPrimary,
-            action: { navigate(.emailLookup) }
+            action: { navigate(.signIn) }
         ) {
             Image(app: .email)
                 .font(.system(size: 22, weight: .semibold))
         }
-        .accessibilityIdentifier("auth.entry.email")
+        .accessibilityIdentifier("auth.entry.signIn")
+    }
+
+    /// Secondary email CTA that lives below the OR divider, between the
+    /// OAuth stack and the guest link. Mirrors the leading-icon shape of
+    /// `emailCTA` but uses the surfaceRaised + brandPrimary outline
+    /// palette so it doesn't compete with the primary brand-filled
+    /// sign-in button visually. C87.5 — replaces the broken
+    /// email-aware lookup (Firebase EEP made `emailExists` always
+    /// return false; surfacing two explicit entry points is honest +
+    /// EEP-immune).
+    private var signUpCTA: some View {
+        AuthProviderButton(
+            titleKey: "auth.action.signUpWithEmail",
+            accessibilityLabelKey: "auth.action.signUpWithEmail.a11y",
+            foreground: Color.app.brandPrimary,
+            background: Color.app.surfaceRaised,
+            borderColor: Color.app.brandPrimary,
+            borderWidth: 1,
+            action: { navigate(.signUp) }
+        ) {
+            Image(app: .email)
+                .font(.system(size: 22, weight: .semibold))
+        }
+        .accessibilityIdentifier("auth.entry.signUp")
     }
 
     private var oauthStack: some View {

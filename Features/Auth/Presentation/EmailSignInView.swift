@@ -30,7 +30,6 @@ struct EmailSignInView: View {
 
                 formFields
                 forgotPassword
-                submitButton
             }
             .padding(.horizontal, AppSpacing.xl)
             .padding(.top, AppSpacing.xxl)
@@ -38,8 +37,27 @@ struct EmailSignInView: View {
         }
         .background(Color.app.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        // C87.5: pinned CTA mirrors the AuthEntryView legal-text pattern —
+        // submit button always reachable at the thumb's natural rest
+        // position, auto-floats above the keyboard. Background match keeps
+        // the inset visually invisible when no keyboard is present.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            submitButton
+                .padding(.horizontal, AppSpacing.xl)
+                .padding(.top, AppSpacing.sm)
+                .padding(.bottom, AppSpacing.md)
+                .frame(maxWidth: .infinity)
+                .background(Color.app.background)
+        }
         .onAppear {
             viewModel.mode = .signIn
+            // Tiny delay lets the push animation settle before the
+            // keyboard slides in — without it iOS occasionally drops the
+            // first focus event on a freshly pushed view.
+            Task {
+                try? await Task.sleep(for: .milliseconds(120))
+                focusedField = .email
+            }
         }
     }
 
