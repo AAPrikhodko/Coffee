@@ -100,6 +100,22 @@ public final class FirebaseAuthService: AuthService {
         }
     }
 
+    public func emailExists(_ email: String) async throws -> Bool {
+        let normalized = EmailValidator.normalize(email)
+        do {
+            // `fetchSignInMethods(forEmail:)` is the canonical way to ask
+            // Firebase Auth "is this address known?". With Email Enumeration
+            // Protection enabled in the Console (default for new projects) it
+            // returns an empty array regardless of registration state — see
+            // the protocol-level note for how the sign-up form recovers from
+            // that false negative via `emailAlreadyInUse`.
+            let methods = try await auth.fetchSignInMethods(forEmail: normalized)
+            return !methods.isEmpty
+        } catch {
+            throw Self.map(error)
+        }
+    }
+
     // MARK: Anonymous
 
     public func signInAnonymously() async throws -> AuthUser {

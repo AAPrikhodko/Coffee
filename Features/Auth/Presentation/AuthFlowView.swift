@@ -51,6 +51,17 @@ public struct AuthFlowView: View {
     @ViewBuilder
     private func destination(for route: AuthRoute) -> some View {
         switch route {
+        case .emailLookup:
+            EmailLookupView(viewModel: viewModel) { resolved in
+                // Replace the lookup screen with its destination — the user
+                // experiences a single forward push rather than a stack of
+                // intermediate screens. Back from sign-in / sign-up returns
+                // to the entry picker, not back to the (transient) lookup.
+                if path.last == .emailLookup {
+                    path.removeLast()
+                }
+                path.append(resolved)
+            }
         case .signIn:
             EmailSignInView(viewModel: viewModel)
         case .signUp:

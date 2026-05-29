@@ -31,6 +31,24 @@ public protocol AuthService: AnyObject, Sendable {
     func signUpWithEmail(_ email: String, password: String) async throws -> AuthUser
     func sendPasswordResetEmail(_ email: String) async throws
 
+    /// Probes the backend for any pre-existing sign-in methods registered
+    /// against `email`. Used by the auth-entry flow to route a single
+    /// "Continue with email" affordance into either the sign-in or the
+    /// sign-up screen (Apple-style email-aware routing).
+    ///
+    /// Returns `true` if Firebase has at least one provider registered for
+    /// the email (password, Apple, Google, etc.), `false` if the address is
+    /// unknown.
+    ///
+    /// **Email Enumeration Protection caveat:** Firebase projects with EEP
+    /// enabled in the Console (default for projects created after Sept 2024)
+    /// will report every email as `false` to prevent account-existence
+    /// probing. The downstream sign-up flow handles this gracefully — if the
+    /// user lands on `EmailSignUpView` and the eventual `signUpWithEmail`
+    /// fails with `emailAlreadyInUse`, the form surfaces a "Sign in instead"
+    /// recovery action so the user is never blocked by a false negative.
+    func emailExists(_ email: String) async throws -> Bool
+
     // MARK: - Anonymous
 
     func signInAnonymously() async throws -> AuthUser

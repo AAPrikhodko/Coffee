@@ -31,6 +31,15 @@ struct AuthEntryView: View {
     }
 
     var body: some View {
+        // C87.1 polish (Variant D): the entry view now reads top-to-bottom as
+        // a clean two-block split — three "have or want an account" provider
+        // buttons up top (Apple, Google, email-aware lookup), then an OR
+        // divider with the genuinely accurate "without an account" caption,
+        // and finally a single guest affordance below it. The old "Already
+        // have an account? Sign in" link is gone — its job is now subsumed
+        // by the email-aware routing on the Continue-with-Email button,
+        // which probes Firebase and pushes either the sign-in or sign-up
+        // screen pre-filled.
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header
@@ -39,7 +48,7 @@ struct AuthEntryView: View {
                 }
                 providerStack
                 divider
-                secondaryActions
+                guestAction
                 legal
             }
             .padding(.horizontal, AppSpacing.xl)
@@ -102,7 +111,7 @@ struct AuthEntryView: View {
                 size: .large,
                 leadingIcon: .email
             ) {
-                navigate(.signUp)
+                navigate(.emailLookup)
             }
             .accessibilityIdentifier("auth.entry.email")
         }
@@ -135,32 +144,15 @@ struct AuthEntryView: View {
             .frame(height: 1)
     }
 
-    private var secondaryActions: some View {
-        VStack(spacing: AppSpacing.md) {
-            AppButton.tertiary(
-                "auth.action.continueAsGuest",
-                size: .medium,
-                leadingIcon: .anonymous
-            ) {
-                Task { await viewModel.continueAsGuest() }
-            }
-            .accessibilityIdentifier("auth.entry.guest")
-
-            HStack(spacing: AppSpacing.xs) {
-                Text("auth.action.alreadyHaveAccount")
-                    .font(.app.subheadline)
-                    .foregroundStyle(Color.app.textSecondary)
-                Button {
-                    navigate(.signIn)
-                } label: {
-                    Text("auth.action.signIn")
-                        .font(.app.subheadline)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Color.app.brandPrimary)
-                }
-                .accessibilityIdentifier("auth.entry.signInLink")
-            }
+    private var guestAction: some View {
+        AppButton.tertiary(
+            "auth.action.continueAsGuest",
+            size: .medium,
+            leadingIcon: .anonymous
+        ) {
+            Task { await viewModel.continueAsGuest() }
         }
+        .accessibilityIdentifier("auth.entry.guest")
     }
 
     private var legal: some View {

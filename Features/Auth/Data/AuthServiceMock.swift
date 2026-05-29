@@ -29,6 +29,7 @@ public actor AuthServiceMock: AuthService {
         case signInEmail, signUpEmail, signInAnonymously
         case signInExternal, linkEmail, linkExternal
         case signOut, deleteAccount, sendPasswordReset, reload
+        case emailExists
     }
 
     // MARK: - State
@@ -36,6 +37,10 @@ public actor AuthServiceMock: AuthService {
     private var user: AuthUser?
     private var defaultScenario: Scenario
     private var overrides: [Method: Scenario]
+    /// Emails the mock treats as already-registered for `emailExists(_:)`
+    /// look-ups. Tests inject the seed set; previews can leave it empty so
+    /// every "Continue with email" tap routes into the sign-up form.
+    private var registeredEmails: Set<String>
 
     private var continuations: [UUID: AsyncStream<AuthState>.Continuation] = [:]
 
@@ -44,11 +49,13 @@ public actor AuthServiceMock: AuthService {
     public init(
         initialUser: AuthUser? = nil,
         defaultScenario: Scenario = .success,
-        overrides: [Method: Scenario] = [:]
+        overrides: [Method: Scenario] = [:],
+        registeredEmails: Set<String> = []
     ) {
         self.user = initialUser
         self.defaultScenario = defaultScenario
         self.overrides = overrides
+        self.registeredEmails = Set(registeredEmails.map(EmailValidator.normalize))
     }
 
     // MARK: - Scenario control
@@ -99,7 +106,8 @@ public actor AuthServiceMock: AuthService {
 
     public func signUpWithEmail(_ email: String, password: String) async throws -> AuthUser {
         try await run(.signUpEmail) {
-            AuthUser(
+            self.registeredEmails.insert(EmailValidator.normalize(email))
+            return AuthUser(
                 id: Self.stableId(for: email),
                 email: EmailValidator.normalize(email),
                 displayName: nil,
@@ -115,6 +123,21 @@ public actor AuthServiceMock: AuthService {
     public func sendPasswordResetEmail(_ email: String) async throws {
         _ = try await run(.sendPasswordReset) { () -> AuthUser in
             self.user ?? .previewStub
+        }
+    }
+
+    public func emailExists(_ email: String) async throws -> Bool {
+        let scenario = overrides[.emailExists] ?? defaultScenario
+        try await apply(scenario)
+        return registeredEmails.contains(EmailValidator.normalize(email))
+    }
+
+    /// Test/preview hook — seed the in-memory registry of known emails so
+    /// `emailExists(_:)` can route a lookup into the sign-in branch without
+    /// going through a full sign-up first.
+    public func seedRegisteredEmails(_ emails: [String]) {
+        for email in emails {
+            registeredEmails.insert(EmailValidator.normalize(email))
         }
     }
 

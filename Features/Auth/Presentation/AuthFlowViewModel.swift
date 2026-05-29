@@ -53,6 +53,11 @@ public final class AuthFlowViewModel {
     public private(set) var activeProviderSubmission: AuthProvider?
     public private(set) var topLevelError: AuthError?
 
+    /// `true` while `lookupEmail()` is probing the backend. Mirrors
+    /// `isSubmitting` shape so the lookup screen can drive the same loading
+    /// affordance as the sign-in / sign-up forms.
+    public private(set) var isLookingUpEmail: Bool = false
+
     // MARK: - Init
 
     public init(authService: AuthService) {
@@ -119,6 +124,38 @@ public final class AuthFlowViewModel {
             topLevelError = error
         } catch {
             topLevelError = .unknown(String(describing: error))
+        }
+    }
+
+    /// Asks the backend whether `email` is already registered and returns the
+    /// route the caller should push: `.signIn` for known accounts, `.signUp`
+    /// for unknown ones, `nil` when the email failed validation (in which
+    /// case `emailError` is populated and the caller should leave the user
+    /// on the lookup screen). Network failures surface through
+    /// `topLevelError` and also return `nil`.
+    ///
+    /// Email Enumeration Protection (Console-side) makes Firebase report
+    /// every email as unknown — when the user lands on the resulting sign-up
+    /// form and the backend later rejects the create-user call with
+    /// `emailAlreadyInUse`, the form's error banner exposes a "Sign in
+    /// instead" recovery hop. C87.1 polish.
+    public func lookupEmail() async -> AuthRoute? {
+        let result = EmailValidator.validate(email)
+        emailError = result.reason
+        guard result.isValid else { return nil }
+
+        isLookingUpEmail = true
+        defer { isLookingUpEmail = false }
+
+        do {
+            let exists = try await authService.emailExists(email)
+            return exists ? .signIn : .signUp
+        } catch let error as AuthError {
+            topLevelError = error
+            return nil
+        } catch {
+            topLevelError = .unknown(String(describing: error))
+            return nil
         }
     }
 
