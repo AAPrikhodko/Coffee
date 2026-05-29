@@ -5,7 +5,48 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-29 — closed **C89** (FX provider swap Frankfurter → `@fawazahmed0/currency-api`). Phase 8.5 task #20 — главный пользовательский pain-point: с C50 (Phase 3) и до сегодня в Charts/Calendar не было FX-конверсии RUB → USD/EUR (и обратно), потому что ECB через Frankfurter перестал публиковать RUB после марта 2022, и наш `/fx/{date}` snapshot физически не содержал ключ `RUB`. Юзеры с mixed-currency historical recorbs видели «—» в total spend, чарты теряли major chunk данных. **Триггер свапа** — manual smoke C87.7 показал, что и returning-user, и fresh-signup'у в Charts всегда показывалось «нет конверсии для RUB» даже после успешной авторизации, что превращало основную useful-feature чартов (cross-currency analytics) в no-op.
+**Last update:** 2026-05-29 — closed **C89.5** (FX pipeline pivot Cloud-Function → client-side fetch). Manual smoke на C89 (попытка `firebase deploy --only functions:fxRefresh`) упёрлась в **`firebase-storage-blaze-blocked` debt** (строка 202 этого файла): Firebase Console потребовала Blaze plan для включения `artifactregistry.googleapis.com`, который нужен для деплоя Cloud Function, а карта пользователя Google billing не принимает. Я должен был спросить про Blaze в начале C89 (workflow rule прямо это требует) — этого не сделал, что и привело к dead-end после готового merged C89-кода.
+
+**Audit изменил архитектурный план целиком:** при чтении iOS-консьюмеров обнаружилось, что `ChartsViewModel.loadFXSnapshot()` (line 705) дёргает только `fxService.latestSnapshot()`. Никто из production-кода не вызывает `fetchSnapshot(forISODate:)`. То есть исторический архив в `/fx/{date}` Firestore — это infrastructure, которую мы построили в C49–C52, но никто не ел. А `https://cdn.jsdelivr.net/.../currencies/eur.json` — публичный CDN, без API-key, бесплатно навсегда, multi-region anycast (= reliability сильнее самописного Cloud Function'а). Итог: client-side fetch покрывает все наши use-case'ы, **снимает зависимость от Blaze plan** для FX вообще, упрощает архитектуру (одна data source, не две).
+
+**Изменения:**
+
+1. **Новый `Features/FX/Data/CurrencyAPIClient.swift` (~340 LoC).** Swift-зеркало `functions/src/fx/currencyApi.ts` из C89 — same provider, same allowlist, same response shape, теперь только на клиенте. Структура:
+   - `CurrencyAPIClient` protocol + `LiveCurrencyAPIClient` impl с **dual-CDN failover**: jsDelivr primary → Cloudflare Pages fallback на network-class ошибку (DNS, TLS, non-2xx, timeout). Malformed-response (parse-fail) НЕ retry'ится через fallback — same source feeds both endpoints, surface'ится immediately чтобы cache layer мог fall back на stale.
+   - `CurrencyAPIResponseParser.parse(data:base:fetchedAt:)` — pure parser, exposed for tests. Reads JSON via `JSONSerialization`, filters to `ActiveFiatCurrencies.codes` (~155 ISO 4217 active fiat — крипта/металлы/deprecated/Crown-deps дропаются), uppercase keys, drops base self-reference (`eur:1`), throws `CurrencyAPIError.malformed(_:)` с field-path detail.
+   - `ActiveFiatCurrencies.codes: Set<String>` — **byte-for-byte mirror** TS-allowlist'а из `currencyApi.ts`. Comment cross-references TS файл — keep both in sync если когда-нибудь добавим missing currency.
+   - **Decimal-precision preservation:** rates конвертятся `NSNumber` → shortest-decimal-string (`String(format: "%.10g", _:)`) → `Decimal(string:)`. Для нашей precision (8 десятичных знаков max в feed'е) это даёт exact источник без binary-decimal lossy step'а. Покрыто `test_parse_preservesUpstreamDecimalPrecision`.
+   - **Test injection:** `Fetcher` typealias `(URL) async throws -> (Data, HTTPURLResponse)`, default — URLSession-based, тесты подставляют closure возвращающую canned data. Без URLProtocol-stub dance.
+
+2. **Новый `Features/FX/Data/RemoteFXService.swift` (~280 LoC).** `FXService` impl с UserDefaults cache layer:
+   - **Fresh-cache short-circuit** (cache age < TTL): returns cached snapshot без network round-trip. TTL = 24h по умолчанию (matches upstream daily publication cadence).
+   - **Stale-fallthrough policy:** если cache > TTL — пробуем fetch. Success → write cache → return new. **Failure (network OR parse) с stale-cache → return stale anyway** + log notice (better stale rates than no rates).
+   - **Cold path** (no cache): fetch required. Failure → throw `FXServiceError.offline` (та же error surface что у `FirestoreFXService`, error-handling в Charts/HomeViewModel не меняется).
+   - **`fetchSnapshot(forISODate:)` best-effort:** возвращает cached snapshot iff его `date` matches requested ISO, else `.notFound`. Production-callers'ов нет, поэтому historic API — protocol parity для будущих use-cases.
+   - **`UserDefaultsFXSnapshotCache`** persistence layer. Schema versioned key (`"FX.cache.v1"`) — bump if envelope changes incompatibly. Rates store'ятся как `[String: String]` (Decimal-string), НЕ как plain `Decimal: Codable` — иначе round-trip пошёл бы через Double и потерял бы 8-decimal precision (regression-test `test_userDefaultsCache_preservesDecimalPrecisionThroughEncode` ловит это).
+   - **`InMemoryFXSnapshotCache` + `CurrencyAPIClientMock`** в `#if DEBUG` для тестов. Tracking `fetchCount` / `writeCount` / `readCount` для assertion'ов.
+
+3. **`ServiceContainer.live()` swap.** `fxService: FirestoreFXService()` → `fxService: RemoteFXService()`. Inline-comment ссылается на C89.5 + причину pivot'а. **`FirestoreFXService.swift` намеренно остался в codebase** как dead production code — easy revert если backend-pipeline когда-нибудь вернётся (и Blaze разблокируется). Никаких изменений в `ChartsViewModel` / `HomeViewModel` / `RecordsSheet` / тестах — `FXService` protocol тот же.
+
+**Тесты:** новый `CurrencyAPIClientTests.swift` (22 тестов): pure parser correctness (valid + крипта/металлы/deprecated filter + decimal precision + lowercased base + malformed shapes), live client URL routing (primary → fallback на 5xx / timeout, no fallback на malformed body, network error на double-fail), URL builders, allowlist contracts (popular picks включены, металлы/pre-EUR/Crown-deps исключены). Новый `RemoteFXServiceTests.swift` (16 тестов): fresh-cache short-circuit (no fetch), stale-cache → fetch → persist, stale-fallthrough на network/malformed failure, cold-path → offline error, TTL boundary edge case (`age == TTL` → stale), `fetchSnapshot(forISODate:)` best-effort lookup (date match → return / non-match → notFound), UserDefaults round-trip (всех полей + Decimal precision regression-test). **Все 70 FX-тестов** (22 + 16 + 13 + 12 + 7) зелёные за <100ms.
+
+**Решение оставить TS-код в `functions/src/fx/`:** код корректный, тесты в `functions/` зелёные, удаление = ~500 LoC + отдельный C для cleanup. Оставлен на месте с phase-status пометкой как dead code; revert path'ы:
+- Если когда-нибудь Blaze разблокируется — деплой через `firebase deploy --only functions:fxRefresh` + swap в `ServiceContainer.live()` → `FirestoreFXService()`. **TS-код полностью готов к использованию.**
+- Если решим окончательно отказаться от backend FX — отдельный C-чекпоинт удаления (`functions/src/fx/` целиком + `FirestoreFXService.swift` + `FXSnapshotMapper.swift` Firebase-specific логика).
+
+**Manual smoke (что нужно сделать тебе для проверки):**
+
+1. На устройстве: убей Coffee swipe'ом из app-switcher'а (важно — UserDefaults cache не очистится, но `latestSnapshot()` re-trigger'ится на init `ChartsViewModel`).
+2. Открой Coffee → Charts с Slovenia/Ljubljana фильтром (как на скрине из обсуждения C89). 
+3. **Первый раз** ChartsViewModel сделает HTTP-call на `cdn.jsdelivr.net/...` — задержка ~50-300ms на первой загрузке (cold-cache). После этого 24h будет читать из UserDefaults без network.
+4. **Ожидаемый результат:** `0,00 RUB Spent` превращается в реальную RUB-конверсию (для записи Latte 2€ при курсе ~82.5 RUB/EUR → ~165 RUB).
+5. **Если RUB всё равно `—` или `0,00`:** значит fetch failed — проверь интернет на устройстве, либо открой Console.app → device logs → фильтр `subsystem: Coffee` `category: CurrencyAPIClient` или `RemoteFXService` → увидишь точный error.
+
+**Closes** Phase 8.5 task #20 (RUB FX-conversion gap) **окончательно**, без зависимости от Blaze plan. **Снимает зависимость FX-pipeline от `firebase-storage-blaze-blocked` debt** — Storage всё ещё ждёт Blaze для аватаров (Phase 9), но FX больше не block'ируется.
+
+---
+
+**Previous update:** 2026-05-29 — closed **C89** (FX provider swap Frankfurter → `@fawazahmed0/currency-api`). Phase 8.5 task #20 — главный пользовательский pain-point: с C50 (Phase 3) и до сегодня в Charts/Calendar не было FX-конверсии RUB → USD/EUR (и обратно), потому что ECB через Frankfurter перестал публиковать RUB после марта 2022, и наш `/fx/{date}` snapshot физически не содержал ключ `RUB`. Юзеры с mixed-currency historical recorbs видели «—» в total spend, чарты теряли major chunk данных. **Триггер свапа** — manual smoke C87.7 показал, что и returning-user, и fresh-signup'у в Charts всегда показывалось «нет конверсии для RUB» даже после успешной авторизации, что превращало основную useful-feature чартов (cross-currency analytics) в no-op.
 
 **Выбор провайдера** (research перед coding'ом, варианты были fix'ed на ask-stage'е):
 
@@ -127,7 +168,8 @@
 
 **Closes in Phase 8.5:**
 
-- **C89** ✅ — описание выше (FX provider swap Frankfurter → `@fawazahmed0/currency-api`; closes Phase 8.5 task #20 — RUB conversion gap).
+- **C89.5** ✅ — описание выше (FX pivot Cloud-Function → client-side fetch; closes Phase 8.5 task #20 окончательно, снимает FX-зависимость от Blaze plan).
+- **C89** ✅ — описание выше (FX provider swap Frankfurter → `@fawazahmed0/currency-api`; код merged + tested, но НЕ задеплоен — заменён client-side подходом в C89.5).
 - **C87.7** ✅ — описание выше (returning-user ProfileSetup flash fix — обобщение C87.3 anon-clause на все signed-in user'ы через `isInitialProfileLoadInFlight` gate).
 - **C87.6** ✅ — описание выше (5 fixes из C87.5 manual-smoke: banner placement, dedicated PasswordResetView, error/form-data persistence, Apple/Google rename).
 - **C87.5** ✅ — описание выше (explicit two-button email entry + pinned submit + EEP-immune).
@@ -234,7 +276,7 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 Короткие записи с `id` для ссылок из коммитов / decisions. Резолв = удалить bullet (история — в git log).
 
-- **`firebase-storage-blaze-blocked`** — проект на Spark plan, Storage в `europe-west1` требует Blaze. Карта пользователя не принимается в Google Pay/billing. Workflow: спрашивать про unblock в начале каждой сессии и при закрытии каждой фазы (особенно Phase 7 если потребуется аватар-upload, иначе Phase 9 release prep). Hard deadline — Phase 9.
+- **`firebase-storage-blaze-blocked`** — проект на Spark plan, Storage в `europe-west1` требует Blaze, **и Cloud Functions deploy тоже требует Blaze** (выяснилось при попытке C89-deploy 2026-05-29 — `artifactregistry.googleapis.com` отказался enable'иться). Карта пользователя не принимается в Google Pay/billing. **Scope сужен после C89.5:** FX больше не зависит от Blaze (pivot на client-side fetch через jsDelivr CDN). Остаётся blocker'ом для: (1) Storage аватаров пользователей (Phase 9 release prep), (2) push notifications через FCM (Phase 9 — local notifications работают без Blaze), (3) StoreKit-server-validation (Phase 10 subscription). Workflow: спрашивать про unblock в начале каждой сессии и при закрытии Phase 9. Hard deadline — Phase 10 (App Store submission всё равно требует Blaze).
 - **`account-delete-firestore-cleanup`** — `Auth.deleteUser()` уничтожает auth account, но Firestore subcollections (`records`, `customDrinks`, `customSizes`, `customPlaces`, `users/{uid}`) остаются orphan. Apple-compliance НЕ нарушает, GDPR — нарушает. Fix через Cloud Function `auth.user().onDelete(...)` server-side batch-delete (~80–150 LoC). Phase 9 / 10.
 - **`account-delete-silent-reauth`** — на `AuthError.requiresRecentLogin` сейчас alert "Sign out + sign back in + retry". Идеальный UX — silent re-auth через сохранённый refresh token / Apple credential / Google ID token. ~150–200 LoC + provider detection. Phase 9 если smoke реальных юзеров покажет friction.
 - **`c29-firestore-rules-tests`** — `@firebase/rules-unit-testing` требует Java JDK 11+, на машине нет. Phase 0 leftover. Решается отдельной установкой.

@@ -177,7 +177,13 @@ public final class ServiceContainer {
             nearbyPOIService: Location.LiveNearbyPOIService(),
             recentPlacesRepository: FirestoreRecentPlacesRepository(),
             recordRepository: FirestoreRecordRepository(),
-            fxService: FirestoreFXService(),
+            // C89.5: FX moved to client-side fetch from
+            // `@fawazahmed0/currency-api` via jsDelivr CDN. Sidesteps
+            // the Firebase Blaze plan requirement that blocked the
+            // C89 Cloud Function deploy. `FirestoreFXService` is kept
+            // in the codebase as dead code — easy to swap back if the
+            // backend pipeline ever returns.
+            fxService: RemoteFXService(),
             userDrinkTypeRepository: FirestoreUserDrinkTypeRepository(),
             userDrinkSizeRepository: FirestoreUserDrinkSizeRepository(),
             userPlaceTypeRepository: FirestoreUserPlaceTypeRepository(),
