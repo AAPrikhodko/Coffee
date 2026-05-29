@@ -3022,6 +3022,24 @@
         }
       }
     },
+    "auth.entry.divider" : {
+      "comment" : "OR-separator label rendered between the OAuth provider stack and the guest text-link on AuthEntryView. Demarcates 'real account' from 'try without one'. C87.3 polish — restored after C87.2 removed the divider entirely.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "or"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "или"
+          }
+        }
+      }
+    },
     "auth.entry.legal" : {
       "extractionState" : "manual",
       "localizations" : {

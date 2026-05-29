@@ -65,6 +65,32 @@ final class RootDestinationTests: XCTestCase {
         XCTAssertEqual(d, .profileSetup(user))
     }
 
+    /// C87.3 polish — anonymous (guest) users with no profile yet stay on the
+    /// launching splash so the `ProfileSetupView` does not flash for ~300ms
+    /// while `AppRouter` auto-seeds a locale-defaulted profile.
+    func test_signedIn_anonymousNoProfile_staysOnLaunching() {
+        let anon = AuthUser(id: "anon1", isAnonymous: true, providers: [.anonymous])
+        let d = RootDestination.resolve(
+            authState: .signedIn(anon),
+            hasCompletedWelcome: true,
+            profile: nil,
+            hasCompletedPermissions: false
+        )
+        XCTAssertEqual(d, .launching)
+    }
+
+    func test_signedIn_anonymousWithProfile_routesToMain() {
+        let anon = AuthUser(id: "anon1", isAnonymous: true, providers: [.anonymous])
+        let profile = UserProfile.anonymousDefault(userID: "anon1")
+        let d = RootDestination.resolve(
+            authState: .signedIn(anon),
+            hasCompletedWelcome: true,
+            profile: profile,
+            hasCompletedPermissions: true
+        )
+        XCTAssertEqual(d, .main(anon, profile))
+    }
+
     func test_signedIn_profile_permissionsPending_routesToPermissionsFlow() {
         let profile = makeProfile()
         let d = RootDestination.resolve(

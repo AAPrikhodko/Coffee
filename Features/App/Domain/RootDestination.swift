@@ -70,6 +70,17 @@ public enum RootDestination: Equatable, Sendable {
 
     /// Pure mapping from external inputs to a destination. Extracted so
     /// tests can cover every quadrant without spinning up an `AppRouter`.
+    ///
+    /// **Anonymous (guest) special case (C87.3 polish):** when the signed-in
+    /// user is anonymous and no profile has loaded yet we keep showing the
+    /// launching splash instead of routing through `.profileSetup(user)`.
+    /// `AppRouter` kicks an auto-seed task on the first nil-profile emission
+    /// for anonymous accounts (see `autoSeedAnonymousProfileIfNeeded`); that
+    /// save typically lands within ~300-500ms, after which the next
+    /// `handleProfileUpdate(saved)` call drives the destination straight to
+    /// `.main`. Staying on `.launching` during that window prevents the
+    /// "Давай знакомиться" wizard from briefly flashing on screen — a smoke
+    /// complaint surfaced after C88.
     public static func resolve(
         authState: AuthState,
         hasCompletedWelcome: Bool,
@@ -82,7 +93,10 @@ public enum RootDestination: Equatable, Sendable {
         case .signedOut:
             return hasCompletedWelcome ? .authentication : .welcome
         case .signedIn(let user):
-            guard let profile else { return .profileSetup(user) }
+            guard let profile else {
+                if user.isAnonymous { return .launching }
+                return .profileSetup(user)
+            }
             guard hasCompletedPermissions else { return .permissionsFlow(user, profile) }
             return .main(user, profile)
         }
