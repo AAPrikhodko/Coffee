@@ -8,7 +8,10 @@ import Foundation
 /// Why we keep rates in a single base
 /// ----------------------------------
 ///
-/// The upstream source (ECB via Frankfurter) publishes one snapshot
+/// The upstream source (`@fawazahmed0/currency-api` via jsDelivr CDN,
+/// C89 swap from Frankfurter — historic docs may carry the old
+/// `"frankfurter.dev"` attribution, readers don't filter on it)
+/// publishes one snapshot
 /// per banking day with `EUR` as the base. We persist it 1:1 — same
 /// base, same rate values — so:
 ///
@@ -49,7 +52,7 @@ public struct FXSnapshot: Equatable, Hashable, Sendable {
     public let date: Date
 
     /// ISO 4217 base currency, always uppercased ("EUR" for the
-    /// Frankfurter feed). All entries in `rates` are expressed
+    /// currency-api feed). All entries in `rates` are expressed
     /// relative to this currency.
     public let base: String
 
@@ -59,7 +62,8 @@ public struct FXSnapshot: Equatable, Hashable, Sendable {
     /// publication time.
     public let fetchedAt: Date
 
-    /// Upstream attribution, e.g. `"frankfurter.dev"`. Recorded so
+    /// Upstream attribution, e.g. `"currency-api"` (post-C89) or
+    /// `"frankfurter.dev"` for historic snapshots. Recorded so
     /// that if we ever migrate to a second source we can audit which
     /// historic snapshots came from which feed.
     public let source: String

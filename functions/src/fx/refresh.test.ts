@@ -1,12 +1,12 @@
 import {
-  FrankfurterError,
-  type FrankfurterLatestResponse,
-} from "./frankfurter.js";
+  CurrencyApiError,
+  type CurrencyApiResponse,
+} from "./currencyApi.js";
 import { runFXRefresh, type FXRefreshDeps } from "./refresh.js";
 
 const FIXED_NOW = new Date("2026-04-26T16:05:00.000Z");
 
-const response: FrankfurterLatestResponse = {
+const response: CurrencyApiResponse = {
   amount: 1.0,
   base: "EUR",
   date: "2026-04-26",
@@ -53,7 +53,7 @@ describe("runFXRefresh", () => {
     expect(data).toMatchObject({
       date: "2026-04-26",
       base: "EUR",
-      source: "frankfurter.dev",
+      source: "currency-api",
       rates: { USD: "1.0825", GBP: "0.8612", RUB: "98.42" },
     });
     expect(data?.["fetchedAt"]).toBeDefined();
@@ -74,7 +74,7 @@ describe("runFXRefresh", () => {
   it("swallows network errors so Cloud Scheduler doesn't burn quota retrying", async () => {
     const { deps, writes } = makeDeps({
       fetchLatest: async () => {
-        throw new FrankfurterError("network", "ECONNRESET", 503);
+        throw new CurrencyApiError("network", "ECONNRESET", 503);
       },
     });
 
@@ -87,11 +87,11 @@ describe("runFXRefresh", () => {
   it("surfaces malformed-response errors so they trigger a retry and alert", async () => {
     const { deps } = makeDeps({
       fetchLatest: async () => {
-        throw new FrankfurterError("malformed", "missing rates", undefined, "rates");
+        throw new CurrencyApiError("malformed", "missing rates", undefined, "rates");
       },
     });
 
-    await expect(runFXRefresh(deps)).rejects.toThrow(FrankfurterError);
+    await expect(runFXRefresh(deps)).rejects.toThrow(CurrencyApiError);
   });
 
   it("propagates Firestore write failures so the platform retries", async () => {

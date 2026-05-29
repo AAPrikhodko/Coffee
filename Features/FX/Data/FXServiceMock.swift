@@ -81,7 +81,7 @@ public final class FXServiceMock: FXService, @unchecked Sendable {
 #if DEBUG
 extension FXSnapshot {
     /// Convenience fixture for previews and tests. Rates are taken
-    /// from a real ECB-via-Frankfurter sample; tests that care about
+    /// from a real ECB-via-currency-api sample; tests that care about
     /// specific values should construct their own snapshot rather
     /// than relying on these.
     public static func fixture(
@@ -100,7 +100,7 @@ extension FXSnapshot {
             date: FXSnapshotMapper.parseISODate(isoDate) ?? Date(),
             base: base,
             fetchedAt: Date(),
-            source: "frankfurter.dev",
+            source: "currency-api",
             rates: rates
         )
     }

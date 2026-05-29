@@ -1,21 +1,28 @@
 /**
  * Daily FX snapshot refresh.
  *
- * Runs once a day at 16:00 UTC, after the European Central Bank
- * has published its daily reference rates (~16:00 CET). Pulls the
- * latest rates from Frankfurter and idempotently upserts the
- * document at `/fx/{date}` (where `date` comes from the upstream
- * response, not from the local clock — that's what makes weekend
- * runs no-ops rather than overwrites of Friday with Friday again).
+ * Runs once a day at 16:00 UTC and idempotently upserts a document
+ * at `/fx/{date}` (where `date` comes from the upstream response,
+ * not from the local clock — same banking-day rates can re-publish
+ * across multiple weekend runs without overwriting historic docs).
+ *
+ * **C89 provider swap:** previously hit Frankfurter (no RUB after
+ * the ECB stopped publishing it post-2022). Now hits
+ * `@fawazahmed0/currency-api` via jsDelivr CDN with a Cloudflare
+ * Pages fallback — free, no API key, includes RUB + 100+ other
+ * currencies. The 16:00 UTC schedule is kept since the new feed
+ * publishes EOD around 00:05 GMT and we want the previous business
+ * day's rates well-settled before our fetch.
  *
  * Failure policy:
  *
- *   - Network/upstream errors → `error`-level log, function exits
- *     successfully. Cloud Scheduler will run again tomorrow; we
- *     don't want exponential retries chewing through quota for a
- *     daily job.
- *   - Programmer errors (malformed response, write failure) → re-thrown
- *     so they show up in error reporting and trigger one retry.
+ *   - Network/upstream errors (both primary AND fallback failed)
+ *     → `error`-level log, function exits successfully. Cloud
+ *     Scheduler will run again tomorrow; we don't want exponential
+ *     retries chewing through quota for a daily job.
+ *   - Programmer errors (malformed response, write failure) →
+ *     re-thrown so they surface in error reporting and trigger one
+ *     retry.
  *
  * Manual invocation: in the Firebase console `Functions` page or
  * via `firebase functions:shell` for emulator runs.
@@ -26,10 +33,10 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { getFirestore } from "firebase-admin/firestore";
 
 import {
-  fetchFrankfurterLatest,
-  FrankfurterError,
-  type FrankfurterFetcher,
-} from "./frankfurter.js";
+  fetchCurrencyApiLatest,
+  CurrencyApiError,
+  type CurrencyApiFetcher,
+} from "./currencyApi.js";
 import { buildFXSnapshotDocument } from "./snapshot.js";
 
 const FX_COLLECTION = "fx";
@@ -40,7 +47,7 @@ const FX_COLLECTION = "fx";
  * Firebase Admin SDK.
  */
 export interface FXRefreshDeps {
-  readonly fetchLatest: FrankfurterFetcher;
+  readonly fetchLatest: CurrencyApiFetcher;
   readonly now: () => Date;
   readonly writeSnapshot: (
     documentId: string,
@@ -58,8 +65,8 @@ export async function runFXRefresh(deps: FXRefreshDeps): Promise<string | null> 
   try {
     response = await deps.fetchLatest();
   } catch (error) {
-    if (error instanceof FrankfurterError && error.kind === "network") {
-      logger.error("frankfurter network failure, skipping today's snapshot", {
+    if (error instanceof CurrencyApiError && error.kind === "network") {
+      logger.error("currency-api network failure, skipping today's snapshot", {
         message: error.message,
         status: error.status,
       });
@@ -89,8 +96,9 @@ export async function runFXRefresh(deps: FXRefreshDeps): Promise<string | null> 
  * Production trigger. The schedule is expressed in UTC; we choose
  * 16:00 UTC because:
  *
- *   - ECB publishes around 16:00 CET (= 14:00 / 15:00 UTC depending
- *     on DST). 16:00 UTC gives us a 1–2 hour buffer.
+ *   - The new `currency-api` feed publishes EOD around 00:05 GMT
+ *     for the previous day; 16:00 UTC catches the latest data well
+ *     after settlement and gives the CDN time to propagate.
  *   - Cloud Scheduler in `us-central1` is the cheapest region and
  *     covers our use case fine.
  *
@@ -108,7 +116,7 @@ export const fxRefresh = onSchedule(
   },
   async () => {
     await runFXRefresh({
-      fetchLatest: fetchFrankfurterLatest,
+      fetchLatest: fetchCurrencyApiLatest,
       now: () => new Date(),
       writeSnapshot: async (documentId, data) => {
         await getFirestore().collection(FX_COLLECTION).doc(documentId).set(data);

@@ -1,6 +1,6 @@
 import { Timestamp } from "firebase-admin/firestore";
 
-import type { FrankfurterLatestResponse } from "./frankfurter.js";
+import type { CurrencyApiResponse } from "./currencyApi.js";
 import {
   buildFXSnapshotDocument,
   formatRate,
@@ -39,7 +39,7 @@ describe("formatRate", () => {
 describe("buildFXSnapshotDocument", () => {
   const fetchedAt = new Date("2026-04-26T16:05:00.000Z");
 
-  const response: FrankfurterLatestResponse = {
+  const response: CurrencyApiResponse = {
     amount: 1.0,
     base: "EUR",
     date: "2026-04-26",
@@ -59,7 +59,10 @@ describe("buildFXSnapshotDocument", () => {
   it("attributes the source so future migrations can audit historic data", () => {
     const doc = buildFXSnapshotDocument(response, fetchedAt);
     expect(doc.source).toBe(FX_SOURCE_ID);
-    expect(doc.source).toBe("frankfurter.dev");
+    // C89: source switched from "frankfurter.dev" to "currency-api".
+    // Historic docs (April-May 2026) keep the old attribution; new
+    // writes carry this value.
+    expect(doc.source).toBe("currency-api");
   });
 
   it("encodes fetchedAt as a Firestore Timestamp matching the input clock", () => {
@@ -83,7 +86,7 @@ describe("buildFXSnapshotDocument", () => {
   });
 
   it("copes with an empty rates object", () => {
-    const empty: FrankfurterLatestResponse = { ...response, rates: {} };
+    const empty: CurrencyApiResponse = { ...response, rates: {} };
     const doc = buildFXSnapshotDocument(empty, fetchedAt);
     expect(doc.rates).toEqual({});
   });

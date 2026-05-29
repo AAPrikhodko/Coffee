@@ -1,5 +1,5 @@
 /**
- * Maps a Frankfurter response into the Firestore document we
+ * Maps an upstream FX response into the Firestore document we
  * persist at `/fx/{date}`. Pure function, no I/O — suitable for
  * unit tests in isolation.
  *
@@ -9,26 +9,41 @@
  *     date:       "2026-04-26",          // string, == doc id
  *     base:       "EUR",                  // string, ISO 4217
  *     fetchedAt:  Timestamp,              // server-side write time
- *     source:     "frankfurter.dev",      // attribution
+ *     source:     "currency-api",         // attribution (C89: was
+ *                                         //   "frankfurter.dev")
  *     rates:      { "USD": "1.0825", ... } // map<string, string>
  *   }
  *
  * Why rates are stored as **strings**:
  *
- *   Firestore's native number type is IEEE-754 double. Frankfurter
- *   gives us up to 5-decimal-precision values like 1.0825 — which
- *   round-trip through double cleanly today, but as soon as the
- *   iOS client uses these for `Money.multiplied(by:)` we need to
- *   parse them back into `Decimal`. Going via string skips two
+ *   Firestore's native number type is IEEE-754 double. The provider
+ *   gives us up to 8-decimal-precision values like `1.16390450` —
+ *   which round-trip through double cleanly today, but as soon as
+ *   the iOS client uses these for `Money.multiplied(by:)` we need
+ *   to parse them back into `Decimal`. Going via string skips two
  *   double-precision conversions and matches how `Record.price.amount`
  *   is stored. Consistent shape, no precision drift.
+ *
+ * **C89 provider swap:** the input shape is exactly the legacy
+ * `FrankfurterLatestResponse` (date / base / rates / amount) — that
+ * structural compatibility is intentional and the new
+ * `CurrencyApiResponse` mirrors it field-for-field, so this mapper
+ * needed only an import + source-id rename.
  */
 
 import { Timestamp } from "firebase-admin/firestore";
 
-import type { FrankfurterLatestResponse } from "./frankfurter.js";
+import type { CurrencyApiResponse } from "./currencyApi.js";
 
-export const FX_SOURCE_ID = "frankfurter.dev" as const;
+/**
+ * Source attribution recorded on every snapshot.
+ *
+ * Historic docs in Firestore (written before C89, ~April-May 2026)
+ * carry `"frankfurter.dev"` and remain valid — readers don't filter
+ * on `source`. Renamed to `"currency-api"` going forward (the npm
+ * package + CDN slug for `@fawazahmed0/currency-api`).
+ */
+export const FX_SOURCE_ID = "currency-api" as const;
 
 /**
  * Plain shape of the Firestore `/fx/{date}` document. Every property
@@ -47,7 +62,8 @@ export interface FXSnapshotDocument {
 /**
  * Build a Firestore document from the upstream response.
  *
- * @param response  Parsed Frankfurter `/latest` payload.
+ * @param response  Parsed currency-api response (see
+ *                  `currencyApi.parseCurrencyApiResponse`).
  * @param fetchedAt Wall-clock instant the data was retrieved from
  *                  upstream. Provided as a parameter (rather than
  *                  computed via `Timestamp.now()` inline) so tests
@@ -55,7 +71,7 @@ export interface FXSnapshotDocument {
  *                  historic snapshots if ever needed.
  */
 export function buildFXSnapshotDocument(
-  response: FrankfurterLatestResponse,
+  response: CurrencyApiResponse,
   fetchedAt: Date,
 ): FXSnapshotDocument {
   const rates: Record<string, string> = {};
@@ -76,12 +92,12 @@ export function buildFXSnapshotDocument(
 /**
  * Format a numeric rate as a fixed-precision decimal string.
  *
- * Frankfurter publishes rates with up to 5 decimal places (e.g.
- * `1.0825`, `0.00067`). We pass them through `Number.prototype
- * .toString()` which already collapses trailing zeros and avoids
- * scientific notation for the magnitudes we deal with — but we
- * normalize a couple of edge cases to keep the on-disk format
- * predictable for the iOS Decimal parser:
+ * `@fawazahmed0/currency-api` publishes rates with up to 8 decimal
+ * places (e.g. `1.16390450`, `0.00001592`). We pass them through
+ * `Number.prototype.toString()` which already collapses trailing
+ * zeros and avoids scientific notation for the magnitudes we deal
+ * with — but we normalize a couple of edge cases to keep the
+ * on-disk format predictable for the iOS Decimal parser:
  *
  *   - Negative zero (`-0`) → `"0"`.
  *   - Exponent notation (only ever happens for absurd magnitudes

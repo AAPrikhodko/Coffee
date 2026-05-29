@@ -5,7 +5,41 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-29 — closed **C87.7** (returning-user `ProfileSetup` flash fix). Manual smoke на C87.6 показал регрессию того же класса, что C87.3 закрыл для гостей: при tap'е «Sign in» на `EmailSignInView` с правильными credentials у уже-зарегистрированного email мелькал ~300-500мс экран «Давай знакомиться» (`ProfileSetupView`) перед transition на Home. Root cause тот же, что у guest-flash'а до C87.3: `AuthService` эмиттит `signedIn(user)` мгновенно, а Firestore `loadProfile(for:)` round-trip занимает 300-500мс — в этом окне `currentProfile` ещё `nil`, `RootDestination.resolve` для не-anonymous user'а возвращал `.profileSetup(user)`, SwiftUI рендерил wizard на 1-2 кадра, потом cascading update на `.main`. Anonymous-flow это не задевало, потому что C87.3 уже добавил `if user.isAnonymous { return .launching }` clause в `resolve` — нужно было обобщить тот же приём для **любого** signed-in user'а пока initial Firestore-fetch ещё в полёте. **Изменения:**
+**Last update:** 2026-05-29 — closed **C89** (FX provider swap Frankfurter → `@fawazahmed0/currency-api`). Phase 8.5 task #20 — главный пользовательский pain-point: с C50 (Phase 3) и до сегодня в Charts/Calendar не было FX-конверсии RUB → USD/EUR (и обратно), потому что ECB через Frankfurter перестал публиковать RUB после марта 2022, и наш `/fx/{date}` snapshot физически не содержал ключ `RUB`. Юзеры с mixed-currency historical recorbs видели «—» в total spend, чарты теряли major chunk данных. **Триггер свапа** — manual smoke C87.7 показал, что и returning-user, и fresh-signup'у в Charts всегда показывалось «нет конверсии для RUB» даже после успешной авторизации, что превращало основную useful-feature чартов (cross-currency analytics) в no-op.
+
+**Выбор провайдера** (research перед coding'ом, варианты были fix'ed на ask-stage'е):
+
+- ❌ **`exchangerate.host`** (изначальный план) — теперь требует paid `access_key` (~$10/mo на Basic plan); free tier ограничен только USD-base'ом + 100 req/mo. Hard regression vs текущий free Frankfurter, не подходит.
+- ❌ **`openexchangerates.org`** — free tier 1000 req/mo но USD-only base + register-required. Phase 10 если потребуется enterprise reliability.
+- ❌ **CBR.ru** (Bank of Russia XML feed) — даёт точные RUB-rates от первого источника, но RU-specific и требует merge'ить с Frankfurter для не-RUB ставок (двойная сложность, два feed'а в Cloud Function).
+- ✅ **`@fawazahmed0/currency-api`** (variant B, выбран user'ом) — **бесплатно, без API-key'а, daily-updated, любая base currency, включает RUB + 100+ других, hosted на jsDelivr CDN с Cloudflare Pages fallback'ом**. MIT-license, 4k stars, активно поддерживается с 2021. Ровно то, что нам нужно.
+
+**Изменения:**
+
+1. **Новый `functions/src/fx/currencyApi.ts`** (~280 LoC) — drop-in replacement для `frankfurter.ts`. Public API:
+   - `parseCurrencyApiResponse(raw, base) → CurrencyApiResponse` — pure parser, шерит shape с legacy `FrankfurterLatestResponse` (`amount` / `base` / `date` / `rates`) что позволяет `snapshot.ts` не менять mapper-логику (только imports).
+   - `fetchCurrencyApiLatest(base = "EUR")` — production fetcher с **dual-CDN failover**: jsDelivr primary → Cloudflare Pages fallback на любую network-class ошибку (DNS, TLS, non-2xx, timeout, abort). 10s per-attempt timeout (= 20s worst-case), оставляет headroom под Cloud Functions' 60s default + Firestore writes. Malformed-response errors (parse-fail) НЕ retry'ятся через fallback — same source feeds both endpoints, surface'ятся immediately.
+   - `ACTIVE_FIAT_CURRENCIES` allowlist (~155 кодов) — вырезает крипту (BTC/ETH/ADA/...), драгметаллы (XAU/XAG/XPT/XPD), pre-EUR deprecated (DEM/FRF/ITL/...), revalued duplicates (BYR/MZM/SLL/VEB/...), Crown-dependency variants (GGP/IMP/JEP), HRK (заменён на EUR в 2023). Без allowlist Firestore-документ был бы ~30 KB вместо ~5 KB и BTC-rates могли бы случайно протечь в `Money.multiplied(by:)` на iOS.
+   - `CurrencyApiError` с `kind: "network" | "malformed"` + `fieldPath` для structured error reporting.
+   - **Base self-reference `eur:1` дропается** — iOS `FXSnapshot.rate(for:)` короткоciркуит'ит base case на single comparison против `base` field'а, так что хранить 1.0 redundantly бессмысленно.
+
+2. **`snapshot.ts` — minimal-touch swap.** `FX_SOURCE_ID` сменён `"frankfurter.dev"` → `"currency-api"`. Import-type сменён `FrankfurterLatestResponse` → `CurrencyApiResponse`. Function signature `buildFXSnapshotDocument(response, fetchedAt)` визуально идентична — оба shape'а имеют те же 4 поля с теми же семантиками. Doc-comment обновлён (упомянул C89 swap + что историческе docs остаются valid с legacy attribution'ом). `formatRate` JSDoc-comment уточнён — провайдер даёт до 8 десятичных знаков (`1.16390450`) против Frankfurter'овых 5 (`1.0825`); precision intact, только формальная нотация (`Number.prototype.toString()` коллапсит trailing zeros uniformly).
+
+3. **`refresh.ts` — provider rewire.** Imports + types swapped (`fetchCurrencyApiLatest` / `CurrencyApiError` / `CurrencyApiFetcher`). Schedule `0 16 * * *` UTC сохранён — currency-api публикует EOD-rates around 00:05 GMT, 16:00 UTC даёт CDN propagation buffer. Network-failure log message обновлён (`"frankfurter network failure"` → `"currency-api network failure"`).
+
+4. **iOS-side cosmetic tweaks.** `FXServiceMock.fixture(...)` default `source: "frankfurter.dev"` → `"currency-api"` (mock-only, никаких behaviour-changes). Doc-comments в `FXSnapshot.swift` / `FXSnapshotMapper.swift` обновлены — упомянуты оба source-id (legacy + post-C89). **Test-data** в `FXSnapshotMapperTests` / `FXSnapshotTests` оставлен с literal `"frankfurter.dev"` — namely, эти тесты валидируют **round-trip** старых docs из Firestore (~April-May 2026 era, до C89), что и требуется как backwards-compat invariant.
+
+**Удаления:** `functions/src/fx/frankfurter.ts` (~5.7 KB) + `functions/src/fx/frankfurter.test.ts` (~3.9 KB) удалены целиком, история в git'е.
+
+**Tests:** Cloud Function suite — 4 suites / 42 tests passing (вырос с ~30 на ~12 новых тестов в `currencyApi.test.ts`: parser happy-path, allowlist filtering — крипта/металлы/deprecated/Crown-deps дропаются, base self-reference дроп'ается, rate-key uppercase'инг, USD-base forward-compat, malformed shapes/dates/rates/non-finite/empty-result, ACTIVE_FIAT_CURRENCIES whitelist contracts vs `CurrencyCatalog.popularCodes`). iOS-side FX suites (`FXSnapshotMapperTests` 13 + `FXSnapshotTests` 12 + `FXServiceMockTests` 7) — все 32 зелёные. `npm run lint` + `npm run build` clean.
+
+**Manual smoke:** не требуется на этом C — pure backend infra change, для проверки нужно (1) deploy функции + (2) подождать до 16:00 UTC scheduled-run или manually trigger через `firebase functions:shell` + (3) проверить новый `/fx/2026-05-29` doc в Firestore Console содержит `RUB` ключ + `source: "currency-api"`. **Действие на стороне user'а:** `firebase deploy --only functions` (либо отложить до пакетного deploy'а с другими C). После deploy'а — open Charts с RU-recorbs / USD-recorbs → должна заработать FX-conversion вместо «—».
+
+**Closes** Phase 8.5 task #20 (FX provider regression — RUB missing). Никакого нового debt'а — `frankfurter.dev` legacy snapshots в Firestore остаются valid (`source` field — informational, readers не filter'ят на нём; iOS `FXSnapshot.rate(for:)` работает с любым base/source).
+
+---
+
+**Previous update:** 2026-05-29 — closed **C87.7** (returning-user `ProfileSetup` flash fix). Manual smoke на C87.6 показал регрессию того же класса, что C87.3 закрыл для гостей: при tap'е «Sign in» на `EmailSignInView` с правильными credentials у уже-зарегистрированного email мелькал ~300-500мс экран «Давай знакомиться» (`ProfileSetupView`) перед transition на Home. Root cause тот же, что у guest-flash'а до C87.3: `AuthService` эмиттит `signedIn(user)` мгновенно, а Firestore `loadProfile(for:)` round-trip занимает 300-500мс — в этом окне `currentProfile` ещё `nil`, `RootDestination.resolve` для не-anonymous user'а возвращал `.profileSetup(user)`, SwiftUI рендерил wizard на 1-2 кадра, потом cascading update на `.main`. Anonymous-flow это не задевало, потому что C87.3 уже добавил `if user.isAnonymous { return .launching }` clause в `resolve` — нужно было обобщить тот же приём для **любого** signed-in user'а пока initial Firestore-fetch ещё в полёте. **Изменения:**
 
 1. **`RootDestination.resolve` — новый параметр `isInitialProfileLoadInFlight: Bool = false`.** Default false для существующих unit-тестов и pure-resolve вызовов (никакой регрессии). При `signedIn(user)` + `profile == nil`: anonymous → `.launching` (как было), non-anonymous → `.launching` если флаг true (новое), иначе `.profileSetup(user)` (как было). Pure mapping остался pure — no I/O, no time, тестируется static-helpers.
 
@@ -93,6 +127,7 @@
 
 **Closes in Phase 8.5:**
 
+- **C89** ✅ — описание выше (FX provider swap Frankfurter → `@fawazahmed0/currency-api`; closes Phase 8.5 task #20 — RUB conversion gap).
 - **C87.7** ✅ — описание выше (returning-user ProfileSetup flash fix — обобщение C87.3 anon-clause на все signed-in user'ы через `isInitialProfileLoadInFlight` gate).
 - **C87.6** ✅ — описание выше (5 fixes из C87.5 manual-smoke: banner placement, dedicated PasswordResetView, error/form-data persistence, Apple/Google rename).
 - **C87.5** ✅ — описание выше (explicit two-button email entry + pinned submit + EEP-immune).

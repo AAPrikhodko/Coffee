@@ -12,7 +12,7 @@ import FirebaseFirestore
 ///   date:       "2026-04-26"             (string, ISO date, == doc id)
 ///   base:       "EUR"                     (string, ISO 4217)
 ///   fetchedAt:  Timestamp
-///   source:     "frankfurter.dev"
+///   source:     "currency-api"
 ///   rates: {
 ///     "USD": "1.0825",                   (string for Decimal precision)
 ///     "GBP": "0.8612",
