@@ -113,6 +113,46 @@ final class AppRouterTests: XCTestCase {
         XCTAssertEqual(router.destination, .main(user, profile))
     }
 
+    /// C87.7 polish — for a returning user with a seeded profile, the
+    /// **first** non-launching destination must be the final destination
+    /// (.main / .permissionsFlow), never a transient `.profileSetup`. Without
+    /// the `isInitialProfileLoadInFlight` gate the router would briefly
+    /// flash the "Давай знакомиться" wizard during the Firestore round-trip.
+    func test_firstResolution_returningUser_skipsProfileSetupFlash() async {
+        let user = AuthUser(id: "u1", providers: [.email])
+        let profile = sampleProfile(for: "u1")
+        let (router, _, _, _, _) = makeRouter(
+            initialUser: user,
+            seededProfiles: [profile],
+            welcomeCompleted: true,
+            permissionsCompleted: true
+        )
+        let first = await startRouterAwaitingFirstResolution(router)
+        XCTAssertEqual(first, .main(user, profile))
+        XCTAssertNotEqual(first, .profileSetup(user))
+    }
+
+    /// New-account sign-up still routes to the profile-setup wizard:
+    /// `loadProfile` returns nil → `handleProfileUpdate(nil)` clears
+    /// the in-flight flag → router falls through to `.profileSetup`.
+    func test_firstResolution_freshSignup_routesToProfileSetup() async {
+        let user = AuthUser(id: "u1", providers: [.email])
+        let (router, _, _, _, _) = makeRouter(
+            initialUser: user,
+            seededProfiles: [],
+            welcomeCompleted: true
+        )
+        _ = await startRouterAwaitingFirstResolution(router)
+        try? await waitFor(router: router) {
+            if case .profileSetup = $0 { return true } else { return false }
+        }
+        if case .profileSetup(let resolved) = router.destination {
+            XCTAssertEqual(resolved.id, user.id)
+        } else {
+            XCTFail("Expected .profileSetup, got \(router.destination)")
+        }
+    }
+
     // MARK: - Intents
 
     func test_markWelcomeCompleted_flipsToAuthentication() async {

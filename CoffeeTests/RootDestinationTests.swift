@@ -65,6 +65,34 @@ final class RootDestinationTests: XCTestCase {
         XCTAssertEqual(d, .profileSetup(user))
     }
 
+    /// C87.7 polish — while `AppRouter` is still fetching the initial
+    /// profile for a returning user, `RootDestination.resolve` must keep
+    /// the router on `.launching` instead of flashing `.profileSetup`.
+    func test_signedIn_noProfile_initialLoadInFlight_staysOnLaunching() {
+        let d = RootDestination.resolve(
+            authState: .signedIn(user),
+            hasCompletedWelcome: true,
+            profile: nil,
+            hasCompletedPermissions: false,
+            isInitialProfileLoadInFlight: true
+        )
+        XCTAssertEqual(d, .launching)
+    }
+
+    /// Once the initial profile fetch resolves with a confirmed-nil
+    /// (genuine new account), routing falls through to the wizard as
+    /// normal. The in-flight flag is cleared by `handleProfileUpdate`.
+    func test_signedIn_noProfile_initialLoadComplete_routesToProfileSetup() {
+        let d = RootDestination.resolve(
+            authState: .signedIn(user),
+            hasCompletedWelcome: true,
+            profile: nil,
+            hasCompletedPermissions: false,
+            isInitialProfileLoadInFlight: false
+        )
+        XCTAssertEqual(d, .profileSetup(user))
+    }
+
     /// C87.3 polish — anonymous (guest) users with no profile yet stay on the
     /// launching splash so the `ProfileSetupView` does not flash for ~300ms
     /// while `AppRouter` auto-seeds a locale-defaulted profile.

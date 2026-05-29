@@ -5,7 +5,30 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-29 — closed **C87.6** (Auth-flow polish bundle — 5 fixes из manual smoke на C87.5). После того как explicit two-button entry заработал EEP-immune, smoke раскрыл пять отдельных UX-defect'ов, которые я закрываю одним C-чекпоинтом потому что все они живут в auth-слое и шерят VM/state-инфраструктуру. **Изменения:**
+**Last update:** 2026-05-29 — closed **C87.7** (returning-user `ProfileSetup` flash fix). Manual smoke на C87.6 показал регрессию того же класса, что C87.3 закрыл для гостей: при tap'е «Sign in» на `EmailSignInView` с правильными credentials у уже-зарегистрированного email мелькал ~300-500мс экран «Давай знакомиться» (`ProfileSetupView`) перед transition на Home. Root cause тот же, что у guest-flash'а до C87.3: `AuthService` эмиттит `signedIn(user)` мгновенно, а Firestore `loadProfile(for:)` round-trip занимает 300-500мс — в этом окне `currentProfile` ещё `nil`, `RootDestination.resolve` для не-anonymous user'а возвращал `.profileSetup(user)`, SwiftUI рендерил wizard на 1-2 кадра, потом cascading update на `.main`. Anonymous-flow это не задевало, потому что C87.3 уже добавил `if user.isAnonymous { return .launching }` clause в `resolve` — нужно было обобщить тот же приём для **любого** signed-in user'а пока initial Firestore-fetch ещё в полёте. **Изменения:**
+
+1. **`RootDestination.resolve` — новый параметр `isInitialProfileLoadInFlight: Bool = false`.** Default false для существующих unit-тестов и pure-resolve вызовов (никакой регрессии). При `signedIn(user)` + `profile == nil`: anonymous → `.launching` (как было), non-anonymous → `.launching` если флаг true (новое), иначе `.profileSetup(user)` (как было). Pure mapping остался pure — no I/O, no time, тестируется static-helpers.
+
+2. **`AppRouter.isInitialProfileLoadInFlight` — приватный gate-флаг.** Set `true` в `observeProfile(for:)` при старте observation для нового userID; cleared `false` либо в `handleProfileUpdate` (первая успешная emission, вне зависимости профиль `nil` или set), либо в новом `markInitialProfileLoadResolved(for:)` (catch-ветка прямого `loadProfile`-throw'а — для flaky-network случаев когда initial load fail'ится но stream'инг будет работать), либо в `cancelProfileObservation` (sign-out reset). Pass'ится в `RootDestination.resolve` через `refreshDestination()`.
+
+3. **Replaced `try?` на explicit `do/catch` в `observeProfile`'s priming load.** Раньше `loadProfile`-throw silently'но swallow'ился через `try?`, и stream-loop брал на себя. Теперь catch'аем явно и вызываем `markInitialProfileLoadResolved` чтобы router не остался стуком на `.launching` навсегда при network failure'е (graceful-degraded fallthrough → `.profileSetup` для legitimate new accounts; stream может позже emit'нуть профиль и переключить на `.main`).
+
+**Edge cases (verified in tests):**
+- **Returning email user** (seeded profile): start → `.launching` → `loadProfile` returns profile → `handleProfileUpdate(profile)` → flag cleared, profile set → `.main` directly. **Никакого `.profileSetup` flash'а.** Покрыто `test_firstResolution_returningUser_skipsProfileSetupFlash`.
+- **Fresh signup** (no profile yet): start → `.launching` → `loadProfile` returns nil → `handleProfileUpdate(nil)` → flag cleared, profile still nil → fallthrough на `.profileSetup` (wizard appears immediately). Покрыто `test_firstResolution_freshSignup_routesToProfileSetup`.
+- **Anonymous (guest)**: start → `.launching` → `loadProfile` returns nil → `handleProfileUpdate(nil)` → flag cleared, profile nil → anon-clause из C87.3 продолжает держать на `.launching` → `autoSeedAnonymousProfileIfNeeded` saves → `handleProfileUpdate(saved)` → `.main`. Никакого регресса C87.3. Покрыто existing `test_signedIn_anonymousNoProfile_staysOnLaunching` + `test_signedIn_anonymousWithProfile_routesToMain`.
+- **Sign-out → sign-back-in same session**: `cancelProfileObservation` сбрасывает флаг; следующий sign-in arms gate заново. `test_signOut_returnsToAuthentication_andClearsProfile` — passes без изменений.
+- **Pure resolve** (без AppRouter): default-arg сохраняет старое поведение. Все 11 существующих `RootDestinationTests` зелёные без правок.
+
+**Tests:** `RootDestinationTests` (11 → 13, +`test_signedIn_noProfile_initialLoadInFlight_staysOnLaunching`, +`test_signedIn_noProfile_initialLoadComplete_routesToProfileSetup`) + `AppRouterTests` (9 → 11, +`test_firstResolution_returningUser_skipsProfileSetupFlash`, +`test_firstResolution_freshSignup_routesToProfileSetup`). Все 24 зелёные. Build green.
+
+**Manual smoke:** sign-in с правильным email/паролем (returning user) → splash → main, **никакого flash'а ProfileSetup**. Sign-up свежим email (новый аккаунт) → splash → ProfileSetup wizard immediately. Guest tap → splash → main, как было после C87.3.
+
+**Closes** ту же гонку profile-load → flash для всех signed-in user'ов, не только anonymous.
+
+---
+
+**Previous update:** 2026-05-29 — closed **C87.6** (Auth-flow polish bundle — 5 fixes из manual smoke на C87.5). После того как explicit two-button entry заработал EEP-immune, smoke раскрыл пять отдельных UX-defect'ов, которые я закрываю одним C-чекпоинтом потому что все они живут в auth-слое и шерят VM/state-инфраструктуру. **Изменения:**
 
 1. **Banner-placement fix (#1).** В `EmailSignInView` и `EmailSignUpView` `InfoBanner` (top-level error) переехал ИЗ позиции «над formFields» В позицию «после forgot-password / formFields». Раньше любое появление/исчезновение banner'а ре-flow'ило весь form (поля скакали вниз/вверх на ~80pt) — типичный «pushdown layout» antipattern. Теперь banner `.transition(.opacity.combined(with: .move(edge: .top)))` появляется НИЖЕ полей, поля стоят на своих местах. `.animation(.easeOut(duration: 0.18), value: viewModel.topLevelError)` локализован на VStack — анимирует только banner-slot, не цепляет ScrollView geometry.
 
@@ -70,6 +93,7 @@
 
 **Closes in Phase 8.5:**
 
+- **C87.7** ✅ — описание выше (returning-user ProfileSetup flash fix — обобщение C87.3 anon-clause на все signed-in user'ы через `isInitialProfileLoadInFlight` gate).
 - **C87.6** ✅ — описание выше (5 fixes из C87.5 manual-smoke: banner placement, dedicated PasswordResetView, error/form-data persistence, Apple/Google rename).
 - **C87.5** ✅ — описание выше (explicit two-button email entry + pinned submit + EEP-immune).
 - **C87.4** ✅ — описание выше (legal-copy unification + clickable links).

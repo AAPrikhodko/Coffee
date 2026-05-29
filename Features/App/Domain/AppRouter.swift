@@ -56,6 +56,15 @@ public final class AppRouter {
     /// sign-out via `cancelProfileObservation()`. C88 polish (#10).
     private var autoProfileSeedAttempts: Set<String> = []
 
+    /// `true` between the moment we start observing a freshly signed-in
+    /// user's profile and the **first** `handleProfileUpdate` callback for
+    /// that user. While in flight, `RootDestination.resolve` keeps the
+    /// router on `.launching` for non-anonymous users with no profile yet —
+    /// otherwise `ProfileSetupView` flashes for ~300-500ms during the
+    /// Firestore fetch on returning-user sign-in. Reset on sign-out so the
+    /// next sign-in starts fresh. C87.7 polish.
+    private var isInitialProfileLoadInFlight: Bool = false
+
     // MARK: - Init
 
     public init(
@@ -192,13 +201,26 @@ public final class AppRouter {
         guard observedUserID != userID else { return }
         cancelProfileObservation()
         observedUserID = userID
+        // C87.7: arm the launch-splash gate. Cleared by the first
+        // `handleProfileUpdate` (success path), the streaming load fall-
+        // through (failure path with nil first emission), or
+        // `cancelProfileObservation` (sign-out before resolution).
+        isInitialProfileLoadInFlight = true
 
         let service = profileService
         profileTask = Task { @MainActor [weak self] in
             // Prime state with a direct load — the stream below will keep
             // it fresh afterwards.
-            if let initial = try? await service.loadProfile(for: userID) {
+            do {
+                let initial = try await service.loadProfile(for: userID)
                 self?.handleProfileUpdate(initial, for: userID)
+            } catch {
+                // Direct-load failure: clear the in-flight gate so the
+                // router can fall through to `.profileSetup` for new
+                // accounts (where loadProfile legitimately throws
+                // "not found"). The stream below will still take over
+                // and surface profile updates as they arrive.
+                self?.markInitialProfileLoadResolved(for: userID)
             }
             for await profile in service.profileStream(for: userID) {
                 self?.handleProfileUpdate(profile, for: userID)
@@ -211,6 +233,7 @@ public final class AppRouter {
         profileTask = nil
         observedUserID = nil
         autoProfileSeedAttempts.removeAll()
+        isInitialProfileLoadInFlight = false
     }
 
     private func handleProfileUpdate(_ profile: UserProfile?, for userID: String) {
@@ -219,8 +242,24 @@ public final class AppRouter {
         // the router currently observes.
         guard observedUserID == userID else { return }
         currentProfile = profile
+        // First emission for this observation cycle resolves the gate
+        // regardless of whether `profile` is nil (new account → wizard)
+        // or set (returning user → main / permissions).
+        isInitialProfileLoadInFlight = false
         refreshDestination()
         if profile == nil { autoSeedAnonymousProfileIfNeeded(userID: userID) }
+    }
+
+    /// Clears the initial-profile-load gate without touching
+    /// `currentProfile`. Used when the direct `loadProfile` call throws —
+    /// the streaming observation continues, but we must let the router
+    /// fall through to `.profileSetup` immediately so users on flaky
+    /// networks aren't stuck on the launch splash forever.
+    private func markInitialProfileLoadResolved(for userID: String) {
+        guard observedUserID == userID else { return }
+        guard isInitialProfileLoadInFlight else { return }
+        isInitialProfileLoadInFlight = false
+        refreshDestination()
     }
 
     /// Anonymous (guest) users skip the 3-step setup wizard — the moment the
@@ -265,7 +304,8 @@ public final class AppRouter {
             authState: authState,
             hasCompletedWelcome: welcomeStore.hasCompletedWelcome,
             profile: currentProfile,
-            hasCompletedPermissions: permissionsStore.hasCompletedPermissionsFlow
+            hasCompletedPermissions: permissionsStore.hasCompletedPermissionsFlow,
+            isInitialProfileLoadInFlight: isInitialProfileLoadInFlight
         )
         guard next != destination else { return }
 
