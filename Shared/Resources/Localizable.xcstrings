@@ -2867,6 +2867,114 @@
         }
       }
     },
+    "auth.action.done" : {
+      "comment" : "Generic 'Done' confirmation CTA on the password-reset success screen. C87.6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        }
+      }
+    },
+    "auth.action.passwordReset.send" : {
+      "comment" : "Primary CTA on the dedicated password-reset screen — sends the reset email when tapped. C87.6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send reset link"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить ссылку"
+          }
+        }
+      }
+    },
+    "auth.passwordReset.title" : {
+      "comment" : "Title of the dedicated password-reset screen (PasswordResetView). C87.6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сброс пароля"
+          }
+        }
+      }
+    },
+    "auth.passwordReset.subtitle" : {
+      "comment" : "Subtitle / explainer under the password-reset screen title. Tells the user we'll email them a link. C87.6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the email tied to your account and we'll send you a link to set a new password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введи email, привязанный к аккаунту — отправим ссылку для нового пароля."
+          }
+        }
+      }
+    },
+    "auth.passwordReset.sent.title" : {
+      "comment" : "Headline of the success card shown after the password-reset email is sent. C87.6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your inbox"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загляни в почту"
+          }
+        }
+      }
+    },
+    "auth.passwordReset.sent.subtitle" : {
+      "comment" : "Caption under the success-card title. Explains what to do next (open the email, follow the link). C87.6.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the email and tap the link to set a new password. The link expires in 24 hours."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открой письмо и перейди по ссылке, чтобы задать новый пароль. Ссылка действует 24 часа."
+          }
+        }
+      }
+    },
     "auth.action.forgotPassword" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2936,35 +3044,37 @@
       }
     },
     "auth.action.signInWithApple" : {
+      "comment" : "Apple-branded social sign-in button. Per Apple HIG ('Sign in with Apple' is the official product name) and confirmed App Review compliant. C87.6 rename from 'Continue with Apple'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continue with Apple"
+            "value" : "Sign in with Apple"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжить с Apple"
+            "value" : "Войти с Apple"
           }
         }
       }
     },
     "auth.action.signInWithGoogle" : {
+      "comment" : "Google-branded social sign-in button. Matches Google brand guidelines for the 'Sign in with Google' option. C87.6 rename from 'Continue with Google'.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Continue with Google"
+            "value" : "Sign in with Google"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжить с Google"
+            "value" : "Войти с Google"
           }
         }
       }

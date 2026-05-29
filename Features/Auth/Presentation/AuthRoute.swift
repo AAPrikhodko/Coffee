@@ -19,4 +19,9 @@ import Foundation
 public enum AuthRoute: Hashable, Sendable {
     case signIn
     case signUp
+    /// Dedicated password-reset screen (C87.6). Reachable from the
+    /// "Forgot password?" link inside `EmailSignInView` and renders
+    /// `PasswordResetView`, which collects an email + drives the
+    /// `AuthFlowViewModel.passwordResetState` machine.
+    case passwordReset
 }

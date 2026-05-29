@@ -52,9 +52,13 @@ public struct AuthFlowView: View {
     private func destination(for route: AuthRoute) -> some View {
         switch route {
         case .signIn:
-            EmailSignInView(viewModel: viewModel)
+            EmailSignInView(viewModel: viewModel) { nextRoute in
+                path.append(nextRoute)
+            }
         case .signUp:
             EmailSignUpView(viewModel: viewModel)
+        case .passwordReset:
+            PasswordResetView(viewModel: viewModel)
         }
     }
 }

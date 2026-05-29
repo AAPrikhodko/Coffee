@@ -9,6 +9,15 @@ struct EmailSignInView: View {
 
     @Bindable var viewModel: AuthFlowViewModel
     @FocusState private var focusedField: Field?
+    private let navigate: (AuthRoute) -> Void
+
+    init(
+        viewModel: AuthFlowViewModel,
+        navigate: @escaping (AuthRoute) -> Void = { _ in }
+    ) {
+        self.viewModel = viewModel
+        self.navigate = navigate
+    }
 
     private enum Field: Hashable {
         case email, password
@@ -18,7 +27,12 @@ struct EmailSignInView: View {
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header
-
+                formFields
+                // C87.6: error banner sits BELOW the form + forgot-password
+                // link so the fields never jump when a banner appears /
+                // disappears. (Earlier the banner lived above formFields
+                // and pushed everything down on each error toggle.)
+                forgotPassword
                 if let error = viewModel.topLevelError {
                     InfoBanner(
                         tone: .error,
@@ -26,14 +40,13 @@ struct EmailSignInView: View {
                         actionTitle: "common.dismiss",
                         action: { viewModel.dismissTopLevelError() }
                     )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-
-                formFields
-                forgotPassword
             }
             .padding(.horizontal, AppSpacing.xl)
             .padding(.top, AppSpacing.xxl)
             .padding(.bottom, AppSpacing.xl)
+            .animation(.easeOut(duration: 0.18), value: viewModel.topLevelError)
         }
         .background(Color.app.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
@@ -51,6 +64,10 @@ struct EmailSignInView: View {
         }
         .onAppear {
             viewModel.mode = .signIn
+            // C87.6: every screen entry starts with a clean error state.
+            // Without this, popping back from a failed attempt and
+            // re-pushing this view would re-render the stale red banner.
+            viewModel.dismissTopLevelError()
             // Tiny delay lets the push animation settle before the
             // keyboard slides in — without it iOS occasionally drops the
             // first focus event on a freshly pushed view.
@@ -108,11 +125,16 @@ struct EmailSignInView: View {
         }
     }
 
+    /// "Forgot password?" pushes a dedicated screen (`PasswordResetView`).
+    /// C87.6 redesign: the prior inline action shared `isSubmitting`
+    /// with the sign-in submit button (loading state lit on the wrong
+    /// button) and gave no feedback on success. The push variant gets
+    /// its own state machine + success card.
     private var forgotPassword: some View {
         HStack {
             Spacer()
             Button {
-                Task { await viewModel.sendPasswordReset() }
+                navigate(.passwordReset)
             } label: {
                 Text("auth.action.forgotPassword")
                     .font(.app.subheadline)

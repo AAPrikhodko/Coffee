@@ -45,6 +45,12 @@ struct AuthEntryView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    /// Tracks whether this view has appeared at least once. On the
+    /// **second** appearance (i.e. user popped back from sign-in /
+    /// sign-up / reset) we wipe the form so the picker never shows
+    /// stale credentials or errors. C87.6 fix #4.
+    @State private var didAppearOnce: Bool = false
+
     /// Anchor we scroll to whenever a top-level error appears so users on
     /// small phones (SE / mini) don't miss the banner that lands below the
     /// guest link.
@@ -109,6 +115,19 @@ struct AuthEntryView: View {
                 guard hasError else { return }
                 withAnimation(.easeOut(duration: 0.25)) {
                     proxy.scrollTo(Self.errorAnchor, anchor: .bottom)
+                }
+            }
+            .onAppear {
+                // C87.6: every appearance dismisses lingering errors
+                // from a downstream screen (sign-in / sign-up / reset).
+                // The form-clear is gated on a second appearance so
+                // the user's first arrival from onboarding doesn't
+                // wipe pre-filled state from a deep-link.
+                if didAppearOnce {
+                    viewModel.clearAuthFormState()
+                } else {
+                    viewModel.dismissTopLevelError()
+                    didAppearOnce = true
                 }
             }
         }

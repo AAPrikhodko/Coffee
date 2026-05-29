@@ -45,6 +45,41 @@ final class AuthFlowViewModelTests: XCTestCase {
         XCTAssertNil(vm.topLevelError)
     }
 
+    /// C87.6 #4: switching modes also wipes the credentials so the user
+    /// never sees their just-typed email/password reappear on the
+    /// opposite screen.
+    func test_modeChange_clearsCredentials() {
+        let vm = AuthFlowViewModel(authService: AuthServiceMock())
+        vm.mode = .signIn
+        vm.email = "user@example.com"
+        vm.password = "password1"
+        vm.passwordConfirmation = "password1"
+
+        vm.mode = .signUp
+        XCTAssertEqual(vm.email, "")
+        XCTAssertEqual(vm.password, "")
+        XCTAssertEqual(vm.passwordConfirmation, "")
+    }
+
+    func test_clearAuthFormState_wipesEverything() async {
+        let mock = AuthServiceMock(defaultScenario: .failure(.wrongPassword))
+        let vm = AuthFlowViewModel(authService: mock)
+        vm.mode = .signIn
+        vm.email = "user@example.com"
+        vm.password = "password1"
+        await vm.submit()
+        XCTAssertEqual(vm.topLevelError, .wrongPassword)
+
+        vm.clearAuthFormState()
+        XCTAssertEqual(vm.email, "")
+        XCTAssertEqual(vm.password, "")
+        XCTAssertEqual(vm.passwordConfirmation, "")
+        XCTAssertNil(vm.topLevelError)
+        XCTAssertNil(vm.emailError)
+        XCTAssertNil(vm.passwordError)
+        XCTAssertEqual(vm.passwordResetState, .idle)
+    }
+
     func test_editingEmail_clearsFieldError() async {
         let mock = AuthServiceMock()
         let vm = AuthFlowViewModel(authService: mock)
@@ -127,6 +162,67 @@ final class AuthFlowViewModelTests: XCTestCase {
         }
 
         XCTAssertEqual(vm.topLevelError, .unknown("boom"))
+    }
+
+    // MARK: - Password reset (C87.6)
+
+    func test_sendPasswordReset_invalidEmail_setsFieldErrorAndStaysIdle() async {
+        let mock = AuthServiceMock()
+        let vm = AuthFlowViewModel(authService: mock)
+        vm.email = "not-an-email"
+
+        await vm.sendPasswordReset()
+
+        XCTAssertEqual(vm.passwordResetState, .idle)
+        XCTAssertNotNil(vm.emailError)
+        XCTAssertFalse(vm.isSubmitting, "Forgot password must NOT touch isSubmitting (sign-in CTA flag)")
+    }
+
+    func test_sendPasswordReset_success_transitionsToSentWithEmail() async {
+        let mock = AuthServiceMock()
+        let vm = AuthFlowViewModel(authService: mock)
+        vm.email = "user@example.com"
+
+        await vm.sendPasswordReset()
+
+        XCTAssertEqual(vm.passwordResetState, .sent(email: "user@example.com"))
+        XCTAssertNil(vm.topLevelError)
+        XCTAssertFalse(vm.isSubmitting)
+    }
+
+    func test_sendPasswordReset_failure_revertsToIdleAndSetsTopLevelError() async {
+        let mock = AuthServiceMock()
+        await mock.register(scenario: .failure(.networkUnavailable), for: .sendPasswordReset)
+        let vm = AuthFlowViewModel(authService: mock)
+        vm.email = "user@example.com"
+
+        await vm.sendPasswordReset()
+
+        XCTAssertEqual(vm.passwordResetState, .idle)
+        XCTAssertEqual(vm.topLevelError, .networkUnavailable)
+    }
+
+    func test_resetPasswordResetState_clearsSent() async {
+        let mock = AuthServiceMock()
+        let vm = AuthFlowViewModel(authService: mock)
+        vm.email = "user@example.com"
+        await vm.sendPasswordReset()
+        XCTAssertEqual(vm.passwordResetState, .sent(email: "user@example.com"))
+
+        vm.resetPasswordResetState()
+        XCTAssertEqual(vm.passwordResetState, .idle)
+    }
+
+    /// `isSubmitting` is exclusively for the sign-in / sign-up CTAs.
+    /// Forgot password must drive its own flag (`passwordResetState`)
+    /// so the wrong button never lights up while a reset is in flight.
+    func test_sendPasswordReset_doesNotTouchIsSubmitting() async {
+        let mock = AuthServiceMock()
+        let vm = AuthFlowViewModel(authService: mock)
+        vm.email = "user@example.com"
+        XCTAssertFalse(vm.isSubmitting)
+        await vm.sendPasswordReset()
+        XCTAssertFalse(vm.isSubmitting)
     }
 
     // MARK: - Guest

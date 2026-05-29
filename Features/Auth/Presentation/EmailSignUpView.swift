@@ -17,7 +17,10 @@ struct EmailSignUpView: View {
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header
-
+                formFields
+                // C87.6: error banner moved BELOW the fields so it
+                // never reflows the form layout when toggled. Same
+                // rationale as the EmailSignInView fix.
                 if let error = viewModel.topLevelError {
                     InfoBanner(
                         tone: .error,
@@ -25,13 +28,13 @@ struct EmailSignUpView: View {
                         actionTitle: "common.dismiss",
                         action: { viewModel.dismissTopLevelError() }
                     )
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
-
-                formFields
             }
             .padding(.horizontal, AppSpacing.xl)
             .padding(.top, AppSpacing.xxl)
             .padding(.bottom, AppSpacing.xl)
+            .animation(.easeOut(duration: 0.18), value: viewModel.topLevelError)
         }
         .background(Color.app.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
@@ -46,6 +49,10 @@ struct EmailSignUpView: View {
         }
         .onAppear {
             viewModel.mode = .signUp
+            // C87.6: clear stale top-level error from a prior sign-up
+            // attempt (e.g. "email already registered") so re-entering
+            // the screen always starts clean.
+            viewModel.dismissTopLevelError()
             Task {
                 try? await Task.sleep(for: .milliseconds(120))
                 focusedField = .email
