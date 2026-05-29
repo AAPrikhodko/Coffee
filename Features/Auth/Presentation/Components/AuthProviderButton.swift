@@ -68,7 +68,7 @@ struct AuthProviderButton<Icon: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AppSpacing.md) {
+            HStack(spacing: 0) {
                 ZStack {
                     if isLoading {
                         ProgressView()
@@ -80,18 +80,31 @@ struct AuthProviderButton<Icon: View>: View {
                 }
                 .frame(width: Self.iconSlot, height: Self.iconSlot)
 
+                // Balanced layout: icon pinned leading at fixed slot,
+                // label optically centred between the icon and a mirror
+                // invisible placeholder on the trailing side. Trade-off:
+                // labels longer than the available middle column would
+                // collide with the placeholder — `lineLimit(1)` +
+                // `minimumScaleFactor(0.85)` absorb up to ~17% size loss
+                // before any clipping happens (covers RU translations
+                // which run ~10-15% wider than EN).
+                Spacer(minLength: AppSpacing.sm)
+
                 Text(titleKey)
                     .font(.app.body)
                     .fontWeight(.semibold)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+                    .minimumScaleFactor(0.85)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: AppSpacing.sm)
+
+                Color.clear
+                    .frame(width: Self.iconSlot, height: Self.iconSlot)
             }
             .foregroundStyle(foreground)
             .padding(.horizontal, AppSpacing.lg)
             .frame(minHeight: 56)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .background(AppShape.md.fill(background))
             .overlay(AppShape.md.stroke(borderColor, lineWidth: borderWidth))
             .contentShape(AppShape.md)
