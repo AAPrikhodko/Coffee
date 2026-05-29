@@ -50,6 +50,11 @@ public final class AppRouter {
     private var profileTask: Task<Void, Never>?
     private var observedUserID: String?
     private var firstResolutionContinuations: [CheckedContinuation<RootDestination, Never>] = []
+    /// User IDs we already kicked an auto-default-profile save for. Prevents a
+    /// retry loop on transient network failures (a `.profileSetup` route would
+    /// not appear because we'd keep rescheduling the save instead). Cleared on
+    /// sign-out via `cancelProfileObservation()`. C88 polish (#10).
+    private var autoProfileSeedAttempts: Set<String> = []
 
     // MARK: - Init
 
@@ -205,6 +210,7 @@ public final class AppRouter {
         profileTask?.cancel()
         profileTask = nil
         observedUserID = nil
+        autoProfileSeedAttempts.removeAll()
     }
 
     private func handleProfileUpdate(_ profile: UserProfile?, for userID: String) {
@@ -214,6 +220,36 @@ public final class AppRouter {
         guard observedUserID == userID else { return }
         currentProfile = profile
         refreshDestination()
+        if profile == nil { autoSeedAnonymousProfileIfNeeded(userID: userID) }
+    }
+
+    /// Anonymous (guest) users skip the 3-step setup wizard — the moment the
+    /// auth stream emits a signed-in anonymous user with no Firestore profile,
+    /// we save a locale-defaulted one so the router immediately resolves to
+    /// `.main(...)` instead of bouncing through `.profileSetup`. The seed is
+    /// idempotent: `autoProfileSeedAttempts` guards against re-firing on a
+    /// transient saveProfile failure (we'd otherwise loop until success and
+    /// the user would stare at a launching splash). C88 polish (#10).
+    private func autoSeedAnonymousProfileIfNeeded(userID: String) {
+        guard case .signedIn(let user) = authState,
+              user.id == userID,
+              user.isAnonymous else { return }
+        guard !autoProfileSeedAttempts.contains(userID) else { return }
+        autoProfileSeedAttempts.insert(userID)
+        let service = profileService
+        let seed = UserProfile.anonymousDefault(userID: userID)
+        Task { @MainActor [weak self] in
+            do {
+                let saved = try await service.saveProfile(seed)
+                self?.handleProfileUpdate(saved, for: userID)
+            } catch {
+                // Soft-fail: leave router on `.profileSetup`. The wizard's
+                // first step will gracefully accept the user editing the
+                // pre-seeded "Guest" name and complete the flow manually.
+                // Cleared on next observation (sign-out → sign-back-in).
+                self?.autoProfileSeedAttempts.remove(userID)
+            }
+        }
     }
 
     private func refreshDestination() {

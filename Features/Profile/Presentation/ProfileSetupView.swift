@@ -45,18 +45,27 @@ public struct ProfileSetupView: View {
     // MARK: - Chrome
 
     private var topBar: some View {
+        // C88 polish (#10): on the first step the back button has no semantic
+        // target — there's nowhere to go back to inside the wizard, and
+        // tapping it from the auth flow would short-circuit the user back
+        // into AuthEntryView mid-onboarding. Replace the disabled-greyed
+        // affordance with a transparent placeholder that reserves the same
+        // 44pt width so the progress dots stay perfectly centred.
         HStack(alignment: .center, spacing: AppSpacing.md) {
-            Button {
-                viewModel.goBack()
-            } label: {
-                Image(app: .back)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(viewModel.isOnFirstStep ? Color.app.textTertiary : Color.app.textPrimary)
-                    .frame(width: 44, height: 44)
+            if viewModel.isOnFirstStep {
+                Color.clear.frame(width: 44, height: 44)
+            } else {
+                Button {
+                    viewModel.goBack()
+                } label: {
+                    Image(app: .back)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Color.app.textPrimary)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("profile.action.back")
             }
-            .buttonStyle(.plain)
-            .disabled(viewModel.isOnFirstStep)
-            .accessibilityLabel("profile.action.back")
 
             progressDots
 

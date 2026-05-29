@@ -56,6 +56,43 @@ public struct UserProfile: Equatable, Sendable, Identifiable, Codable {
         let last = lastName?.first.map(String.init) ?? ""
         return (first + last).uppercased()
     }
+
+    /// Locale-driven default profile used for anonymous (guest) sessions —
+    /// they bypass the 3-step setup wizard and need a usable profile right
+    /// away so Home can render with a sensible base currency, country, and
+    /// display name. Privacy consent is implicitly accepted by tapping
+    /// "Continue as guest" on `AuthEntryView` (the legal copy lives next to
+    /// the same button), so we set `privacyAcceptedAt = now`.
+    ///
+    /// Falls back to `US` / `USD` when locale auto-detect returns nil so
+    /// downstream stat code (FX conversion, country grouping) never sees an
+    /// empty `countryCode`.  C88 polish (#10).
+    public static func anonymousDefault(
+        userID: String,
+        now: Date = .now,
+        countryCode: String? = CountryCatalog.autoDetect()?.code,
+        currencyCode: String? = nil
+    ) -> UserProfile {
+        let resolvedCountry = (countryCode?.isEmpty == false ? countryCode! : "US")
+        let resolvedCurrency: String = {
+            if let explicit = currencyCode, !explicit.isEmpty { return explicit }
+            if let viaCountry = CurrencyCatalog.currency(forCountry: resolvedCountry)?.code {
+                return viaCountry
+            }
+            return "USD"
+        }()
+        return UserProfile(
+            userID: userID,
+            firstName: "Guest",
+            lastName: nil,
+            countryCode: resolvedCountry,
+            baseCurrencyCode: resolvedCurrency,
+            avatarURL: nil,
+            privacyAcceptedAt: now,
+            createdAt: now,
+            updatedAt: now
+        )
+    }
 }
 
 /// Mutable counterpart to `UserProfile`, used as the form's working copy
