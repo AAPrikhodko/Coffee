@@ -126,16 +126,13 @@ struct ProfileStepConsent: View {
     }
 
     private var consentText: some View {
-        // `AttributedString` via markdown lets us render inline links
-        // without building a per-platform rich-text widget. The two URLs
-        // are placeholders — real Terms / Privacy documents arrive before
-        // App Store submission (see plan §1.6).
-        let markdown = NSLocalizedString("profile.consent.text", comment: "")
-        let attributed = (try? AttributedString(
-            markdown: markdown,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(markdown)
-        return Text(attributed)
+        // C87.4: legal links unified via `LegalCopy` helper so the URLs
+        // ride on the canonical `AppLinks` constants (previously this
+        // template hardcoded `coffee-app.example.com/...` which had
+        // silently drifted from `AppLinks` already pointing at
+        // `example.com/coffee/...`). Real URLs land in Phase 10 release
+        // prep — no further edits needed at this call site.
+        Text(LegalCopy.attributedString(forKey: "profile.consent.text"))
             .font(.app.footnote)
             .foregroundStyle(Color.app.textSecondary)
             .tint(Color.app.brandPrimary)

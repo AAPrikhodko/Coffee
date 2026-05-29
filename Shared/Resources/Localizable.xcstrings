@@ -3041,18 +3041,19 @@
       }
     },
     "auth.entry.legal" : {
+      "comment" : "Implicit-consent legal disclaimer pinned to the bottom of AuthEntryView. Markdown with two positional URL placeholders: %1$@ = Terms of Service URL, %2$@ = Privacy Policy URL. Both URLs are injected at runtime from AppLinks via LegalCopy helper — translators must preserve the [label](%1$@) / [label](%2$@) markdown structure so the links stay clickable. C87.4 polish — links were plain text before App Store Review compliance was raised.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By continuing you agree to our Terms of Service and Privacy Policy."
+            "value" : "By continuing you agree to our [Terms of Service](%1$@) and [Privacy Policy](%2$@)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжая, ты соглашаешься с Условиями использования и Политикой конфиденциальности."
+            "value" : "Продолжая, ты соглашаешься с [Условиями использования](%1$@) и [Политикой конфиденциальности](%2$@)."
           }
         }
       }
@@ -11587,18 +11588,19 @@
       }
     },
     "profile.consent.text" : {
+      "comment" : "Explicit-consent checkbox label on ProfileStepConsent. Markdown with two positional URL placeholders: %1$@ = Terms of Service URL, %2$@ = Privacy Policy URL. Both URLs are injected at runtime from AppLinks via LegalCopy helper. C87.4 polish — was previously hardcoded to coffee-app.example.com which had drifted from AppLinks pointing at example.com/coffee.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I agree to the [Terms of Service](https://coffee-app.example.com/terms) and [Privacy Policy](https://coffee-app.example.com/privacy)."
+            "value" : "I agree to the [Terms of Service](%1$@) and [Privacy Policy](%2$@)."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Я принимаю [Условия использования](https://coffee-app.example.com/terms) и [Политику конфиденциальности](https://coffee-app.example.com/privacy)."
+            "value" : "Я принимаю [Условия использования](%1$@) и [Политику конфиденциальности](%2$@)."
           }
         }
       }

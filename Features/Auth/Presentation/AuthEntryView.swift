@@ -245,9 +245,18 @@ struct AuthEntryView: View {
     }
 
     private var legal: some View {
-        Text("auth.entry.legal")
+        // C87.4: legal disclaimer now renders Terms / Privacy as inline
+        // markdown links (App Store Review compliance — implicit consent
+        // requires reachable policy documents at the moment of tap). URLs
+        // come from `AppLinks` via the shared `LegalCopy` helper so this
+        // surface stays a one-edit-one-file change when Phase 10 swaps
+        // placeholders for real hosted URLs. `.tint(brandPrimary)`
+        // recolours the link runs without the need for AttributedString
+        // foreground attributes.
+        Text(LegalCopy.attributedString(forKey: "auth.entry.legal"))
             .font(.app.caption1)
             .foregroundStyle(Color.app.textTertiary)
+            .tint(Color.app.brandPrimary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, AppSpacing.md)
     }
