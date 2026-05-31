@@ -39,10 +39,10 @@ struct MainTabView: View {
     /// reason to instantiate a per-tab view-model wrapper around
     /// it. `Sendable` actor, safe to share across views.
     let countryGeometryRepository: any CountryGeometryRepository
-    /// C68: persistence dependency for `EditProfileSheet`. Threaded
-    /// through Home (debug entry on identity-header avatar tap)
-    /// pending the final wiring in C69. Will also be used by
-    /// Settings (Phase 7) — same instance everywhere.
+    /// C68: persistence dependency for the merged **C92 `AccountView`**
+    /// (formerly `EditProfileSheet`). Threaded through to both Home
+    /// (avatar tap → push) and Settings (Account row → drill-down)
+    /// — same instance everywhere.
     let userProfileService: any UserProfileService
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
@@ -58,12 +58,16 @@ struct MainTabView: View {
     /// coordinate, or `nil` for the profile-country fallback.
     let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
     /// C74: sign-out moved from `AccountHeader` to Settings → Account.
-    /// Threaded through to `SettingsTabView` only — `HomeView` no
-    /// longer takes `onSignOut`.
+    /// **C92** re-threads it through `HomeView` as well: the merged
+    /// `AccountView` (push from Home avatar tap; same destination
+    /// from Settings → Account) hosts Sign Out + Delete Account
+    /// rows, so both Home and Settings now need these closures.
     let onSignOut: () -> Void
-    /// C74: delete-account flow lives in Settings → Account. Closure
-    /// throws so the UI can surface `AuthError.requiresRecentLogin`
-    /// (Apple-required prompt: sign back in, then retry).
+    /// C74: delete-account flow lives in Settings → Account.
+    /// **C92** also surfaces it via Home → AccountView (same merged
+    /// destination). Closure throws so the UI can surface
+    /// `AuthError.requiresRecentLogin` (Apple-required prompt:
+    /// sign back in, then retry).
     let onDeleteAccount: () async throws -> Void
     /// C77: three user-catalog repos threaded into Settings → My Catalogs.
     /// `HomeViewModel` already observes them for record-row resolution;
@@ -120,7 +124,9 @@ struct MainTabView: View {
                 user: user,
                 profile: profile,
                 addRecordServices: addRecordServices,
-                userProfileService: userProfileService
+                userProfileService: userProfileService,
+                onSignOut: onSignOut,
+                onDeleteAccount: onDeleteAccount
             )
             .tabItem {
                 Label("tab.home.title", app: .tabHome)

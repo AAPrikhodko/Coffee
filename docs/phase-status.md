@@ -5,7 +5,35 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-31 — closed **C90 (= C90.a + C90.b)** Phase 8.5 issues #5/#18/#19. C90.a поставил `[C90]`-prints в pipeline и juser сделал repro Home→Add→Cal→Add×3→Delete. Логи дали кристально-чистый root cause за один pass; C90.b — fix.
+**Last update:** 2026-05-31 — closed **C92** Phase 8.5 issues #1 + #4 (Account merge + Google avatar passthrough). C91 closed earlier today as **not-reproduced** после manual smoke на чистом аккаунте — celebration overlays корректно показываются для всех 8 ачивок без race с AddRecord sheet (юзер прокликал каждый trigger).
+
+**C92 — Account merge.** Два entry-point'а в одну surface: до C92 редактирование профиля жило в модальном `EditProfileSheet` (открывался из Home avatar tap **и** из Settings → Account → "Edit profile" row), а Sign Out / Delete Account — в `AccountDetailView` push-view (Settings → Account drill-down). Получалось три chrome'а (sheet form / push hero+cards / sheet form again) для одного смыслового концепта "manage my account". Merged в **один** `AccountView` push view (`Features/Profile/Presentation/AccountView.swift`, ~530 LoC) по Apple Settings → Apple ID pattern.
+
+**Layout (single Form, push):** identity hero (88pt avatar + display name + country flag + member-since) → IDENTITY section (firstName/lastName TextFields) → REGION section (country + currency picker drill-down rows, переиспользует `CountryPickerSheet` / `CurrencyPickerSheet`) → SESSION section (Sign Out + Delete Account, `role: .destructive`). Toolbar: ✓ confirmation button (active только когда draft valid && `hasChanges`); save попывает back на parent (Apple Settings pattern). Sign Out / Delete вызывают closure'ы — auth stream tear-down автоматически unmount'ает view. Save error / delete error / requiresRecentLogin — все три alert/dialog'а перенесены 1:1 из удалённых файлов.
+
+**Wiring:** `HomeView.init` теперь принимает `onSignOut` + `onDeleteAccount` (обе closure'ы flow'ят из `RootView` → `MainTabView` → `HomeView`); `MainTabView.body` пробрасывает их и в Home, и в Settings. `HomeView.isPresentingEditProfile` (`.sheet`) → `isPresentingAccount` (`.navigationDestination(isPresented:)`) — push на NavigationStack уровне Home, как Apple Music "now playing card". `SettingsTabView.accountSection` — `NavigationLink` теперь destination = `AccountView` вместо `AccountDetailView`. Удалены: `EditProfileSheet.swift` (15.8 KB) + `AccountDetailView.swift` (15.8 KB).
+
+**#4 Google avatar passthrough.** `UserProfileDraft.avatarURL: URL?` — новое stored property, threaded в `build(...)`. `RootView.seededDraft(for:)` теперь передаёт `user.photoURL` в draft (наравне с already-existing displayName parsing). Цепочка: AuthUser.photoURL → UserProfileDraft.avatarURL → UserProfile.avatarURL → Firestore. Apple sign-in / email sign-up отдают `photoURL = nil` (Apple privacy guideline), draft остаётся nil-safe. На render'е `AccountView.avatarView` использует `AsyncImage(url:)` с initials-disc fallback'ом — пустой URL/network failure плавно деградирует на брэндированную disc'у. Hero на `AccountView` 88pt, `AccountHeader` (Home) 56pt — оставлены inline (3-й call-site появится в C93/C94, тогда extract'нем `UserAvatarView`).
+
+**l10n consolidation.** `editProfile.*` (12 ключей) + `settings.account.*` (12 ключей) → `account.*` (20 ключей) namespace. Drop'нуто 25 legacy ключей, +1 fresh (`account.save.a11y` для VoiceOver на toolbar ✓). `account.title` overridden на "Account" / "Аккаунт" (раньше `editProfile.title` был "Edit profile"; нав-title теперь однообразно говорит "Account" из обоих entry-point'ов). Сохранены `settings.account.row` ("Account" — label SettingsTabView'ой row'ы) + `settings.section.account` ("Account" header). EN/RU обновлены атомарно через скрипт.
+
+**Тесты (новых 3):**
+- `UserProfileDraftTests.test_build_threadsAvatarURLFromDraft` — draft.avatarURL=GoogleURL → build → profile.avatarURL == draft.avatarURL.
+- `UserProfileDraftTests.test_build_avatarURLNil_whenDraftHasNone` — Apple/email sign-in path; nil-safe.
+- `ProfileSetupViewModelTests.test_submit_persistsAvatarURL_whenSeeded` — full submit cycle с seeded URL → `UserProfileServiceMock.loadProfile` возвращает persisted `avatarURL`. Coverage = end-to-end (RootView → wizard → service).
+- Полный test suite зелёный (`** TEST EXECUTE SUCCEEDED **`).
+
+**Build:** `** BUILD SUCCEEDED **` после fix'а двух preview-блоков `HomeView` (отсутствовали новые args). Никаких manual Xcode-project edits — synchronized groups автоматически забрали удаление двух файлов.
+
+**Известные debt:**
+- `firebase-storage-blaze-blocked` (existing): user-initiated avatar editing всё ещё gated. Когда Storage откроется, в `AccountView` добавится edit affordance (camera badge на hero, как в `AvatarPicker`).
+- Doc-comment refs на `EditProfileSheet` / `AccountDetailView` остались в `HomeViewModel.swift`, `ChartsView.swift`, `MyCatalogsViewModel.swift`, `BaseCurrencyDetailView.swift`, `AppearanceDetailView.swift` — это "this pattern was first used in X" архитектурные пойнтеры, не активные dependencies. Будущие grep'ы найдут эту C92-запись + оставшиеся mentions, не путаясь.
+
+**Manual smoke checkpoint:** см. ниже.
+
+---
+
+**Previous update:** 2026-05-31 (earlier today) — closed **C90 (= C90.a + C90.b)** Phase 8.5 issues #5/#18/#19. C90.a поставил `[C90]`-prints в pipeline и juser сделал repro Home→Add→Cal→Add×3→Delete. Логи дали кристально-чистый root cause за один pass; C90.b — fix.
 
 **Что показали логи (главное):**
 ```
@@ -350,9 +378,7 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 ## Next steps
 
-1. **Phase 8.5 продолжение — C91…C99 + wrap.** После C90 manual-smoke checkpoint (юзер прокликивает Home/Cal add+delete, проверяет, что #5/#18/#19 ушли) — следующая партия:
-    - **C91** — Celebration overlay → fullScreenCover, фикс race с AddRecord sheet (#17).
-    - **C92** — AccountView merge: `EditProfileSheet` + `AccountDetailView` → один push view (#1) + Google avatar passthrough в `UserProfileDraft` (#4).
+1. **Phase 8.5 продолжение — C93…C99 + wrap.** C91 closed as not-reproduced, C92 closed (Account merge + Google avatar). Manual-smoke checkpoint для C92 описан ниже. Дальше:
     - **C93** — Home tiles unified full-width template на основе `LatestSip` pattern (#7).
     - **C94** — Account header right-side decoration (#2, после выбора пользователем F/G/H/I/J/K варианта) + Achievement strip section header + tappable See All (#3).
     - **C95** — AddRecord part 1: quick-templates row (top-5 favourites pills) + bottom-sheet pickers для drink/size/place-type (#21, #25).

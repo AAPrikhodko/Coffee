@@ -128,20 +128,27 @@ public struct RootView: View {
 
     // MARK: - Helpers
 
-    /// Pre-fills the profile wizard with any display name the auth
-    /// provider handed us. Google and Apple both populate `displayName`
-    /// (Apple only on the very first sign-in, but Firebase persists it
-    /// afterwards), so most users never have to type their first name
-    /// manually.
+    /// Pre-fills the profile wizard with any display name and photo
+    /// the auth provider handed us. Google and Apple both populate
+    /// `displayName` (Apple only on the very first sign-in, but
+    /// Firebase persists it afterwards), so most users never have to
+    /// type their first name manually. C92 (Phase 8.5 #4) extends
+    /// this with `photoURL` passthrough — Google sign-ins always
+    /// publish a profile photo URL, which we now thread into
+    /// `UserProfileDraft.avatarURL` → persisted `UserProfile.avatarURL`
+    /// on the first save. Apple/email sign-ins leave `photoURL` nil;
+    /// the draft simply carries `nil` and the existing initials
+    /// fallback renders as before.
     private func seededDraft(for user: AuthUser) -> UserProfileDraft {
+        let avatar = user.photoURL
         guard let full = user.displayName?.trimmingCharacters(in: .whitespaces),
               !full.isEmpty else {
-            return UserProfileDraft()
+            return UserProfileDraft(avatarURL: avatar)
         }
         let parts = full.split(separator: " ", maxSplits: 1)
         let first = parts.first.map(String.init) ?? ""
         let last = parts.count > 1 ? String(parts[1]) : ""
-        return UserProfileDraft(firstName: first, lastName: last)
+        return UserProfileDraft(firstName: first, lastName: last, avatarURL: avatar)
     }
 }
 

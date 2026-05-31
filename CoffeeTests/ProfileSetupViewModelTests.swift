@@ -132,6 +132,34 @@ final class ProfileSetupViewModelTests: XCTestCase {
         XCTAssertEqual(loaded?.firstName, "Andrei")
     }
 
+    /// C92 (Phase 8.5 #4): when the wizard is seeded with an
+    /// `avatarURL` (Google sign-in path — `RootView.seededDraft`
+    /// pulls it from `AuthUser.photoURL`), the persisted profile
+    /// inherits the URL on submit. Apple/email sign-ins seed `nil`,
+    /// the persisted profile mirrors that.
+    func test_submit_persistsAvatarURL_whenSeeded() async throws {
+        let service = UserProfileServiceMock()
+        let captured = CapturedProfile()
+        let url = try XCTUnwrap(URL(string: "https://lh3.googleusercontent.com/a/example.jpg"))
+        let vm = ProfileSetupViewModel(
+            userID: "u1",
+            profileService: service,
+            initialDraft: UserProfileDraft(
+                firstName: "Andrei",
+                countryCode: "RU",
+                currencyCode: "RUB",
+                avatarURL: url,
+                hasAcceptedPrivacy: true
+            ),
+            onCompleted: { profile in captured.value = profile }
+        )
+        await vm.submit()
+
+        XCTAssertEqual(captured.value?.avatarURL, url)
+        let loaded = try await service.loadProfile(for: "u1")
+        XCTAssertEqual(loaded?.avatarURL, url)
+    }
+
     func test_submit_failure_setsTopLevelError() async {
         let service = UserProfileServiceMock()
         await service.register(scenario: .failure(.networkUnavailable), for: .save)

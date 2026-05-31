@@ -103,7 +103,8 @@ struct SettingsTabView: View {
     let userProfileService: any UserProfileService
     let entitlementsService: any EntitlementsService
     let onSignOut: () -> Void
-    /// C74: delete-account closure threaded down to `AccountDetailView`.
+    /// C74 → C92: delete-account closure threaded down to the
+    /// merged `AccountView` (formerly `AccountDetailView`).
     /// Throws so the destination can surface `AuthError.requiresRecentLogin`
     /// (Apple-required prompt: sign back in, then retry).
     let onDeleteAccount: () async throws -> Void
@@ -175,10 +176,12 @@ struct SettingsTabView: View {
 
     private var accountSection: some View {
         section(headerKey: "settings.section.account") {
-            // C74: real destination — drills into `AccountDetailView`
-            // (Edit profile entry + Sign Out + Delete Account).
+            // C74 → **C92**: drill into the merged `AccountView`
+            // (identity edit + Sign Out + Delete Account in one
+            // push view, Apple Settings → Apple ID pattern).
+            // Same destination is reached from Home → avatar tap.
             NavigationLink {
-                AccountDetailView(
+                AccountView(
                     profile: profile,
                     userProfileService: userProfileService,
                     onSignOut: onSignOut,

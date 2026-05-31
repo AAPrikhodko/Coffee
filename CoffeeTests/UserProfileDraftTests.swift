@@ -71,6 +71,46 @@ final class UserProfileDraftTests: XCTestCase {
         XCTAssertNil(profile?.lastName)
     }
 
+    // MARK: - C92: avatarURL passthrough (Phase 8.5 #4)
+
+    /// Google sign-ins always publish a profile photo URL via
+    /// `User.photoURL`. C92 wires it through the draft so the
+    /// persisted `UserProfile.avatarURL` inherits the provider photo
+    /// on first save — locking the avatar behind Storage upgrade
+    /// would otherwise leave Google users with empty initials when
+    /// their provider already gave us a perfectly good photo URL.
+    func test_build_threadsAvatarURLFromDraft() throws {
+        let url = try XCTUnwrap(URL(string: "https://lh3.googleusercontent.com/a/example.jpg"))
+        let draft = UserProfileDraft(
+            firstName: "Andrei",
+            lastName: "K",
+            countryCode: "RU",
+            currencyCode: "RUB",
+            avatarURL: url,
+            hasAcceptedPrivacy: true
+        )
+
+        let profile = draft.build(userID: "uid")
+        XCTAssertEqual(profile?.avatarURL, url)
+    }
+
+    /// Apple and email sign-ins don't publish a `photoURL`; the
+    /// draft carries `nil` and the persisted profile mirrors that —
+    /// no spurious URL pollution, the existing initials fallback
+    /// kicks in.
+    func test_build_avatarURLNil_whenDraftHasNone() {
+        let draft = UserProfileDraft(
+            firstName: "Andrei",
+            lastName: "K",
+            countryCode: "RU",
+            currencyCode: "RUB",
+            hasAcceptedPrivacy: true
+        )
+
+        let profile = draft.build(userID: "uid")
+        XCTAssertNil(profile?.avatarURL)
+    }
+
     // MARK: - UserProfile derived
 
     func test_displayName_combinesFirstAndLast() {

@@ -31,15 +31,27 @@ public struct HomeView: View {
     let user: AuthUser
     let profile: UserProfile
     let addRecordServices: HomeAddRecordServices
-    /// Threaded for `EditProfileSheet`. C69 polish v1.2 wires the
-    /// whole identity row in `AccountHeader` to open the sheet
-    /// (avatar + name + secondary lines are one tap target — Apple
-    /// Music "now playing" pattern). Phase 7 will add a Settings →
-    /// Profile row using the same sheet on the second surface.
+    /// Threaded for `AccountView`. C69 polish v1.2 wired the whole
+    /// identity row in `AccountHeader` to open a profile-edit sheet
+    /// (avatar + name + secondary lines = one tap target — Apple
+    /// Music "now playing" pattern). **C92** swapped the destination
+    /// from a modal `EditProfileSheet` to a pushed `AccountView`
+    /// (same destination as Settings → Account drill-down — single
+    /// merged surface for identity edit + Sign Out + Delete).
     let userProfileService: any UserProfileService
+    /// **C92**: tapping Sign Out / Delete Account inside the merged
+    /// `AccountView` reuses these closures so behaviour matches
+    /// Settings → Account exactly. Both surfaces share the same
+    /// `AppRouter.signOut()` / `AppRouter.deleteAccount()`
+    /// implementation.
+    let onSignOut: () -> Void
+    let onDeleteAccount: () async throws -> Void
 
     @State private var addRecordViewModel: AddRecordViewModel?
-    @State private var isPresentingEditProfile: Bool = false
+    /// **C92**: navigation push state for the merged `AccountView`.
+    /// Renamed from `isPresentingEditProfile` (which drove a modal
+    /// `EditProfileSheet`) to reflect the new destination.
+    @State private var isPresentingAccount: Bool = false
     /// C69 introduced; **C83 generalised** to carry `AchievementID`
     /// instead of a full `Achievement` — locked taps from the
     /// redesigned strip have no `Achievement` value (only an id),
@@ -63,13 +75,17 @@ public struct HomeView: View {
         user: AuthUser,
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
-        userProfileService: any UserProfileService
+        userProfileService: any UserProfileService,
+        onSignOut: @escaping () -> Void,
+        onDeleteAccount: @escaping () async throws -> Void
     ) {
         self.viewModel = viewModel
         self.user = user
         self.profile = profile
         self.addRecordServices = addRecordServices
         self.userProfileService = userProfileService
+        self.onSignOut = onSignOut
+        self.onDeleteAccount = onDeleteAccount
     }
 
     public var body: some View {
@@ -123,7 +139,7 @@ public struct HomeView: View {
                     profile: profile,
                     progresses: viewModel.progresses,
                     celebratedIDs: viewModel.celebratedIDs,
-                    onIdentityTap: { isPresentingEditProfile = true },
+                    onIdentityTap: { isPresentingAccount = true },
                     onAchievementTap: { selectedAchievementID = $0 },
                     onViewAllAchievementsTap: { isPresentingAllAchievements = true }
                 )
@@ -140,10 +156,11 @@ public struct HomeView: View {
             .overlay(alignment: .top) { errorBanner }
             .task { await viewModel.start() }
             // C68 polish v1: push profile-driven base-currency changes
-            // (from `EditProfileSheet`) into the view-model. The VM
-            // recomputes lifetime + rolling totals against the cached
-            // FX snapshot — no re-fetch, no remount, no lost state.
-            // See `HomeViewModel.updateBaseCurrency(_:)` for the full
+            // (from `AccountView` — formerly `EditProfileSheet`) into
+            // the view-model. The VM recomputes lifetime + rolling
+            // totals against the cached FX snapshot — no re-fetch,
+            // no remount, no lost state. See
+            // `HomeViewModel.updateBaseCurrency(_:)` for the full
             // rationale of why a "let → mutable + .onChange" pattern
             // was needed instead of letting SwiftUI recreate the VM.
             .onChange(of: profile.baseCurrencyCode) { _, newCode in
@@ -159,16 +176,20 @@ public struct HomeView: View {
             .sheet(item: $addRecordViewModel) { vm in
                 AddRecordView(viewModel: vm)
             }
-            // C68: profile edit. Driven by `isPresentingEditProfile`
-            // rather than `.sheet(item:)` because we don't carry a
-            // value across — `profile` is already in scope. The
-            // saved value re-enters via `AppRouter.profileStream`
-            // (Firestore listener), so we don't need a callback to
-            // propagate; the sheet dismisses itself on success.
-            .sheet(isPresented: $isPresentingEditProfile) {
-                EditProfileSheet(
+            // **C92**: identity tap pushes the merged `AccountView`
+            // instead of presenting `EditProfileSheet` modally. Same
+            // destination is reachable from Settings → Account
+            // drill-down — single source of truth for "manage my
+            // account". Saved values re-enter via
+            // `AppRouter.profileStream` (Firestore listener) so no
+            // callback wiring is needed; the screen pops itself on
+            // explicit Save (Apple Settings → Apple ID pattern).
+            .navigationDestination(isPresented: $isPresentingAccount) {
+                AccountView(
                     profile: profile,
-                    userProfileService: userProfileService
+                    userProfileService: userProfileService,
+                    onSignOut: onSignOut,
+                    onDeleteAccount: onDeleteAccount
                 )
             }
             // C69: tap on an unlocked achievement opens the
@@ -553,7 +574,9 @@ private enum HomePreviewFixtures {
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
-        userProfileService: container.userProfileService
+        userProfileService: container.userProfileService,
+        onSignOut: {},
+        onDeleteAccount: {}
     )
 }
 
@@ -575,7 +598,9 @@ private enum HomePreviewFixtures {
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
-        userProfileService: container.userProfileService
+        userProfileService: container.userProfileService,
+        onSignOut: {},
+        onDeleteAccount: {}
     )
 }
 #endif

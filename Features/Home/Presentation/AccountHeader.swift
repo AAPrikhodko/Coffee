@@ -30,9 +30,9 @@ import SwiftUI
 /// -----------
 ///
 /// - **Identity row** (avatar + name + secondary lines) tap →
-///   `onIdentityTap()` → `EditProfileSheet` (Apple Music "now
-///   playing card is the affordance" pattern). Whole left side is
-///   one tap target.
+///   `onIdentityTap()` → pushed `AccountView` (C92; was a modal
+///   `EditProfileSheet` pre-C92). Apple Music "now playing card is
+///   the affordance" pattern — whole left side is one tap target.
 /// - **Achievement strip** badges have their own tap-targets
 ///   (`onAchievementTap`); they don't bubble to identity tap.
 /// - **Sign-out** moved to Settings → Account → Sign Out in C74
@@ -67,7 +67,8 @@ struct AccountHeader: View {
     /// fixtures on raw `progress.isUnlocked` rendering.
     let celebratedIDs: Set<String>
 
-    /// Tap on avatar/name/secondary lines → `EditProfileSheet`.
+    /// Tap on avatar/name/secondary lines → push `AccountView`
+    /// (C92; pre-C92 this opened a modal `EditProfileSheet`).
     let onIdentityTap: () -> Void
 
     /// Tap on any strip slot (unlocked or locked) →

@@ -108,6 +108,20 @@ public struct UserProfileDraft: Equatable, Sendable {
     public var countryCode: String
     public var currencyCode: String
     public var avatarImageData: Data?
+    /// Pre-populated avatar URL from the auth provider — typically
+    /// `User.photoURL` for Google sign-ins (Google always returns a
+    /// `https://lh3.googleusercontent.com/...` profile photo).
+    /// Apple sign-in does NOT publish a photoURL (Apple privacy
+    /// guideline). Email sign-up has no provider-side photo either.
+    ///
+    /// Threaded into `build()` so the persisted `UserProfile.avatarURL`
+    /// inherits the provider photo on first save — closes Phase 8.5
+    /// issue #4 (Google avatar passthrough). Pre-existing user-picked
+    /// photo bytes (`avatarImageData`) take precedence on subsequent
+    /// saves once user-initiated avatar editing unblocks (waiting on
+    /// Firebase Storage Blaze unblock — see
+    /// `firebase-storage-blaze-blocked` debt).
+    public var avatarURL: URL?
     public var hasAcceptedPrivacy: Bool
 
     public init(
@@ -116,6 +130,7 @@ public struct UserProfileDraft: Equatable, Sendable {
         countryCode: String = "",
         currencyCode: String = "",
         avatarImageData: Data? = nil,
+        avatarURL: URL? = nil,
         hasAcceptedPrivacy: Bool = false
     ) {
         self.firstName = firstName
@@ -123,6 +138,7 @@ public struct UserProfileDraft: Equatable, Sendable {
         self.countryCode = countryCode
         self.currencyCode = currencyCode
         self.avatarImageData = avatarImageData
+        self.avatarURL = avatarURL
         self.hasAcceptedPrivacy = hasAcceptedPrivacy
     }
 
@@ -169,7 +185,7 @@ public struct UserProfileDraft: Equatable, Sendable {
             lastName: trimmedLast.isEmpty ? nil : trimmedLast,
             countryCode: countryCode,
             baseCurrencyCode: currencyCode,
-            avatarURL: nil,
+            avatarURL: avatarURL,
             privacyAcceptedAt: now,
             createdAt: now,
             updatedAt: now
