@@ -951,8 +951,14 @@ public final class AddRecordViewModel {
 
         let finalRecord = uploadedURLs.isEmpty ? baseRecord : baseRecord.replacingPhotos(uploadedURLs)
 
+        #if DEBUG
+        print("[C90] Add.submit CREATE START id=\(finalRecord.id.uuidString.prefix(8)) date=\(finalRecord.date)")
+        #endif
         do {
             let saved = try await recordRepository.create(finalRecord)
+            #if DEBUG
+            print("[C90] Add.submit CREATE SUCCESS id=\(saved.id.uuidString.prefix(8))")
+            #endif
             savedRecord = saved
             // Best-effort upsert into recent places. Runs after the
             // record write succeeds so a transient Firestore hiccup
@@ -966,8 +972,14 @@ public final class AddRecordViewModel {
             )
             onSubmitted?(saved)
         } catch let error as RecordRepositoryError {
+            #if DEBUG
+            print("[C90] Add.submit CREATE ERROR repo: \(error)")
+            #endif
             topLevelError = AddRecordError(repositoryError: error)
         } catch {
+            #if DEBUG
+            print("[C90] Add.submit CREATE ERROR other: \(error)")
+            #endif
             topLevelError = .underlying(String(describing: error))
         }
     }

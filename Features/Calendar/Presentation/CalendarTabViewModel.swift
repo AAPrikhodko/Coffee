@@ -149,6 +149,9 @@ public final class CalendarTabViewModel {
     /// Subsequent calls are a no-op — re-entering the tab shouldn't
     /// spawn a second observer.
     public func start() async {
+        #if DEBUG
+        print("[C90] Cal.start CALLED hasStarted=\(hasStarted)")
+        #endif
         guard !hasStarted else { return }
         hasStarted = true
 
@@ -163,7 +166,14 @@ public final class CalendarTabViewModel {
     }
 
     private func observeRecords() async {
+        #if DEBUG
+        print("[C90] Cal.observeRecords ENTER")
+        defer { print("[C90] Cal.observeRecords EXIT") }
+        #endif
         for await snapshot in recordRepository.observeAll() {
+            #if DEBUG
+            print("[C90] Cal.observeRecords yield count=\(snapshot.count) firstID=\(snapshot.first?.id.uuidString.prefix(8) ?? "nil")")
+            #endif
             records = snapshot
             // Flip `isLoading` only on the first emission. Live
             // refreshes after the initial load aren't "loading"
@@ -363,12 +373,24 @@ public final class CalendarTabViewModel {
     /// for the same id (e.g. a stale row from a list that hasn't
     /// rebuilt yet) is a no-op rather than an error.
     public func deleteRecord(_ record: Record) async {
+        #if DEBUG
+        print("[C90] Cal.deleteRecord START id=\(record.id.uuidString.prefix(8))")
+        #endif
         do {
             try await recordRepository.delete(id: record.id)
+            #if DEBUG
+            print("[C90] Cal.deleteRecord SUCCESS id=\(record.id.uuidString.prefix(8))")
+            #endif
             // observeAll() will fire and update `records` shortly.
         } catch let error as RecordRepositoryError {
+            #if DEBUG
+            print("[C90] Cal.deleteRecord ERROR repo: \(error)")
+            #endif
             topLevelError = CalendarError(repositoryError: error)
         } catch {
+            #if DEBUG
+            print("[C90] Cal.deleteRecord ERROR other: \(error)")
+            #endif
             topLevelError = .underlying(String(describing: error))
         }
     }

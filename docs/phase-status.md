@@ -5,7 +5,27 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-29 — closed **C89.5** (FX pipeline pivot Cloud-Function → client-side fetch). Manual smoke на C89 (попытка `firebase deploy --only functions:fxRefresh`) упёрлась в **`firebase-storage-blaze-blocked` debt** (строка 202 этого файла): Firebase Console потребовала Blaze plan для включения `artifactregistry.googleapis.com`, который нужен для деплоя Cloud Function, а карта пользователя Google billing не принимает. Я должен был спросить про Blaze в начале C89 (workflow rule прямо это требует) — этого не сделал, что и привело к dead-end после готового merged C89-кода.
+**Last update:** 2026-05-31 — opened **C90.a** (diagnostic-only) для Phase 8.5 issues #5/#18 («через раз» add/delete records на Home/Calendar — UI не обновляется, но данные сохраняются → видны после kill+relaunch). Чистый diagnostic-pass без functional changes:
+
+- **Repo-level prints в `FirestoreRecordRepository.observeAll()`.** Snapshot listener теперь поднят с `includeMetadataChanges: true` (только на время C90.a — увидим оба firing'а: local pending write + server-confirmed). Print: `[C90] FRR.snapshot docs=N decoded=N pending=B cache=B` + error path. Это даст полный timeline когда listener fires vs когда не fires.
+- **VM-level prints в `HomeViewModel`** (`start` re-entries, `observeRecords` ENTER/EXIT/yield, `apply(records:)`, `recompute()` enter+exit с counts, `deleteRecord` start/success/error) и в **`CalendarTabViewModel`** (тот же набор кроме recompute которого нет).
+- **Submit-level prints в `AddRecordViewModel.submit()`** (CREATE START/SUCCESS/ERROR с repo vs other branching).
+- Все prints под `#if DEBUG` — release build не affected. Префикс `[C90]` для grep'а в Console.app.
+
+**Покрывает hypothesis space:**
+1. Listener умирает после первого emission'а (видно: FRR.snapshot fires только 1×, потом тишина).
+2. Listener жив, но AsyncStream consumer-loop'ы exit'ят (видно: Home/Cal `observeRecords EXIT` без `ENTER` пары после).
+3. VM получает emission, но `records` не triggers @Observable update (видно: `[C90] Home.apply records=N` есть, но UI не reagирует — менее вероятно в SwiftUI).
+4. AddRecord create succeed на одном Task'е, но snapshot listener за ним не подхватывает (видно: `Add.submit CREATE SUCCESS` есть, но `FRR.snapshot` после — нет).
+5. `.task` host'а cancel'ится при presentation sheet'а / tab switch'е → streams умирают, `hasStarted=true` → restart no-op (видно: `Home.start CALLED hasStarted=true` повторные вызовы + `EXIT` логи у `observeRecords`).
+
+**Manual smoke (твой шаг — `cmd+R` в Xcode чтобы видеть Console output):** repro `Home → Add → Cal → Add #1 → Add #2 → Add #3` + `Cal → swipe delete первой → swipe delete второй`. Отправь полный xcode-console output (filter: `[C90]`). По таймингу firing'ов FRR.snapshot vs Add.submit vs Home/Cal.observeRecords yield смогу указать точный root cause за один pass.
+
+**Closes Phase 8.5 task #5/#18 — НЕ закрывает на этом этапе.** Это половина чекпоинта (C90.a). C90.b пойдёт после твоего repro и логов: fix root cause + remove prints + (бонусом) fix #19 stickiness `Big Spender` для strip/grid (`AchievementStripView.AchievementSlotView` и `AchievementGridTile` сейчас используют raw `progress.isUnlocked` — нужно расширить sticky-earned поведение из `AchievementDetailSheet` через `wasCelebrated` параметр).
+
+---
+
+**Previous update:** 2026-05-29 — closed **C89.5** (FX pipeline pivot Cloud-Function → client-side fetch). Manual smoke на C89 (попытка `firebase deploy --only functions:fxRefresh`) упёрлась в **`firebase-storage-blaze-blocked` debt** (строка 202 этого файла): Firebase Console потребовала Blaze plan для включения `artifactregistry.googleapis.com`, который нужен для деплоя Cloud Function, а карта пользователя Google billing не принимает. Я должен был спросить про Blaze в начале C89 (workflow rule прямо это требует) — этого не сделал, что и привело к dead-end после готового merged C89-кода.
 
 **Audit изменил архитектурный план целиком:** при чтении iOS-консьюмеров обнаружилось, что `ChartsViewModel.loadFXSnapshot()` (line 705) дёргает только `fxService.latestSnapshot()`. Никто из production-кода не вызывает `fetchSnapshot(forISODate:)`. То есть исторический архив в `/fx/{date}` Firestore — это infrastructure, которую мы построили в C49–C52, но никто не ел. А `https://cdn.jsdelivr.net/.../currencies/eur.json` — публичный CDN, без API-key, бесплатно навсегда, multi-region anycast (= reliability сильнее самописного Cloud Function'а). Итог: client-side fetch покрывает все наши use-case'ы, **снимает зависимость от Blaze plan** для FX вообще, упрощает архитектуру (одна data source, не две).
 

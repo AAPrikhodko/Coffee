@@ -342,6 +342,9 @@ public final class HomeViewModel {
     /// Starts observing records and loads the FX snapshot. Holds the
     /// caller's task open for the lifetime of the screen.
     public func start() async {
+        #if DEBUG
+        print("[C90] Home.start CALLED hasStarted=\(hasStarted)")
+        #endif
         guard !hasStarted else { return }
         hasStarted = true
 
@@ -368,7 +371,14 @@ public final class HomeViewModel {
     }
 
     private func observeRecords() async {
+        #if DEBUG
+        print("[C90] Home.observeRecords ENTER")
+        defer { print("[C90] Home.observeRecords EXIT") }
+        #endif
         for await snapshot in recordRepository.observeAll() {
+            #if DEBUG
+            print("[C90] Home.observeRecords yield count=\(snapshot.count)")
+            #endif
             apply(records: snapshot)
         }
     }
@@ -446,11 +456,23 @@ public final class HomeViewModel {
     /// `topLevelError`; the records observer will reflect the delete
     /// automatically once the backend acknowledges it.
     public func deleteRecord(id: UUID) async {
+        #if DEBUG
+        print("[C90] Home.deleteRecord START id=\(id.uuidString.prefix(8))")
+        #endif
         do {
             try await recordRepository.delete(id: id)
+            #if DEBUG
+            print("[C90] Home.deleteRecord SUCCESS id=\(id.uuidString.prefix(8))")
+            #endif
         } catch let error as RecordRepositoryError {
+            #if DEBUG
+            print("[C90] Home.deleteRecord ERROR repo: \(error)")
+            #endif
             topLevelError = HomeError(repositoryError: error)
         } catch {
+            #if DEBUG
+            print("[C90] Home.deleteRecord ERROR other: \(error)")
+            #endif
             topLevelError = .underlying(String(describing: error))
         }
     }
@@ -491,11 +513,17 @@ public final class HomeViewModel {
         // `hasObservedRecords` doc-comment.
         hasObservedRecords = true
         isLoading = false
+        #if DEBUG
+        print("[C90] Home.apply records=\(records.count) firstID=\(records.first?.id.uuidString.prefix(8) ?? "nil")")
+        #endif
         recompute()
     }
 
     private func recompute() {
         let nowDate = clock()
+        #if DEBUG
+        print("[C90] Home.recompute records=\(records.count) fxBase=\(fxSnapshot?.base ?? "nil")")
+        #endif
         stats = HomeStats.compute(
             records: records,
             baseCurrencyCode: baseCurrencyCode,
@@ -621,6 +649,9 @@ public final class HomeViewModel {
             now: nowDate,
             calendar: calendar
         )
+        #if DEBUG
+        print("[C90] Home.recompute DONE achievements=\(achievements.count) progresses=\(progresses.count) insights=\(insights.count)")
+        #endif
     }
 
     /// Resolves a drink-type id (system or custom) to a human-readable

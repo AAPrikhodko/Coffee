@@ -175,14 +175,28 @@ public final class FirestoreRecordRepository: RecordRepository, @unchecked Senda
 
             let listener = collection.reference
                 .order(by: RecordFirestoreMapper.FieldKey.date, descending: true)
-                .addSnapshotListener { [mapper] snapshot, _ in
-                    guard let documents = snapshot?.documents else {
+                .addSnapshotListener(includeMetadataChanges: true) { [mapper] snapshot, error in
+                    #if DEBUG
+                    if let error {
+                        print("[C90] FRR.snapshot ERROR: \(error.localizedDescription)")
+                    }
+                    #endif
+                    guard let snapshot else {
+                        #if DEBUG
+                        print("[C90] FRR.snapshot nil snapshot, yielding []")
+                        #endif
                         continuation.yield([])
                         return
                     }
+                    let documents = snapshot.documents
                     let decoded = documents.compactMap { doc -> Record? in
                         try? mapper.decode(doc.data(), id: doc.documentID)
                     }
+                    #if DEBUG
+                    let pending = snapshot.metadata.hasPendingWrites
+                    let cache = snapshot.metadata.isFromCache
+                    print("[C90] FRR.snapshot docs=\(documents.count) decoded=\(decoded.count) pending=\(pending) cache=\(cache)")
+                    #endif
                     continuation.yield(decoded)
                 }
 
