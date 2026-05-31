@@ -47,30 +47,59 @@ struct AchievementStripView: View {
     /// to keep the catalog as the single source of truth.
     let progresses: [AchievementProgress]
 
+    /// Set of `AchievementID.rawValue`s the user has ever been
+    /// celebrated for on this device — sourced from
+    /// `HomeViewModel.celebratedIDs`. Powers the C90.b "sticky
+    /// earned" rendering: a slot shows the unlocked visual when
+    /// either `progress.isUnlocked == true` (criteria currently met)
+    /// or the id is in this set (celebrated at some point in the
+    /// past, even if criteria have since slipped — typical example:
+    /// `bigSpender` after the user deletes the most expensive
+    /// records and lifetime spend dips below the threshold).
+    ///
+    /// Default `[]` keeps previews / tests / non-Home callers on
+    /// the legacy "raw `progress.isUnlocked`" rendering without
+    /// forcing them to thread an `UnlockEventStore` reference.
+    let celebratedIDs: Set<String>
+
     /// Tap callback for any slot — unlocked OR locked. Carries the
     /// `AchievementID` so the parent can present the same detail
     /// sheet for both branches (the sheet inspects
-    /// `progress.isUnlocked` internally).
+    /// `progress.isUnlocked || wasCelebrated` internally).
     let onTap: @MainActor (AchievementID) -> Void
 
     /// Tap callback for the trailing "View all" chip. Parent pushes
     /// `AllAchievementsView` (C84).
     let onViewAllTap: @MainActor () -> Void
 
+    init(
+        progresses: [AchievementProgress],
+        celebratedIDs: Set<String> = [],
+        onTap: @escaping @MainActor (AchievementID) -> Void,
+        onViewAllTap: @escaping @MainActor () -> Void
+    ) {
+        self.progresses = progresses
+        self.celebratedIDs = celebratedIDs
+        self.onTap = onTap
+        self.onViewAllTap = onViewAllTap
+    }
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.md) {
-                // C83 polish v1: unlocked badges come first, then
-                // locked, preserving catalog declaration order within
-                // each group. The user reads the unlocked subset
+                // C83 polish v1 + C90.b: earned badges come first
+                // (live unlock OR sticky-celebrated), then locked,
+                // preserving catalog declaration order within each
+                // group. The user reads the earned subset
                 // left-to-right at-a-glance and only scrolls past
-                // them to see what else is in reach. Swift's `filter`
-                // is order-preserving, so the within-group sequence
-                // stays canonical.
-                ForEach(progresses.sortedUnlockedFirst) { progress in
+                // them to see what else is in reach. Swift's
+                // `filter` is order-preserving, so the within-group
+                // sequence stays canonical.
+                ForEach(progresses.sortedEarnedFirst(celebratedIDs: celebratedIDs)) { progress in
                     AchievementSlotView(
                         progress: progress,
                         entry: AchievementCatalog.entry(for: progress.id),
+                        isEarned: isEarned(progress),
                         onTap: { onTap(progress.id) }
                     )
                 }
@@ -90,8 +119,12 @@ struct AchievementStripView: View {
         .accessibilityLabel(a11yLabel)
     }
 
+    private func isEarned(_ progress: AchievementProgress) -> Bool {
+        progress.isUnlocked || celebratedIDs.contains(progress.id.rawValue)
+    }
+
     private var a11yLabel: Text {
-        let unlocked = progresses.filter(\.isUnlocked).count
+        let unlocked = progresses.filter { isEarned($0) }.count
         let total = progresses.count
         return Text("home.achievementStrip.a11y \(unlocked) \(total)")
     }
@@ -113,6 +146,23 @@ extension Array where Element == AchievementProgress {
     /// within-group sequence is stable.
     var sortedUnlockedFirst: [AchievementProgress] {
         filter(\.isUnlocked) + filter { !$0.isUnlocked }
+    }
+
+    /// Earned-first variant (C90.b) — treats `progress.isUnlocked
+    /// || celebratedIDs.contains(id)` as "earned" and groups those
+    /// items first. Used by `AchievementStripView` and
+    /// `AllAchievementsView` so a sticky-celebrated achievement
+    /// (e.g., `bigSpender` after the user deletes the most expensive
+    /// record and live spend dips below the threshold) stays in the
+    /// earned subset of the strip rather than visually demoting to
+    /// the locked tail. Falls back to `sortedUnlockedFirst` when
+    /// `celebratedIDs.isEmpty` for previews / tests.
+    func sortedEarnedFirst(celebratedIDs: Set<String>) -> [AchievementProgress] {
+        guard !celebratedIDs.isEmpty else { return sortedUnlockedFirst }
+        let isEarned: (AchievementProgress) -> Bool = { progress in
+            progress.isUnlocked || celebratedIDs.contains(progress.id.rawValue)
+        }
+        return filter(isEarned) + filter { !isEarned($0) }
     }
 }
 
@@ -140,6 +190,13 @@ private struct AchievementSlotView: View {
 
     let progress: AchievementProgress
     let entry: AchievementCatalogEntry?
+    /// True when the slot should render the unlocked visual —
+    /// either because criteria are currently met (`progress.isUnlocked`)
+    /// or because the user was celebrated for this id at some
+    /// point in the past on this device (C90.b sticky-earned).
+    /// Resolved by the parent `AchievementStripView` so the slot
+    /// stays free of `UnlockEventStore` plumbing.
+    let isEarned: Bool
     let onTap: () -> Void
 
     private let diameter: CGFloat = 52
@@ -148,7 +205,7 @@ private struct AchievementSlotView: View {
     var body: some View {
         Button(action: tapAction) {
             ZStack {
-                if progress.isUnlocked {
+                if isEarned {
                     unlockedBody
                 } else {
                     lockedBody
@@ -226,7 +283,7 @@ private struct AchievementSlotView: View {
             Circle()
                 .fill(Color.app.background)
                 .frame(width: 18, height: 18)
-            Image(systemName: progress.isUnlocked ? "medal.fill" : "lock.fill")
+            Image(systemName: isEarned ? "medal.fill" : "lock.fill")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(pipForeground)
         }
@@ -240,7 +297,7 @@ private struct AchievementSlotView: View {
     /// chromatic emphasis competing with the locked slot's progress
     /// ring.
     private var pipForeground: Color {
-        progress.isUnlocked
+        isEarned
             ? Color.app.brandAccent
             : Color.app.textSecondary
     }
@@ -253,7 +310,7 @@ private struct AchievementSlotView: View {
     }
 
     private var a11yValue: Text {
-        if progress.isUnlocked {
+        if isEarned {
             return Text("home.achievementStrip.unlocked.a11y")
         }
         return Text("achievement.progress.a11y \(progress.current) \(progress.target)")

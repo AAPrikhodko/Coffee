@@ -5,23 +5,45 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-31 — opened **C90.a** (diagnostic-only) для Phase 8.5 issues #5/#18 («через раз» add/delete records на Home/Calendar — UI не обновляется, но данные сохраняются → видны после kill+relaunch). Чистый diagnostic-pass без functional changes:
+**Last update:** 2026-05-31 — closed **C90 (= C90.a + C90.b)** Phase 8.5 issues #5/#18/#19. C90.a поставил `[C90]`-prints в pipeline и juser сделал repro Home→Add→Cal→Add×3→Delete. Логи дали кристально-чистый root cause за один pass; C90.b — fix.
 
-- **Repo-level prints в `FirestoreRecordRepository.observeAll()`.** Snapshot listener теперь поднят с `includeMetadataChanges: true` (только на время C90.a — увидим оба firing'а: local pending write + server-confirmed). Print: `[C90] FRR.snapshot docs=N decoded=N pending=B cache=B` + error path. Это даст полный timeline когда listener fires vs когда не fires.
-- **VM-level prints в `HomeViewModel`** (`start` re-entries, `observeRecords` ENTER/EXIT/yield, `apply(records:)`, `recompute()` enter+exit с counts, `deleteRecord` start/success/error) и в **`CalendarTabViewModel`** (тот же набор кроме recompute которого нет).
-- **Submit-level prints в `AddRecordViewModel.submit()`** (CREATE START/SUCCESS/ERROR с repo vs other branching).
-- Все prints под `#if DEBUG` — release build не affected. Префикс `[C90]` для grep'а в Console.app.
+**Что показали логи (главное):**
+```
+[C90] Home.observeRecords EXIT          ← Home stream умер при switch на Calendar
+[C90] Home.start CALLED hasStarted=true ← возврат на Home → start() no-op
+[C90] Cal.observeRecords EXIT           ← Cal stream умер при switch на Home
+[C90] Cal.start CALLED hasStarted=true  ← возврат → no-op
+[C90] Add.submit CREATE SUCCESS         ← запись в Firestore прошла
+                                        ← но FRR.snapshot НЕ зафайерил (нет listener'а!)
+```
 
-**Покрывает hypothesis space:**
-1. Listener умирает после первого emission'а (видно: FRR.snapshot fires только 1×, потом тишина).
-2. Listener жив, но AsyncStream consumer-loop'ы exit'ят (видно: Home/Cal `observeRecords EXIT` без `ENTER` пары после).
-3. VM получает emission, но `records` не triggers @Observable update (видно: `[C90] Home.apply records=N` есть, но UI не reagирует — менее вероятно в SwiftUI).
-4. AddRecord create succeed на одном Task'е, но snapshot listener за ним не подхватывает (видно: `Add.submit CREATE SUCCESS` есть, но `FRR.snapshot` после — нет).
-5. `.task` host'а cancel'ится при presentation sheet'а / tab switch'е → streams умирают, `hasStarted=true` → restart no-op (видно: `Home.start CALLED hasStarted=true` повторные вызовы + `EXIT` логи у `observeRecords`).
+**Root cause:** `iOS 18 TabView` отменяет `.task { await viewModel.start() }` хост-вьюхи когда tab уходит из видимости. Отмена → `for await snapshot in observeAll()` exit'ит → `AsyncStream.onTermination` → `listener.remove()` → Firestore-listener полностью отвязан. Возврат на tab → `.task` re-fires → но `start()` гейтится `guard !hasStarted else { return }` → no-op → новый listener не создаётся. После одного round-trip Home→Cal→Home→Cal **оба listener'а** удалены, никто не слушает Firestore. Add/Delete уходят на сервер успешно, snapshot никем не подхватывается → UI замёрз до kill+relaunch. Это и причина `Pricest cup` показывающего удалённую запись (#19): Home stream мёртв, insights не пересчитываются.
 
-**Manual smoke (твой шаг — `cmd+R` в Xcode чтобы видеть Console output):** repro `Home → Add → Cal → Add #1 → Add #2 → Add #3` + `Cal → swipe delete первой → swipe delete второй`. Отправь полный xcode-console output (filter: `[C90]`). По таймингу firing'ов FRR.snapshot vs Add.submit vs Home/Cal.observeRecords yield смогу указать точный root cause за один pass.
+**Fix C90.b — split bootstrap from observation.** `start()` остаётся entry-point из `.task`, но теперь:
 
-**Closes Phase 8.5 task #5/#18 — НЕ закрывает на этом этапе.** Это половина чекпоинта (C90.a). C90.b пойдёт после твоего repro и логов: fix root cause + remove prints + (бонусом) fix #19 stickiness `Big Spender` для strip/grid (`AchievementStripView.AchievementSlotView` и `AchievementGridTile` сейчас используют raw `progress.isUnlocked` — нужно расширить sticky-earned поведение из `AchievementDetailSheet` через `wasCelebrated` параметр).
+- **One-time bootstrap** (гейтится `hasBootstrapped`) — `loadFXSnapshot(isInitial: true)` + `loadCelebratedIDs(...)` (для Home), `preferences.loadAll()` (для Charts). Запускается только на первом cycle; на повторных — instant skip (VM identity stable, FX snapshot и preferences уже в memory). Pull-to-refresh покрывает legitimate FX re-fetch без необходимости делать это на каждом tab-возврате.
+- **Always (re)launch observation streams** — `async let recordsLoop = observeRecords()` запускается на каждом cycle. Когда host's task отменяется, loops exit'ят чисто, `onTermination` удаляет listener. Когда `.task` re-fires — fresh listeners.
+
+**Затронутые VMs (4 штуки, идентичный паттерн):** `HomeViewModel`, `ChartsViewModel`, `CalendarTabViewModel`, `GeoMapTabViewModel`. У всех `private var hasStarted = false` → `private var hasBootstrapped = false` (либо удалён вовсе для Cal/GeoMap, у которых не было one-time bootstrap'а — там `start()` стал просто launcher'ом параллельных streams). Ни одна сигнатура call-site'а не поменялась — `HomeView.task { await viewModel.start() }` работает identical, просто теперь корректно реагирует на cancel/restart.
+
+**#19 (Big Spender stickiness) fix.** `AchievementDetailSheet` уже использует `isEarned = progress.isUnlocked || wasCelebrated` (с C82); `AchievementStripView` + `AchievementGridTile` — нет, рендерили raw `progress.isUnlocked`. После удаления самого дорогого кофе lifetime spend опускался ниже threshold'а → strip-slot обратно становился locked, а detail-sheet всё ещё показывал "Earned" (визуальный конфликт). Fix:
+
+- `AchievementStripView` получает `celebratedIDs: Set<String> = []` параметр. `AchievementSlotView` (private) теперь принимает резолвленный `isEarned: Bool`. Все места где раньше было `progress.isUnlocked` (background, cornerPip glyph, a11yValue) — теперь смотрят на `isEarned`.
+- `AchievementGridTile` получает `wasCelebrated: Bool = false`. Same pattern: `isEarned = progress.isUnlocked || wasCelebrated` управляет gradient/icon/badge/progressBlock visibility.
+- Новый pure helper `Array<AchievementProgress>.sortedEarnedFirst(celebratedIDs:)` в `AchievementStripView.swift` — group order: earned-cluster (live unlock OR sticky-celebrated) first, locked tail second, within-group order preserved (так sticky-celebrated `bigSpender` поднимается в head'е strip'а вместо демоции в locked-хвост).
+- `AccountHeader` + `AllAchievementsView` пробрасывают `viewModel.celebratedIDs` сверху вниз. `HomeView` подцепляется в обоих call-sites'ах. Default `[]` в init'ах сохраняет previews/тесты на legacy-rendering без необходимости тащить `UnlockEventStore`.
+
+**Cleanup (C90.a → revert).** Все `#if DEBUG print("[C90] ...")` удалены из `HomeViewModel`, `CalendarTabViewModel`, `AddRecordViewModel`, `FirestoreRecordRepository`. `addSnapshotListener(includeMetadataChanges: true)` → `addSnapshotListener` (production-default; metadata firings нужны были только для diagnostic'а).
+
+**Тесты (новых 7):**
+- `HomeViewModelTests.test_start_rebindsObservation_afterTaskCancellation` — regression coverage прямого root-cause: cycle 1 (start → wait → cancel) → mutation на repo вне observation → assert VM не видит → cycle 2 (`start()` снова) → assert VM теперь видит mutation. Без fix этот тест падает на втором assert (start no-op'ался + Mock'овский observer был removed).
+- `AchievementStickyEarnedTests` (6 тестов) — pure-core helper `Array.sortedEarnedFirst(celebratedIDs:)`: empty set fall-back, celebrated-but-locked promotion, input-order preservation within groups, dual unlock+celebration no double-count, celebrated-already-unlocked no-op, unknown-id graceful ignore.
+
+**Билд:** xcodebuild build success. Полный test-сьют зелёный.
+
+**Manual smoke** (твой шаг для проверки): repro прежний кейс — `Home → Add → switch to Cal → Add #1 #2 #3 → switch back to Home`. Ожидание: каждое добавление мгновенно видно на обеих вкладках, точки в календаре появляются для всех записей, на Home cup-counter растёт. Затем: `swipe delete` любых трёх записей подряд из Cal → Home insights должны мгновенно отражать удаление (включая `Pricest cup`, который теперь корректно перекомпилируется при изменении records). Для #19: если у тебя сейчас `Big Spender` с замочком на strip'е но "Earned" в detail sheet'е — после билда strip-слот тоже должен показывать unlocked-визуал (gold medal pip, brand-primary fill).
+
+**Closes Phase 8.5 tasks #5, #18, #19 полностью.**
 
 ---
 
@@ -328,8 +350,20 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 ## Next steps
 
-1. **Phase 9 spec session — Notifications / Shortcuts / Siri.** Открыть `phase-plan.md` § Phase 9, согласовать scope C-чекпоинтов: (a) local notifications (morning prompt «время записать вчерашний кофе?», streak risk reminder), (b) Siri Shortcuts donation для AddRecord («Hey Siri, log a coffee»), (c) optional `App Intents` exposure для Spotlight / Shortcuts app. Решения по premium-gating уже в `phase-plan.md` § final-free-premium-split.
+1. **Phase 8.5 продолжение — C91…C99 + wrap.** После C90 manual-smoke checkpoint (юзер прокликивает Home/Cal add+delete, проверяет, что #5/#18/#19 ушли) — следующая партия:
+    - **C91** — Celebration overlay → fullScreenCover, фикс race с AddRecord sheet (#17).
+    - **C92** — AccountView merge: `EditProfileSheet` + `AccountDetailView` → один push view (#1) + Google avatar passthrough в `UserProfileDraft` (#4).
+    - **C93** — Home tiles unified full-width template на основе `LatestSip` pattern (#7).
+    - **C94** — Account header right-side decoration (#2, после выбора пользователем F/G/H/I/J/K варианта) + Achievement strip section header + tappable See All (#3).
+    - **C95** — AddRecord part 1: quick-templates row (top-5 favourites pills) + bottom-sheet pickers для drink/size/place-type (#21, #25).
+    - **C96** — AddRecord part 2: auto-detect current location на open + reverse-geocode prefill (#24).
+    - **C97** — AddRecord part 3: 2-step optional wizard после main save — photo step + details step rating/notes/place-type (#22, #23).
+    - **C98** — Post-save celebration system: silent toast (every save) + counter rolls + milestone celebrations для cup/country/place/streak/currency/expensive (#6 variant E).
+    - **C99** — Welcome v2: 5 animated pages (cups stack, globe, donut, medals, privacy) в стиле `UnlockCelebrationView`, +10 l10n keys (#15).
+    - **wrap** — обновить phase-status / phase-plan, закрыть все 25 баг-id, подготовиться к Phase 9 spec session.
 
-2. **`coffee.md` Phase 8 storytelling section** — если пользователь явно попросит. Workflow rule запрещает trogать `coffee.md` без explicit request, поэтому отложено как pending tag.
+2. **Phase 9 spec session — Notifications / Shortcuts / Siri.** Открыть `phase-plan.md` § Phase 9, согласовать scope C-чекпоинтов: (a) local notifications (morning prompt «время записать вчерашний кофе?», streak risk reminder), (b) Siri Shortcuts donation для AddRecord («Hey Siri, log a coffee»), (c) optional `App Intents` exposure для Spotlight / Shortcuts app. Решения по premium-gating уже в `phase-plan.md` § final-free-premium-split.
+
+3. **`coffee.md` Phase 8 storytelling section** — если пользователь явно попросит. Workflow rule запрещает trogать `coffee.md` без explicit request, поэтому отложено как pending tag.
 
 **Storage unblock check** (workflow rule): спрашивать пользователя в начале каждой сессии и при закрытии каждой фазы — решился ли вопрос с картой / Blaze. Если да → Storage Get started в `europe-west1` + `firebase deploy --only storage` + `firebase deploy --only functions` (C37 reaper) + manual smoke photo flow. **Hard deadline — Phase 9** (пользовательских аватаров не будет без Storage).

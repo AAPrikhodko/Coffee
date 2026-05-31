@@ -24,7 +24,24 @@ import SwiftUI
 struct AllAchievementsView: View {
 
     let progresses: [AchievementProgress]
+    /// Set of `AchievementID.rawValue`s the user was ever celebrated
+    /// for on this device — sourced from `HomeViewModel.celebratedIDs`.
+    /// Forwarded into each `AchievementGridTile` via `wasCelebrated`
+    /// so the grid renders sticky-earned tiles consistently with the
+    /// strip and detail sheet (C90.b). Default `[]` keeps preview
+    /// fixtures on raw `progress.isUnlocked` rendering.
+    let celebratedIDs: Set<String>
     let onTap: (AchievementID) -> Void
+
+    init(
+        progresses: [AchievementProgress],
+        celebratedIDs: Set<String> = [],
+        onTap: @escaping (AchievementID) -> Void
+    ) {
+        self.progresses = progresses
+        self.celebratedIDs = celebratedIDs
+        self.onTap = onTap
+    }
 
     private let columns: [GridItem] = [
         GridItem(.flexible(), spacing: AppSpacing.md),
@@ -34,11 +51,12 @@ struct AllAchievementsView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: AppSpacing.md) {
-                ForEach(progresses.sortedUnlockedFirst) { progress in
+                ForEach(progresses.sortedEarnedFirst(celebratedIDs: celebratedIDs)) { progress in
                     if let entry = AchievementCatalog.entry(for: progress.id) {
                         AchievementGridTile(
                             progress: progress,
                             entry: entry,
+                            wasCelebrated: celebratedIDs.contains(progress.id.rawValue),
                             onTap: { onTap(progress.id) }
                         )
                     }

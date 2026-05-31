@@ -143,37 +143,27 @@ public final class CalendarTabViewModel {
 
     // MARK: - Lifecycle
 
-    private var hasStarted = false
-
-    /// Idempotent entry point. The view calls it from `.task`.
-    /// Subsequent calls are a no-op — re-entering the tab shouldn't
-    /// spawn a second observer.
+    /// Entry point invoked from `CalendarTabView.task`. Re-runs each
+    /// time SwiftUI re-spawns the host's task — typically every time
+    /// the user re-selects the Calendar tab (iOS 18 cancels `.task`
+    /// on the previously-visible tab and re-runs it on re-selection).
+    ///
+    /// Streams (records + custom drink types) are launched on every
+    /// cycle. When the host's task is cancelled, the loops exit,
+    /// `AsyncStream.onTermination` removes the underlying Firestore
+    /// listener, and the next cycle binds fresh listeners. C90.b
+    /// fix: prior versions gated the whole method behind a
+    /// `hasStarted` boolean, which left the VM permanently detached
+    /// from Firestore after the first tab switch round-trip — see
+    /// Phase 8.5 issues #5/#18.
     public func start() async {
-        #if DEBUG
-        print("[C90] Cal.start CALLED hasStarted=\(hasStarted)")
-        #endif
-        guard !hasStarted else { return }
-        hasStarted = true
-
-        // Observe records and custom drink types in parallel. Same
-        // pattern as `ChartsViewModel.start()` — both streams live
-        // for the lifetime of the tab; `await` on the structured
-        // group keeps them alive until the parent task is cancelled
-        // (tab destruction / sign-out).
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
         _ = await (recordsLoop, drinkTypesLoop)
     }
 
     private func observeRecords() async {
-        #if DEBUG
-        print("[C90] Cal.observeRecords ENTER")
-        defer { print("[C90] Cal.observeRecords EXIT") }
-        #endif
         for await snapshot in recordRepository.observeAll() {
-            #if DEBUG
-            print("[C90] Cal.observeRecords yield count=\(snapshot.count) firstID=\(snapshot.first?.id.uuidString.prefix(8) ?? "nil")")
-            #endif
             records = snapshot
             // Flip `isLoading` only on the first emission. Live
             // refreshes after the initial load aren't "loading"
@@ -373,24 +363,12 @@ public final class CalendarTabViewModel {
     /// for the same id (e.g. a stale row from a list that hasn't
     /// rebuilt yet) is a no-op rather than an error.
     public func deleteRecord(_ record: Record) async {
-        #if DEBUG
-        print("[C90] Cal.deleteRecord START id=\(record.id.uuidString.prefix(8))")
-        #endif
         do {
             try await recordRepository.delete(id: record.id)
-            #if DEBUG
-            print("[C90] Cal.deleteRecord SUCCESS id=\(record.id.uuidString.prefix(8))")
-            #endif
             // observeAll() will fire and update `records` shortly.
         } catch let error as RecordRepositoryError {
-            #if DEBUG
-            print("[C90] Cal.deleteRecord ERROR repo: \(error)")
-            #endif
             topLevelError = CalendarError(repositoryError: error)
         } catch {
-            #if DEBUG
-            print("[C90] Cal.deleteRecord ERROR other: \(error)")
-            #endif
             topLevelError = .underlying(String(describing: error))
         }
     }

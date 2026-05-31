@@ -195,19 +195,18 @@ public final class GeoMapTabViewModel {
 
     // MARK: - Lifecycle
 
-    private var hasStarted = false
-
-    /// Idempotent entry point. The view calls it from `.task`.
-    /// Subsequent calls are a no-op — re-entering the tab shouldn't
-    /// spawn a second observer.
+    /// Entry point invoked from `GeoMapTabView.task`. Re-runs each
+    /// time SwiftUI re-spawns the host's task (typically every
+    /// GeoMap tab re-selection). C90.b: streams are launched on
+    /// every cycle so each `.task` re-binds fresh Firestore
+    /// listeners after the previous cycle's cancellation; the
+    /// previous gate-by-`hasStarted` left the VM permanently
+    /// detached after one tab switch round-trip — see
+    /// `HomeViewModel.start()` for the full root-cause analysis.
     public func start() async {
-        guard !hasStarted else { return }
-        hasStarted = true
-
-        // Same parallel-loops shape as `CalendarTabViewModel.start()`
-        // and `ChartsViewModel.start()` — both streams live for the
-        // tab's lifetime, structured concurrency keeps them tied to
-        // the parent task so tab destruction / sign-out cancels both.
+        // Same parallel-loops shape as the other tab VMs —
+        // structured concurrency keeps them tied to the parent task
+        // so tab cancellation / sign-out tears both down at once.
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
         _ = await (recordsLoop, drinkTypesLoop)

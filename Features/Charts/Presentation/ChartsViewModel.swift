@@ -210,41 +210,52 @@ public final class ChartsViewModel {
 
     // MARK: - Lifecycle
 
-    private var hasStarted = false
+    /// Latches `true` after the first `start()` cycle has hydrated
+    /// preferences and loaded the initial FX snapshot. C90.b split:
+    /// observation streams must restart on every `.task` cycle (tab
+    /// switches cancel the host's task), but the bootstrap shouldn't
+    /// re-load preferences on every re-entry.
+    private var hasBootstrapped = false
     private var hasAppliedSmartDefault = false
 
-    /// Idempotent entry point. The view calls it from `.task`.
+    /// Entry point invoked from `ChartsView.task`. Re-runs each time
+    /// SwiftUI re-spawns the host's task (typically every Charts tab
+    /// re-selection). Bootstrap (preferences hydration + initial FX
+    /// load) is gated; observation streams always restart so the
+    /// Firestore listener stays bound for the lifetime of each
+    /// `.task` cycle. See `HomeViewModel.start()` doc-comment for
+    /// the full C90.b root-cause analysis.
     public func start() async {
-        guard !hasStarted else { return }
-        hasStarted = true
+        if !hasBootstrapped {
+            hasBootstrapped = true
+            // Hydrate from persistence first so the very first stats
+            // computation already reflects the user's last session.
+            let saved = preferences.loadAll()
+            if let savedPeriod = saved.period {
+                period = savedPeriod
+                // User picked a period before — never auto-switch.
+                hasAppliedSmartDefault = true
+            }
+            if let savedMeasure = saved.measure { measure = savedMeasure }
+            if let savedChartType = saved.chartType { chartType = savedChartType }
+            activeFilters = ChartsFilterEngine.normaliseFilters(saved.activeFilters)
+            availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
+            // Hydrate user-preferred groupBy first (it persists across
+            // cascades), then resolve the *active* groupBy against the
+            // current filters — falling back to the preferred when the
+            // saved active value isn't available right now.
+            preferredGroupBy = saved.preferredGroupBy ?? saved.groupBy ?? .drinkType
+            let savedActive = saved.groupBy ?? preferredGroupBy
+            groupBy = ChartsFilterEngine.resolvedGroupBy(
+                preferring: savedActive,
+                activeFilters: activeFilters
+            ) ?? preferredGroupBy
 
-        // Hydrate from persistence first so the very first stats
-        // computation already reflects the user's last session.
-        let saved = preferences.loadAll()
-        if let savedPeriod = saved.period {
-            period = savedPeriod
-            // User picked a period before — never auto-switch.
-            hasAppliedSmartDefault = true
+            // FX snapshot first so initial recompute uses cached rates.
+            await loadFXSnapshot(isInitial: true)
+
+            recompute()
         }
-        if let savedMeasure = saved.measure { measure = savedMeasure }
-        if let savedChartType = saved.chartType { chartType = savedChartType }
-        activeFilters = ChartsFilterEngine.normaliseFilters(saved.activeFilters)
-        availableGroupBys = ChartsFilterEngine.availableGroupBys(activeFilters: activeFilters)
-        // Hydrate user-preferred groupBy first (it persists across
-        // cascades), then resolve the *active* groupBy against the
-        // current filters — falling back to the preferred when the
-        // saved active value isn't available right now.
-        preferredGroupBy = saved.preferredGroupBy ?? saved.groupBy ?? .drinkType
-        let savedActive = saved.groupBy ?? preferredGroupBy
-        groupBy = ChartsFilterEngine.resolvedGroupBy(
-            preferring: savedActive,
-            activeFilters: activeFilters
-        ) ?? preferredGroupBy
-
-        // FX snapshot first so initial recompute uses cached rates.
-        await loadFXSnapshot(isInitial: true)
-
-        recompute()
 
         async let recordsLoop: Void = observeRecords()
         async let drinkSizesLoop: Void = observeCustomDrinkSizes()

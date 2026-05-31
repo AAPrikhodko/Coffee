@@ -60,6 +60,13 @@ struct AccountHeader: View {
     /// `AchievementStripView`'s circular ring slots.
     let progresses: [AchievementProgress]
 
+    /// Set of `AchievementID.rawValue`s the user has been celebrated
+    /// for on this device (sourced from `HomeViewModel.celebratedIDs`).
+    /// Forwarded into `AchievementStripView` so the strip renders
+    /// sticky-earned slots — see C90.b. Default `[]` keeps preview
+    /// fixtures on raw `progress.isUnlocked` rendering.
+    let celebratedIDs: Set<String>
+
     /// Tap on avatar/name/secondary lines → `EditProfileSheet`.
     let onIdentityTap: () -> Void
 
@@ -70,6 +77,22 @@ struct AccountHeader: View {
     /// Tap on the trailing "View all" chip → push
     /// `AllAchievementsView` (C84).
     let onViewAllAchievementsTap: @MainActor () -> Void
+
+    init(
+        profile: UserProfile,
+        progresses: [AchievementProgress],
+        celebratedIDs: Set<String> = [],
+        onIdentityTap: @escaping () -> Void,
+        onAchievementTap: @escaping @MainActor (AchievementID) -> Void,
+        onViewAllAchievementsTap: @escaping @MainActor () -> Void
+    ) {
+        self.profile = profile
+        self.progresses = progresses
+        self.celebratedIDs = celebratedIDs
+        self.onIdentityTap = onIdentityTap
+        self.onAchievementTap = onAchievementTap
+        self.onViewAllAchievementsTap = onViewAllAchievementsTap
+    }
 
     // MARK: - Geometry
 
@@ -92,6 +115,7 @@ struct AccountHeader: View {
             // the horizontal-scroll cue was buried.
             AchievementStripView(
                 progresses: progresses,
+                celebratedIDs: celebratedIDs,
                 onTap: onAchievementTap,
                 onViewAllTap: onViewAllAchievementsTap
             )

@@ -122,6 +122,7 @@ public struct HomeView: View {
                 AccountHeader(
                     profile: profile,
                     progresses: viewModel.progresses,
+                    celebratedIDs: viewModel.celebratedIDs,
                     onIdentityTap: { isPresentingEditProfile = true },
                     onAchievementTap: { selectedAchievementID = $0 },
                     onViewAllAchievementsTap: { isPresentingAllAchievements = true }
@@ -246,6 +247,7 @@ public struct HomeView: View {
             .navigationDestination(isPresented: $isPresentingAllAchievements) {
                 AllAchievementsView(
                     progresses: viewModel.progresses,
+                    celebratedIDs: viewModel.celebratedIDs,
                     onTap: { selectedAchievementID = $0 }
                 )
             }

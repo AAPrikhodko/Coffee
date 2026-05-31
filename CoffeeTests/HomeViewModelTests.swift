@@ -263,6 +263,53 @@ final class HomeViewModelTests: XCTestCase {
         XCTAssertFalse(vm.isLoading)
     }
 
+    /// C90.b regression coverage for Phase 8.5 issues #5/#18: when
+    /// the host's `.task` is cancelled (tab switch in `MainTabView`)
+    /// and re-fired (return to the tab), the second `start()` call
+    /// must re-bind the records observation streams. The pre-fix
+    /// implementation gated the entire method behind a `hasStarted`
+    /// boolean, which left the VM permanently detached from the
+    /// repository after one tab switch round-trip — Add/Delete
+    /// would succeed at the repo level, but no `observeAll()`
+    /// listener was alive to push the snapshot back into the VM.
+    func test_start_rebindsObservation_afterTaskCancellation() async {
+        let (vm, repo, _) = makeViewModel(records: [])
+
+        // Cycle 1: start observation, wait for initial empty
+        // emission, then cancel — simulating the user leaving the
+        // Home tab.
+        let t1 = Task { await vm.start() }
+        await waitUntil { vm.isLoading == false }
+        XCTAssertEqual(vm.records.count, 0)
+        t1.cancel()
+        // Give the AsyncStream consumer-loop a tick to exit and
+        // `onTermination` to fire (which removes the mock's
+        // continuation from its observer table).
+        await Task.yield()
+
+        // While no observation is active, write a record. The VM
+        // must NOT see it yet.
+        let added = record(amount: 1, currency: "EUR", date: Self.now)
+        _ = try? await repo.create(added)
+        XCTAssertEqual(vm.records.count, 0, "VM saw a record while its task was cancelled — observation lifecycle is leaking")
+
+        // Cycle 2: re-fire start() exactly as SwiftUI would when
+        // the user re-selects the Home tab. Bootstrap is gated
+        // (FX snapshot already loaded once), but observation
+        // streams must restart fresh.
+        let t2 = Task { await vm.start() }
+        defer { t2.cancel() }
+        await waitUntil { vm.records.count == 1 }
+        XCTAssertEqual(vm.records.first?.id, added.id)
+
+        // Now trigger another mutation while cycle-2 observation
+        // is alive, to confirm the listener is genuinely live and
+        // not just replaying the initial snapshot.
+        let extra = record(amount: 2, currency: "EUR", date: Self.now.addingTimeInterval(-3600))
+        _ = try? await repo.create(extra)
+        await waitUntil { vm.records.count == 2 }
+    }
+
     // MARK: - Live updates
 
     func test_observeAll_propagatesNewRecord() async {

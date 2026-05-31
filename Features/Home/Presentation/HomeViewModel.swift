@@ -271,7 +271,12 @@ public final class HomeViewModel {
     /// cancels the parent task when the view is dropped. The view
     /// model survives the cancellation, so when the `.task` fires
     /// again on re-entry we resume from where we left off.
-    private var hasStarted = false
+    /// Latches `true` after the first `start()` call has loaded
+    /// celebration memory + the initial FX snapshot. Subsequent
+    /// `start()` cycles (triggered by `.task` re-runs after tab
+    /// switches, see C90.b) skip the bootstrap and only re-launch
+    /// the observation streams.
+    private var hasBootstrapped = false
 
     /// User-created drink types, refreshed live. Used by the recent
     /// activity row to resolve a record's drink-type id when it's
@@ -339,30 +344,53 @@ public final class HomeViewModel {
         celebrationQueue.removeFirst()
     }
 
-    /// Starts observing records and loads the FX snapshot. Holds the
-    /// caller's task open for the lifetime of the screen.
+    /// Entry point invoked from `HomeView.task`. Re-runs every time
+    /// SwiftUI re-spawns the host's task — typically once on first
+    /// appearance and again whenever the user switches tabs in
+    /// `MainTabView` and comes back (iOS 18 cancels `.task` on the
+    /// previously-visible tab and re-runs it on re-selection).
+    ///
+    /// Two responsibilities, deliberately split:
+    ///
+    /// 1. **One-time bootstrap** (gated by `hasBootstrapped`) — load
+    ///    celebration memory and the initial FX snapshot. Cheap on
+    ///    second-and-later cycles because the VM identity is stable
+    ///    (kept alive by `MainAuthenticatedShell`'s `@State`), so
+    ///    `fxSnapshot` and `celebratedIDs` are still populated from
+    ///    the first cycle. We deliberately do not re-fetch FX on
+    ///    every tab return — pull-to-refresh already covers that.
+    /// 2. **Always (re)launch observation streams** — every `.task`
+    ///    cycle starts fresh `observeRecords()` /
+    ///    `observeCustomDrinkTypes/Sizes/PlaceTypes()` loops. Each
+    ///    loop creates a fresh AsyncStream + Firestore listener;
+    ///    when the host's task is cancelled (tab switch, sign-out),
+    ///    the loop exits, `AsyncStream.onTermination` removes the
+    ///    listener, and the next cycle binds fresh listeners. This
+    ///    is the C90.b fix for Phase 8.5 issues #5/#18 — without
+    ///    re-launching streams here, the second cycle returned
+    ///    early via `hasStarted` guard and the VM was permanently
+    ///    detached from Firestore until app restart.
     public func start() async {
-        #if DEBUG
-        print("[C90] Home.start CALLED hasStarted=\(hasStarted)")
-        #endif
-        guard !hasStarted else { return }
-        hasStarted = true
-
-        // C85: hydrate the celebration memory before any recompute()
-        // pass. Done synchronously and before the FX load so even an
-        // immediate first records emission (test path / cached
-        // listener) sees the right state machine wiring.
-        celebratedIDs = unlockEventStore.loadCelebratedIDs(for: userID)
-
-        // Snapshot first so the very first records emission already
-        // has FX context. If the snapshot fails we don't block the
-        // records flow — `stats` will recompute again the moment
-        // the snapshot becomes available.
-        await loadFXSnapshot(isInitial: true)
+        if !hasBootstrapped {
+            hasBootstrapped = true
+            // C85: hydrate the celebration memory before any recompute()
+            // pass. Done synchronously and before the FX load so even
+            // an immediate first records emission (test path / cached
+            // listener) sees the right state machine wiring.
+            celebratedIDs = unlockEventStore.loadCelebratedIDs(for: userID)
+            // Snapshot first so the very first records emission
+            // already has FX context. If the snapshot fails we don't
+            // block the records flow — `stats` will recompute again
+            // the moment the snapshot becomes available.
+            await loadFXSnapshot(isInitial: true)
+        }
 
         // Run records, drink-types, drink-sizes and place-types
         // listeners in parallel so none blocks the others. All
-        // stream until the parent `.task` is cancelled.
+        // stream until the parent `.task` is cancelled — at which
+        // point `AsyncStream.onTermination` removes the underlying
+        // Firestore listener for each one. The next `.task` cycle
+        // binds fresh listeners.
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
         async let drinkSizesLoop: Void = observeCustomDrinkSizes()
@@ -371,14 +399,7 @@ public final class HomeViewModel {
     }
 
     private func observeRecords() async {
-        #if DEBUG
-        print("[C90] Home.observeRecords ENTER")
-        defer { print("[C90] Home.observeRecords EXIT") }
-        #endif
         for await snapshot in recordRepository.observeAll() {
-            #if DEBUG
-            print("[C90] Home.observeRecords yield count=\(snapshot.count)")
-            #endif
             apply(records: snapshot)
         }
     }
@@ -456,23 +477,11 @@ public final class HomeViewModel {
     /// `topLevelError`; the records observer will reflect the delete
     /// automatically once the backend acknowledges it.
     public func deleteRecord(id: UUID) async {
-        #if DEBUG
-        print("[C90] Home.deleteRecord START id=\(id.uuidString.prefix(8))")
-        #endif
         do {
             try await recordRepository.delete(id: id)
-            #if DEBUG
-            print("[C90] Home.deleteRecord SUCCESS id=\(id.uuidString.prefix(8))")
-            #endif
         } catch let error as RecordRepositoryError {
-            #if DEBUG
-            print("[C90] Home.deleteRecord ERROR repo: \(error)")
-            #endif
             topLevelError = HomeError(repositoryError: error)
         } catch {
-            #if DEBUG
-            print("[C90] Home.deleteRecord ERROR other: \(error)")
-            #endif
             topLevelError = .underlying(String(describing: error))
         }
     }
@@ -513,17 +522,11 @@ public final class HomeViewModel {
         // `hasObservedRecords` doc-comment.
         hasObservedRecords = true
         isLoading = false
-        #if DEBUG
-        print("[C90] Home.apply records=\(records.count) firstID=\(records.first?.id.uuidString.prefix(8) ?? "nil")")
-        #endif
         recompute()
     }
 
     private func recompute() {
         let nowDate = clock()
-        #if DEBUG
-        print("[C90] Home.recompute records=\(records.count) fxBase=\(fxSnapshot?.base ?? "nil")")
-        #endif
         stats = HomeStats.compute(
             records: records,
             baseCurrencyCode: baseCurrencyCode,
@@ -649,9 +652,6 @@ public final class HomeViewModel {
             now: nowDate,
             calendar: calendar
         )
-        #if DEBUG
-        print("[C90] Home.recompute DONE achievements=\(achievements.count) progresses=\(progresses.count) insights=\(insights.count)")
-        #endif
     }
 
     /// Resolves a drink-type id (system or custom) to a human-readable

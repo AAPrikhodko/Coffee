@@ -80,7 +80,38 @@ struct AchievementGridTile: View {
 
     let progress: AchievementProgress
     let entry: AchievementCatalogEntry
+    /// Whether this id was ever celebrated for the active user
+    /// (sourced from `HomeViewModel.celebratedIDs`). Combined with
+    /// `progress.isUnlocked` via `isEarned` to drive every "earned
+    /// vs locked" branch in the tile (gradient, icon colour, badge
+    /// glyph, progress block visibility). C90.b: keeps the tile
+    /// visually consistent with `AchievementDetailSheet` when the
+    /// user has earned a non-monotonic achievement (e.g.
+    /// `bigSpender`) and live criteria have since slipped — the
+    /// detail sheet was already sticky-earned, the tile and
+    /// `AchievementStripView` are now too.
+    let wasCelebrated: Bool
     let onTap: () -> Void
+
+    init(
+        progress: AchievementProgress,
+        entry: AchievementCatalogEntry,
+        wasCelebrated: Bool = false,
+        onTap: @escaping () -> Void
+    ) {
+        self.progress = progress
+        self.entry = entry
+        self.wasCelebrated = wasCelebrated
+        self.onTap = onTap
+    }
+
+    /// Single source of truth for "renders as earned" within the
+    /// tile body. Mirrors `AchievementDetailSheet.isEarned` so a
+    /// tile and its tap-to-open detail sheet always agree on the
+    /// visual branch.
+    private var isEarned: Bool {
+        progress.isUnlocked || wasCelebrated
+    }
 
     /// Min height keeps a row's two tiles visually aligned even when
     /// one has a long localised title (RU "Поклонник напитка" wraps
@@ -118,7 +149,7 @@ struct AchievementGridTile: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            if !progress.isUnlocked {
+            if !isEarned {
                 progressBlock
             }
         }
@@ -170,7 +201,7 @@ struct AchievementGridTile: View {
     /// flip can blend luminance-wise.
     @ViewBuilder
     private var cornerBadge: some View {
-        if progress.isUnlocked {
+        if isEarned {
             ZStack {
                 Circle()
                     .fill(Color.app.textOnBrand)
@@ -228,7 +259,7 @@ struct AchievementGridTile: View {
 
     @ViewBuilder
     private var background: some View {
-        if progress.isUnlocked {
+        if isEarned {
             // Diagonal warm-brown gradient — a single solid brand
             // colour reads flat against the rest of the warm-paper
             // palette; the cinnamon → espresso sweep gives the tile
@@ -246,7 +277,7 @@ struct AchievementGridTile: View {
 
     @ViewBuilder
     private var borderOverlay: some View {
-        if progress.isUnlocked {
+        if isEarned {
             EmptyView()
         } else {
             // Locked tiles get a 0.5pt borderSubtle hairline so they
@@ -266,7 +297,7 @@ struct AchievementGridTile: View {
     /// the dark-mode `brandPrimary` cream-flip and washed out
     /// previously.
     private var iconColor: Color {
-        progress.isUnlocked ? Color.app.textOnBrand : Color.app.textTertiary
+        isEarned ? Color.app.textOnBrand : Color.app.textTertiary
     }
 
     /// Backplate fill of the 40×40 icon-chip. Glass-tinted on the
@@ -275,17 +306,17 @@ struct AchievementGridTile: View {
     /// `surfaceRaised` panel (locked) so the chip reads as a soft
     /// anchor, not an island.
     private var iconChipFill: Color {
-        progress.isUnlocked
+        isEarned
             ? Color.white.opacity(0.18)
             : Color.app.brandPrimary.opacity(0.08)
     }
 
     private var titleColor: Color {
-        progress.isUnlocked ? Color.app.textOnBrand : Color.app.textPrimary
+        isEarned ? Color.app.textOnBrand : Color.app.textPrimary
     }
 
     private var descriptionColor: Color {
-        progress.isUnlocked
+        isEarned
             ? Color.app.textOnBrand.opacity(0.78)
             : Color.app.textSecondary
     }
