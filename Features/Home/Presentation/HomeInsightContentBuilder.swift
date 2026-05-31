@@ -39,40 +39,65 @@ public enum HomeInsightContentBuilder {
 
     // MARK: - Shapes
 
-    /// Compact tile content (N6 — used inside `HomeInsightTile`).
+    /// Full-width tile content used by `HomeInsightTile` (N6, **C93**
+    /// rebuilt as the single tile shape on Home).
     ///
     /// Layout the tile renders:
     ///
     /// ```
-    /// [icon 24pt]  <title>          <- eyebrow, subheadline.semibold
-    ///              <primary>         <- title3, .semibold (or .bold if number)
-    ///              <secondary?>      <- footnote, textSecondary
+    /// [44pt chip]  EYEBROW                       [trailing]    >
+    ///              Primary value (body.semibold)
+    ///              Secondary line (footnote)
     /// ```
     ///
-    /// `primaryIsNumeric` lets the tile choose `.monospacedDigit()`
-    /// for number/price values so cell-aligned digits don't jump
-    /// when a record is added (matches `OdometerNumber` semantics
-    /// without the animation cost).
+    /// - `primaryIsNumeric` and `Trailing.isNumeric` enable
+    ///   `.monospacedDigit()` so cup counts, prices and percentages
+    ///   stop jumping when records flow in (matches `OdometerNumber`
+    ///   semantics without the animation).
+    /// - `secondary` is nullable — kinds that don't have a natural
+    ///   secondary fact collapse to a tighter two-line tile and the
+    ///   deck still reads with one consistent rhythm.
+    /// - `trailing` is nullable — used for the secondary number that
+    ///   "belongs to" the primary headline (lifetime → `{spent}`;
+    ///   biggestSpend → `{price}`; bestRatedDrink → `★ X.X`).
     public struct TileContent {
+
+        /// Trailing right-aligned value rendered after the text
+        /// stack and before the chevron. `isNumeric` drives
+        /// `.monospacedDigit()` (prices, ratings, counts) — mirrors
+        /// the `primaryIsNumeric` flag on the surrounding struct.
+        public struct Trailing {
+            public let text: Text
+            public let isNumeric: Bool
+
+            public init(text: Text, isNumeric: Bool = false) {
+                self.text = text
+                self.isNumeric = isNumeric
+            }
+        }
+
         public let symbolName: String
         public let title: LocalizedStringKey
         public let primary: Text
         public let secondary: Text?
         public let primaryIsNumeric: Bool
-    }
+        public let trailing: Trailing?
 
-    /// Hero content (N7 — used inside `HomeInsightHero`).
-    ///
-    /// ```
-    /// [icon 40pt]  <title>           <- eyebrow, footnote uppercase textSecondary
-    ///              <headline>         <- title3 semibold, up to 2 lines
-    ///              <subStat?>         <- footnote textSecondary, 1 line
-    /// ```
-    public struct HeroContent {
-        public let symbolName: String
-        public let title: LocalizedStringKey
-        public let headline: Text
-        public let subStat: Text?
+        public init(
+            symbolName: String,
+            title: LocalizedStringKey,
+            primary: Text,
+            secondary: Text? = nil,
+            primaryIsNumeric: Bool = false,
+            trailing: Trailing? = nil
+        ) {
+            self.symbolName = symbolName
+            self.title = title
+            self.primary = primary
+            self.secondary = secondary
+            self.primaryIsNumeric = primaryIsNumeric
+            self.trailing = trailing
+        }
     }
 
     /// One big-number stat card in a detail sheet (C72 polish v2).
@@ -191,76 +216,122 @@ public enum HomeInsightContentBuilder {
         let symbol = entry?.symbolName ?? "sparkles"
         let title = LocalizedStringKey(entry?.titleKey ?? "")
 
+        // **C93** moved every kind to the unified full-width tile
+        // (LatestSip-shaped). Mapping per kind: primary = the
+        // headline ("what is it"), secondary = supporting fact (cups
+        // / share / context), trailing = the secondary number that
+        // belongs to the headline (price, rating average, total
+        // spent). Layout collapses gracefully when secondary or
+        // trailing is nil — vertical rhythm stays consistent across
+        // the deck.
         switch insight {
 
-        case .currentStreak(let activeDays, _, _):
-            // Single plural-aware line ("12 days in a row" / RU
-            // "12 дней подряд") so the count and the unit stay
-            // grammatically agreed. `primaryIsNumeric: true` still
-            // turns on monospaced-digit treatment so the number
-            // glyphs don't jiggle when the streak ticks up.
+        case .currentStreak(let activeDays, let longestEverDays, _):
+            // Headline: "12 days in a row" (plural-aware, monospaced
+            // digits). Secondary: personal-best context — drops the
+            // "longest ever" line when the user is currently on
+            // their best run (the "personalBest" copy already
+            // covers it in a celebratory tone).
+            let secondary: Text? = {
+                if longestEverDays > activeDays {
+                    return Text("home.insights.currentStreak.hero.sub.longest \(longestEverDays)")
+                }
+                if activeDays > 0 {
+                    return Text("home.insights.currentStreak.hero.sub.personalBest")
+                }
+                return nil
+            }()
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text("home.insights.currentStreak.daysInARow \(activeDays)"),
-                secondary: nil,
+                secondary: secondary,
                 primaryIsNumeric: true
             )
 
-        case .favouriteDrink(let drinkID, let count, _, _, _, _):
-            // Name as the primary (verbatim — already localised by
-            // catalog), cup count in the secondary.
+        case .favouriteDrink(let drinkID, let count, let totalCups, _, _, _):
+            // Headline: drink name. Secondary: "%lld of %lld cups ·
+            // %lld%%" reusing the existing hero-shape key (same
+            // copy works at body-line scale). No trailing — the
+            // share already lives in secondary.
             let name = drinkTypeName(drinkID) ?? unknownDrinkString
+            let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text(verbatim: name),
-                secondary: Text("home.insights.cups \(count)"),
+                secondary: Text("home.insights.favouriteDrink.hero.sub \(count) \(totalCups) \(pct)"),
                 primaryIsNumeric: false
             )
 
-        case .favouriteCity(let cityName, _, let count, _, _, _, _):
+        case .favouriteCity(let cityName, _, let count, let totalCups, _, _, _):
+            let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text(verbatim: cityName),
-                secondary: Text("home.insights.cups \(count)"),
+                secondary: Text("home.insights.favouriteCity.hero.sub \(count) \(totalCups) \(pct)"),
                 primaryIsNumeric: false
             )
 
-        case .favouritePlaceType(let placeID, let count, _, _, _, _):
+        case .favouritePlaceType(let placeID, let count, let totalCups, _, _, _):
             let name = placeTypeName(placeID) ?? unknownPlaceString
+            let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text(verbatim: name),
-                secondary: Text("home.insights.cups \(count)"),
+                secondary: Text("home.insights.favouritePlaceType.hero.sub \(count) \(totalCups) \(pct)"),
                 primaryIsNumeric: false
             )
 
-        case .biggestSpend(_, let convertedPrice, let drinkID, _, _, _):
-            // Price as primary (numeric, monospaced); drink name
-            // qualifies it ("$7.20 / Latte").
+        case .biggestSpend(_, let convertedPrice, let drinkID, let cityName, let date, _):
+            // Headline: drink name. Secondary: city + relative
+            // date. Trailing: converted price (the actual "how
+            // much" number — the most glance-worthy stat for this
+            // kind). Falls back to date-only when city is unknown.
             let drink = drinkTypeName(drinkID) ?? unknownDrinkString
+            let when = relativeDateString(from: date)
+            let secondary: Text = {
+                if let city = cityName, !city.isEmpty {
+                    return Text(verbatim: "\(city) · \(when)")
+                }
+                return Text(verbatim: when)
+            }()
             return TileContent(
                 symbolName: symbol,
                 title: title,
-                primary: Text(verbatim: convertedPrice.formatted()),
-                secondary: Text(verbatim: drink),
-                primaryIsNumeric: true
+                primary: Text(verbatim: drink),
+                secondary: secondary,
+                primaryIsNumeric: false,
+                trailing: TileContent.Trailing(
+                    text: Text(verbatim: convertedPrice.formatted()),
+                    isNumeric: true
+                )
             )
 
-        case .bestRatedDrink(let drinkID, let average, _, _):
+        case .bestRatedDrink(let drinkID, let average, let ratedCount, _):
+            // Headline: drink name. Secondary: ratings-count line.
+            // Trailing: "★ X.X" — the actual rating value, the
+            // most useful glance for this kind.
             let name = drinkTypeName(drinkID) ?? unknownDrinkString
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text(verbatim: name),
-                secondary: Text("home.insights.bestRatedDrink.tile.avg \(ratingString(average))"),
-                primaryIsNumeric: false
+                secondary: Text("home.insights.bestRatedDrink.detail.avg \(ratingString(average)) \(ratedCount)"),
+                primaryIsNumeric: false,
+                trailing: TileContent.Trailing(
+                    text: Text("home.insights.bestRatedDrink.tile.avg \(ratingString(average))"),
+                    isNumeric: true
+                )
             )
 
         case .timeOfDayPattern(let bucket, let share, _, _):
+            // Headline: bucket name (Morning / Afternoon /
+            // Evening). Secondary: share line. No trailing — the
+            // %% already sits in the secondary as the only
+            // meaningful number.
             let pct = sharePercent(share)
             return TileContent(
                 symbolName: symbol,
@@ -271,165 +342,56 @@ public enum HomeInsightContentBuilder {
             )
 
         case .lifetime(let totalCups, let totalSpent, _, _):
-            // Same plural-aware "%lld cups" shape as other tiles, with
-            // the formatted spend on the second line. Two numbers tile-
-            // wide is the most useful glance for lifetime — the total
-            // cup count for "how much have I been doing this" and the
-            // money for "what did it cost me". Sparkline window is
-            // unused at tile scope — it's only consumed in the detail
-            // sheet's chart slot.
+            // Headline: "%lld cups" (plural-aware, monospaced).
+            // Trailing: total spent (numeric, monospaced). No
+            // secondary — the two numbers already tell the whole
+            // story; adding a third line ("you've ever logged…")
+            // would just be noise. Lifetime tile collapses to the
+            // tighter two-line layout (eyebrow + primary).
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text("home.insights.cups \(totalCups)"),
-                secondary: Text(
-                    "home.insights.lifetime.tile.spent \(totalSpent.formatted())"
-                ),
-                primaryIsNumeric: true
+                secondary: nil,
+                primaryIsNumeric: true,
+                trailing: TileContent.Trailing(
+                    text: Text(verbatim: totalSpent.formatted()),
+                    isNumeric: true
+                )
             )
 
         case .latestSip(let record):
-            // Defensive: `latestSip` is rendered in `HomeLatestSipFooter`
-            // (full-width footer), NOT in the grid — but the switch is
-            // exhaustive, so a sensible fallback keeps the surface safe
-            // if a future caller pipes it through the grid by mistake.
+            // Defensive: `latestSip` is rendered by
+            // `HomeLatestSipFooter` (record-shaped, drink-specific
+            // avatar), NOT by this tile. The switch is exhaustive
+            // so a fallback shape keeps the surface safe if a
+            // future caller pipes the kind through the unified
+            // tile by mistake.
             let drink = drinkTypeName(record.drinkTypeID) ?? unknownDrinkString
             return TileContent(
                 symbolName: symbol,
                 title: title,
                 primary: Text(verbatim: drink),
                 secondary: Text(verbatim: relativeDateString(from: record.date)),
-                primaryIsNumeric: false
+                primaryIsNumeric: false,
+                trailing: TileContent.Trailing(
+                    text: Text(verbatim: record.price.formatted()),
+                    isNumeric: true
+                )
             )
         }
     }
 
-    public static func hero(
-        for insight: HomeInsight,
-        drinkTypeName: (String) -> String?,
-        placeTypeName: (String) -> String?
-    ) -> HeroContent {
-        let entry = HomeInsightCatalog.entry(for: insight.kind)
-        let symbol = entry?.symbolName ?? "sparkles"
-        let title = LocalizedStringKey(entry?.titleKey ?? "")
-
-        switch insight {
-
-        case .currentStreak(let activeDays, let longestEverDays, _):
-            // Reuse the tile's plural-aware "%lld days in a row" key
-            // for the headline — same wording in both surfaces is
-            // intentional ("the fact" doesn't need rewriting just
-            // because the box is bigger). subStat carries the
-            // narrative motivator: either "longest ever" when the
-            // user can still grow, or "personal best" when the
-            // current run already matches their record.
-            let subStat: Text? = longestEverDays > activeDays
-                ? Text("home.insights.currentStreak.hero.sub.longest \(longestEverDays)")
-                : Text("home.insights.currentStreak.hero.sub.personalBest")
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.currentStreak.daysInARow \(activeDays)"),
-                subStat: subStat
-            )
-
-        case .favouriteDrink(let drinkID, let count, let totalCups, _, _, _):
-            let name = drinkTypeName(drinkID) ?? unknownDrinkString
-            let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.favouriteDrink.hero.headline \(name)"),
-                subStat: Text("home.insights.favouriteDrink.hero.sub \(count) \(totalCups) \(pct)")
-            )
-
-        case .favouriteCity(let cityName, _, let count, let totalCups, _, _, _):
-            let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.favouriteCity.hero.headline \(cityName)"),
-                subStat: Text("home.insights.favouriteCity.hero.sub \(count) \(totalCups) \(pct)")
-            )
-
-        case .favouritePlaceType(let placeID, let count, let totalCups, _, _, _):
-            let name = placeTypeName(placeID) ?? unknownPlaceString
-            let pct = sharePercent(Double(count) / Double(max(totalCups, 1)))
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.favouritePlaceType.hero.headline \(name)"),
-                subStat: Text("home.insights.favouritePlaceType.hero.sub \(count) \(totalCups) \(pct)")
-            )
-
-        case .biggestSpend(_, let convertedPrice, let drinkID, let cityName, let date, _):
-            let drink = drinkTypeName(drinkID) ?? unknownDrinkString
-            let cityOrDash = cityName?.isEmpty == false ? cityName! : "—"
-            let formattedDate = shortDateFormatter.string(from: date)
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.biggestSpend.hero.headline \(convertedPrice.formatted())"),
-                subStat: Text(
-                    "home.insights.biggestSpend.hero.sub \(drink) \(cityOrDash) \(formattedDate)"
-                )
-            )
-
-        case .bestRatedDrink(let drinkID, let average, let ratedCount, _):
-            let name = drinkTypeName(drinkID) ?? unknownDrinkString
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.bestRatedDrink.hero.headline \(name)"),
-                subStat: Text("home.insights.bestRatedDrink.hero.sub \(ratingString(average)) \(ratedCount)")
-            )
-
-        case .timeOfDayPattern(let bucket, let share, let bucketCounts, let totalCount):
-            let pct = sharePercent(share)
-            let bucketCount = bucketCounts[bucket] ?? 0
-            // L10n: same trap as `localizedNameKey` — interpolating
-            // `bucket.rawValue` into a `LocalizedStringKey` produces
-            // a `%@` placeholder lookup that misses every Catalog
-            // entry. Switch out the literal key per bucket so the
-            // resolver sees a compile-time-stable string.
-            let headlineKey: LocalizedStringKey = {
-                switch bucket {
-                case .morning:
-                    return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.hero.headline.morning")
-                case .afternoon:
-                    return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.hero.headline.afternoon")
-                case .evening:
-                    return LocalizedStringKey(stringLiteral: "home.insights.timeOfDayPattern.hero.headline.evening")
-                }
-            }()
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text(headlineKey),
-                subStat: Text(
-                    "home.insights.timeOfDayPattern.hero.sub \(bucketCount) \(totalCount) \(pct)"
-                )
-            )
-
-        case .lifetime(let totalCups, let totalSpent, _, _):
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.lifetime.hero.headline \(totalCups)"),
-                subStat: Text("home.insights.lifetime.hero.sub \(totalSpent.formatted())")
-            )
-
-        case .latestSip(let record):
-            // Defensive — see note on the tile case. Same fallback shape.
-            let drink = drinkTypeName(record.drinkTypeID) ?? unknownDrinkString
-            return HeroContent(
-                symbolName: symbol,
-                title: title,
-                headline: Text("home.insights.latestSip.hero.headline \(drink)"),
-                subStat: Text(verbatim: relativeDateString(from: record.date))
-            )
-        }
-    }
+    // **C93** dropped `HomeInsightHero` and the standalone `hero(...)`
+    // builder. The unified `HomeInsightTile` covers every kind via
+    // `tile(...)`, and `HomeLatestSipFooter` handles record-shaped
+    // semantics. Hero-shape `home.insights.{kind}.hero.{headline,sub}`
+    // l10n keys are kept (used by the tile builder via `home.insights.
+    // currentStreak.hero.sub.longest` etc. and by the detail surface
+    // through their own switch). If a future surface (widget /
+    // AppIntents preview / iPad sidebar) needs the bigger format back,
+    // restore `HomeInsightHero.swift` + `HeroContent` + `hero(...)`
+    // from git history before this commit.
 
     public static func detail(
         for insight: HomeInsight,

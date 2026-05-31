@@ -5,7 +5,57 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-31 — closed **C92** Phase 8.5 issues #1 + #4 (Account merge + Google avatar passthrough). C91 closed earlier today as **not-reproduced** после manual smoke на чистом аккаунте — celebration overlays корректно показываются для всех 8 ачивок без race с AddRecord sheet (юзер прокликал каждый trigger).
+**Last update:** 2026-05-31 — closed **C93** Phase 8.5 issue #7 (Home tiles unified full-width template). До C93 insight zone имел три разных chrome'а — `HomeInsightHero` (full-width brand-tinted hero card), `HomeInsightTile.compact/.wide` (96pt 2-col grid cell + span-2 orphan row), `HomeLatestSipFooter` (full-width record-shaped footer) — для одной семантической единицы "fact about your coffee life". Глаз вынужден был перенастраиваться на каждый tile. **C93** коллапсит все non-latestSip insights на единый full-width strip по форме `HomeLatestSipFooter`'а.
+
+**Template (`HomeInsightTile`, переписан на ~165 LoC):** HStack с 44pt brand-tinted icon-chip (Circle + `brandPrimary.opacity(0.10)` fill + 22pt SF Symbol) → VStack(eyebrow=footnote.semibold uppercase / primary=body.semibold / optional secondary=footnote textSecondary) → optional trailing value (body.semibold, monospaced для numeric) → 13pt chevron textTertiary. `surfaceRaised` background, `AppShape.lg`, soft shadow — ровно тот же chrome что у `HomeLatestSipFooter` чтобы tiles читались как siblings. Высоты ~64pt (без secondary) ↔ ~76pt (с secondary), три-line collapse и трёх-line full layout живут в одном scroll rhythm'е.
+
+**Mapping per kind в `HomeInsightContentBuilder.tile(...)` после C93:**
+- **lifetime** — primary=`X cups` (numeric), secondary=nil, **trailing**=`{spent}` (numeric). Two-number glance, third line = шум.
+- **favouriteDrink** / **favouriteCity** / **favouritePlaceType** — primary=name, secondary=`X of Y cups · Z%` (переиспользует `home.insights.{kind}.hero.sub` ключи), trailing=nil. Share уже в secondary.
+- **biggestSpend** — primary=drink name, secondary=`{city} · {relative date}` (fallback на date-only когда city отсутствует), **trailing**=convertedPrice (numeric).
+- **bestRatedDrink** — primary=name, secondary=`%@★ across %lld ratings` (переиспользует hero.sub), **trailing**=`★ X.X` (numeric).
+- **currentStreak** — primary=`X days in a row` (numeric, plural-aware), secondary=`longest: Y` (active < longest) | "personal best" (active == longest) | nil (broken/zero), trailing=nil.
+- **timeOfDayPattern** — primary=bucket name, secondary=`X% of cups`, trailing=nil.
+- **latestSip** — defensive fallback (рендерится `HomeLatestSipFooter`'ом, не tile'ом): primary=drink, secondary=relative date, **trailing**=record price.
+
+**TileContent.Trailing** — новый nested struct (`text: Text`, `isNumeric: Bool`). Только 4 kind'а из 8 несут trailing — там где есть "secondary number that belongs to the headline" (price / spent / rating / record price). Остальные пять (share-style + streak) держат свои числа в secondary line, чтобы две процента не наезжали на одну строку.
+
+**HomeView.insightZone** упростился с 3-slot stack (hero / grid / footer) до плоского VStack из `HomeInsightTile`'ов в priority order + `HomeLatestSipFooter` в конце. Удалены `HomeInsightHero.swift` (94 LoC) + `HomeInsightGrid.swift` (115 LoC). Из `HomeInsightContentBuilder` удалены `HeroContent` + `hero(...)` builder (~140 LoC) — если Phase 9 widget / AppIntents preview захочет hero-shape обратно, восстанавливается из git history.
+
+**Зачем держать `HomeLatestSipFooter` отдельным компонентом, а не пихать latestSip в `HomeInsightTile`:** drink-specific avatar (emoji для custom drink'а / asset image для system типов с iconAssetName / SF Symbol fallback) — это **content** record'а, а не chrome. Если бы тащили в общий tile, body тайла должен был бы branch'иться на insight kind для icon rendering — leaky abstraction. Visual-rhythm-wise footer уже совпадает с unified tile'ом 1:1 (тот же 44pt disc, тот же eyebrow / primary / secondary / trailing layout), так что глаз всё равно читает их как одну семью.
+
+**Тесты (новых 7) — `CoffeeTests/HomeInsightContentBuilderTileTests.swift`:**
+- `test_lifetime_trailingIsTotalSpent_secondaryNil` — lifetime carries trailing, drops secondary.
+- `test_biggestSpend_trailingIsConvertedPrice` — secondary = `{city} · {date}`, trailing = price.
+- `test_biggestSpend_secondaryFallsBackToDate_whenCityMissing` — graceful degradation.
+- `test_bestRatedDrink_trailingCarriesAverage` — trailing = `★ X.X`, secondary = ratings line.
+- `test_latestSip_defensive_trailingIsRecordPrice` — defensive fallback shape сохраняет price.
+- `test_shareKinds_haveNoTrailing` — favouriteDrink/City/PlaceType/timeOfDay все 4 без trailing.
+- `test_currentStreak_neverHasTrailing_secondaryReflectsRun` — three-state secondary (longest/personal-best/nil).
+
+Тесты deliberately проверяют только **shape** (presence/absence of trailing, isNumeric flags), не localised copy — последняя живёт в xcstrings и покрывается evaluator-shape тестами. **Полный test-сьют зелёный** (`HomeInsightContentBuilderTileTests` 7/7 + `HomeInsightEvaluatorTests` 41/41 в одном run'е, +все остальные suite'ы).
+
+**Build:** `** BUILD SUCCEEDED **`. Никаких manual-Xcode-edit'ов — synchronized groups автоматически забрали удаление двух файлов и добавление одного теста.
+
+**Известные debt/изменения:**
+- L10n keys `home.insights.{kind}.hero.headline` / `home.insights.{kind}.hero.sub` остались в xcstrings — `tile(...)` builder теперь переиспользует hero.sub'ы для secondary line'ов в favouriteDrink/City/PlaceType (тот же текст работает на body-line scale). headline-keys остались sirota'ми (использовались только удалённым `hero(...)`-билдером); удаление их = отдельный l10n cleanup pass, отложено в "Открытые решения" чтобы не размазывать C93 ещё на 200 строк рефакторинга xcstrings.
+- `home.insights.lifetime.tile.spent` ключ остался unused (lifetime trailing теперь использует `Money.formatted()` напрямую без l10n template'а — нет необходимости в "%@ spent" suffix'е, цифра самодостаточна в trailing slot'е). Same — отложено в xcstrings cleanup pass.
+
+**Открытые решения:**
+- **L10n cleanup pass** (полировочный шаг C93.1, opcjonalно): убрать sirota-keys (`home.insights.{kind}.hero.headline`, `home.insights.{kind}.hero.sub` для kinds которые не cross-используются tile'ом, `home.insights.lifetime.tile.spent`). Стоимость: ~20-30 минут python-скриптинга по xcstrings. Польза: чистый каталог. Не критично — sirota-keys не ломают runtime и не замедляют resolver. **Решение перед C94: пропустить, если C93 manual smoke не вскроет необходимость менять копи tile'ов.**
+- **Mini-charts в tile'ах** (отвергнуто): спека C93 упоминала per-insight chart slot (mini-bar / sparkline / heatmap) на bottom'е tile'а высотой 140pt. После анализа отвергнуто как (а) дублирующее detail-sheet чарты которые уже работают, (б) либо нечитаемые в 32pt-формате, либо съедающие 1120pt scroll vs 608pt у flat'а. Если manual smoke C93 покажет что без glance-charts теряется ценность — переоткроем как C93.2.
+
+**Manual smoke checkpoint (твой шаг для проверки):**
+1. Билд + open Home tab. **Expected:** все insight'ы рендерятся как vertical stack of full-width strip'ов с одинаковым 44pt icon-chip'ом слева и chevron'ом справа. Lifetime / Biggest Spend / Best Rated Drink / Latest Sip имеют trailing-value на правой стороне (totalSpent / price / "★ X.X" / record price). Favourite Drink / City / Place Type / Time-of-Day / Streak имеют только text-stack без trailing.
+2. Tap'ни любой tile → должен открыться `HomeInsightDetailSheet` (как раньше). Tap latestSip → детальная карточка записи, как до C93.
+3. Сверху вниз scrollи список — visual rhythm должен быть монотонный (никаких "вот hero на брэнд-tint", никаких 2-col grid orphans). Latest Sip смотрится сиблингом верхних tile'ов, не выпадает.
+4. Long Dynamic Type (Settings → Accessibility → Display & Text Size → Larger Text → maximum) — primary line должен корректно усаживаться на 0.7x минимум, eyebrow на 0.85x. Без clip'инга и без push-down layout'а.
+
+**Closes Phase 8.5 task #7 (unify Home tiles на LatestSip-shaped template).**
+
+---
+
+**Previous update:** 2026-05-31 — closed **C92** Phase 8.5 issues #1 + #4 (Account merge + Google avatar passthrough). C91 closed earlier today as **not-reproduced** после manual smoke на чистом аккаунте — celebration overlays корректно показываются для всех 8 ачивок без race с AddRecord sheet (юзер прокликал каждый trigger).
 
 **C92 — Account merge.** Два entry-point'а в одну surface: до C92 редактирование профиля жило в модальном `EditProfileSheet` (открывался из Home avatar tap **и** из Settings → Account → "Edit profile" row), а Sign Out / Delete Account — в `AccountDetailView` push-view (Settings → Account drill-down). Получалось три chrome'а (sheet form / push hero+cards / sheet form again) для одного смыслового концепта "manage my account". Merged в **один** `AccountView` push view (`Features/Profile/Presentation/AccountView.swift`, ~530 LoC) по Apple Settings → Apple ID pattern.
 

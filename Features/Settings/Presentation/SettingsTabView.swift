@@ -461,8 +461,8 @@ struct SettingsTabView: View {
     /// stack flush inside the card; call-sites place `rowDivider`
     /// between them where a hairline is wanted (Apple Settings.app
     /// inset-divider pattern). Header copy mirrors the in-tile eyebrow
-    /// on Home (`HomeInsightTile.compactBody`) so the two surfaces
-    /// feel like one design language.
+    /// on Home (`HomeInsightTile`) so the two surfaces feel like one
+    /// design language.
     @ViewBuilder
     private func section<Content: View>(
         headerKey: LocalizedStringKey,

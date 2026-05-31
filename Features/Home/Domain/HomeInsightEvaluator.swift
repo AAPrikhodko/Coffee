@@ -87,8 +87,9 @@ public enum HomeInsightEvaluator {
 
     /// Returns every insight the data currently supports, sorted by
     /// priority desc → kind.rawValue asc (stable tiebreak). UI
-    /// (`HomeInsightHero` + `HomeInsightGrid`) picks the first as
-    /// hero and lays out the rest.
+    /// (`HomeView.insightZone` since C93 — VStack of unified
+    /// `HomeInsightTile`s + `HomeLatestSipFooter`) renders them in
+    /// this order.
     ///
     /// Returns `[]` when `records` is empty AND no insight has a
     /// `minRecordsThreshold` of 0 (currently true for every kind).

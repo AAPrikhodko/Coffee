@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// Full-width footer tile that surfaces the user's most-recent record
-/// at the bottom of the Home v2 insight zone (C71).
+/// at the bottom of the Home v2 insight zone (C71, kept in **C93**
+/// after the unified-tile rebuild).
 ///
-/// Why a separate component (not a grid tile / hero variant)
-/// ---------------------------------------------------------
+/// Why a separate component (not just another `HomeInsightTile`)
+/// -------------------------------------------------------------
 ///
 /// `latestSip` is fundamentally different from the other 8 insights:
 ///
@@ -13,22 +14,24 @@ import SwiftUI
 ///   above; "what's new" belongs at the bottom, where it doesn't
 ///   crowd the headline narrative.
 /// - It carries record-shaped data — drink avatar, place + city,
-///   timestamp, price — that doesn't fit the `TileContent` /
-///   `HeroContent` shape. Cramming it into a 2-col grid cell or a
-///   hero card would either truncate the metadata row or expand the
-///   tile out of proportion to its information weight.
+///   timestamp, price — that doesn't fit `TileContent`'s SF-Symbol
+///   icon-chip shape. The drink avatar is **content** (per-drink
+///   emoji / asset / SF Symbol) not chrome, so swapping it inside
+///   `HomeInsightTile`'s body would force the tile to branch on
+///   insight kind for icon rendering — a leaky abstraction.
 ///
 /// Visual rhythm
 /// -------------
 ///
-/// Closer to `HomeRecordRow` (the pre-C71 recent activity row) than
-/// to the grid tiles: drink avatar on the left, name + place + time
-/// stack in the middle, price on the right, chevron at the far
-/// right. Backed by `surfaceRaised` (same as grid tiles, distinct
-/// from the brand-tinted hero) so the eye reads "this is data, not
-/// narrative". Tap on the whole card opens the same
-/// `HomeInsightDetailSheet` the grid tiles use — one interaction
-/// pattern across the entire insight zone.
+/// Identical chrome to `HomeInsightTile` — 44pt brand-tinted disc on
+/// the left, eyebrow / primary / secondary stack in the middle,
+/// trailing value (price) + chevron on the right, `surfaceRaised`
+/// background, `AppShape.lg`. The eye reads the latestSip card as a
+/// natural sibling at the bottom of the deck.
+///
+/// Tap on the whole card opens the same `HomeInsightDetailSheet` the
+/// tiles use — one interaction pattern across the entire insight
+/// zone.
 public struct HomeLatestSipFooter: View {
 
     public let record: Record
