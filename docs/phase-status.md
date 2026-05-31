@@ -5,7 +5,50 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-31 — closed **C93** Phase 8.5 issue #7 (Home tiles unified full-width template). До C93 insight zone имел три разных chrome'а — `HomeInsightHero` (full-width brand-tinted hero card), `HomeInsightTile.compact/.wide` (96pt 2-col grid cell + span-2 orphan row), `HomeLatestSipFooter` (full-width record-shaped footer) — для одной семантической единицы "fact about your coffee life". Глаз вынужден был перенастраиваться на каждый tile. **C93** коллапсит все non-latestSip insights на единый full-width strip по форме `HomeLatestSipFooter`'а.
+**Last update:** 2026-05-31 — closed **C94** Phase 8.5 issues #2 (deferred) + #3 (AccountHeader polish).
+
+**#2 — right-side decoration: deferred (no-op).** Изначально план говорил «выбрать F/G/H/I/J/K вариант» (streak-pill / today-pill / lifetime-pill / settings-gear / mini-avatar / combo-pill). После обсуждения юзер заметил что **длинные firstName + lastName** (например, реальное "Прикодько" / "Andreas Müller-Schmidt") заполнят правую часть identity row сами по себе — добавление trailing-decoration'а конкурировало бы за тот же пиксельный бюджет и forced'ило бы compress-fight на длинных именах. Решение: ничего не класть в правый слот в C94. Если manual smoke на реальных длинных именах покажет что глаз всё ещё видит «empty area» — переоткроем в полировочном C94.x с одним из вариантов F-K. Phase 8.5 issue #2 закрыт как **«осознанно пропущен»**, не как «сделан».
+
+**#1 — secondary line collapse (M2).** До C94 identity-блок имел 3 текстовые строки: name (`title2.rounded.bold`) → country `🇷🇺 Russia` (subheadline textSecondary) → `Member since April 2026` (footnote textSecondary). Country и member-since были на двух разных шрифтах но одинаковом `textSecondary` цвете — глаз слепливал их в одну квази-секцию. **C94** схлопнул две нижние строки в одну dot-merged: `🇷🇺 Russia · since April 2026` (subheadline). Apple Settings → Apple ID inline-metadata idiom (там `iCloud · Family · 200 GB` примерно так же разделены `·`).
+
+- Новый l10n key `home.identity.countryAndSince %@ %@` → `"%1$@ · since %2$@"` (EN) / `"%1$@ · с %2$@"` (RU). RU использует строчное `с` (после dot'а sentence-case не нужен — dot уже отбивает clause boundary).
+- Старый key `home.identity.memberSince %@` сохранён как **fallback** на случай legacy-профиля без `countryCode` (CountryCatalog.find возвращает nil) — в этом случае рендерится как было ("Member since X" / "С нами с X"), без стрейного leading dot'а.
+- `lineLimit(1)` + `minimumScaleFactor(0.8)` на dot-merged варианте — на больших Dynamic Type'ах строка усаживается до 80% вместо переноса на вторую строку (теряет смысл схлопывания).
+
+**#3 — section divider (V4).** Юзер отказался от текстового заголовка ("Achievements" / "Достижения"). Решение **V4** — 0.5pt `borderSubtle` hairline между identity и strip'ом, без текста и без отдельной 'See all' button'ы. Strip оставляет существующую trailing chevron-chip (`AchievementStripView.ViewAllChip`) как единственную "open all" affordance — уже работающий tap-target, нет смысла дублировать его текстовой кнопкой. Apple Settings inset-divider idiom: тонкая линия — это и есть section boundary, без слова.
+
+- Hairline bleed'ит к обеим краям screen'а (`-AppSpacing.lg` horizontal padding) — тот же стиль что и нижний edge AccountHeader'а.
+- VStack(spacing: 0) + per-row paddings вместо `spacing: AppSpacing.md` — divider занимает 0.5pt в gap'е между identity и strip'ом, общий вертикальный rhythm не меняется (md before, md after).
+- AchievementStripView не тронут — его hosting контракт остался идентичным, тестам / preview'ам не нужны правки.
+
+**Файлы:**
+- `Features/Home/Presentation/AccountHeader.swift` — body VStack restructured, secondaryLines collapsed, doc-comment ASCII обновлён.
+- `Shared/Resources/Localizable.xcstrings` — +1 new key (`home.identity.countryAndSince`), доковано comment'ом для translator'ов.
+
+**Build + tests:** `BUILD SUCCEEDED`. Никаких новых тестов — изменение чисто-визуальное в layout/copy слое; existing `HomeMemberSinceFormatter` тесты ловят date-formatting сами по себе. Preview'ы (`AccountHeaderPreviewFixtures.profile` с countryCode "RU" + createdAt 90 дней назад) рендерят новый dot-merged вариант automatically.
+
+**Известные debt/изменения:**
+- **Sirota l10n keys** (унаследованные с C93): `home.insights.{kind}.hero.headline` / `.hero.sub` для kinds которые не cross-используются tile'ом + `home.insights.lifetime.tile.spent`. Не критично — runtime не ломают. Оставлены до отдельного C94.x cleanup pass'а.
+- **#2 right-side decoration deferred** (см. выше). Если smoke реальных длинных имён покажет необходимость — переоткрываем как C94.1 с конкретным вариантом из F-K.
+
+**Manual smoke (твой шаг для проверки):**
+1. Открой Home tab. **Expected layout:**
+   ```
+   [56pt avatar]   Andrei Prikhodko
+                   🇷🇺 Russia · с апреля 2026          ← новая dot-merged строка (RU)
+   ───────────────────────────────────────────         ← 0.5pt hairline divider
+   [achievement strip slots] →
+   ```
+2. **Long name stress test:** в Settings → Account замени firstName/lastName на что-то подлиннее ("Александр Прикодько-Иванов") → identity row должен корректно truncate'ить name (lineLimit(1) + minimumScaleFactor 0.7) и НЕ толкать secondary line вправо.
+3. **Edge case — пустой countryCode:** если у юзера старый профиль с пустым `countryCode`, secondary line должен показывать просто "Member since April 2026" / "С нами с апреля 2026" (без leading dot'а). Покрыто branch'ем в `secondaryLines` ViewBuilder'ом.
+4. **Hairline visibility:** в обоих theme'ах (light + dark) divider должен быть subtle but visible — `Color.app.borderSubtle` уже подобран с этим расчётом, но проверь light theme на симуляторе.
+5. **VoiceOver:** `accessibilityElement(children: .combine)` на HStack'е flag+text gives one combined string ("Russia · since April 2026"). ОК для swipe'а через identity row → читается как один блок.
+
+**Closes Phase 8.5 task #3 (achievement strip section affordance, sans text header)** + Phase 8.5 task #2 закрыт как deferred-by-design.
+
+---
+
+**Previous update:** 2026-05-31 — closed **C93** Phase 8.5 issue #7 (Home tiles unified full-width template). До C93 insight zone имел три разных chrome'а — `HomeInsightHero` (full-width brand-tinted hero card), `HomeInsightTile.compact/.wide` (96pt 2-col grid cell + span-2 orphan row), `HomeLatestSipFooter` (full-width record-shaped footer) — для одной семантической единицы "fact about your coffee life". Глаз вынужден был перенастраиваться на каждый tile. **C93** коллапсит все non-latestSip insights на единый full-width strip по форме `HomeLatestSipFooter`'а.
 
 **Template (`HomeInsightTile`, переписан на ~165 LoC):** HStack с 44pt brand-tinted icon-chip (Circle + `brandPrimary.opacity(0.10)` fill + 22pt SF Symbol) → VStack(eyebrow=footnote.semibold uppercase / primary=body.semibold / optional secondary=footnote textSecondary) → optional trailing value (body.semibold, monospaced для numeric) → 13pt chevron textTertiary. `surfaceRaised` background, `AppShape.lg`, soft shadow — ровно тот же chrome что у `HomeLatestSipFooter` чтобы tiles читались как siblings. Высоты ~64pt (без secondary) ↔ ~76pt (с secondary), три-line collapse и трёх-line full layout живут в одном scroll rhythm'е.
 

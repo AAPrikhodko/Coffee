@@ -14,15 +14,15 @@ import SwiftUI
 /// parent) — the tab-bar label already announces the section, same
 /// as GeoMap.
 ///
-/// Layout:
+/// Layout (post-**C94**):
 ///
 /// ```
 /// ┌───────────────────────────────────────────────┐
 /// │  ◯◯◯   Andrei K                               │
-/// │  Avatar 🇷🇺 Russia                            │
-/// │   56pt  Member since April 2026               │
+/// │  56pt  🇷🇺 Russia · since April 2026          │ ← C94 #1: dot-merged
 /// │                                               │
-/// │         ●─●─●─○─○                             │
+/// ├───────────────────────────────────────────────┤ ← C94 #3: hairline
+/// │   ●─●─●─○─○─○─○─○ →                           │
 /// └───────────────────────────────────────────────┘
 /// ```
 ///
@@ -103,8 +103,30 @@ struct AccountHeader: View {
     private let avatarSize: CGFloat = 56
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.md) {
+        // C94 #3 — VStack uses zero inter-row spacing so the
+        // hairline divider between identity and strip sits inside
+        // the visual gap (no doubled `AppSpacing.md` band on top
+        // and bottom of it). Per-row paddings carry the rhythm
+        // explicitly — easier to reason about than a single
+        // VStack-spacing value plus per-divider offsets.
+        VStack(alignment: .leading, spacing: 0) {
             identityRow
+                .padding(.bottom, AppSpacing.md)
+
+            // C94 #3 — section divider above the achievement strip
+            // (no text header, per user choice V4). 0.5pt
+            // `borderSubtle` hairline bleeds to both screen edges,
+            // matching the bottom edge of the header itself —
+            // the eye reads "another section starts here" without
+            // a verbal label, same idiom as Apple Settings inset
+            // groups. The strip's existing trailing chevron-chip
+            // (`AchievementStripView.ViewAllChip`) keeps the
+            // "open all achievements" affordance.
+            Rectangle()
+                .fill(Color.app.borderSubtle)
+                .frame(height: 0.5)
+                .padding(.horizontal, -AppSpacing.lg)
+
             // C83 polish v1: strip bleeds to both screen edges
             // (`.padding(.horizontal, -AppSpacing.lg)`) and owns its
             // own internal leading inset (`AppSpacing.md`, set inside
@@ -121,6 +143,7 @@ struct AccountHeader: View {
                 onViewAllTap: onViewAllAchievementsTap
             )
             .padding(.horizontal, -AppSpacing.lg)
+            .padding(.top, AppSpacing.md)
         }
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.md)
@@ -186,24 +209,43 @@ struct AccountHeader: View {
         }
     }
 
+    /// Single-line secondary descriptor under the user's name —
+    /// **C94 #1** collapsed the previous two-line shape (country on
+    /// one row, "Member since {date}" on the next) into the
+    /// dot-separated form `🇷🇺 Russia · since April 2026`. Saves a
+    /// vertical line, matches Apple Settings → Apple ID's
+    /// inline-metadata idiom, and lets the right side of the
+    /// identity row absorb long names without stealing space from
+    /// any decoration there.
+    ///
+    /// When the country can't be resolved (e.g., legacy profile
+    /// with empty `countryCode`), the line gracefully degrades to
+    /// the original "Member since {date}" copy on its own — never
+    /// shows a stray leading separator dot.
     @ViewBuilder
     private var secondaryLines: some View {
         if let country = CountryCatalog.find(profile.countryCode) {
             HStack(spacing: AppSpacing.xxs) {
                 Text(verbatim: country.flagEmoji)
                     .font(.app.subheadline)
-                Text(verbatim: country.displayName)
-                    .font(.app.subheadline)
-                    .foregroundStyle(Color.app.textSecondary)
+                Text(
+                    "home.identity.countryAndSince \(country.displayName) \(HomeMemberSinceFormatter.format(profile.createdAt))"
+                )
+                .font(.app.subheadline)
+                .foregroundStyle(Color.app.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
+        } else {
+            Text(
+                "home.identity.memberSince \(HomeMemberSinceFormatter.format(profile.createdAt))"
+            )
+            .font(.app.subheadline)
+            .foregroundStyle(Color.app.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
         }
-
-        Text(
-            "home.identity.memberSince \(HomeMemberSinceFormatter.format(profile.createdAt))"
-        )
-        .font(.app.footnote)
-        .foregroundStyle(Color.app.textSecondary)
     }
 
 }

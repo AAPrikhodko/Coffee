@@ -8070,7 +8070,26 @@
         }
       }
     },
+    "home.identity.countryAndSince %@ %@": {
+      "comment": "Single-line secondary descriptor under the user's name in the Home AccountHeader (C94 #1). Format: '{country} · since {month year}'. The first arg is the localised country display name (verbatim, comes from CountryCatalog); the second is the localised month + year string from HomeMemberSinceFormatter. The middle separator (·) is intentional — saves the previous two-line layout one row without dropping either fact. RU uses 'с' (lowercase) instead of 'since' since the dot already marks the clause boundary.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · since %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · с %2$@"
+          }
+        }
+      }
+    },
     "home.identity.memberSince %@": {
+      "comment": "Fallback line under the user's name when CountryCatalog can't resolve their countryCode (legacy / empty profile data). Normally the C94 dot-merged 'home.identity.countryAndSince' line is used instead. EN: 'Member since {date}'. RU: 'С нами с {date}'.",
       "extractionState": "manual",
       "localizations": {
         "en": {
