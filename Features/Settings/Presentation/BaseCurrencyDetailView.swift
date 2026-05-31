@@ -177,21 +177,25 @@ struct BaseCurrencyDetailView: View {
 
     /// Lightweight Identifiable wrapper so SwiftUI's `.alert(item:)`
     /// can present per-error messaging. Mirrors
-    /// `EditProfileSheet.SaveErrorAlert` byte-for-byte (extracted into
-    /// a shared helper only when a third call-site appears).
+    /// `AccountView.SaveErrorAlert` byte-for-byte (extracted into a
+    /// shared helper only when a third call-site appears). Pre-C92
+    /// this used `editProfile.save.*` keys; the consolidation pass
+    /// renamed the catalog to the `account.save.*` namespace and
+    /// missed this third call-site — fixed here so the alert shows
+    /// localised copy instead of raw `LocalizedStringKey` literals.
     private struct SaveErrorAlert: Identifiable {
         let id = UUID()
         let titleKey: LocalizedStringKey
         let messageKey: LocalizedStringKey
 
         init(error: Error) {
-            titleKey = "editProfile.save.errorTitle"
+            titleKey = "account.save.errorTitle"
             let nsError = error as NSError
             switch nsError.domain {
             case NSURLErrorDomain:
-                messageKey = "editProfile.save.error.network"
+                messageKey = "account.save.error.network"
             default:
-                messageKey = "editProfile.save.error.notFound"
+                messageKey = "account.save.error.notFound"
             }
         }
     }
