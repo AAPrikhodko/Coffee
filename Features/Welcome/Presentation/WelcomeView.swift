@@ -73,8 +73,19 @@ public struct WelcomeView: View {
             set: { state.jump(to: $0) }
         )) {
             ForEach(Array(state.pages.enumerated()), id: \.element.id) { index, page in
-                WelcomePageView(page: page)
-                    .tag(index)
+                // `isActive` lets each `WelcomePageView` rebuild its
+                // hero artwork (via internal `.id`) when the user
+                // swipes onto it, so the entrance animation
+                // replays on every visit. Without this, TabView's
+                // carousel pre-renders neighbour pages and their
+                // artwork's `.onAppear` fires before the page is
+                // visible — leaving subsequent visits showing a
+                // static end-state.
+                WelcomePageView(
+                    page: page,
+                    isActive: index == state.currentIndex
+                )
+                .tag(index)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))

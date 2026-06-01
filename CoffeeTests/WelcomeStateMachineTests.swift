@@ -5,13 +5,22 @@ import SwiftUI
 final class WelcomeStateMachineTests: XCTestCase {
 
     private func makePages(_ count: Int) -> [WelcomePage] {
-        (0..<count).map {
+        // C99 — `WelcomePage` no longer carries an `AppIcon`; the
+        // page now declares an artwork `kind`. We cycle through
+        // the five available kinds so each fixture page is
+        // deterministically distinct in tests that compare
+        // `pages.map(\.kind)` (none today, kept for forward-
+        // compat).
+        let allKinds: [WelcomePageArtwork] = [
+            .cupsStack, .globe, .donutChart, .medals, .privacyLock
+        ]
+        return (0..<count).map { i in
             WelcomePage(
-                id: $0,
-                icon: .tabHome,
+                id: i,
+                kind: allKinds[i % allKinds.count],
                 tint: .black,
-                titleKey: LocalizedStringKey("title.\($0)"),
-                descriptionKey: LocalizedStringKey("desc.\($0)")
+                titleKey: LocalizedStringKey("title.\(i)"),
+                descriptionKey: LocalizedStringKey("desc.\(i)")
             )
         }
     }
@@ -87,9 +96,17 @@ final class WelcomeStateMachineTests: XCTestCase {
         XCTAssertNil(machine.outcome)
     }
 
-    func test_defaultPages_produceThreePagerInstance() {
+    func test_defaultPages_produceFivePagerInstance() {
+        // Phase 8.5 / C99 — Welcome v2 grew from 3 generic SF
+        // Symbol pages to 5 hand-crafted animated artworks
+        // (cups → globe → donut → medals → privacy).
         let machine = WelcomeStateMachine()
-        XCTAssertEqual(machine.totalPages, 3)
-        XCTAssertEqual(machine.pages.map(\.id), [0, 1, 2])
+        XCTAssertEqual(machine.totalPages, 5)
+        XCTAssertEqual(machine.pages.map(\.id), [0, 1, 2, 3, 4])
+        XCTAssertEqual(
+            machine.pages.map(\.kind),
+            [.cupsStack, .globe, .donutChart, .medals, .privacyLock],
+            "Default page order is part of the welcome script — guarded by this test so a copy/paste reorder fails loudly."
+        )
     }
 }

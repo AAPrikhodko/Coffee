@@ -387,6 +387,13 @@ struct SettingsTabView: View {
 
     @State private var devShowRestartAlert: Bool = false
 
+    /// C99 — gates the "are you sure?" confirmation before clearing
+    /// the welcome flag. Using a dedicated alert (vs combining into
+    /// `devShowRestartAlert`) keeps the two debug actions
+    /// independently auditable.
+    @State private var devShowResetWelcomeAlert: Bool = false
+    @State private var devShowResetWelcomeDoneAlert: Bool = false
+
     private var developerSection: some View {
         section(headerKey: "Developer") {
             destinationCard(
@@ -404,6 +411,8 @@ struct SettingsTabView: View {
             }
             rowDivider
             forcePremiumToggleRow
+            rowDivider
+            resetWelcomeRow
         }
         .alert(
             "settings.developer.forcePremium.restart.title",
@@ -413,6 +422,70 @@ struct SettingsTabView: View {
         } message: {
             Text("settings.developer.forcePremium.restart.message")
         }
+        .confirmationDialog(
+            "settings.developer.resetWelcome.confirm.title",
+            isPresented: $devShowResetWelcomeAlert,
+            titleVisibility: .visible
+        ) {
+            Button("settings.developer.resetWelcome.confirm.action", role: .destructive) {
+                // Production store — DEBUG-only feature, but
+                // operating on the real persisted flag is the
+                // whole point. Constructed inline so we don't
+                // widen `SettingsTabView`'s constructor for a
+                // single dev affordance.
+                UserDefaultsWelcomeCompletionStore().reset()
+                devShowResetWelcomeDoneAlert = true
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.developer.resetWelcome.confirm.message")
+        }
+        .alert(
+            "settings.developer.resetWelcome.done.title",
+            isPresented: $devShowResetWelcomeDoneAlert
+        ) {
+            Button("common.ok", role: .cancel) {}
+        } message: {
+            Text("settings.developer.resetWelcome.done.message")
+        }
+    }
+
+    /// C99 — destructive row that clears the "user has seen the
+    /// welcome pager" flag. The router reads `hasCompletedWelcome`
+    /// only once at app start, so the user has to relaunch to
+    /// actually see the welcome screen — same restart-required
+    /// pattern as the Force Premium toggle above.
+    @ViewBuilder
+    private var resetWelcomeRow: some View {
+        Button {
+            devShowResetWelcomeAlert = true
+        } label: {
+            HStack(spacing: AppSpacing.md) {
+                Image(systemName: "arrow.counterclockwise.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.app.brandPrimary)
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: 24, alignment: .leading)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("settings.developer.resetWelcome.row")
+                        .font(.app.body)
+                        .foregroundStyle(Color.app.textPrimary)
+                    Text("settings.developer.resetWelcome.subtitle")
+                        .font(.app.caption2)
+                        .foregroundStyle(Color.app.textTertiary)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: AppSpacing.sm)
+            }
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.md)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Toggle row mirroring the design-system `cardRow` recipe but

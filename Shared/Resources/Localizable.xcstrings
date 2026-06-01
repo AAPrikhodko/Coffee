@@ -13708,6 +13708,132 @@
         }
       }
     },
+    "settings.developer.resetWelcome.confirm.action": {
+      "comment": "C99 / DEBUG-only: destructive action label in the reset-welcome confirmation dialog.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить"
+          }
+        }
+      }
+    },
+    "settings.developer.resetWelcome.confirm.message": {
+      "comment": "C99 / DEBUG-only: message in the reset-welcome confirmation dialog.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The welcome screen will reappear on next launch. Quit and reopen the app to see it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экран приветствия появится при следующем запуске. Закрой и открой приложение, чтобы его увидеть."
+          }
+        }
+      }
+    },
+    "settings.developer.resetWelcome.confirm.title": {
+      "comment": "C99 / DEBUG-only: title of the reset-welcome confirmation dialog.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset welcome screen?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить экран приветствия?"
+          }
+        }
+      }
+    },
+    "settings.developer.resetWelcome.done.message": {
+      "comment": "C99 / DEBUG-only: body of the post-reset confirmation alert.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit and reopen the app to see the welcome flow."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрой и открой приложение, чтобы увидеть приветствие заново."
+          }
+        }
+      }
+    },
+    "settings.developer.resetWelcome.done.title": {
+      "comment": "C99 / DEBUG-only: title of the post-reset confirmation alert.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome reset"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приветствие сброшено"
+          }
+        }
+      }
+    },
+    "settings.developer.resetWelcome.row": {
+      "comment": "C99 / DEBUG-only: Settings → Developer destructive row that clears the welcome-completion flag.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset welcome screen"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить приветствие"
+          }
+        }
+      }
+    },
+    "settings.developer.resetWelcome.subtitle": {
+      "comment": "C99 / DEBUG-only: small caption under the reset-welcome row.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the onboarding flow on next app launch."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать онбординг при следующем запуске."
+          }
+        }
+      }
+    },
     "settings.footer.copyright": {
       "comment": "Copyright line at the very bottom of Settings. Year is hardcoded; updated on each yearly release.",
       "extractionState": "manual",
@@ -15309,104 +15435,200 @@
         }
       }
     },
-    "welcome.page1.description": {
+    "welcome.artwork.donut.centre": {
+      "comment": "C99 — single-word label below the percentage in the donut-chart artwork on Welcome page 3 (Discover your taste). Stays short so it fits inside the donut hole at every Dynamic Type size.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Log every cup — where you had it, what you ordered, what you paid. Build a visual diary of your coffee life."
+            "value": "Cups"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Записывай каждую чашку — где пил, что заказал, сколько стоило. Собирай визуальный дневник своей кофейной жизни."
+            "value": "Чашки"
           }
         }
       }
     },
-    "welcome.page1.title": {
+    "welcome.page.cups.description": {
+      "comment": "C99 — Welcome v2 page 1 description. Frames the product as 'a diary of your coffee life'.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your coffee, mapped."
+            "value": "Log every cup — where, what, and how much. Watch your coffee story write itself, one sip at a time."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Твой кофе на карте."
+            "value": "Записывай каждую чашку — где, что и за сколько. Твоя кофейная история пишется сама — глоток за глотком."
           }
         }
       }
     },
-    "welcome.page2.description": {
+    "welcome.page.cups.title": {
+      "comment": "C99 — Welcome v2 page 1 title.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Track your habits. Find your favorites. Watch streaks, price trends, and flavor preferences emerge over time."
+            "value": "Your coffee, captured."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Следи за привычками. Находи любимое. Наблюдай стрики, тренды цен и вкусовые предпочтения со временем."
+            "value": "Каждая чашка на учёте."
           }
         }
       }
     },
-    "welcome.page2.title": {
+    "welcome.page.donut.description": {
+      "comment": "C99 — Welcome v2 page 3 description. Hints at the Charts tab without naming it.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See patterns you hadn't noticed."
+            "value": "Watch your favourites bloom into patterns. Drinks, sizes, prices, and times — all gently mapped over weeks and months."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Замечай привычки, которых не видел."
+            "value": "Любимое выкристаллизовывается в привычки. Напитки, размеры, цены, время — всё бережно складывается в неделях и месяцах."
           }
         }
       }
     },
-    "welcome.page3.description": {
+    "welcome.page.donut.title": {
+      "comment": "C99 — Welcome v2 page 3 title.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multi-currency tracking, country-aware places, and a world map of every cup you have ever had. Made for travel."
+            "value": "Discover your taste."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Мультивалютный учёт, места с привязкой к странам и карта мира с каждой выпитой чашкой. Создано для путешествий."
+            "value": "Открой свой вкус."
           }
         }
       }
     },
-    "welcome.page3.title": {
+    "welcome.page.globe.description": {
+      "comment": "C99 — Welcome v2 page 2 description. Hints at the GeoMap tab.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee follows you across borders."
+            "value": "Every cafe pinned, every country marked. Build a world map of every cup you have ever had."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кофе — с тобой по всему миру."
+            "value": "Каждое кафе на карте, каждая страна отмечена. Собери карту мира из всех выпитых чашек."
+          }
+        }
+      }
+    },
+    "welcome.page.globe.title": {
+      "comment": "C99 — Welcome v2 page 2 title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coffee, around the world."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кофе по всему миру."
+          }
+        }
+      }
+    },
+    "welcome.page.medals.description": {
+      "comment": "C99 — Welcome v2 page 4 description. Sets up achievements without listing them.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streaks, milestones, hidden corners — earn quiet little wins for the rituals you already love."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стрики, рубежи, скрытые уголки — собирай тихие победы за ритуалы, которые ты и так любишь."
+          }
+        }
+      }
+    },
+    "welcome.page.medals.title": {
+      "comment": "C99 — Welcome v2 page 4 title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earn moments worth keeping."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собирай важные моменты."
+          }
+        }
+      }
+    },
+    "welcome.page.privacy.description": {
+      "comment": "C99 — Welcome v2 page 5 description. Closing privacy promise.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your records belong to you. Encrypted in your iCloud account, never sold, never shared."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Твои записи — только твои. Зашифрованы в твоём iCloud, никогда не продаются и не передаются."
+          }
+        }
+      }
+    },
+    "welcome.page.privacy.title": {
+      "comment": "C99 — Welcome v2 page 5 title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your coffee, your data."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Твой кофе, твои данные."
           }
         }
       }

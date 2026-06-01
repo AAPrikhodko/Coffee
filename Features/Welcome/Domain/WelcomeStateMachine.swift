@@ -88,29 +88,52 @@ public final class WelcomeStateMachine {
 // MARK: - Default content
 
 public extension WelcomeStateMachine {
-    /// Three-page sequence decided during Phase 0 UX review:
-    /// Hook → Insight → Travel. Tints come from the "Paper & Gold" palette.
+    /// Five-page sequence introduced in Phase 8.5 / C99 (Welcome v2):
+    /// Track → Travel → Discover → Achieve → Trust. Tints come from
+    /// the "Paper & Gold" palette and seed each artwork's ambient
+    /// halo without dictating its primary palette (medals need gold
+    /// / silver / bronze, donut chart needs five hues — those views
+    /// pick locally).
+    ///
+    /// IDs are stable + monotonic (0…4) so persisted "last seen
+    /// page" values from earlier builds (3 pages) never collide
+    /// with newly introduced pages — the new flow always restarts
+    /// from page 0 anyway when shown.
     static let defaultPages: [WelcomePage] = [
         WelcomePage(
             id: 0,
-            icon: .tabHome,
+            kind: .cupsStack,
             tint: Color.app.brandPrimary,
-            titleKey: "welcome.page1.title",
-            descriptionKey: "welcome.page1.description"
+            titleKey: "welcome.page.cups.title",
+            descriptionKey: "welcome.page.cups.description"
         ),
         WelcomePage(
             id: 1,
-            icon: .tabCharts,
-            tint: Color.app.brandAccent,
-            titleKey: "welcome.page2.title",
-            descriptionKey: "welcome.page2.description"
+            kind: .globe,
+            tint: Color.app.brandSecondary,
+            titleKey: "welcome.page.globe.title",
+            descriptionKey: "welcome.page.globe.description"
         ),
         WelcomePage(
             id: 2,
-            icon: .globe,
-            tint: Color.app.brandSecondary,
-            titleKey: "welcome.page3.title",
-            descriptionKey: "welcome.page3.description"
+            kind: .donutChart,
+            tint: Color.app.brandAccent,
+            titleKey: "welcome.page.donut.title",
+            descriptionKey: "welcome.page.donut.description"
+        ),
+        WelcomePage(
+            id: 3,
+            kind: .medals,
+            tint: Color.app.brandAccent,
+            titleKey: "welcome.page.medals.title",
+            descriptionKey: "welcome.page.medals.description"
+        ),
+        WelcomePage(
+            id: 4,
+            kind: .privacyLock,
+            tint: Color.app.brandPrimary,
+            titleKey: "welcome.page.privacy.title",
+            descriptionKey: "welcome.page.privacy.description"
         )
     ]
 }
