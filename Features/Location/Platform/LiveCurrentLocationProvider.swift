@@ -44,10 +44,43 @@ extension Location {
         // MARK: - State
 
         private let manager: CLLocationManager
-        /// Pending continuation for the in-flight request. We allow
-        /// only one at a time; concurrent callers are coalesced via
-        /// `pendingContinuations`.
-        private var pendingContinuations: [CheckedContinuation<Coordinates, Error>] = []
+
+        /// One slot per in-flight `currentCoordinates()` call. Each
+        /// caller gets a unique `id` so cancellation (`onCancel` of
+        /// `withTaskCancellationHandler`) can target *exactly that*
+        /// continuation without affecting other callers that have
+        /// since coalesced onto the same CL request.
+        ///
+        /// Why we needed this (post-C96 fix):
+        ///
+        /// Before, this was `[CheckedContinuation]`. If the user
+        /// dismissed AddRecord while a fix was still pending, the
+        /// continuation leaked into the queue. A subsequent open
+        /// within `requestTimeout` would coalesce onto the same
+        /// in-flight request, and when the original timeout fired
+        /// it called `failPending(.timedOut)` — failing **both** the
+        /// dead caller and the brand-new one. Symptom: AddRecord
+        /// step 2 showing no address, save button disabled, and the
+        /// user unable to spot the pattern (depended on dismiss-
+        /// reopen timing).
+        ///
+        /// With per-id tracking + cancellation propagation we drop
+        /// the dead caller out of the queue (and cancel the timeout
+        /// if it was alone) before the new request even runs, so
+        /// each open gets a clean 10-second window.
+        private struct Pending {
+            let id: UUID
+            let continuation: CheckedContinuation<Coordinates, Error>
+        }
+        private var pendingContinuations: [Pending] = []
+
+        /// IDs of callers whose Task was cancelled *before* their
+        /// continuation reached `startRequestOnMain` (the MainActor
+        /// hop is asynchronous, so an instantly-cancelled call can
+        /// run `onCancel` first). `startRequestOnMain` short-circuits
+        /// any id present here and resumes with `CancellationError`.
+        private var cancelledIDs: Set<UUID> = []
+
         private var requestTimeoutTask: Task<Void, Never>?
 
         // MARK: - Init
@@ -85,20 +118,46 @@ extension Location {
                 break
             }
 
-            return try await withCheckedThrowingContinuation { continuation in
-                Task { @MainActor [weak self] in
-                    guard let self else {
-                        continuation.resume(throwing: CurrentLocationError.locationUnavailable)
-                        return
+            // Per-call id propagated to `startRequestOnMain` and
+            // `cancelPending` so this exact caller can be evicted
+            // from the queue when its parent Task is cancelled —
+            // without poisoning unrelated coalesced callers.
+            let callID = UUID()
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    Task { @MainActor [weak self] in
+                        guard let self else {
+                            continuation.resume(throwing: CurrentLocationError.locationUnavailable)
+                            return
+                        }
+                        self.startRequestOnMain(id: callID, continuation: continuation)
                     }
-                    self.startRequestOnMain(continuation: continuation)
+                }
+            } onCancel: {
+                // The cancel handler is `nonisolated`; hop to the
+                // main actor to mutate `pendingContinuations` /
+                // `cancelledIDs` safely. `onCancel` may race with
+                // `startRequestOnMain`; both paths use `cancelledIDs`
+                // as a rendez-vous to ensure exactly-one resumption.
+                Task { @MainActor [weak self] in
+                    self?.cancelPending(id: callID)
                 }
             }
         }
 
         // MARK: - Main-actor request
 
-        private func startRequestOnMain(continuation: CheckedContinuation<Coordinates, Error>) {
+        private func startRequestOnMain(
+            id: UUID,
+            continuation: CheckedContinuation<Coordinates, Error>
+        ) {
+            // Race: if `onCancel` ran first (cancellation arrived
+            // before the MainActor hop completed), abort immediately.
+            if cancelledIDs.remove(id) != nil {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
+
             // Reuse a recent fix if we already have one. `CLLocationManager.location`
             // surfaces the latest cached value; a fresh-enough fix
             // saves us a roundtrip and keeps "Locate me" snappy when
@@ -108,7 +167,7 @@ extension Location {
                 return
             }
 
-            pendingContinuations.append(continuation)
+            pendingContinuations.append(Pending(id: id, continuation: continuation))
             // Only one in-flight request — if a previous one is
             // already pending, reuse it.
             guard pendingContinuations.count == 1 else { return }
@@ -123,6 +182,32 @@ extension Location {
             }
         }
 
+        /// Removes `id`'s pending continuation (if registered) and
+        /// resumes it with `CancellationError`. Cleans up the
+        /// timeout task when the queue empties — without this the
+        /// abandoned timeout would fire later and `failPending` any
+        /// freshly-arrived caller with a stale `.timedOut`.
+        ///
+        /// If the cancellation arrived before the registration race,
+        /// remember the id; `startRequestOnMain` consults this set
+        /// and short-circuits.
+        private func cancelPending(id: UUID) {
+            if let idx = pendingContinuations.firstIndex(where: { $0.id == id }) {
+                let pending = pendingContinuations.remove(at: idx)
+                pending.continuation.resume(throwing: CancellationError())
+            } else {
+                cancelledIDs.insert(id)
+            }
+            if pendingContinuations.isEmpty {
+                requestTimeoutTask?.cancel()
+                requestTimeoutTask = nil
+                // We can't cancel CL's in-flight request, but if a
+                // fix arrives later `resolvePending` will see an
+                // empty queue and no-op. The next caller starts a
+                // fresh `requestLocation` cycle with its own timeout.
+            }
+        }
+
         private func isFreshEnough(_ location: CLLocation) -> Bool {
             -location.timestamp.timeIntervalSinceNow < cacheMaxAge && location.horizontalAccuracy >= 0
         }
@@ -134,8 +219,8 @@ extension Location {
             requestTimeoutTask = nil
             let pending = pendingContinuations
             pendingContinuations = []
-            for continuation in pending {
-                continuation.resume(returning: coordinate)
+            for entry in pending {
+                entry.continuation.resume(returning: coordinate)
             }
         }
 
@@ -144,8 +229,8 @@ extension Location {
             requestTimeoutTask = nil
             let pending = pendingContinuations
             pendingContinuations = []
-            for continuation in pending {
-                continuation.resume(throwing: error)
+            for entry in pending {
+                entry.continuation.resume(throwing: error)
             }
         }
     }

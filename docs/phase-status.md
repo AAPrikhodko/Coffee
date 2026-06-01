@@ -5,7 +5,60 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — closed **C98** post-save celebration system. Каждый успешный save теперь получает **ровно одну** визуальную реакцию: silent toast с rolling-counter'ом (~95% сейвов) или milestone-overlay (~2-5% — 6 категорий: firstCup / cupTotal / streak / countryNew / placeNew / currencyNew / expensive). Pure-core evaluator в `Features/Celebrations/Domain` + `@Observable` coordinator + два thin SwiftUI view'ера. Wired в три entry point'а AddRecord (Home, Calendar, GeoMap). Achievement-unlock overlay (C85) z-order'ится поверх save-celebration'а — никогда не пересекаются.
+**Last update:** 2026-06-01 — закрыт **C98.1** (post-C98 polish, 2 точки) + **fix(c96): location-race** (1 точка) по итогам manual smoke C98.
+
+**C98.1 — что сделано:**
+
+1. **SaveCelebrationHost — toast position fix.** `padding(.bottom, AppSpacing.xl)` (24pt) → `AppSpacing.huge + AppSpacing.lg` (80pt). На Home tab silent toast визуально мерж'ился с "Add coffee" CTA-pill'ом — оба shape'а round'ed, оба `backgroundSecondary`-ish; зазор в 24pt читался как "0pt, толкаются". 80pt = 52pt button + 8pt + 8pt CTA-band-padding + ~12pt запас → чистый "плавающий ack-pill". Один global value, без per-tab branching (на Calendar / GeoMap, где CTA нет, 80pt читается как "floating note above tab bar" — тоже Apple-natural).
+2. **Deletion toast.** `SaveCelebrationCoordinator.recordDeleted()` — emits "Removed." toast (static copy, no rotation, no cup count, trash glyph + textSecondary fill). `SaveToastPayload` получил `Variant: .saved | .deleted` (default `.saved` для backwards-compat). `SaveToastView` switch'ит icon (`checkmark.circle.fill` / `trash.fill`) + background fill (`brandPrimary` / `textSecondary`) + a11y label по variant'у. Wire-up: HomeViewModel / ChartsViewModel / CalendarTabViewModel / GeoMapTabViewModel получили optional `onRecordDeleted: (@MainActor () -> Void)?` init param, dispatch'ат после successful `recordRepository.delete(...)`. В `MainTabViewModels.make` решён chicken-and-egg loop (coord капчурит `homeVM.records`, VMs нуждаются в coord'е до своего init'а) через `_DeletionHookHolder` — `@MainActor final class { var fire: () -> Void = {} }`. Закрытие, переданное VMs, читает `holder.fire()` lazily; после построения coord'а `holder.fire = { [weak coord] in coord?.recordDeleted() }`.
+3. **L10n** — 2 новых ключа: `save.toast.deleted` ("Removed." / "Удалено."), `save.toast.deleted.a11yLabel` ("Record removed" / "Запись удалена").
+4. **Тесты (+3)** — `test_recordDeleted_emitsDeletedToast` (variant + key + flags), `test_recordDeleted_doesNotConsumeRotationIndex` (delete не bump'ает counter, который driv'ит save-toast variants), `test_recordDeleted_overridesPriorMilestone` (delete после milestone заменяет visible event на deleted-toast).
+
+**fix(c96): location-race — что сделано:**
+
+`Features/Location/Platform/LiveCurrentLocationProvider.swift` — fix'нут pre-existing race на AddRecord auto-detect:
+
+- **Симптом:** Юзер dismiss'ает AddRecord до того, как `CLLocationManager` доставит fix → continuation leak'ается в `pendingContinuations`. Re-open AddRecord в течение 10s coalesc'ится на тот же in-flight request. Когда timeout первого request'а fires (10s от первого open'а), `failPending(.timedOut)` ronon'ит и dead caller'а, и брutto-нового live caller'а — second AddRecord видит `.timedOut`, draft.place=nil, "Add" кнопка disabled. User не мог поймать паттерн (зависел от dismiss-reopen timing).
+- **Fix:** `withCheckedThrowingContinuation` обёрнут в `withTaskCancellationHandler`. Каждый `currentCoordinates()` call получает `let callID = UUID()`. `pendingContinuations: [Pending]` где `Pending = (id: UUID, continuation: CheckedContinuation)` — позволяет evict'ить exact dead caller'а без побочки на остальных. `cancelPending(id:)` resum'ит targeted continuation с `CancellationError`, и **если queue empties — cancel'ит `requestTimeoutTask`**. Re-open после full cancel получает свежий 10s window. Race между `onCancel` (instant cancel до MainActor hop'а) и `startRequestOnMain` решён через `cancelledIDs: Set<UUID>` — `startRequestOnMain` consults set и short-circuit'ит, если id уже cancelled.
+
+**Файлы изменены:**
+
+- `Features/Celebrations/Presentation/SaveCelebrationHost.swift` — toast bottom padding bumped.
+- `Features/Celebrations/Presentation/SaveCelebrationCoordinator.swift` — `SaveToastPayload.Variant` enum + `recordDeleted()` метод.
+- `Features/Celebrations/Presentation/SaveToastView.swift` — variant switching на icon/fill/a11y; preview "deleted".
+- `Features/Home/Presentation/HomeViewModel.swift` — `onRecordDeleted` storage + init param + `deleteRecord(id:)` dispatch.
+- `Features/Charts/Presentation/ChartsViewModel.swift` — same pattern.
+- `Features/Calendar/Presentation/CalendarTabViewModel.swift` — same.
+- `Features/GeoMap/Presentation/GeoMapTabViewModel.swift` — same.
+- `Features/App/Presentation/RootView.swift` — `_DeletionHookHolder` + late-bind для break'а chicken-and-egg cycle'а.
+- `Shared/Resources/Localizable.xcstrings` — 2 ключа.
+- `CoffeeTests/SaveCelebrationCoordinatorTests.swift` — +3 теста.
+- `Features/Location/Platform/LiveCurrentLocationProvider.swift` — per-id cancellation + timeout cleanup.
+
+**Build + tests:** `** BUILD SUCCEEDED **` + полный затронутый suite зелёный (HomeViewModel / ChartsViewModel / CalendarTabViewModel / GeoMapTabViewModel / SaveCelebration* / AddRecordViewModelAutoDetect / CurrentLocationProviderMock — всё ✓).
+
+**Known debts:**
+
+- `c98.1-no-live-test-for-location-race` — race наблюдается только end-to-end (CLLocationManager + UI dismiss). Юнит-тест требовал бы либо XCTest на главную iso'd actor, либо переархитектуру под inject'ed `CLLocationManager`-protocol. Защищены manual smoke + `withTaskCancellationHandler` контракт от Apple. Потенциальный follow-up — обернуть `CLLocationManager` в protocol и написать integration test на provider'е.
+- `c98.1-deletion-toast-no-undo` — "Removed." toast прошый ack без undo affordance. Per-product это нормально (delete уже подтверждается dialog'ом), но если позже захотим Apple-style "Undo" pill — toast'у нужен будет CTA slot.
+
+**Открытые решения:** none new.
+
+**Manual smoke checklist (передаю user'у):**
+
+1. **Toast position** — Home tab, save новый record → toast должен сидеть **clearly выше** "Add coffee" pill'а, без визуального merge.
+2. **Deletion toast** — swipe-to-delete на любой record (Home, Charts records sheet, Calendar day-detail, GeoMap pin/country sheet) → "Removed." toast снизу, trash glyph, neutral grey fill, ~1.8s.
+3. **Location-race** — open AddRecord, **dismiss до того как покажется адрес** (≤2s после open'а, пока auto-detect ещё крутится), сразу re-open AddRecord. На второй раз адрес должен подтянуться корректно (раньше — не подтягивался, "Add" оставался disabled).
+4. **Save-then-delete** — save record (toast), сразу же swipe-delete тот же record → второй toast "Removed." должен заменить первый, не суммироваться.
+5. **VoiceOver** — trigger deletion toast, проверить произношение ("Record removed").
+
+**Closes C98.1 + fix(c96): location-race. Pending: фактический ручной smoke от user'а перед стартом C99.**
+
+**Two commits planned:** `C98.1: post-save celebration polish (toast position + deletion toast)` + `fix(c96): location-race in LiveCurrentLocationProvider`.
+
+---
+
+**Previous update:** 2026-06-01 — closed **C98** post-save celebration system. Каждый успешный save теперь получает **ровно одну** визуальную реакцию: silent toast с rolling-counter'ом (~95% сейвов) или milestone-overlay (~2-5% — 6 категорий: firstCup / cupTotal / streak / countryNew / placeNew / currencyNew / expensive). Pure-core evaluator в `Features/Celebrations/Domain` + `@Observable` coordinator + два thin SwiftUI view'ера. Wired в три entry point'а AddRecord (Home, Calendar, GeoMap). Achievement-unlock overlay (C85) z-order'ится поверх save-celebration'а — никогда не пересекаются.
 
 **Что сделано:**
 
