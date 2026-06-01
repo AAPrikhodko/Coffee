@@ -5,15 +5,30 @@ import MapKit
 /// section. Tappable surface — wraps it in a `NavigationLink` to push
 /// `LocationDetailMapView` for the actual pick.
 ///
-/// The preview is read-only (no gestures) and shows either:
-/// - The current pin if one was selected (with the address line
-///   underneath).
-/// - A muted placeholder map centred on the form's fallback
-///   coordinates with a "Tap to choose" hint.
+/// Post-C96 visual contract
+/// ------------------------
+///
+/// - The map is the whole surface — no separate address row below.
+///   Address (and POI name when known) lives in a small material
+///   capsule **on top** of the map, top-leading. The capsule is
+///   omitted when no place is set so an empty-state map reads as
+///   "an empty map", not as "an empty card with a label".
+/// - "Tap to choose" hint capsule and "Pick a place on the map"
+///   placeholder string are both gone — the centred pin glyph plus
+///   the surrounding `NavigationLink` chrome already telegraph
+///   tappability without extra copy.
+/// - When auto-detect is in flight (`isAutoDetecting == true`) the
+///   capsule shows a small spinner + "Locating you…" so the user
+///   knows the form is doing something on their behalf.
 struct AddRecordMapPreview: View {
 
     let place: Location.Place?
     let fallbackCoordinates: Location.Coordinates
+    /// `true` while `AddRecordViewModel.autoDetectInitialPlaceIfNeeded()`
+    /// is fetching the device's coordinates / reverse-geocoding /
+    /// snapping to a POI. Drives the "Locating you…" overlay so an
+    /// empty `place` doesn't read as "auto-detect didn't run".
+    var isAutoDetecting: Bool = false
 
     private var coordinates: Location.Coordinates {
         place?.coordinates ?? fallbackCoordinates
@@ -28,73 +43,89 @@ struct AddRecordMapPreview: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            ZStack {
-                Map(position: .constant(cameraPosition), interactionModes: [])
-                    .frame(height: 140)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .allowsHitTesting(false)
-                    .overlay {
-                        if place == nil {
-                            Color.app.background.opacity(0.55)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
+        ZStack(alignment: .topLeading) {
+            Map(position: .constant(cameraPosition), interactionModes: [])
+                .frame(height: 160)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .allowsHitTesting(false)
+                .overlay {
+                    if place == nil && !isAutoDetecting {
+                        // Subtle desaturate so the empty-state map
+                        // doesn't compete with the rest of the form.
+                        Color.app.background.opacity(0.35)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-
-                VStack(spacing: 0) {
-                    Image(app: .pin)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(place == nil ? Color.app.textTertiary : Color.app.brandPrimary)
-                        .shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 1)
-                        .offset(y: -14)
-                    Spacer().frame(height: 28)
                 }
-                .accessibilityHidden(true)
 
-                if place == nil {
-                    VStack(spacing: AppSpacing.xs) {
-                        Image(app: .map)
-                            .font(.system(size: 20))
-                            .foregroundStyle(Color.app.textSecondary)
-                        Text("addRecord.place.tapToChoose")
-                            .font(.app.footnote.weight(.semibold))
-                            .foregroundStyle(Color.app.textSecondary)
-                    }
-                    .padding(AppSpacing.sm)
-                    .background(.ultraThinMaterial, in: Capsule())
-                }
+            // Centred pin glyph — always present so the surface
+            // reads as "this is a map you can drop a pin on".
+            VStack {
+                Spacer()
+                Image(app: .pin)
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(place == nil ? Color.app.textTertiary : Color.app.brandPrimary)
+                    .shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 1)
+                    .offset(y: -16)
+                Spacer()
             }
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
 
-            if let place {
-                addressLine(for: place)
-            } else {
-                Text("addRecord.place.placeholder")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textTertiary)
+            // Address / locating capsule overlays the top of the map.
+            if isAutoDetecting && place == nil {
+                locatingCapsule
+                    .padding(AppSpacing.sm)
+            } else if let place {
+                addressCapsule(for: place)
+                    .padding(AppSpacing.sm)
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("addRecord.mapPreview")
     }
 
-    private func addressLine(for place: Location.Place) -> some View {
-        HStack(alignment: .top, spacing: AppSpacing.sm) {
-            Image(app: .pin)
+    /// Top-of-map material chip showing the resolved name (when
+    /// known) and a single-line address. Two-line max so a long
+    /// thoroughfare still fits on small screens; the user reads
+    /// the full string in the detail map sheet anyway.
+    private func addressCapsule(for place: Location.Place) -> some View {
+        HStack(alignment: .top, spacing: AppSpacing.xs) {
+            Image(systemName: "mappin.circle.fill")
                 .foregroundStyle(Color.app.brandPrimary)
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: AppSpacing.xxs) {
+                .font(.app.subheadline)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 0) {
                 if let name = place.name, !name.isEmpty {
                     Text(name)
-                        .font(.app.body.weight(.semibold))
+                        .font(.app.footnote.weight(.semibold))
                         .foregroundStyle(Color.app.textPrimary)
                         .lineLimit(1)
                 }
                 Text(place.address)
-                    .font(.app.footnote)
+                    .font(.app.caption1)
                     .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(2)
             }
+            Spacer(minLength: 0)
         }
+        .padding(.vertical, AppSpacing.xs)
+        .padding(.horizontal, AppSpacing.sm)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var locatingCapsule: some View {
+        HStack(spacing: AppSpacing.xs) {
+            ProgressView()
+                .controlSize(.small)
+                .tint(Color.app.brandPrimary)
+            Text("addRecord.place.locating")
+                .font(.app.footnote.weight(.semibold))
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .padding(.vertical, AppSpacing.xs)
+        .padding(.horizontal, AppSpacing.sm)
+        .background(.ultraThinMaterial, in: Capsule())
     }
 }
 
@@ -104,6 +135,16 @@ struct AddRecordMapPreview: View {
         AddRecordMapPreview(
             place: nil,
             fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.1240)
+        )
+    }
+}
+
+#Preview("Auto-detecting") {
+    Form {
+        AddRecordMapPreview(
+            place: nil,
+            fallbackCoordinates: Location.Coordinates(latitude: 51.5125, longitude: -0.1240),
+            isAutoDetecting: true
         )
     }
 }

@@ -2962,36 +2962,20 @@
         }
       }
     },
-    "addRecord.place.placeholder": {
+    "addRecord.place.locating": {
+      "comment": "C96 — overlay on the AddRecord map preview while the form is auto-detecting the user's coordinates and reverse-geocoding them. Short — fits in a small material capsule alongside a spinner.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick a place on the map or search by name."
+            "value": "Locating you…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите место на карте или найдите по названию."
-          }
-        }
-      }
-    },
-    "addRecord.place.tapToChoose": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to choose"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нажмите, чтобы выбрать"
+            "value": "Определяем место…"
           }
         }
       }

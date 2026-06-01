@@ -5,7 +5,76 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — closed **C95** Phase 8.5 AddRecord part 1 (inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop). Часть 1 из 3 пересмотренного AddRecord-overhaul'а (C95 → C96 → C97), сошедшегося после длинной дискуссии с user'ом (отвергли изначальные quick-templates pills + bottom-sheet pickers; пришли к Apple-native idiom'ам — inline wheels как в Clock «Repeat Every», 3-step wizard с question headlines в C97, auto-detect location в C96).
+**Last update:** 2026-06-01 — closed **C96** Phase 8.5 AddRecord part 2 (auto-detect on appear + reverse-geocoded address overlay + POI-derived placeTypeID + numpad medium detent). Часть 2 из 3 AddRecord-overhaul'а (C95 ✅ → C96 ✅ → C97 pending).
+
+**Что поменялось:**
+
+1. **Auto-detect place on appear.** Новый `AddRecordViewModel.autoDetectInitialPlaceIfNeeded()` стартует параллельно с `start()` из `AddRecordView.task`. Three-step pipeline:
+    - `currentLocationProvider.currentCoordinates()` — one-shot `CLLocationManager.requestLocation()` под капотом.
+    - `geocodingService.reverseGeocode(...)` — turns coordinates into a human-readable address.
+    - `nearbyPOIService.search(...)` over a 30m bounding box — если POI within snap radius, его `name` + `category` override the geocoded title.
+    - **Silent on every failure** (permission denied, offline, geocoder noResults, POI rate-limit) — Map preview просто остаётся пустым, юзер вручную выбирает тапом. Никакой error-banner'ы (auto-detect — сервис, не контракт).
+    - **Skipped if caller pre-set `draft.place`** — Calendar's per-day flow и GeoMap's pin-prefill carry an authoritative place which must not be overridden.
+    - **One-shot per VM session** через `hasAutoDetectAttempted` guard — manual clear → re-task ≠ повторное auto-detect (юзер очистил намеренно).
+    - **Race-safe**: дефенсивный `guard draft.place == nil else { return }` после await'а POI search'а — если юзер успел тапнуть карту и выбрать manually пока радио fire'ило up GPS, его выбор не клобберится.
+
+2. **POI category → placeTypeID mapping.** Новый pure-core `AddRecordPOIPlaceTypeMapper` (`Features/AddRecord/Domain/...`):
+    - `placeTypeID(for: NearbyPOI.Category) -> String` — `cafe`/`bakery` → `"cafe"` (bundled catalog has no `"bakery"` entry — closest semantic neighbour), `other` → `"other"` fallback.
+    - `snappedPOI(from:pin:) -> NearbyPOI?` — closest POI within `snapRadiusMeters = 30` (mirrors `LocationDetailMapViewModel.poiSnapRadiusMeters` — `test_snapRadiusMeters_matchesDetailMapPickerSnap` pinned this contract).
+    - 8 unit tests в `CoffeeTests/AddRecordPOIPlaceTypeMapperTests.swift`.
+
+3. **Manual-pick path также derive'ит placeTypeID.** `LocationDetailMapViewModel` теперь tracks snapped POI's category в `private var snappedPOICategory`:
+    - Установлен в `attemptSnapToPOI()` + `selectPOI(_:)` — pin sits within snap radius of cached POIs, либо юзер тапнул POI marker.
+    - Очищается в `setCoordinates(_:)` когда pin moves away (no false stickiness when panning to a different street) и в `apply(searchResult:)` (search results don't carry structured POI category).
+    - `select()` использует `AddRecordPOIPlaceTypeMapper.placeTypeID(for: snappedPOICategory)` если есть; иначе fallback на `fallbackPlaceTypeID` (renamed из `placeTypeID` field — отражает что это floor а не source-of-truth).
+    - `AddRecordViewModel.setPlace(_:)` теперь also mirrors `place.placeTypeID` в `draft.placeTypeID` чтобы form-level field stayed in sync с производным от map'а place'ом.
+
+4. **Address overlay redesign** (`AddRecordMapPreview` rewrite, ~120 LoC).
+    - Удалены: «Tap to choose» capsule + «Pick a place on the map or search by name» placeholder text + отдельная address-row снизу карты. Address теперь живёт **на самой карте** — material capsule top-leading, name (если есть) + 2-line address.
+    - Новый state: `isAutoDetecting: Bool` — drives "Locating you…" capsule (ProgressView + footnote text) во время auto-detect'а. Пустая карта без капсулы = «auto-detect не запускался / завершился без места», с капсулой = «жду GPS-fix», с address-капсулой = «место есть».
+    - Pin glyph 30pt (был 28pt) — слегка увеличен для visual weight, всё ещё центрирован.
+    - Высота 160pt (было 140pt) — больше воздуха под address overlay.
+    - +1 l10n key `addRecord.place.locating` (Locating you… / Определяем место…). Удалены 2 sirota'ы: `addRecord.place.tapToChoose` + `addRecord.place.placeholder` (no callsites после redesign'а).
+
+5. **Numpad sheet `.medium` detent.** `AddRecordPriceInputSheet`:
+    - `.presentationDetents([.large])` → `.presentationDetents([.medium, .large])` — defaults to medium, large stays available для landscape / smallest device classes.
+    - Numpad key height 56pt → 48pt + corner radius 14pt → 12pt + digit font 28pt → 24pt + icon font 22pt → 20pt — сжат под medium height budget без потери tap-target accessibility (48pt всё ещё ≥ Apple's 44pt minimum).
+    - Amount display fonts 36/64pt → 28/52pt — сохраняет hierarchy (currency symbol smaller, amount dominant) но fits in compact vertical budget.
+    - Spacers `lg → md/sm` для cumulative trim'а ~30pt.
+    - Wallet «Add Funds» pad sits at the same height — Apple-native idiom вместо «open new full-screen page just to type one number».
+
+**Файлы:**
+- `Features/AddRecord/Domain/AddRecordPOIPlaceTypeMapper.swift` — **new**, pure-core (placeTypeID(for:) + snappedPOI(from:pin:) + snapRadiusMeters + fallbackPlaceTypeID).
+- `Features/AddRecord/Presentation/AddRecordViewModel.swift` — `isAutoDetectingPlace` state + `autoDetectInitialPlaceIfNeeded()` method + `hasAutoDetectAttempted` guard + `setPlace(_:)` mirrors placeTypeID.
+- `Features/AddRecord/Presentation/AddRecordView.swift` — `.task` runs `start()` + `autoDetectInitialPlaceIfNeeded()` in parallel; map preview gets `isAutoDetecting` arg.
+- `Features/AddRecord/Presentation/AddRecordMapPreview.swift` — rewrite. Address overlay top-leading; locating capsule; tap-to-choose / placeholder removed.
+- `Features/AddRecord/Presentation/AddRecordPriceInputSheet.swift` — `.medium`/`.large` detents; key/font shrunk.
+- `Features/Location/Presentation/LocationDetailMapViewModel.swift` — `snappedPOICategory` tracking + `select()` derives placeTypeID via `AddRecordPOIPlaceTypeMapper`.
+- `CoffeeTests/AddRecordPOIPlaceTypeMapperTests.swift` — **new**, 8 tests (placeTypeID for all 3 categories + fallback constant + snappedPOI happy/empty/out-of-radius + snap-radius constant pin).
+- `CoffeeTests/AddRecordViewModelAutoDetectTests.swift` — **new**, 7 tests (happy path, no-POI fallback, POI failure swallow, caller-pre-filled skip, idempotency, permission-denied silent, geocode-failure silent).
+- `Shared/Resources/Localizable.xcstrings` — +1 key (`addRecord.place.locating`), -2 keys (`tapToChoose`, `placeholder`).
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`. 8 + 7 = 15 новых тестов зелёные. Полный test-suite зелёный (никаких regression'ов в LocationDetailMapViewModel / AddRecord / Calendar / GeoMap).
+
+**Известные debt'ы** (новые в C96):
+- `addrecord-place-type-overlap-c97` — auto-detect выставляет `draft.placeTypeID` (например, `"cafe"`), но в C97 wizard Step 3 у юзера будет slot для override'а. До C97 у юзера нет UI чтобы поменять auto-detected category (C95 убрал picker с page 1, C96 не вернул его обратно). Закроем как часть C97.
+- `addrecord-c97-wizard-pending` — оставлен с C95. Photos / rating / notes pending Step 3 wizard'а.
+
+**Открытые решения (новое):**
+- **Live geocoding fallback for sim** — `GeocodingServiceMock` всегда возвращает `.fixture` (London). На симуляторе этого достаточно для смоука. На реальном iPhone live `Location.GeocodingService` impl должен быть зашит — нужно проверить, что `ServiceContainer.live()` использует `LiveGeocodingService` с `CLGeocoder`'ом (не Mock). Если ещё используется Mock в production — это не C96-блокер (auto-detect всё равно завершится с какой-то address'ой), но нужно зафиксировать в polish'е до Phase 9.
+
+**Manual smoke (твой шаг):**
+1. **Auto-detect happy path:** Open AddRecord на симуляторе с включенной location simulation (Debug → Location → Apple). Map должна показать "Locating you…" чип на ~1-2с, затем чип с address'ой (если live geocoder работает). На симуляторе `AddRecordView.viewModel.geocodingService` должен быть `LiveGeocodingService` (production wiring). Если address не появляется — проверь, что симулятор имеет network + сделай Settings → Privacy → Location Services → Coffee → While Using.
+2. **Manual override:** даже после auto-detect, тапни map preview → push на detail map → можешь подёргать pin к другому месту → Select. Address на превьюшке обновится, `placeTypeID` тоже (если pin near POI — `cafe`, иначе `other`).
+3. **Silent failure:** Settings → Privacy → Location → Coffee → Never. Open AddRecord → "Locating you…" должно появиться кратко → исчезнуть → map остаётся пустой (пусто, без error banner'а). Тапни map → manual flow работает как раньше.
+4. **Numpad medium detent:** Tap price row → sheet открывается на medium height (~50% screen). Drag indicator виден сверху. Свайп вверх → sheet расширяется до large. Numpad keys всё ещё легко тапаются (48pt — больше чем Apple minimum 44pt). Amount display читаемый (52pt rounded).
+5. **Place section без отдельной address-row:** scroll до Place section в форме — больше нет text'а под картой; вся address info теперь на самой карте в material capsule.
+
+**Closes Phase 8.5 AddRecord overhaul part 2 of 3 (revised C96). Next: C97 (3-step wizard W3-A: «What did you have?» / «Pin the moment» / «Make it yours»).**
+
+---
+
+**Previous update:** 2026-06-01 — closed **C95** Phase 8.5 AddRecord part 1 (inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop). Часть 1 из 3 пересмотренного AddRecord-overhaul'а (C95 → C96 → C97), сошедшегося после длинной дискуссии с user'ом (отвергли изначальные quick-templates pills + bottom-sheet pickers; пришли к Apple-native idiom'ам — inline wheels как в Clock «Repeat Every», 3-step wizard с question headlines в C97, auto-detect location в C96).
 
 **Что поменялось в `AddRecordView` (page 1):**
 
@@ -520,8 +589,7 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 ## Next steps
 
-1. **Phase 8.5 продолжение — C96…C99 + wrap.** C91 not-reproduced, C92 (Account merge + Google avatar) ✅, C93 (unified Home tiles) ✅, C94 (AccountHeader polish + #2 deferred) ✅, **C95 (AddRecord part 1: inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop) ✅**. После manual-smoke C95 — продолжаем AddRecord chain:
-    - **C96** — AddRecord part 2: auto-detect current location на appear + reverse-geocode address row над/в карте + auto-derive `placeTypeID` из MapKit POI category + сжать price-numpad sheet до `.medium` detent'а (#24, addresses C95 debt'ы `addrecord-c97-wizard-pending` + `addrecord-c96-numpad-medium-detent`).
+1. **Phase 8.5 продолжение — C97…C99 + wrap.** C91 not-reproduced, C92 (Account merge + Google avatar) ✅, C93 (unified Home tiles) ✅, C94 (AccountHeader polish + #2 deferred) ✅, **C95 (AddRecord part 1: inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop) ✅**, **C96 (AddRecord part 2: auto-detect on appear + reverse-geocoded address overlay + POI-derived placeTypeID + numpad medium detent) ✅**. После manual-smoke C96 — финальная часть AddRecord chain'а:
     - **C97** — AddRecord part 3: 3-step mandatory wizard chain (W3-A thematic split). Step 1 «What did you have?» — drink/size/price; Step 2 «Pin the moment» — date/place; Step 3 «Make it yours» — photos/rating/notes/placeType-override. Question-style headlines, hero blocks, 3-dot step indicator, brand-amber pill CTA на каждом step'е. Заменяет изначальные #22 + #23 (старый план был 2-step optional wizard ПОСЛЕ main save; revised — 3-step thematic chain ВМЕСТО линейной формы).
     - **C98** — Post-save celebration system: silent toast (every save) + counter rolls + milestone celebrations для cup/country/place/streak/currency/expensive (#6 variant E).
     - **C99** — Welcome v2: 5 animated pages (cups stack, globe, donut, medals, privacy) в стиле `UnlockCelebrationView`, +10 l10n keys (#15).

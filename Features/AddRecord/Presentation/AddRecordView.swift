@@ -111,7 +111,14 @@ public struct AddRecordView: View {
                 // the lifetime of the form. SwiftUI cancels the
                 // task on dismiss; the repository's `onTermination`
                 // unhooks the Firestore listener.
-                await viewModel.start()
+                async let observation: Void = viewModel.start()
+                // C96: best-effort one-shot fill of place + place-
+                // type from the device's coordinates. Runs in
+                // parallel with `start()` so the user can already
+                // type drink/size/price while the radio fires up
+                // its first GPS fix.
+                async let autoDetect: Void = viewModel.autoDetectInitialPlaceIfNeeded()
+                _ = await (observation, autoDetect)
             }
         }
     }
@@ -419,7 +426,8 @@ public struct AddRecordView: View {
             } label: {
                 AddRecordMapPreview(
                     place: viewModel.draft.place,
-                    fallbackCoordinates: viewModel.defaultPlaceCoordinates
+                    fallbackCoordinates: viewModel.defaultPlaceCoordinates,
+                    isAutoDetecting: viewModel.isAutoDetectingPlace
                 )
             }
             .buttonStyle(.plain)

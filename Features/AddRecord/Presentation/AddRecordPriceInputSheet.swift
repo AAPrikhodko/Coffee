@@ -24,15 +24,15 @@ struct AddRecordPriceInputSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: AppSpacing.lg) {
+            VStack(spacing: AppSpacing.md) {
                 currencyChip
-                Spacer(minLength: AppSpacing.lg)
+                Spacer(minLength: AppSpacing.sm)
                 amountDisplay
-                Spacer(minLength: AppSpacing.lg)
+                Spacer(minLength: AppSpacing.sm)
                 numpad
             }
             .padding(.horizontal, AppSpacing.lg)
-            .padding(.bottom, AppSpacing.lg)
+            .padding(.bottom, AppSpacing.md)
             .background(Color.app.background.ignoresSafeArea())
             .navigationTitle("addRecord.section.price")
             .navigationBarTitleDisplayMode(.inline)
@@ -44,7 +44,11 @@ struct AddRecordPriceInputSheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
+        // C96: default to medium so the numpad doesn't feel like a
+        // separate full-screen page (Apple Wallet's "Add Funds" pad
+        // sits at the same height). `.large` stays available as the
+        // expanded fallback for landscape / smallest-class devices.
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -88,10 +92,10 @@ struct AddRecordPriceInputSheet: View {
         let symbol = viewModel.selectedCurrency?.symbol ?? viewModel.draft.currencyCode
         return HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
             Text(symbol)
-                .font(.system(size: 36, weight: .light, design: .rounded))
+                .font(.system(size: 28, weight: .light, design: .rounded))
                 .foregroundStyle(isPlaceholder ? Color.app.textTertiary : Color.app.textSecondary)
             Text(displayed)
-                .font(.system(size: 64, weight: .light, design: .rounded))
+                .font(.system(size: 52, weight: .light, design: .rounded))
                 .foregroundStyle(isPlaceholder ? Color.app.textTertiary : Color.app.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -206,14 +210,14 @@ private struct NumpadKey: View {
         Button(action: action) {
             content
                 .frame(maxWidth: .infinity)
-                .frame(height: 56)
+                .frame(height: 48)
                 .foregroundStyle(isEnabled ? Color.app.textPrimary : Color.app.textTertiary)
                 .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(Color.app.surfaceRaised)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(Color.app.borderSubtle, lineWidth: 0.5)
                 )
                 .contentShape(Rectangle())
@@ -227,13 +231,13 @@ private struct NumpadKey: View {
         switch label {
         case .digit(let value):
             Text(String(value))
-                .font(.system(size: 28, weight: .regular, design: .rounded))
+                .font(.system(size: 24, weight: .regular, design: .rounded))
         case .text(let value):
             Text(value)
-                .font(.system(size: 28, weight: .regular, design: .rounded))
+                .font(.system(size: 24, weight: .regular, design: .rounded))
         case .icon(let name):
             Image(systemName: name)
-                .font(.system(size: 22, weight: .regular))
+                .font(.system(size: 20, weight: .regular))
         }
     }
 }

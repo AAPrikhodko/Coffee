@@ -31,10 +31,19 @@ public final class LocationDetailMapViewModel {
     private let geocodingService: Location.GeocodingService
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let nearbyPOIService: Location.NearbyPOIService
-    private let placeTypeID: String
+    private let fallbackPlaceTypeID: String
     private let geocodeDebounce: Duration
     private let poiDebounce: Duration
     private let locale: Locale
+
+    /// Set whenever the pin snaps to a POI (`attemptSnapToPOI` /
+    /// `selectPOI`). Used by `select()` to derive the produced
+    /// `Place.placeTypeID` from the snapped POI's category — so a
+    /// user who pans onto a Starbucks gets `"cafe"` even when the
+    /// form previously defaulted to `"other"`. Reset to `nil`
+    /// whenever the pin moves away from any snapped POI (no false
+    /// stickiness when panning to a different street).
+    private var snappedPOICategory: Location.NearbyPOI.Category?
 
     /// Distance from the pin within which we treat a POI as "the
     /// thing the user meant". The picked POI's name + address
@@ -141,7 +150,7 @@ public final class LocationDetailMapViewModel {
         locale: Locale = .current
     ) {
         self.coordinates = initialCoordinates
-        self.placeTypeID = placeTypeID
+        self.fallbackPlaceTypeID = placeTypeID
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.nearbyPOIService = nearbyPOIService
@@ -191,6 +200,11 @@ public final class LocationDetailMapViewModel {
             // Pin moved away from any cached POI; clear any
             // stale highlight before the new geocode arrives.
             if selectedPOIID != nil { selectedPOIID = nil }
+            // Clear the snapped category too — without this, panning
+            // away from a Starbucks would keep `"cafe"` on the
+            // produced Place even though the address now reads as
+            // a residential street.
+            snappedPOICategory = nil
             scheduleGeocode(for: new, immediate: false)
         }
         scheduleNearbyPOIs(immediate: false)
@@ -228,6 +242,10 @@ public final class LocationDetailMapViewModel {
         geocodingError = nil
         isGeocoding = false
         selectedPOIID = nil
+        // Search results don't carry a structured POI category, so
+        // we can't derive a placeTypeID here. Fall back to whatever
+        // the form already had.
+        snappedPOICategory = nil
         cameraNudge &+= 1
         scheduleNearbyPOIs(immediate: true)
     }
@@ -251,6 +269,7 @@ public final class LocationDetailMapViewModel {
         isGeocoding = false
         geocodeTask?.cancel()
         selectedPOIID = poi.id
+        snappedPOICategory = poi.category
         cameraNudge &+= 1
     }
 
@@ -298,13 +317,20 @@ public final class LocationDetailMapViewModel {
     @discardableResult
     public func select() -> Bool {
         guard let address else { return false }
+        // Derive the placeTypeID from the snapped POI's category
+        // when one is set (C96). Without a snap, fall back to the
+        // form's incoming value — the AddRecord wizard's Step 3
+        // (C97) lets the user override anyway.
+        let resolvedPlaceTypeID = snappedPOICategory.map(
+            AddRecordPOIPlaceTypeMapper.placeTypeID(for:)
+        ) ?? fallbackPlaceTypeID
         let place = Location.Place(
             name: address.pointOfInterestName,
             coordinates: coordinates,
             address: address.formattedAddress,
             cityName: address.cityName,
             countryCode: address.countryCode,
-            placeTypeID: placeTypeID
+            placeTypeID: resolvedPlaceTypeID
         )
         selectedPlace = place
         return true
@@ -429,6 +455,7 @@ public final class LocationDetailMapViewModel {
             pointOfInterestName: poi.name
         )
         selectedPOIID = poi.id
+        snappedPOICategory = poi.category
         geocodingError = nil
         return true
     }

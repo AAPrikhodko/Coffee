@@ -145,6 +145,16 @@ public final class AddRecordViewModel {
     /// signal during the multi-step save.
     public private(set) var uploadingPhotoIndex: Int?
 
+    /// `true` while the C96 auto-detect pipeline is fetching the
+    /// device's coordinates, reverse-geocoding them and looking up
+    /// nearby POIs. Drives the "Locating you…" chip on
+    /// `AddRecordMapPreview`. Resets to `false` on success **and**
+    /// on any silent failure (permission denied, offline, geocoder
+    /// noResults, POI rate-limit). The form never surfaces an error
+    /// banner for auto-detect — failure just means the user picks
+    /// the place manually like they did pre-C96.
+    public private(set) var isAutoDetectingPlace: Bool = false
+
     // MARK: - Init
 
     /// - Parameters:
@@ -238,6 +248,12 @@ public final class AddRecordViewModel {
     /// observation when the form is dropped.
     private var hasStarted = false
 
+    /// One-shot guard for `autoDetectInitialPlaceIfNeeded()`. Auto-
+    /// detect is a "fill the form once on first appearance" feature —
+    /// re-running it on a tab-restore would clobber whatever the user
+    /// just picked.
+    private var hasAutoDetectAttempted = false
+
     /// Subscribes to the user's custom drink-types, drink-sizes
     /// and place-types streams. Holds the caller's task open for
     /// the lifetime of the form. All loops run in parallel —
@@ -250,6 +266,102 @@ public final class AddRecordViewModel {
         async let placesLoop: Void = observeCustomPlaceTypes()
         async let recentsLoop: Void = observeRecentPlaces()
         _ = await (typesLoop, sizesLoop, placesLoop, recentsLoop)
+    }
+
+    // MARK: - Auto-detect place (C96)
+
+    /// Best-effort one-shot fill of the form's place + place-type
+    /// from the device's current coordinates. Skipped when:
+    ///
+    /// - The caller pre-set `draft.place` (Calendar's per-day flow,
+    ///   GeoMap's pin prefill — they carry an authoritative place
+    ///   already and must not be overridden).
+    /// - Auto-detect already ran in this VM session (`hasAutoDetectAttempted`).
+    ///
+    /// Three-step pipeline, each step silently tolerates failure
+    /// because the manual map picker is always available as the
+    /// fallback path:
+    /// 1. `currentLocationProvider.currentCoordinates()` — one-shot
+    ///    `CLLocationManager.requestLocation()` under the hood.
+    ///    Permission-denied / timeout / unavailable → bail silently.
+    /// 2. `geocodingService.reverseGeocode(...)` — turns the
+    ///    coordinates into a human-readable address. `noResults`
+    ///    (middle of an ocean, etc.) → bail silently.
+    /// 3. `nearbyPOIService.search(...)` over a 30m bounding box —
+    ///    if a POI sits within `AddRecordPOIPlaceTypeMapper.snapRadiusMeters`
+    ///    of the pin, its name + category override the geocoded
+    ///    title and we set `placeTypeID` from the category. No POI
+    ///    nearby → keep the geocoded address, fall back to
+    ///    `placeTypeID = "other"`.
+    ///
+    /// Runs in parallel with `start()` from the View's `.task` so
+    /// the user can already start filling drink/size/price while
+    /// the radio fires up its first GPS fix.
+    public func autoDetectInitialPlaceIfNeeded() async {
+        guard draft.place == nil, !hasAutoDetectAttempted else { return }
+        hasAutoDetectAttempted = true
+        isAutoDetectingPlace = true
+        defer { isAutoDetectingPlace = false }
+
+        let coords: Location.Coordinates
+        do {
+            coords = try await currentLocationProvider.currentCoordinates()
+        } catch {
+            // Permission denied / timed out / unavailable — silent
+            // fall-through. The user will tap the map preview to
+            // pick manually, exactly like pre-C96.
+            return
+        }
+
+        let address: Location.GeocodedAddress
+        do {
+            address = try await geocodingService.reverseGeocode(
+                coordinates: coords,
+                locale: .current
+            )
+        } catch {
+            return
+        }
+
+        // POI snap is best-effort — failure here just means we keep
+        // the reverse-geocoded address and default the category to
+        // the catch-all. No reason to retry, no reason to surface.
+        let snappedPOI: Location.NearbyPOI? = await {
+            do {
+                let pois = try await nearbyPOIService.search(
+                    in: Location.BoundingBox(
+                        center: coords,
+                        spanMeters: AddRecordPOIPlaceTypeMapper.snapRadiusMeters
+                    ),
+                    locale: .current,
+                    limit: 5
+                )
+                return AddRecordPOIPlaceTypeMapper.snappedPOI(from: pois, pin: coords)
+            } catch {
+                return nil
+            }
+        }()
+
+        let derivedPlaceTypeID: String = snappedPOI
+            .map { AddRecordPOIPlaceTypeMapper.placeTypeID(for: $0.category) }
+            ?? AddRecordPOIPlaceTypeMapper.fallbackPlaceTypeID
+
+        let resolvedName = snappedPOI?.name ?? address.pointOfInterestName
+        let resolvedAddress = snappedPOI?.address ?? address.formattedAddress
+
+        // Defensive: the user may have picked a place manually while
+        // we were waiting on the radio — don't clobber their choice.
+        guard draft.place == nil else { return }
+
+        draft.place = Location.Place(
+            name: resolvedName,
+            coordinates: coords,
+            address: resolvedAddress,
+            cityName: snappedPOI?.cityName ?? address.cityName,
+            countryCode: snappedPOI?.countryCode ?? address.countryCode,
+            placeTypeID: derivedPlaceTypeID
+        )
+        draft.placeTypeID = derivedPlaceTypeID
     }
 
     private func observeRecentPlaces() async {
@@ -841,8 +953,14 @@ public final class AddRecordViewModel {
 
     /// Single seam used by the map flow. Tests can call it
     /// directly to drive `submit()` end-to-end.
+    ///
+    /// Also mirrors `place.placeTypeID` into `draft.placeTypeID` so
+    /// the form's source-of-truth field stays in sync with the
+    /// place produced by the detail map (which can derive a fresh
+    /// category from a snapped POI in C96).
     public func setPlace(_ place: Location.Place) {
         draft.place = place
+        draft.placeTypeID = place.placeTypeID
     }
 
     public func dismissTopLevelError() {
