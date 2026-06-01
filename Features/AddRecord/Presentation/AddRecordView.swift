@@ -69,6 +69,11 @@ public struct AddRecordView: View {
     @Bindable var viewModel: AddRecordViewModel
     @Environment(\.dismiss) private var dismiss
 
+    /// Honours the "Reduce Motion" accessibility toggle — when on, the
+    /// current-step ring stops pulsing and stays static. Apple's HIG
+    /// requires every decorative repeating animation to do this.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var step: WizardStep = .what
     @State private var isPriceSheetPresented: Bool = false
     @State private var expandedInlinePicker: InlinePicker?
@@ -78,6 +83,13 @@ public struct AddRecordView: View {
     /// the bottom indicator. Reset to `false` on submit success
     /// (the form dismisses anyway, but defensive).
     @State private var didAttemptSubmit: Bool = false
+
+    /// Drives the current-step ring pulse animation. Toggled once on
+    /// `.onAppear` of the first badge that needs it; the
+    /// `.repeatForever` modifier keeps it cycling for the rest of
+    /// the form lifetime. Pure presentational state — does not
+    /// touch view-model.
+    @State private var currentRingPulse: Bool = false
 
     /// Identifies which inline wheel is currently expanded. Used
     /// rather than parallel `Bool` flags so the "single open at a
@@ -323,6 +335,13 @@ public struct AddRecordView: View {
 
     // MARK: - Step 1 — What's in your cup?
 
+    /// C97.2 polish: tightened section spacing on Steps 1 and 3 so an
+    /// expanded inline wheel (drink/size on Step 1, place-type on
+    /// Step 3) fits without forcing the user to scroll the form. Step 2
+    /// keeps the default spacing — its two sections (date + map
+    /// preview) already sit comfortably without help. 20pt is a deliberate
+    /// half-step between `.compact` (~12pt) and the default (~34pt) — we
+    /// want a *little* less air, not a Settings-style stack.
     private var stepWhatForm: some View {
         Form {
             drinkSection
@@ -333,6 +352,7 @@ public struct AddRecordView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .listSectionSpacing(20)
     }
 
     private var drinkSection: some View {
@@ -485,6 +505,7 @@ public struct AddRecordView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .listSectionSpacing(20)
     }
 
     private var ratingSection: some View {
@@ -578,12 +599,26 @@ public struct AddRecordView: View {
     // MARK: - Step indicator
 
     /// Three numbered badges connected by a 2pt line. Each badge:
-    ///   - filled brand-primary + checkmark when that step's
+    ///   - filled brand-primary with white number when that step's
     ///     mandatory fields are all complete,
-    ///   - outlined gray + step number otherwise.
+    ///   - outlined gray with brand-primary number otherwise.
     /// The current step gets an extra concentric ring so the user
     /// always knows where they are. Tapping any badge jumps to that
     /// step (free navigation).
+    ///
+    /// C97.2 polish:
+    ///   - **Number, always.** Pre-C97.2 we showed `checkmark` on
+    ///     completed steps and the number on incompletes. With smart
+    ///     defaults (C95) + auto-detect (C96), Steps 2 & 3 are
+    ///     usually pre-completed on first appear → user saw
+    ///     `[1 — ✓ — ✓]` which read as "where are 2 and 3?".
+    ///     Showing the number unconditionally (Apple Wallet "Add
+    ///     Card" onboarding idiom) keeps the row symmetric — state
+    ///     is conveyed by fill colour, not by glyph swap.
+    ///   - **Pulsing ring on current**, only when that step is
+    ///     incomplete. Apple Find My / Health "live" idiom: pulse =
+    ///     "this is where you should look", static = "everything
+    ///     here is fine". Stops automatically on Reduce Motion.
     private var stepIndicator: some View {
         HStack(spacing: 0) {
             badge(for: .what)
@@ -606,9 +641,10 @@ public struct AddRecordView: View {
         let strokeColor: Color = isComplete
             ? Color.app.brandPrimary
             : Color.app.textTertiary.opacity(0.6)
-        let contentColor: Color = isComplete
+        let numberColor: Color = isComplete
             ? Color.app.textOnBrand
-            : Color.app.textSecondary
+            : Color.app.brandPrimary
+        let shouldPulse = isCurrent && !isComplete && !reduceMotion
 
         return Button {
             withAnimation(.snappy(duration: 0.22)) {
@@ -623,25 +659,57 @@ public struct AddRecordView: View {
                 Circle()
                     .stroke(strokeColor, lineWidth: 1.5)
                     .frame(width: 28, height: 28)
-                if isComplete {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(contentColor)
-                } else {
-                    Text("\(s.rawValue + 1)")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(contentColor)
-                }
+                Text("\(s.rawValue + 1)")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(numberColor)
                 if isCurrent {
-                    Circle()
-                        .stroke(Color.app.brandPrimary.opacity(0.5), lineWidth: 1.5)
-                        .frame(width: 38, height: 38)
+                    currentRing(pulsing: shouldPulse)
                 }
             }
-            .frame(width: 40, height: 40)
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// Concentric "you are here" ring around the current step badge.
+    /// Two flavours:
+    ///   - `pulsing == true` (current step is incomplete + Reduce
+    ///     Motion off): scale 1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25,
+    ///     1.2s ease-in-out, autoreversing forever. ~38pt resting
+    ///     diameter, ~43pt at apex — stays comfortably inside the
+    ///     44pt button frame so it doesn't visually overlap the
+    ///     adjacent connector lines.
+    ///   - `pulsing == false` (current is complete OR Reduce Motion
+    ///     on): static 38pt ring at fixed 0.5 opacity. Same visual
+    ///     baseline so toggling Reduce Motion doesn't change layout.
+    @ViewBuilder
+    private func currentRing(pulsing: Bool) -> some View {
+        Circle()
+            .stroke(
+                Color.app.brandPrimary.opacity(pulsing && currentRingPulse ? 0.25 : 0.55),
+                lineWidth: 1.5
+            )
+            .frame(width: 38, height: 38)
+            .scaleEffect(pulsing && currentRingPulse ? 1.12 : 1.0)
+            .animation(
+                pulsing
+                    ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true)
+                    : .default,
+                value: currentRingPulse
+            )
+            .onAppear {
+                guard pulsing else { return }
+                currentRingPulse = true
+            }
+            .onChange(of: pulsing) { _, newValue in
+                // If pulsing turns off mid-flight (step became
+                // complete, or Reduce Motion flipped on), let the
+                // ring settle on its static value rather than
+                // freezing in a half-pulsed state.
+                if !newValue { currentRingPulse = false }
+                else { currentRingPulse = true }
+            }
     }
 
     private func connector(after s: WizardStep) -> some View {

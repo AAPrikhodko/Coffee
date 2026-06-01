@@ -5,7 +5,51 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — closed **C97.1** AddRecord wizard polish pass. Прошёлся 12-пунктовым review'ом по только что закрытому C97: переписал navigation на free-swipe + toolbar buttons, передвинул step indicator вниз с numbered checkmark badges, отцентровал hero block, проредил chevron'ы, привёл place-type к inline wheel pattern (как drink/size), переименовал section headers в тематические question'ы и сменил hero copy на present-tense / cosy. AddRecord теперь читается как Apple-native form-builder вместо чек-листа.
+**Last update:** 2026-06-01 — closed **C97.2** AddRecord wizard micro-polish (3 точечных правки на C97.1: section spacing на Step 1+3, симметричный numbered-only indicator, pulsing ring на current incomplete step). Закрывает manual-smoke feedback на C97.1 без architectural изменений.
+
+**Что поменялось:**
+
+1. **Section spacing — `.listSectionSpacing(20)` на Step 1 и Step 3** (Step 2 не тронут). Дефолт `Form` insetGrouped = ~34pt между секциями; 20pt = промежуточный half-step (не агрессивный `.compact` ~12pt). Цель: при раскрытом inline wheel'е (drink/size на Step 1, place-type на Step 3) форма помещается без forced-scroll'а. Step 2 имеет всего 2 секции (date + map preview) и достаточно воздуха — не сжимаем.
+
+2. **Indicator — number ВСЕГДА, без checkmark'а.** Pre-C97.2 ветка `if isComplete { Image("checkmark") } else { Text(number) }` приводила к асимметричному `[1 — ✓ — ✓]` на свежей форме (smart-defaults C95 + auto-detect C96 пред-completed Steps 2 & 3, Step 1 с пустым price'ом — единственный incomplete). User-feedback: "где 2 и 3?". Apple Wallet "Add Card" onboarding idiom — number unconditionally, state через color/fill:
+    - Complete: filled `brandPrimary` + `textOnBrand` number.
+    - Incomplete: clear fill + `textTertiary.opacity(0.6)` outline + `brandPrimary` number.
+    - Current: концентрический ring поверх (см. #3).
+
+3. **Pulsing ring на current step** — `.repeatForever(autoreverses: true)` 1.2s ease-in-out, scale 1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25. ~38pt resting → ~43pt apex (умещается в 44pt button frame, не overlap'ится с adjacent connector lines). Apple Find My / Health "live" idiom: pulse = "look here", static = "all good":
+    - Pulses ТОЛЬКО когда `isCurrent && !isStepMandatoryComplete && !accessibilityReduceMotion`.
+    - На complete-current step или с включенным Reduce Motion → static 38pt ring at 0.5 opacity. Same baseline diameter, нет visual jump'а при toggle'е accessibility setting'а.
+    - `@State currentRingPulse` toggled `onAppear` of pulsing badge + sync'ится через `onChange(of: pulsing)` чтобы не залип в half-pulsed state'е если step стал complete mid-flight.
+    - Button frame увеличен 40 → 44pt чтобы pulse не croped'ился.
+
+**Архитектура:**
+
+- Все 3 правки чисто presentational (View-layer SwiftUI). `AddRecordViewModel` не тронут.
+- Дополнительный env value `\.accessibilityReduceMotion` injected в View — Apple HIG требует respecting'а для любой repeating decorative анимации.
+- Никаких новых l10n keys — `addRecord.wizard.indicator.a11y` ("Step 1 of 3") остался валидным под новый visual.
+
+**Файлы:**
+- `Features/AddRecord/Presentation/AddRecordView.swift` — `.listSectionSpacing(20)` на двух Form'ах + `currentRingPulse` state + `reduceMotion` env + новый `currentRing(pulsing:)` helper + `badge(for:)` упрощён (one branch для number, всегда). Doc-comment в шапке `stepIndicator` обновлён под C97.2 idiom.
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`. Никаких новых unit-тестов — все правки чисто visual. Полный suite зелёный.
+
+**Известные debt'ы:** none new. Открытые с C97.1 (`addrecord-wizard-continue-key-sirota`, `addrecord-wizard-no-snapshot-tests`) — без изменений.
+
+**Открытые решения:** none new.
+
+**Manual smoke:**
+
+1. **Section spacing:** Open AddRecord → Step 1. Tap drink → expanded wheel + "Manage all drinks" footer + sizes section "How big?" + price section "How much?" — все три helpers + price tile должны помещаться без scroll'а на iPhone 17 Pro в portrait. Tap size → drink wheel collapse'ится, size wheel раскроется → также fits. Step 3 — same check (photos + rating + place-type wheel + notes).
+2. **Step 2 нетронут:** Step 2 spacing должен оставаться "просторным" (date + map preview с ~34pt между ними) — визуально не сжатый.
+3. **Indicator symmetry:** на свежей форме индикатор должен показывать `[1] — [2 ✓] — [3 ✓]` где квадратные скобки = filled brand circles с белой цифрой; первый — outlined с brand-цифрой. Все три circle'а одного размера.
+4. **Pulsing:** на Step 1 свежей формы (price пустой → step1 incomplete) ring вокруг badge 1 должен мягко пульсировать (1.2s cycle, ~12% scale, opacity dip). Заполни price → wheel collapse → smart-defaults satisfied → step1 complete → pulse автоматически останавливается, ring static. Swipe на Step 2 (если complete) → pulse not active. Swipe на Step 3 → если step3 complete (placeType pre-filled) → static; если clear placeType wheel → pulse возвращается.
+5. **Reduce Motion:** Settings → Accessibility → Motion → Reduce Motion: ON → open AddRecord → ring static независимо от complete/incomplete state. Toggle OFF в Settings → re-open форма → pulse возвращается на incomplete current.
+
+**Closes C97.2 micro-polish. Next: C98 (post-save celebration system).**
+
+---
+
+**Previous update:** 2026-06-01 — closed **C97.1** AddRecord wizard polish pass. Прошёлся 12-пунктовым review'ом по только что закрытому C97: переписал navigation на free-swipe + toolbar buttons, передвинул step indicator вниз с numbered checkmark badges, отцентровал hero block, проредил chevron'ы, привёл place-type к inline wheel pattern (как drink/size), переименовал section headers в тематические question'ы и сменил hero copy на present-tense / cosy. AddRecord теперь читается как Apple-native form-builder вместо чек-листа.
 
 **Что поменялось:**
 
