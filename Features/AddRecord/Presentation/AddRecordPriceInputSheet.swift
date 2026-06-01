@@ -54,20 +54,19 @@ struct AddRecordPriceInputSheet: View {
 
     // MARK: - Currency chip
 
+    /// C97.1 polish: only the ISO code stays in the chip. The
+    /// currency symbol used to lead the chip but it duplicates the
+    /// same glyph shown in `amountDisplay` directly below — reading
+    /// "$ USD ⌖ $12.50" felt like a typo on USD/EUR/GBP, and like
+    /// "RUB RUB" on RUB where the symbol equals the code. Code-only
+    /// is unambiguous in any locale.
     private var currencyChip: some View {
         NavigationLink {
             AddRecordCurrencyPicker(viewModel: viewModel)
         } label: {
             HStack(spacing: AppSpacing.xs) {
-                if let currency = viewModel.selectedCurrency {
-                    Text(currency.symbol)
-                        .font(.app.subheadline.weight(.semibold))
-                    Text(currency.code)
-                        .font(.app.subheadline)
-                } else {
-                    Text(viewModel.draft.currencyCode)
-                        .font(.app.subheadline.weight(.semibold))
-                }
+                Text(viewModel.selectedCurrency?.code ?? viewModel.draft.currencyCode)
+                    .font(.app.subheadline.weight(.semibold))
                 Image(app: .chevronRight)
                     .imageScale(.small)
             }

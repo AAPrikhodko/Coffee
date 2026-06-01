@@ -1617,6 +1617,24 @@
         }
       }
     },
+    "addRecord.action.back": {
+      "comment": "C97.1 — top-leading toolbar button on Steps 2 and 3 of the AddRecord wizard. Steps the user back one page without dismissing the form.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назад"
+          }
+        }
+      }
+    },
     "addRecord.action.cancel": {
       "extractionState": "manual",
       "localizations": {
@@ -1630,6 +1648,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отмена"
+          }
+        }
+      }
+    },
+    "addRecord.action.next": {
+      "comment": "C97.1 — top-trailing toolbar button on Steps 1 and 2 of the AddRecord wizard. Always enabled — free-navigation wizard, validation lives in the bottom indicator and the Add gate on Step 3.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
           }
         }
       }
@@ -3099,6 +3135,24 @@
         }
       }
     },
+    "addRecord.placeType.manage": {
+      "comment": "C97.1 — footer row beneath the inline place-type wheel on Step 3 of the AddRecord wizard. Pushes the full place-type picker (browse all + add custom + delete). Mirrors addRecord.drinkSize.manage / addRecord.drinkType.manage so the three Step-3 wheels read consistently.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage all places"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все места"
+          }
+        }
+      }
+    },
     "addRecord.priceInput.done": {
       "extractionState": "manual",
       "localizations": {
@@ -3202,72 +3256,73 @@
       }
     },
     "addRecord.section.drink": {
+      "comment": "C97.1 — thematic section header on Step 1 (drink). Pairs with the row label 'Drink' below to read 'Your brew → Drink: Espresso' without verbatim repetition.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What drink?"
+            "value": "Your brew"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Какой напиток?"
+            "value": "Ваш кофе"
           }
         }
       }
     },
     "addRecord.section.notes": {
-      "comment": "C97 — Step 3 section header for the optional note editor.",
+      "comment": "C97.1 — Step 3 section header for the optional note editor. Thematic copy.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes"
+            "value": "Coffee thoughts"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Заметки"
+            "value": "Мысли о кофе"
           }
         }
       }
     },
     "addRecord.section.placeType": {
-      "comment": "C97 — Step 3 override row for the place category. Auto-detect (C96) usually fills it from the snapped POI; this lets the user switch to office/home/park/hotel/etc.",
+      "comment": "C97.1 — Step 3 inline-wheel section for the place category (auto-detect from C96 usually fills it; this lets the user switch to office/home/park/hotel/etc.). Thematic copy avoids verbatim repetition with the row label 'Place type' below.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Place type"
+            "value": "The setting"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Тип места"
+            "value": "Обстановка"
           }
         }
       }
     },
     "addRecord.section.rating": {
-      "comment": "C97 — Step 3 section header for the optional 1-5 rating picker.",
+      "comment": "C97.1 — Step 3 section header for the optional 1-5 rating picker. Thematic mini-question.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rating"
+            "value": "Worth it?"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Оценка"
+            "value": "Понравился?"
           }
         }
       }
@@ -3290,36 +3345,37 @@
       }
     },
     "addRecord.section.place": {
+      "comment": "C97.1 — thematic section header on Step 2 (place). Short on purpose — pairs with 'When?' on the date section above.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What place?"
+            "value": "Where?"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Какое место?"
+            "value": "Где?"
           }
         }
       }
     },
     "addRecord.section.size": {
-      "comment": "Header for the drink-size section in AddRecord. Question-style mirror of addRecord.section.drink for visual consistency.",
+      "comment": "C97.1 — thematic section header on Step 1 (size).",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What size?"
+            "value": "How big?"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Какой размер?"
+            "value": "Какого размера?"
           }
         }
       }
@@ -3376,6 +3432,60 @@
         }
       }
     },
+    "addRecord.wizard.missing.step1": {
+      "comment": "C97.1 — caption shown under the bottom step indicator after the user taps 'Add' on Step 3 while Step 1 still has missing mandatory fields (drink, size, price, currency). The form auto-jumps to Step 1 to make the missing field obvious; this caption explains why.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 1 still needs your drink, size and price."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На шаге 1 не хватает напитка, размера или цены."
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.step2": {
+      "comment": "C97.1 — caption shown under the bottom step indicator after the user taps 'Add' on Step 3 while Step 2 still has missing mandatory fields (date, place).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 2 still needs the date and place."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На шаге 2 не хватает даты или места."
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.step3": {
+      "comment": "C97.1 — caption shown under the bottom step indicator when Step 3's mandatory place-type slot is empty (rare — auto-detect or smart-defaults usually pre-fill it; happens if the user explicitly clears the wheel selection).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step 3 still needs the place type."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На шаге 3 не выбран тип места."
+          }
+        }
+      }
+    },
     "addRecord.wizard.indicator.a11y %lld %lld": {
       "comment": "C97 — VoiceOver label for the 3-dot step indicator. %1$lld = current step number (1-based), %2$lld = total step count (always 3).",
       "extractionState": "manual",
@@ -3395,37 +3505,37 @@
       }
     },
     "addRecord.wizard.step1.headline": {
-      "comment": "C97 — Step 1 question-style headline. Drink + size + price page.",
+      "comment": "C97.1 — Step 1 hero headline. Present-tense / cosy framing so the question still works while the user is mid-sip (the original 'What did you have?' read as past-tense and felt off when logging a drink in real time).",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What did you have?"
+            "value": "What's in your cup?"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что вы пили?"
+            "value": "Что в вашей чашке?"
           }
         }
       }
     },
     "addRecord.wizard.step1.sub": {
-      "comment": "C97 — Step 1 subtitle. One short sentence under the headline.",
+      "comment": "C97.1 — Step 1 hero subtitle. Tiny inventory of the page's three rows.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tell us about your coffee."
+            "value": "Drink, size, price."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Расскажите о напитке."
+            "value": "Напиток, размер, цена."
           }
         }
       }
@@ -3449,19 +3559,19 @@
       }
     },
     "addRecord.wizard.step2.sub": {
-      "comment": "C97 — Step 2 subtitle.",
+      "comment": "C97.1 — Step 2 hero subtitle. Two-row inventory matching the new short style.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When and where you had it."
+            "value": "When and where."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Когда и где это было."
+            "value": "Когда и где."
           }
         }
       }

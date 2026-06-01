@@ -5,7 +5,128 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — closed **C97** Phase 8.5 AddRecord part 3 (3-step wizard W3-A: «What did you have?» / «Pin the moment» / «Make it yours»). Финальная часть AddRecord-overhaul'а (C95 ✅ → C96 ✅ → C97 ✅). Single Form'а от C95/C96 заменена на тематическую цепочку из трёх коротких страниц с question-style headlines — форма теперь читается как маленький разговор, а не налоговая декларация.
+**Last update:** 2026-06-01 — closed **C97.1** AddRecord wizard polish pass. Прошёлся 12-пунктовым review'ом по только что закрытому C97: переписал navigation на free-swipe + toolbar buttons, передвинул step indicator вниз с numbered checkmark badges, отцентровал hero block, проредил chevron'ы, привёл place-type к inline wheel pattern (как drink/size), переименовал section headers в тематические question'ы и сменил hero copy на present-tense / cosy. AddRecord теперь читается как Apple-native form-builder вместо чек-листа.
+
+**Что поменялось:**
+
+1. **Free-navigation wizard.** `TabView(.page, indexDisplayMode: .never)` вместо `switch step` + `.transition` cross-fade'а. Юзер теперь свободно свайпает Step 1↔2↔3 в любом направлении, тот же gesture wired'ится через toolbar:
+    - **Step 1:** `Cancel` (top-leading, dismiss form) | `Next` (top-trailing, всегда enabled).
+    - **Step 2:** `Back` (prev step) | `Next` (всегда enabled).
+    - **Step 3:** `Back` (prev step) | `Add` (gated на `viewModel.canSubmit`).
+    Sticky bottom CTA pill полностью **удалён** — все navigation control'ы теперь в standard nav-bar'е (Apple Wallet / Health / Mail composer idiom). Tap'ы на disabled `Add` (Step 3 + invalid draft) теперь **auto-jump'ают на первый incomplete step** + flip'ают `didAttemptSubmit = true` чтобы surface'ить missing-fields hint.
+
+2. **Bottom step indicator — numbered badges + connector line.** Вместо 3 точек размером 7-9pt теперь 3 28pt circle-badges соединённые 2pt линией:
+    - Complete (mandatory satisfied): filled `brandPrimary` + `checkmark` glyph.
+    - Incomplete: outline `textTertiary.opacity(0.6)` + step number `1`/`2`/`3`.
+    - Current: extra concentric ring (`brandPrimary.opacity(0.5)` 38pt) поверх любого base state'а — юзер всегда видит «где я» независимо от прогресса.
+    - Connector line: filled `brandPrimary` если оба соседних step'а complete, иначе faded `textTertiary.opacity(0.35)`.
+    - **Все badge'и tappable** (free-navigation jump). VoiceOver сохранил `addRecord.wizard.indicator.a11y` контракт.
+    - Sit'ит в `safeAreaInset(edge: .bottom)` поверх `.regularMaterial` background'а — не скроллится с form'ой, всегда виден.
+
+3. **Missing-fields hint** под индикатором — appearance после первого tap'а на disabled `Add`. Текст указывает первый incomplete step (`addRecord.wizard.missing.step1/2/3`) — юзер уже auto-jumped'ом туда отправлен, hint поясняет почему. Не нагает на чистом open'е (`didAttemptSubmit` стартует `false`), включается только после explicit submit attempt'а — Apple Settings «Apple ID Verification Required» idiom (тёплая amber-warning копия, не угрожающая).
+
+4. **Hero — centered VStack** (icon + headline + subtitle) вместо leading-aligned HStack. 56pt brand-tinted disc + 26pt SF Symbol сверху, ниже title3.semibold question-style headline (centered, multilineTextAlignment), ниже footnote secondary subtitle. Apple Wallet «Add Card» onboarding idiom — hero stand'ит как «эмоциональный akcent» страницы, отдельно от functional form-rows.
+
+5. **Hero icons swapped** чтобы не пересекаться с section header glyph'ами:
+    - Step 1: `cup.and.saucer.fill` → **`cup.and.heat.waves.fill`** (steaming cup — тематичнее, не дублирует section icons drink/size/price).
+    - Step 2: `mappin.and.ellipse` → **`clock.fill`** (place section уже использует `mappin.and.ellipse`).
+    - Step 3: `sparkles` (kept — не пересекается со star.fill / tag.fill / text.bubble.fill).
+
+6. **Hero copy — present-tense + cosy:**
+    - Step 1: «What did you have?» → **«What's in your cup?»** / «Что вы пили?» → «Что в вашей чашке?» (логировать момент **во время** sipping'а теперь грамматически работает).
+    - Step 1 sub: «Tell us about your coffee.» → **«Drink, size, price.»** / «Расскажите о напитке.» → «Напиток, размер, цена.» (tiny inventory of the page — сразу видно что заполнить, без воды).
+    - Step 2 sub: «When and where you had it.» → **«When and where.»** / «Когда и где это было.» → «Когда и где.» (matched сжатый стиль Step 1 sub).
+    - Step 2 / Step 3 headlines + Step 3 sub kept (already cosy).
+
+7. **Section headers — thematic question-style.** Каждый section теперь имеет свою маленькую тему (вместо verbatim-row-label):
+    - drink: «What drink?» → **«Your brew»** / «Ваш кофе».
+    - size: «What size?» → **«How big?»** / «Какого размера?».
+    - price: «How much?» (kept — уже подходит).
+    - date: «When?» (kept).
+    - place: «What place?» → **«Where?»** / «Где?».
+    - rating: «Rating» → **«Worth it?»** / «Понравился?».
+    - notes: «Notes» → **«Coffee thoughts»** / «Мысли о кофе».
+    - placeType: «Place type» → **«The setting»** / «Обстановка».
+    Row labels (`Drink: Espresso`, `Size: Small`) **сохранены** — Apple Settings/Health row idiom пары label+value читается естественнее чем value-only (исходное предложение dropнуть row label было отвергнуто). С тематическими headers не остаётся ощущения дубликата (`Your brew → Drink: Espresso` читается как «contextual tag → key:value»).
+
+8. **PlaceType конвертирован в inline wheel** (mirror drinkSection / sizeSection):
+    - Row clicks → expand'ит wheel под собой (с custom places поверх system'ных, emoji-prefix у custom).
+    - «Manage all places» footer push'ит full picker для long-tail edits (add custom + paywall + delete).
+    - Заменил `placeTypeOverrideSection` (NavigationLink push) на `placeTypeSection` (`inlinePickerRow` + `placeTypeWheel` + `managePushRow`).
+    - Step 3 reorder: **photos → rating → place-type → notes** (placeType ↔ notes swap'нуты — placeType ближе к photo/rating logical group'ы, notes теперь самый последний с самой большой потенциальной keyboard-occluded-area).
+
+9. **Chevron declutter.** Удалены `>` glyph'ы со всех row'ов где tap'er обвиоусли drill'ает down:
+    - drinkType / drinkSize / placeType inline picker rows — не было `chevron.right`, но был `chevron.up/down` для expansion state'а; сейчас чисто текст без icon'а (Apple Calendar «Repeat Every» row тоже without expand-arrow).
+    - price row → numpad sheet (kept tappability via background highlight, no chevron).
+    - placeType override row → теперь wheel inline, no chevron.
+    - Map preview wrapper'а — `mappin.circle.fill` icon с address capsule также убран (см. #11).
+
+10. **Numpad currency chip — code only.** Убран `currency.symbol` из chip'а: «$ USD ›» / «RUB RUB ›» (RUB совпадает по symbol/code — выглядело как баг) → теперь просто «USD ›» / «RUB ›». Symbol всё ещё показан в amount display'е двумя строками ниже — duplication устранена. Chip — `subheadline.weight(.semibold)` в brand-amber, остался pillshape.
+
+11. **Address capsule — без leading icon** (full-bleed capsule поверх карты). `mappin.circle.fill` glyph удалён из `AddRecordMapPreview.addressCapsule(for:)` — он дублировал section header'ный `mappin.and.ellipse` icon, плюс центрированный pin glyph на самой карте уже telegraph'ит «это map row». Capsule теперь чистый text stack (name semibold + address caption1).
+
+**Архитектура — что осталось:**
+
+- `WizardStep` enum (3 case'а, raw Int'ы) + `InlinePicker` enum (теперь 3 case'а с `.placeType`) — по-прежнему private SwiftUI state.
+- `AddRecordViewModel` — **не тронут** в C97.1. Validation contract (`invalidFields` / `canSubmit`) wizard переиспользует через новый helper `isStepMandatoryComplete(_:)` (filter по relevant `Field`-keys per step).
+- Auto-detect (C96) сохраняет outer `.task` parallel'ность с `start()`.
+- Numpad sheet `.medium`/`.large` detents (C96) сохранены.
+
+**+8 новых l10n keys:**
+- `addRecord.action.next` ("Next" / "Далее").
+- `addRecord.action.back` ("Back" / "Назад").
+- `addRecord.placeType.manage` ("Manage all places" / "Все места") — footer под inline place-type wheel.
+- `addRecord.wizard.missing.step1` ("Step 1 still needs your drink, size and price." / "На шаге 1 не хватает напитка, размера или цены.").
+- `addRecord.wizard.missing.step2` ("Step 2 still needs the date and place." / "На шаге 2 не хватает даты или места.").
+- `addRecord.wizard.missing.step3` ("Step 3 still needs the place type." / "На шаге 3 не выбран тип места.").
+
+**8 keys изменили value** (prev → new):
+- `addRecord.section.drink` ("What drink?" → "Your brew" / "Ваш кофе").
+- `addRecord.section.size` ("What size?" → "How big?" / "Какого размера?").
+- `addRecord.section.place` ("What place?" → "Where?" / "Где?").
+- `addRecord.section.rating` ("Rating" → "Worth it?" / "Понравился?").
+- `addRecord.section.notes` ("Notes" → "Coffee thoughts" / "Мысли о кофе").
+- `addRecord.section.placeType` ("Place type" → "The setting" / "Обстановка").
+- `addRecord.wizard.step1.headline` ("What did you have?" → "What's in your cup?" / "Что в вашей чашке?").
+- `addRecord.wizard.step1.sub` ("Tell us about your coffee." → "Drink, size, price." / "Напиток, размер, цена.").
+- `addRecord.wizard.step2.sub` ("When and where you had it." → "When and where." / "Когда и где.").
+
+`addRecord.wizard.continue` оставлен в catalog'е — sirota после C97.1 (toolbar Next/Add заменили sticky CTA), но xcstrings tolerate'ит unused keys; почистим в Phase 9 release prep'е если ещё пригодится для другого CTA.
+
+**Файлы:**
+- `Features/AddRecord/Presentation/AddRecordView.swift` — full rewrite (~640 LoC). `TabView(.page)` + `wizardToolbar` + `bottomBar` (indicator + missing-fields hint) + `stepHero(for:)` centered + `placeTypeSection` inline wheel + Step 3 reorder + chevron strip. Doc-comment в шапке файла раскрывает C97.1 polish в деталях.
+- `Features/AddRecord/Presentation/AddRecordPriceInputSheet.swift` — `currencyChip` simplified до code-only (symbol удалён).
+- `Features/AddRecord/Presentation/AddRecordMapPreview.swift` — `addressCapsule(for:)` без leading icon'а.
+- `Shared/Resources/Localizable.xcstrings` — +6 new keys, 9 keys изменили value.
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST EXECUTE SUCCEEDED **`. Никаких новых unit-тестов — все изменения чисто presentational (View-layer SwiftUI state). Validation gates переиспользуют `viewModel.invalidFields` / `viewModel.canSubmit` который уже покрыт `AddRecordDraftTests` (~30 тестов) + `AddRecordViewModelTests`. Все existing test-suite'ы зелёные (включая `AddRecordSmartDefaultsTests`, `AddRecordPOIPlaceTypeMapperTests`, `AddRecordViewModelAutoDetectTests` с C95/C96).
+
+**Известные debt'ы (новые в C97.1):**
+- `addrecord-wizard-continue-key-sirota` — `addRecord.wizard.continue` больше не используется (toolbar Next/Add заменили sticky CTA). Не удаляем сейчас на случай возврата к bottom-CTA в Phase 9 polish'е; если в release prep решим что навсегда toolbar-only — почистим.
+- `addrecord-wizard-no-snapshot-tests` — оставлен с C97. TabView(.page) layout / centered hero / numbered badge indicator визуально не покрыты ни snapshot'ами, ни UI-тестами. Polish-кандидат для Phase 9.
+
+**Открытые решения** — нет новых, прежние из C97 закрыты:
+- ~~«Make it yours» 4-в-1 vs split на 3a/3b~~ — manual smoke C97 подтвердил что 4 sections читаются ОК; в C97.1 reorder ушёл photo→rating→placeType→notes, ничего не split'илось.
+- ~~«Add coffee» CTA chevron на Step 3?~~ — moot после C97.1, CTA вообще нет в bottom'е, есть `Add` button в top-trailing toolbar'е (стандартный idiom).
+
+**Manual smoke checkpoint:**
+
+1. **Free-swipe navigation:** Open AddRecord. На Step 1 — swipe ←→ свободно. После переключения hero, form, headlines меняются. **Expected:** swipe gesture работает плавно, форма не дёргается, scroll внутри Form vertical-only (не конфликтит с TabView horizontal swipe).
+2. **Toolbar buttons:** Step 1 — `Cancel` (leading) + `Next` (trailing). Step 2 — `Back` + `Next`. Step 3 — `Back` + `Add`. **Expected:** Tap'ы на Next/Back плавно сдвигают page'у с native page-swipe animation'ом.
+3. **Bottom indicator:** на Step 1 — first badge ringed (current), 1/2/3 numbered (или checkmark если smart-default'ы заполнили mandatory). Connector line filled brand если соседние complete, иначе faded. Tap badge 2 → jump на Step 2 (current ring перепрыгивает). Tap badge 1 → back.
+4. **Submit attempt with invalid draft:** Open AddRecord (фресш юзер без history → drink/size empty). Swipe до Step 3 → tap `Add`. **Expected:** auto-jump на Step 1, badge 1 ringed (current), missing hint *«Step 1 still needs your drink, size and price.»* появляется под индикатором amber-warning текстом.
+5. **Hero centering:** на каждом step'е icon + headline + subtitle центрированы по horizontal axis. Section headers (Your brew / How big? / etc.) — by-default left-aligned (`Form` Section header behavior).
+6. **Section copy:** Step 1 — «Your brew» / «How big?» / «How much?». Step 2 — «When?» / «Where?». Step 3 — «Worth it?» / «The setting» / «Coffee thoughts» (placeType перед notes). Под каждым thematic header — verbatim row label («Drink: Espresso» / «Size: Small» / «Amount: 3.50 USD» / «Date: Today» / etc.).
+7. **PlaceType inline wheel:** на Step 3 tap «Place type» row → wheel разворачивается под row'ом (custom places сверху с emoji-prefix, system bundled ниже). «Manage all places» footer → push full picker.
+8. **Numpad currency chip:** Step 1 → tap price tile → numpad sheet. Currency chip teper'ь только code (например, «USD ›» / «RUB ›») без duplicate'ного $/₽ glyph'а. Symbol всё ещё в amount display'е двумя строками ниже.
+9. **Map address capsule:** Step 2 → wait auto-detect → address capsule поверх карты должна быть без leading mappin icon (только text stack — name semibold + address caption1). Pin glyph центрированный на карте остаётся.
+10. **Localization sanity:** Settings → Language → Russian. Все hero copy + section headers + toolbar buttons + missing hints → на RU. Length sanity: «Какого размера?» (longest section header в RU) умещается без overflow'а на iPhone SE.
+
+**Closes Phase 8.5 polish pass C97.1. Next: C98 (post-save celebration system, либо если что-то всплывёт в smoke'е C97.1 — мини-polish-step C97.2).**
+
+---
+
+**Previous update:** 2026-06-01 — closed **C97** Phase 8.5 AddRecord part 3 (3-step wizard W3-A: «What did you have?» / «Pin the moment» / «Make it yours»). Финальная часть AddRecord-overhaul'а (C95 ✅ → C96 ✅ → C97 ✅). Single Form'а от C95/C96 заменена на тематическую цепочку из трёх коротких страниц с question-style headlines — форма теперь читается как маленький разговор, а не налоговая декларация.
 
 **Архитектура wizard'а:**
 

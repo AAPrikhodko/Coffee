@@ -1,82 +1,100 @@
 import SwiftUI
 
-/// "New record" wizard — 3-step thematic chain (W3-A, C97).
+/// "New record" wizard — 3-step thematic chain (W3-A, polished in C97.1).
 ///
-/// Replaces the single-Form layout from C95/C96 with three short
-/// pages, each carrying a question-style headline so the form
-/// reads as a small conversation instead of a tax return:
+/// The form is split into three short pages so it reads as a small
+/// conversation instead of a tax return:
 ///
-/// 1. **What did you have?** — drink, size, price.
-///    Mandatory; CTA "Continue" is gated on all three being valid.
-/// 2. **Pin the moment** — date and place. Auto-detect keeps
-///    running under the hood (started from the outer `.task`),
-///    so by the time the user lands on Step 2 the map preview
-///    usually already carries an address. Mandatory; CTA
-///    "Continue" is gated on `place != nil` and a valid date.
-/// 3. **Make it yours** — photos, rating, notes, and an optional
-///    place-type override slot for the row dropped from page 1
-///    in C95. All optional; CTA "Add coffee" calls `submit()`.
+/// 1. **What's in your cup?** — drink, size, price (mandatory).
+/// 2. **Pin the moment** — date, place (mandatory).
+/// 3. **Make it yours** — photos, rating, place-type, notes (optional).
 ///
-/// Apple precedents
-/// ----------------
+/// C97.1 polish — what changed
+/// ---------------------------
 ///
-/// - Step indicator: three small dots, `iOS PageControl` idiom.
-///   Tap a past dot to step back; future dots are non-tappable
-///   (forward navigation requires passing each step's gate).
-/// - Hero block: rounded brand-tinted card with question +
-///   subtitle + SF Symbol — mirrors Apple Wallet's "Add Card"
-///   onboarding pages.
-/// - CTA pill: same brand-amber capsule from C95, now sticky
-///   bottom on every step. Step 3 swaps the label to
-///   "Add coffee" and routes to `submit()` instead of
-///   advancing.
+/// - **Free navigation**. The body is a `TabView(.page)` so the user
+///   can horizontally swipe between Step 1↔2↔3 and re-edit anything
+///   at any point. The same swipe is wired to `Back`/`Next` buttons
+///   in the navigation bar (Cancel/Next on Step 1, Back/Next on
+///   Step 2, Back/Add on Step 3). There is no "Continue" pill at the
+///   bottom anymore — the toolbar holds every navigation control.
+/// - **Validation feedback** lives in a single bottom indicator
+///   (3 numbered badges connected by a line, sitting in the
+///   `safeAreaInset(edge: .bottom)`). A badge with a checkmark =
+///   that step's mandatory fields are all filled. A badge with the
+///   step number = something is still missing. Tap a badge to jump
+///   straight to that step. When the user is on Step 3 and tries
+///   `Add` while invalid, a small caption under the indicator
+///   spells out which step still needs work — so they know without
+///   guessing.
+/// - **Centered hero** on every page (icon + question + subtitle).
+///   Apple Wallet "Add Card" idiom; the rest of the page (section
+///   headers, rows) keeps the standard left-aligned `Form` look.
+/// - **Section labels are thematic** (Your brew / How big? / How
+///   much? / When? / Where? / Worth it? / The setting / Coffee
+///   thoughts) so the page header doesn't echo the row label
+///   verbatim ("Drink: Espresso" sits cleanly under "Your brew").
+/// - **Inline wheels** for drink, size and place-type (Apple
+///   Calendar Repeat/Alert idiom) — tap a row, the wheel expands
+///   under it; "Manage all …" footer pushes to the full picker.
+/// - **No row chevrons** anywhere. Apple Settings drops the chevron
+///   on rows that obviously drill down, and so do we.
+/// - **Map preview** is full-bleed (no leading icon on the address
+///   capsule); place-type chevron and "Tap to choose" hint are
+///   gone. Auto-detect (C96) still fills the place + place-type the
+///   moment the form appears.
+/// - **Numpad currency chip** drops the `$/€/¥` glyph (it duplicates
+///   the same symbol shown in the amount display two rows below).
+///   Only the ISO code stays.
 ///
 /// State strategy
 /// --------------
 ///
 /// `AddRecordViewModel.draft` is the single source of truth for
-/// every field across all three steps. Going back-and-forth
+/// every field across all three steps; going back-and-forth
 /// preserves user input automatically. Local `@State` is reserved
-/// for purely presentational concerns (current step, expanded
-/// inline wheel, price-sheet presentation).
+/// for purely presentational concerns:
+///
+/// - `step` — currently visible page.
+/// - `expandedInlinePicker` — which inline wheel (if any) is open.
+///   Reset on every step transition so returning to Step 1 from
+///   Step 3 doesn't revive a stale expansion.
+/// - `isPriceSheetPresented` — drives the numpad sheet.
+/// - `didAttemptSubmit` — set when the user taps `Add` while
+///   `canSubmit == false`. Surfaces the "missing fields" caption
+///   under the indicator so we don't nag on first appearance but
+///   do explain after the user explicitly tries to submit.
 public struct AddRecordView: View {
 
     @Bindable var viewModel: AddRecordViewModel
     @Environment(\.dismiss) private var dismiss
 
-    /// Active wizard step. Starts at `.what`; advances on each
-    /// CTA tap until Step 3 calls `submit()`.
     @State private var step: WizardStep = .what
-
-    /// Drives the custom-numpad price-input sheet. Local `@State`
-    /// because the sheet edits the draft directly — the view model
-    /// doesn't need to know whether the sheet is up.
     @State private var isPriceSheetPresented: Bool = false
-
-    /// Inline wheel-picker expansion state for the drink and size
-    /// rows on Step 1. Tap on the row toggles the wheel — one
-    /// wheel open at a time so the page never gets taller than
-    /// necessary. Mirrors Apple Calendar's "Repeat" / "Alert"
-    /// inline drill-down. Reset on every step transition so
-    /// returning to Step 1 from Step 2 doesn't revive a stale
-    /// expansion.
     @State private var expandedInlinePicker: InlinePicker?
 
+    /// Flips `true` the first time the user taps `Add` while the
+    /// draft is invalid. Drives the "missing fields" caption under
+    /// the bottom indicator. Reset to `false` on submit success
+    /// (the form dismisses anyway, but defensive).
+    @State private var didAttemptSubmit: Bool = false
+
     /// Identifies which inline wheel is currently expanded. Used
-    /// rather than two parallel `Bool` flags so the "single open
-    /// at a time" rule is enforced at the type level.
+    /// rather than parallel `Bool` flags so the "single open at a
+    /// time" rule is enforced at the type level.
     private enum InlinePicker {
         case drinkType
         case drinkSize
+        case placeType
     }
 
     /// Three thematic pages of the wizard. `Int` raw values double
-    /// as the dot index, so `.allCases` powers the page indicator
-    /// without an extra mapping.
+    /// as the step index, so `.allCases` powers the bottom badge
+    /// indicator without an extra mapping.
     private enum WizardStep: Int, CaseIterable, Identifiable {
         case what    // drink / size / price
         case pin     // date / place
-        case make    // photos / rating / notes / place-type override
+        case make    // photos / rating / place-type / notes
 
         var id: Int { rawValue }
 
@@ -96,10 +114,15 @@ public struct AddRecordView: View {
             }
         }
 
+        /// Hero icons are deliberately distinct from the section
+        /// header icons used inside each page (drink section uses
+        /// `cup.and.saucer.fill`, place uses `mappin.and.ellipse`,
+        /// rating uses `star.fill`) — repeating the same glyph at
+        /// two zoom levels reads as a bug.
         var symbol: String {
             switch self {
-            case .what: return "cup.and.saucer.fill"
-            case .pin:  return "mappin.and.ellipse"
+            case .what: return "cup.and.heat.waves.fill"
+            case .pin:  return "clock.fill"
             case .make: return "sparkles"
             }
         }
@@ -111,17 +134,22 @@ public struct AddRecordView: View {
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                stepIndicator
-                stepHero
-                stepFormContainer
-                Spacer(minLength: 0)
-                ctaBar
+            TabView(selection: pageBinding) {
+                stepWhatPage
+                    .tag(WizardStep.what)
+                stepPinPage
+                    .tag(WizardStep.pin)
+                stepMakePage
+                    .tag(WizardStep.make)
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .background(Color.app.background.ignoresSafeArea())
             .navigationTitle("addRecord.title")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { cancelToolbar }
+            .toolbar { wizardToolbar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                bottomBar
+            }
             .sheet(isPresented: $isPriceSheetPresented) {
                 AddRecordPriceInputSheet(viewModel: viewModel)
             }
@@ -134,12 +162,6 @@ public struct AddRecordView: View {
                 if saved != nil { dismiss() }
             }
             .task {
-                // start() observes custom drinks/sizes/places +
-                // recents; autoDetect fills place + placeTypeID
-                // from device coordinates. They run in parallel
-                // so the user can already type drink/size/price
-                // on Step 1 while the radio fires up its first
-                // GPS fix.
                 async let observation: Void = viewModel.start()
                 async let autoDetect: Void = viewModel.autoDetectInitialPlaceIfNeeded()
                 _ = await (observation, autoDetect)
@@ -147,9 +169,20 @@ public struct AddRecordView: View {
         }
     }
 
-    /// Drives the photo-paywall sheet. We bind on the photo case of
-    /// `BlockReason` only — custom-entity paywalls (C35) live on
-    /// the picker views and don't bubble up here.
+    /// Resets `expandedInlinePicker` whenever the user swipes pages
+    /// so a wheel left open on one step doesn't reappear when they
+    /// bounce back. Animation matches `.tabViewStyle(.page)`.
+    private var pageBinding: Binding<WizardStep> {
+        Binding(
+            get: { step },
+            set: { newValue in
+                guard newValue != step else { return }
+                expandedInlinePicker = nil
+                step = newValue
+            }
+        )
+    }
+
     private var photoPaywallBinding: Binding<Bool> {
         Binding(
             get: {
@@ -164,122 +197,131 @@ public struct AddRecordView: View {
 
     // MARK: - Toolbar
 
+    /// Per-step navigation controls.
+    /// - Step 1: `Cancel` (dismiss) ← • → `Next` (always enabled)
+    /// - Step 2: `Back` (prev step) ← • → `Next` (always enabled)
+    /// - Step 3: `Back` (prev step) ← • → `Add` (gated on `canSubmit`)
     @ToolbarContentBuilder
-    private var cancelToolbar: some ToolbarContent {
+    private var wizardToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("addRecord.action.cancel") { dismiss() }
-                .accessibilityIdentifier("addRecord.cancel")
-        }
-    }
-
-    // MARK: - Step indicator
-
-    /// Three small dots — Apple PageControl idiom. Active dot is
-    /// brand-primary at full opacity; passed dots stay
-    /// brand-primary at low opacity (signals "you can come back");
-    /// future dots are textTertiary (signals "not reachable yet").
-    /// Past dots are tappable so the user can step back without
-    /// hunting for a back button. Forward jumps are gated by the
-    /// CTA pill — we never let the user skip a mandatory step
-    /// just by tapping ahead.
-    private var stepIndicator: some View {
-        HStack(spacing: AppSpacing.xs) {
-            ForEach(WizardStep.allCases) { dot in
-                dotButton(for: dot)
+            switch step {
+            case .what:
+                Button("addRecord.action.cancel") { dismiss() }
+                    .accessibilityIdentifier("addRecord.cancel")
+            case .pin, .make:
+                Button("addRecord.action.back") { goBack() }
+                    .accessibilityIdentifier("addRecord.back")
             }
         }
-        .padding(.top, AppSpacing.sm)
-        .padding(.bottom, AppSpacing.xs)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("addRecord.wizard.indicator.a11y \(step.rawValue + 1) \(WizardStep.allCases.count)"))
-    }
-
-    @ViewBuilder
-    private func dotButton(for dot: WizardStep) -> some View {
-        let isCurrent = dot == step
-        let isPast = dot.rawValue < step.rawValue
-        let fill: Color = {
-            if isCurrent { return Color.app.brandPrimary }
-            if isPast    { return Color.app.brandPrimary.opacity(0.35) }
-            return Color.app.textTertiary.opacity(0.4)
-        }()
-        Button {
-            guard isPast else { return }
-            withAnimation(.snappy(duration: 0.22)) {
-                step = dot
-                expandedInlinePicker = nil
+        ToolbarItem(placement: .topBarTrailing) {
+            switch step {
+            case .what, .pin:
+                Button("addRecord.action.next") { goNext() }
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier("addRecord.next")
+            case .make:
+                Button("addRecord.action.add") { attemptSubmit() }
+                    .fontWeight(.semibold)
+                    .disabled(viewModel.isSubmitting)
+                    .accessibilityIdentifier("addRecord.submit")
             }
-        } label: {
-            Circle()
-                .fill(fill)
-                .frame(width: isCurrent ? 9 : 7, height: isCurrent ? 9 : 7)
-                .animation(.snappy(duration: 0.22), value: step)
         }
-        .buttonStyle(.plain)
-        .disabled(!isPast)
-        .accessibilityHidden(true)
     }
 
-    // MARK: - Step hero
+    private func goBack() {
+        guard let prev = WizardStep(rawValue: step.rawValue - 1) else { return }
+        withAnimation(.snappy(duration: 0.22)) {
+            step = prev
+            expandedInlinePicker = nil
+        }
+    }
 
-    /// Rounded brand-tinted card with the question headline, a soft
-    /// subtitle and an SF Symbol — Apple Wallet "Add Card"
-    /// onboarding idiom. Compact (~88pt) so it doesn't eat scroll
-    /// real estate; cross-fades on step transitions.
-    private var stepHero: some View {
-        HStack(alignment: .center, spacing: AppSpacing.md) {
+    private func goNext() {
+        guard let next = WizardStep(rawValue: step.rawValue + 1) else { return }
+        withAnimation(.snappy(duration: 0.22)) {
+            step = next
+            expandedInlinePicker = nil
+        }
+    }
+
+    private func attemptSubmit() {
+        guard viewModel.canSubmit else {
+            didAttemptSubmit = true
+            // Send the user back to the first incomplete step so
+            // the missing field is visible without manual hunting.
+            if let firstIncomplete = firstIncompleteStep() {
+                withAnimation(.snappy(duration: 0.22)) {
+                    step = firstIncomplete
+                    expandedInlinePicker = nil
+                }
+            }
+            return
+        }
+        Task { await viewModel.submit() }
+    }
+
+    // MARK: - Step pages
+
+    /// Each TabView page is a `VStack` with the hero on top and the
+    /// `Form` filling the rest. The hero deliberately stays outside
+    /// the Form so it never scrolls away — the user always sees
+    /// "where they are" in the wizard.
+    private var stepWhatPage: some View {
+        VStack(spacing: 0) {
+            stepHero(for: .what)
+            stepWhatForm
+        }
+    }
+
+    private var stepPinPage: some View {
+        VStack(spacing: 0) {
+            stepHero(for: .pin)
+            stepPinForm
+        }
+    }
+
+    private var stepMakePage: some View {
+        VStack(spacing: 0) {
+            stepHero(for: .make)
+            stepMakeForm
+        }
+    }
+
+    // MARK: - Hero
+
+    /// Centered icon + question + subtitle. Compact (~120pt total)
+    /// so it doesn't eat scroll space; matches Apple Wallet's
+    /// "Add Card" page header.
+    private func stepHero(for s: WizardStep) -> some View {
+        VStack(spacing: AppSpacing.xs) {
             ZStack {
                 Circle()
                     .fill(Color.app.brandPrimary.opacity(0.14))
-                    .frame(width: 44, height: 44)
-                Image(systemName: step.symbol)
-                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 56, height: 56)
+                Image(systemName: s.symbol)
+                    .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(Color.app.brandPrimary)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(step.headline)
-                    .font(.app.title3.weight(.semibold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(step.subtitle)
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
+            Text(s.headline)
+                .font(.app.title3.weight(.semibold))
+                .foregroundStyle(Color.app.textPrimary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            Text(s.subtitle)
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
         }
+        .frame(maxWidth: .infinity, alignment: .center)
         .padding(.horizontal, AppSpacing.lg)
-        .padding(.vertical, AppSpacing.sm)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .id(step)
-        .transition(.opacity.combined(with: .move(edge: .top)))
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.xs)
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Step body
-
-    /// Wrapping container that sliding-cross-fades the form when
-    /// `step` changes. The `id(step)` forces SwiftUI to treat each
-    /// step's `Form` as a fresh subtree so the `.transition`
-    /// modifier actually fires.
-    private var stepFormContainer: some View {
-        ZStack {
-            switch step {
-            case .what: stepWhatForm
-            case .pin:  stepPinForm
-            case .make: stepMakeForm
-            }
-        }
-        .id(step)
-        .transition(.asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
-        ))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: - Step 1 — What did you have?
+    // MARK: - Step 1 — What's in your cup?
 
     private var stepWhatForm: some View {
         Form {
@@ -347,9 +389,6 @@ public struct AddRecordView: View {
                         .foregroundStyle(Color.app.textPrimary)
                     Spacer()
                     priceSummary
-                    Image(app: .chevronRight)
-                        .imageScale(.small)
-                        .foregroundStyle(Color.app.textTertiary)
                 }
                 .contentShape(Rectangle())
             }
@@ -430,12 +469,17 @@ public struct AddRecordView: View {
 
     // MARK: - Step 3 — Make it yours
 
+    /// Order matters here: photos first (most visual / least typing),
+    /// rating second (one tap), place-type third (mostly auto-filled
+    /// by C96 — the user just confirms or tweaks), notes last (most
+    /// typing — keep it at the bottom so the keyboard doesn't
+    /// occlude anything else).
     private var stepMakeForm: some View {
         Form {
             AddRecordPhotosSection(viewModel: viewModel)
             ratingSection
+            placeTypeSection
             notesSection
-            placeTypeOverrideSection
             if let topLevelError = viewModel.topLevelError {
                 errorSection(topLevelError)
             }
@@ -454,6 +498,31 @@ public struct AddRecordView: View {
             }
         } header: {
             sectionHeader("addRecord.section.rating", systemImage: "star.fill")
+        }
+    }
+
+    /// Inline wheel mirroring `drinkSection` / `sizeSection`. The
+    /// "Manage all places" footer pushes the full picker for
+    /// long-tail edits (delete custom, add new with paywall, etc.).
+    private var placeTypeSection: some View {
+        Section {
+            inlinePickerRow(
+                label: "addRecord.field.placeType",
+                value: viewModel.selectedPlaceTypeChoice?.displayName,
+                kind: .placeType,
+                identifier: "addRecord.placeTypeRow"
+            )
+
+            if expandedInlinePicker == .placeType {
+                placeTypeWheel
+                managePushRow(
+                    label: "addRecord.placeType.manage",
+                    destination: { AddRecordPlaceTypePicker(viewModel: viewModel) },
+                    identifier: "addRecord.placeType.manage"
+                )
+            }
+        } header: {
+            sectionHeader("addRecord.section.placeType", systemImage: "tag.fill")
         }
     }
 
@@ -483,116 +552,143 @@ public struct AddRecordView: View {
         }
     }
 
-    /// Optional override slot for the place-type the auto-detect
-    /// path filled in from the snapped POI's category. The picker
-    /// covers the long tail (office / home / park / hotel / …) the
-    /// MapKit POI categories don't expose.
-    private var placeTypeOverrideSection: some View {
-        Section {
-            NavigationLink {
-                AddRecordPlaceTypePicker(viewModel: viewModel)
-            } label: {
-                HStack(spacing: AppSpacing.md) {
-                    Text("addRecord.field.placeType")
-                        .foregroundStyle(Color.app.textPrimary)
-                    Spacer()
-                    if let choice = viewModel.selectedPlaceTypeChoice {
-                        Text(choice.displayName)
-                            .foregroundStyle(Color.app.textSecondary)
-                            .lineLimit(1)
-                    } else {
-                        Text("addRecord.placeholder.choose")
-                            .foregroundStyle(Color.app.textTertiary)
-                    }
-                }
-                .contentShape(Rectangle())
+    // MARK: - Bottom bar
+
+    /// Bottom area pinned via `safeAreaInset`. Holds the 3-badge
+    /// step indicator and an optional "what's missing" caption that
+    /// only appears after the user taps `Add` while the draft is
+    /// still invalid.
+    private var bottomBar: some View {
+        VStack(spacing: AppSpacing.xs) {
+            stepIndicator
+            if didAttemptSubmit, !viewModel.canSubmit, let hint = missingFieldsHint {
+                Text(hint)
+                    .font(.app.caption1)
+                    .foregroundStyle(Color.app.warning)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppSpacing.lg)
+                    .transition(.opacity)
             }
-            .accessibilityIdentifier("addRecord.placeTypeRow")
-        } header: {
-            sectionHeader("addRecord.section.placeType", systemImage: "tag.fill")
         }
-    }
-
-    // MARK: - CTA bar
-
-    /// Sticky bottom CTA bar. Step 1/2 show a brand-amber "Continue"
-    /// pill that advances when its step's mandatory fields are
-    /// valid. Step 3's pill flips to "Add coffee" and routes to
-    /// `submit()` — the same call site the C95/C96 toolbar pill
-    /// used, so existing tests / VM contract are unchanged.
-    private var ctaBar: some View {
-        VStack(spacing: 0) {
-            ctaPill
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.vertical, AppSpacing.sm)
-        }
+        .padding(.vertical, AppSpacing.sm)
+        .frame(maxWidth: .infinity)
         .background(.regularMaterial)
     }
 
-    @ViewBuilder
-    private var ctaPill: some View {
-        let enabled = isCurrentStepCTAEnabled
-        Button {
-            advanceFromCurrentStep()
+    // MARK: - Step indicator
+
+    /// Three numbered badges connected by a 2pt line. Each badge:
+    ///   - filled brand-primary + checkmark when that step's
+    ///     mandatory fields are all complete,
+    ///   - outlined gray + step number otherwise.
+    /// The current step gets an extra concentric ring so the user
+    /// always knows where they are. Tapping any badge jumps to that
+    /// step (free navigation).
+    private var stepIndicator: some View {
+        HStack(spacing: 0) {
+            badge(for: .what)
+            connector(after: .what)
+            badge(for: .pin)
+            connector(after: .pin)
+            badge(for: .make)
+        }
+        .padding(.horizontal, AppSpacing.xl)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(
+            "addRecord.wizard.indicator.a11y \(step.rawValue + 1) \(WizardStep.allCases.count)"
+        ))
+    }
+
+    private func badge(for s: WizardStep) -> some View {
+        let isCurrent = s == step
+        let isComplete = isStepMandatoryComplete(s)
+        let fillColor: Color = isComplete ? Color.app.brandPrimary : Color.clear
+        let strokeColor: Color = isComplete
+            ? Color.app.brandPrimary
+            : Color.app.textTertiary.opacity(0.6)
+        let contentColor: Color = isComplete
+            ? Color.app.textOnBrand
+            : Color.app.textSecondary
+
+        return Button {
+            withAnimation(.snappy(duration: 0.22)) {
+                step = s
+                expandedInlinePicker = nil
+            }
         } label: {
-            HStack(spacing: AppSpacing.xs) {
-                Text(currentCTALabel)
-                    .font(.app.headline)
-                if step != .make {
-                    Image(systemName: "chevron.right")
-                        .imageScale(.small)
+            ZStack {
+                Circle()
+                    .fill(fillColor)
+                    .frame(width: 28, height: 28)
+                Circle()
+                    .stroke(strokeColor, lineWidth: 1.5)
+                    .frame(width: 28, height: 28)
+                if isComplete {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(contentColor)
+                } else {
+                    Text("\(s.rawValue + 1)")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(contentColor)
+                }
+                if isCurrent {
+                    Circle()
+                        .stroke(Color.app.brandPrimary.opacity(0.5), lineWidth: 1.5)
+                        .frame(width: 38, height: 38)
                 }
             }
-            .foregroundStyle(Color.app.textOnBrand)
-            .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(
-                Capsule().fill(enabled ? Color.app.brandPrimary : Color.app.brandPrimary.opacity(0.35))
-            )
-            .opacity(enabled ? 1.0 : 0.85)
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(!enabled || viewModel.isSubmitting)
-        .accessibilityIdentifier("addRecord.submit")
     }
 
-    private var currentCTALabel: LocalizedStringKey {
-        switch step {
-        case .what, .pin: return "addRecord.wizard.continue"
-        case .make:       return "addRecord.action.add"
+    private func connector(after s: WizardStep) -> some View {
+        guard let next = WizardStep(rawValue: s.rawValue + 1) else {
+            return AnyView(EmptyView())
         }
+        let bothComplete = isStepMandatoryComplete(s) && isStepMandatoryComplete(next)
+        return AnyView(
+            Rectangle()
+                .fill(bothComplete
+                    ? Color.app.brandPrimary
+                    : Color.app.textTertiary.opacity(0.35))
+                .frame(height: 2)
+                .frame(maxWidth: .infinity)
+        )
     }
 
-    /// Per-step gate. Step 1 needs drink + size + valid price /
-    /// currency; Step 2 needs `place` and a valid date; Step 3 is
-    /// the full draft validity check (covers anything the user
-    /// might have invalidated by stepping back).
-    private var isCurrentStepCTAEnabled: Bool {
+    /// Mandatory-field gate per step. Step 3's `placeType` is normally
+    /// pre-filled by smart defaults (C95) or auto-detect (C96), but we
+    /// still gate on it so the badge correctly flips when the user
+    /// clears it via the wheel.
+    private func isStepMandatoryComplete(_ s: WizardStep) -> Bool {
         let invalid = viewModel.invalidFields
-        switch step {
+        switch s {
         case .what:
             return invalid.intersection([.drinkType, .drinkSize, .priceAmount, .currency]).isEmpty
         case .pin:
             return invalid.intersection([.date, .place]).isEmpty
         case .make:
-            return viewModel.canSubmit
+            return invalid.intersection([.placeType]).isEmpty
         }
     }
 
-    private func advanceFromCurrentStep() {
-        switch step {
-        case .what:
-            withAnimation(.snappy(duration: 0.25)) {
-                step = .pin
-                expandedInlinePicker = nil
-            }
-        case .pin:
-            withAnimation(.snappy(duration: 0.25)) {
-                step = .make
-                expandedInlinePicker = nil
-            }
-        case .make:
-            Task { await viewModel.submit() }
+    private func firstIncompleteStep() -> WizardStep? {
+        WizardStep.allCases.first(where: { !isStepMandatoryComplete($0) })
+    }
+
+    /// Localized caption for the "missing fields" hint under the
+    /// indicator. Returns the headline of the first incomplete step,
+    /// nil-wrapped to short-circuit the optional `Text` chain when
+    /// there is nothing missing.
+    private var missingFieldsHint: LocalizedStringKey? {
+        guard let target = firstIncompleteStep() else { return nil }
+        switch target {
+        case .what: return "addRecord.wizard.missing.step1"
+        case .pin:  return "addRecord.wizard.missing.step2"
+        case .make: return "addRecord.wizard.missing.step3"
         }
     }
 
@@ -621,13 +717,11 @@ public struct AddRecordView: View {
                 if let value, !value.isEmpty {
                     Text(value)
                         .foregroundStyle(Color.app.textSecondary)
+                        .lineLimit(1)
                 } else {
                     Text("addRecord.placeholder.choose")
                         .foregroundStyle(Color.app.textTertiary)
                 }
-                Image(systemName: expandedInlinePicker == kind ? "chevron.up" : "chevron.down")
-                    .imageScale(.small)
-                    .foregroundStyle(Color.app.textTertiary)
             }
             .contentShape(Rectangle())
         }
@@ -677,6 +771,28 @@ public struct AddRecordView: View {
         .frame(height: 150)
         .clipped()
         .accessibilityIdentifier("addRecord.drinkSize.wheel")
+    }
+
+    private var placeTypeWheel: some View {
+        Picker(
+            selection: $viewModel.draft.placeTypeID,
+            content: {
+                ForEach(viewModel.customPlaceTypes) { custom in
+                    Text(verbatim: "\(custom.emoji) \(custom.name)")
+                        .tag(custom.id.uuidString as String?)
+                }
+                ForEach(viewModel.systemPlaceTypes) { system in
+                    Text(LocalizedStringKey(system.localizationKey))
+                        .tag(system.id as String?)
+                }
+            },
+            label: { Text("addRecord.field.placeType") }
+        )
+        .pickerStyle(.wheel)
+        .frame(maxWidth: .infinity)
+        .frame(height: 150)
+        .clipped()
+        .accessibilityIdentifier("addRecord.placeType.wheel")
     }
 
     @ViewBuilder

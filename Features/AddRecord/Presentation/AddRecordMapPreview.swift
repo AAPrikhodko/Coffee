@@ -88,25 +88,26 @@ struct AddRecordMapPreview: View {
     /// known) and a single-line address. Two-line max so a long
     /// thoroughfare still fits on small screens; the user reads
     /// the full string in the detail map sheet anyway.
+    ///
+    /// C97.1 polish: dropped the leading `mappin.circle.fill` icon —
+    /// the centred pin glyph on the map below already tells the
+    /// user "this is a map row", and the icon on the capsule
+    /// duplicated the same SF Symbol used by the section header
+    /// (`mappin.and.ellipse`). Removing it lets the address text
+    /// breathe and makes the capsule feel more like a label
+    /// floating over the map than a separate row.
     private func addressCapsule(for place: Location.Place) -> some View {
-        HStack(alignment: .top, spacing: AppSpacing.xs) {
-            Image(systemName: "mappin.circle.fill")
-                .foregroundStyle(Color.app.brandPrimary)
-                .font(.app.subheadline)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 0) {
-                if let name = place.name, !name.isEmpty {
-                    Text(name)
-                        .font(.app.footnote.weight(.semibold))
-                        .foregroundStyle(Color.app.textPrimary)
-                        .lineLimit(1)
-                }
-                Text(place.address)
-                    .font(.app.caption1)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 0) {
+            if let name = place.name, !name.isEmpty {
+                Text(name)
+                    .font(.app.footnote.weight(.semibold))
+                    .foregroundStyle(Color.app.textPrimary)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            Text(place.address)
+                .font(.app.caption1)
+                .foregroundStyle(Color.app.textSecondary)
+                .lineLimit(2)
         }
         .padding(.vertical, AppSpacing.xs)
         .padding(.horizontal, AppSpacing.sm)
