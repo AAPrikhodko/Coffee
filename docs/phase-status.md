@@ -5,7 +5,56 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-05-31 — closed **C94** Phase 8.5 issues #2 (deferred) + #3 (AccountHeader polish).
+**Last update:** 2026-06-01 — closed **C95** Phase 8.5 AddRecord part 1 (inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop). Часть 1 из 3 пересмотренного AddRecord-overhaul'а (C95 → C96 → C97), сошедшегося после длинной дискуссии с user'ом (отвергли изначальные quick-templates pills + bottom-sheet pickers; пришли к Apple-native idiom'ам — inline wheels как в Clock «Repeat Every», 3-step wizard с question headlines в C97, auto-detect location в C96).
+
+**Что поменялось в `AddRecordView` (page 1):**
+
+1. **Drink + Size — inline wheel pickers вместо `NavigationLink` push'а.** До C95 оба rоw'а были «label + value + chevron» → tap → push на full-screen catalog picker. Каждое создание record'а тебе forced'ило пройти drink-pick + size-pick в two separate screens, даже если ты выбираешь одно и то же четыре дня подряд. После C95 row показывает текущий выбор справа (`displayName` для system типов, `<emoji> displayName` для custom — emoji-prefix визуально отличает user-created entries), tap раскрывает inline `Picker(.wheel)` под row'ом (~160pt height, native iOS Clock-style scroll), второй tap (или tap на другую секцию) collapse'ит. Только один picker открыт в любой момент (`@State expandedInlinePicker: InlinePicker?` — enum с двумя case'ами). Под раскрытой wheel'ой — отдельный «Manage all drinks» / «Manage all sizes» row с трailing chevron, ведущий на старый full-screen `DrinkTypeManagerView` / `DrinkSizeManagerView` (escape hatch для add/edit/delete custom items — нужен только power-юзеру, не блокирует mainline flow).
+
+2. **Smart defaults — pre-fill с last-used значениями.** Новый pure-core `Features/AddRecord/Domain/AddRecordSmartDefaults.swift` (~40 LoC + 5 unit-тестов в `CoffeeTests/AddRecordSmartDefaultsTests.swift`). Apple «remember last choice» idiom (Calendar event default duration, Reminders default time, Mail signature) — НЕ statistical favourites (не пытаемся угадать «обычный заказ»), просто continue where the user left off. Logic: если caller передал value (Calendar's per-day prefill, GeoMap's city-prefill) → keep it; иначе fill с `lastRecord?.drinkTypeID` / `.drinkSizeID` / `.placeTypeID`; иначе fallback на bundled `"other"` для placeTypeID (drink/size остаются пустыми если у юзера нет history — он сам выберет). Wired в `HomeViewModel.makeAddRecordViewModel` через `AddRecordSmartDefaults.seeded(base:lastRecord:fallbackPlaceTypeID:)` — single point of injection, все entry-point'ы (Home + Calendar day-tap + GeoMap pin-tap + Settings) автоматически получают smart-default'ы без дублирования логики на call-site'ах.
+
+3. **PlaceType row убран с page 1.** Решение после долгой дискуссии: place-type — это metadata для charts/insights (`favouritePlaceType`), но юзер очень редко знает «это café или restaurant» сходу — выбор felt mandatory но carried weak signal. Convergent fix: (a) C95 — drop row из page 1, default to `"other"` через smart-defaults (catch-all); (b) C96 — auto-derive из MapKit POI category когда reverse-geocoding попадает на known POI; (c) C97 — optional override slot в Step 3 wizard'а (рядом с rating/notes/photos). Юзер всё ещё может explicitly менять category, но это больше не blocking field'ом первого pass'а.
+
+4. **Section headers — SF Symbols в brand-amber.** Каждая секция Form'ы (`drinkSection` / `sizeSection` / `priceSection` / `dateSection` / `placeSection`) теперь использует `sectionHeader(_ titleKey:, systemImage:)` ViewBuilder с inline glyph (`cup.and.saucer` / `mug` / `creditcard` / `calendar` / `mappin.and.ellipse` соответственно) tinted в `Color.app.brandAccent`. Раньше headers были plain text — Apple Settings / Health idiom (там headers с icon'ами активно используются для визуального anchoring scroll-position'а), у нас теперь то же. Cosy «coffee feel» — тёплый янтарь, не `accentColor`'ная синева.
+
+5. **CTA — brand-amber pill вместо toolbar `Add` button'а.** До C95 confirm-action жил в `.toolbar` как plain text button «Add» (top-right). После C95 — большой `Capsule()` под формой, brand-amber fill (`Color.app.brandPrimary`), `textOnBrand` foreground, full-width minus horizontal padding'и. Disabled state (`!viewModel.canSubmit`) — fill через `brandPrimary.opacity(0.4)` + текст в `textOnBrand.opacity(0.6)`. Visible affordance, тактильнее (большой tap-zone), и подготавливает paths для C97 wizard'а (Step 1/2 → "Continue" pill, Step 3 → "Save" pill — uniform CTA design language через все три step'а).
+
+**Localization (+3 keys):**
+- `addRecord.section.size` ("What size?" / "Какой размер?") — section header text для нового size-секции (раньше size был частью drink section'а через NavigationLink, отдельного header'а не имел).
+- `addRecord.drinkType.manage` ("Manage all drinks" / "Все напитки") — escape-hatch row под раскрытой drink wheel'ой.
+- `addRecord.drinkSize.manage` ("Manage all sizes" / "Все размеры") — то же для size.
+
+**Файлы:**
+- `Features/AddRecord/Presentation/AddRecordView.swift` — heavy refactor: добавлены `expandedInlinePicker` state + private enum `InlinePicker`, `inlinePickerRow(...)`, `drinkTypeWheel`, `drinkSizeWheel`, `managePushRow(...)`, `sectionHeader(_:systemImage:)`, `addCTAPill`. Удалены: старый `pickerRow` helper и `placeType` row из `placeSection`. Doc-comment в шапке файла обновлён под post-C95 layout.
+- `Features/AddRecord/Domain/AddRecordSmartDefaults.swift` — **new**, pure-core `enum AddRecordSmartDefaults` с `seeded(base:lastRecord:fallbackPlaceTypeID:)` + `defaultPlaceTypeID = "other"` constant.
+- `Features/Home/Presentation/HomeViewModel.swift` — `makeAddRecordViewModel` теперь оборачивает `initialDraft` через `AddRecordSmartDefaults.seeded(...)` перед передачей в `AddRecordViewModel.init`.
+- `CoffeeTests/AddRecordSmartDefaultsTests.swift` — **new**, 5 тестов (last-record fill / caller-pre-filled fields preserved / unrelated fields preserved / fallback на "other" / empty-string treated as unset).
+- `Shared/Resources/Localizable.xcstrings` — +3 keys (см. выше).
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`. Все 5 новых `AddRecordSmartDefaultsTests` зелёные. Полный test-suite зелёный (никаких regression'ов в HomeViewModel / AddRecord / Calendar / GeoMap test'ах).
+
+**Известные debts (новые в C95):**
+- `addrecord-c97-wizard-pending` — после C95 page 1 содержит mandatory fields (drink + size + price + date + place) + `placeType`-default-`other`. Optional fields (photos / rating / notes / placeType-override) пока **не реализованы** в форме — старые `photoSection` / `ratingSection` / `noteSection` / `placeTypeSection` либо удалены, либо ждут wizard'а. Сразу после C96 (auto-detect location) идём в C97 — 3-step wizard chain «What did you have?» / «Pin the moment» / «Make it yours» с question headlines, hero blocks, 3-dot step indicator. **До C97 юзер не может прикрепить photo / rating / note из mainline flow** — единственная regression этой части C95-C97 chain'а; временное окно ~1 сессия.
+- `addrecord-c96-numpad-medium-detent` — price input всё ещё открывается как full-screen sheet (numpad). C96 сожмёт его до `.medium` detent'а, чтобы не выпадать с page 1 в отдельный screen.
+
+**Открытые решения (новое):**
+- **Inline wheel sections support** — в C95 wheel'ы рендерят flat list `userDrinkTypes + bundled drinkTypes` (либо `userSizes + bundled sizes`) без visual separator'а между custom и bundled. SwiftUI `Picker(.wheel)` не поддерживает sections natively. Если manual smoke покажет confusion — варианты: (a) emoji-prefix только у custom items (уже сделано в `displayName` для row'а — можно extend на wheel rows), (b) duplicate'ить «── Custom ──» / «── Standard ──» как noop pseudo-rows (gross), (c) перейти на `Menu` с Section'ами (теряем wheel UX). **Решение перед C97: пропустить, если smoke не вскроет проблему — emoji-prefix custom items уже даёт визуальный distinction.**
+
+**Manual smoke (твой шаг для проверки):**
+1. **Open AddRecord** из Home `+` button. **Expected:** форма открывается с pre-filled drink+size (если есть history) + brand-amber CTA pill «Add coffee» внизу. Section headers с цветными glyph'ами (cup-and-saucer / mug / creditcard / calendar / mappin).
+2. **Tap drink row** (right-side показывает текущее selection). Раскрывается inline wheel ~160pt с native scroll. Под wheel'ой — «Manage all drinks» row с chevron'ом. Tap drink wheel value → row collapse'ится автоматически.
+3. **Tap size row** → drink wheel collapse'ится, size wheel раскроется. Только один picker открыт в любой момент.
+4. **Tap «Manage all drinks»** → push на старый `DrinkTypeManagerView` (catalog edit screen). Add custom drink → back → новый drink виден в wheel'е (с emoji-prefix отличающим его от bundled).
+5. **Smart defaults sanity check:** add record A (drink=Espresso, size=Small) → close → re-open AddRecord → drink+size должны быть Espresso+Small уже (не первый bundled item).
+6. **PlaceType больше нет на page 1** — никакой row'и между Date и Place sections. Создание record'а сохраняет `placeType="other"` (default).
+7. **CTA disabled state:** очисти price → CTA pill становится полупрозрачной + tap не работает.
+8. **Russian Dynamic Type stress test:** Settings → Accessibility → Larger Text → maximum → AddRecord должен корректно scroll'иться, wheel'ы не должны pasted'ить layout.
+
+**Closes Phase 8.5 AddRecord overhaul part 1 of 3 (revised C95). Next: C96 (geo auto-detect on appear + numpad medium detent), C97 (3-step wizard).**
+
+---
+
+**Previous update:** 2026-05-31 — closed **C94** Phase 8.5 issues #2 (deferred) + #3 (AccountHeader polish).
 
 **#2 — right-side decoration: deferred (no-op).** Изначально план говорил «выбрать F/G/H/I/J/K вариант» (streak-pill / today-pill / lifetime-pill / settings-gear / mini-avatar / combo-pill). После обсуждения юзер заметил что **длинные firstName + lastName** (например, реальное "Прикодько" / "Andreas Müller-Schmidt") заполнят правую часть identity row сами по себе — добавление trailing-decoration'а конкурировало бы за тот же пиксельный бюджет и forced'ило бы compress-fight на длинных именах. Решение: ничего не класть в правый слот в C94. Если manual smoke на реальных длинных именах покажет что глаз всё ещё видит «empty area» — переоткроем в полировочном C94.x с одним из вариантов F-K. Phase 8.5 issue #2 закрыт как **«осознанно пропущен»**, не как «сделан».
 
@@ -471,12 +520,9 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 ## Next steps
 
-1. **Phase 8.5 продолжение — C93…C99 + wrap.** C91 closed as not-reproduced, C92 closed (Account merge + Google avatar). Manual-smoke checkpoint для C92 описан ниже. Дальше:
-    - **C93** — Home tiles unified full-width template на основе `LatestSip` pattern (#7).
-    - **C94** — Account header right-side decoration (#2, после выбора пользователем F/G/H/I/J/K варианта) + Achievement strip section header + tappable See All (#3).
-    - **C95** — AddRecord part 1: quick-templates row (top-5 favourites pills) + bottom-sheet pickers для drink/size/place-type (#21, #25).
-    - **C96** — AddRecord part 2: auto-detect current location на open + reverse-geocode prefill (#24).
-    - **C97** — AddRecord part 3: 2-step optional wizard после main save — photo step + details step rating/notes/place-type (#22, #23).
+1. **Phase 8.5 продолжение — C96…C99 + wrap.** C91 not-reproduced, C92 (Account merge + Google avatar) ✅, C93 (unified Home tiles) ✅, C94 (AccountHeader polish + #2 deferred) ✅, **C95 (AddRecord part 1: inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop) ✅**. После manual-smoke C95 — продолжаем AddRecord chain:
+    - **C96** — AddRecord part 2: auto-detect current location на appear + reverse-geocode address row над/в карте + auto-derive `placeTypeID` из MapKit POI category + сжать price-numpad sheet до `.medium` detent'а (#24, addresses C95 debt'ы `addrecord-c97-wizard-pending` + `addrecord-c96-numpad-medium-detent`).
+    - **C97** — AddRecord part 3: 3-step mandatory wizard chain (W3-A thematic split). Step 1 «What did you have?» — drink/size/price; Step 2 «Pin the moment» — date/place; Step 3 «Make it yours» — photos/rating/notes/placeType-override. Question-style headlines, hero blocks, 3-dot step indicator, brand-amber pill CTA на каждом step'е. Заменяет изначальные #22 + #23 (старый план был 2-step optional wizard ПОСЛЕ main save; revised — 3-step thematic chain ВМЕСТО линейной формы).
     - **C98** — Post-save celebration system: silent toast (every save) + counter rolls + milestone celebrations для cup/country/place/streak/currency/expensive (#6 variant E).
     - **C99** — Welcome v2: 5 animated pages (cups stack, globe, donut, medals, privacy) в стиле `UnlockCelebrationView`, +10 l10n keys (#15).
     - **wrap** — обновить phase-status / phase-plan, закрыть все 25 баг-id, подготовиться к Phase 9 spec session.

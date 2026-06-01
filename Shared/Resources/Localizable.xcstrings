@@ -2416,6 +2416,24 @@
         }
       }
     },
+    "addRecord.drinkSize.manage": {
+      "comment": "Footer row beneath the inline size wheel that pushes the full size picker (browse all + add custom + delete).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage all sizes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все размеры"
+          }
+        }
+      }
+    },
     "addRecord.drinkSize.section.my": {
       "extractionState": "manual",
       "localizations": {
@@ -2463,6 +2481,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Добавить напиток"
+          }
+        }
+      }
+    },
+    "addRecord.drinkType.manage": {
+      "comment": "Footer row beneath the inline drink wheel that pushes the full drink picker (browse all + add custom + delete).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage all drinks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все напитки"
           }
         }
       }
@@ -3245,6 +3281,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Какое место?"
+          }
+        }
+      }
+    },
+    "addRecord.section.size": {
+      "comment": "Header for the drink-size section in AddRecord. Question-style mirror of addRecord.section.drink for visual consistency.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What size?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какой размер?"
           }
         }
       }

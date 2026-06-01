@@ -761,7 +761,18 @@ public final class HomeViewModel {
         fallbackCoordinatesOverride: Location.Coordinates? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil
     ) -> AddRecordViewModel {
-        AddRecordViewModel(
+        // C95: seed the form with last-used drink / size / placeType so
+        // returning users don't re-pick the same values every time.
+        // `records` is sorted recency-desc by `apply(records:)`, so
+        // `first` is the most-recent record. Caller-provided fields on
+        // `initialDraft` win over the memory — Calendar's per-day flow
+        // and GeoMap prefills set specific values that must stick.
+        let seededDraft = AddRecordSmartDefaults.seeded(
+            base: initialDraft,
+            lastRecord: records.first,
+            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
+        )
+        return AddRecordViewModel(
             userID: userID,
             registeredAt: registeredAt,
             recordRepository: recordRepository,
@@ -778,7 +789,7 @@ public final class HomeViewModel {
             nearbyPOIService: services.nearbyPOIService,
             recentPlacesRepository: services.recentPlacesRepository,
             fallbackCoordinates: fallbackCoordinatesOverride ?? services.fallbackCoordinates,
-            initialDraft: initialDraft,
+            initialDraft: seededDraft,
             onSubmitted: onSubmitted,
             clock: clock
         )
