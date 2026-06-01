@@ -5,11 +5,13 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — закрыт **C98.1** (post-C98 polish, 2 точки) + **fix(c96): location-race** (1 точка) по итогам manual smoke C98.
+**Last update:** 2026-06-01 — закрыт **C98.1** (post-C98 polish, 2 точки) + **C98.1 v2** (toast offset re-bump после manual smoke) + **fix(c96): location-race** (1 точка).
 
 **C98.1 — что сделано:**
 
-1. **SaveCelebrationHost — toast position fix.** `padding(.bottom, AppSpacing.xl)` (24pt) → `AppSpacing.huge + AppSpacing.lg` (80pt). На Home tab silent toast визуально мерж'ился с "Add coffee" CTA-pill'ом — оба shape'а round'ed, оба `backgroundSecondary`-ish; зазор в 24pt читался как "0pt, толкаются". 80pt = 52pt button + 8pt + 8pt CTA-band-padding + ~12pt запас → чистый "плавающий ack-pill". Один global value, без per-tab branching (на Calendar / GeoMap, где CTA нет, 80pt читается как "floating note above tab bar" — тоже Apple-natural).
+1. **SaveCelebrationHost — toast position fix (v1 → v2).** Path:
+   - **v1:** `padding(.bottom, AppSpacing.xl)` (24pt) → `AppSpacing.huge + AppSpacing.lg` (80pt). Math на бумаге давал ~8pt зазора над AppButton.primary(.large) sticky CTA на Home / Calendar.
+   - **v2 (после manual smoke от user'а):** обнаружено что `safeAreaInset(.bottom)` на каждом tab'е НЕ propagate'ится до root-level overlay'а, где живёт `SaveCelebrationHost` → toast'у была видна только tab-bar safe area, и 8pt margin исчезал визуально под 56pt CTA-pill'ом. Bumped to `AppSpacing.huge * 2` = 128pt: 56 (button) + 16 (CTA bottom-padding) + 56 (визуальный зазор). На вкладках без CTA (Charts / GeoMap / Settings) toast просто плавает чуть выше tab bar'а — Apple notification-banner / CarPlay alert idiom.
 2. **Deletion toast.** `SaveCelebrationCoordinator.recordDeleted()` — emits "Removed." toast (static copy, no rotation, no cup count, trash glyph + textSecondary fill). `SaveToastPayload` получил `Variant: .saved | .deleted` (default `.saved` для backwards-compat). `SaveToastView` switch'ит icon (`checkmark.circle.fill` / `trash.fill`) + background fill (`brandPrimary` / `textSecondary`) + a11y label по variant'у. Wire-up: HomeViewModel / ChartsViewModel / CalendarTabViewModel / GeoMapTabViewModel получили optional `onRecordDeleted: (@MainActor () -> Void)?` init param, dispatch'ат после successful `recordRepository.delete(...)`. В `MainTabViewModels.make` решён chicken-and-egg loop (coord капчурит `homeVM.records`, VMs нуждаются в coord'е до своего init'а) через `_DeletionHookHolder` — `@MainActor final class { var fire: () -> Void = {} }`. Закрытие, переданное VMs, читает `holder.fire()` lazily; после построения coord'а `holder.fire = { [weak coord] in coord?.recordDeleted() }`.
 3. **L10n** — 2 новых ключа: `save.toast.deleted` ("Removed." / "Удалено."), `save.toast.deleted.a11yLabel` ("Record removed" / "Запись удалена").
 4. **Тесты (+3)** — `test_recordDeleted_emitsDeletedToast` (variant + key + flags), `test_recordDeleted_doesNotConsumeRotationIndex` (delete не bump'ает counter, который driv'ит save-toast variants), `test_recordDeleted_overridesPriorMilestone` (delete после milestone заменяет visible event на deleted-toast).
@@ -41,6 +43,7 @@
 
 - `c98.1-no-live-test-for-location-race` — race наблюдается только end-to-end (CLLocationManager + UI dismiss). Юнит-тест требовал бы либо XCTest на главную iso'd actor, либо переархитектуру под inject'ed `CLLocationManager`-protocol. Защищены manual smoke + `withTaskCancellationHandler` контракт от Apple. Потенциальный follow-up — обернуть `CLLocationManager` в protocol и написать integration test на provider'е.
 - `c98.1-deletion-toast-no-undo` — "Removed." toast прошый ack без undo affordance. Per-product это нормально (delete уже подтверждается dialog'ом), но если позже захотим Apple-style "Undo" pill — toast'у нужен будет CTA slot.
+- `c98.1-toast-host-per-tab` — `SaveCelebrationHost` сейчас живёт в root-level `.overlay` на `MainAuthenticatedShell` и не видит per-tab `safeAreaInset(.bottom)` (Home/Calendar Add-CTA, AddRecord wizard's bottomBar). Hard-coded 128pt offset работает, но архитектурно правильнее — рендерить host **внутри** каждой вкладки через shared view modifier (`.toastOverlay(coordinator:)`) чтобы SwiftUI safe-area resolution сама толкала toast вверх над любым per-tab inset'ом. Cost: ~60 LOC, переписывание `RootView` overlay block'а + добавление modifier'а в Home/Charts/Calendar/GeoMap/Settings tab views. Не блокирует, можно сделать в любой полировочный заход.
 
 **Открытые решения:** none new.
 
