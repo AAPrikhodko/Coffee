@@ -256,7 +256,8 @@ private struct MainAuthenticatedShell: View {
             onDeleteAccount: onDeleteAccount,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository
+            userPlaceTypeRepository: container.userPlaceTypeRepository,
+            saveCelebrationCoordinator: vms.saveCelebrationCoordinator
         )
         // C85: full-screen unlock celebration takeover. Driven by
         // `homeVM.celebrationQueue.first` so multi-unlocks queue
@@ -275,6 +276,27 @@ private struct MainAuthenticatedShell: View {
         // fresh `@State` storage between queued elements so the
         // entry spring + sparkle TimelineView reset cleanly between
         // back-to-back unlocks.
+        // C98: silent toast / milestone overlay for every save. Sits
+        // **below** the unlock-celebration overlay (added second
+        // here, but `.overlay` z-orders later modifiers higher), so a
+        // simultaneous achievement unlock fully covers a save-toast
+        // visually until dismissed — exactly the layering Apple
+        // Health uses for "ring closed" + "trophy earned" stacks.
+        .overlay {
+            if let event = vms.saveCelebrationCoordinator.visibleEvent {
+                SaveCelebrationHost(
+                    event: event,
+                    onDismiss: {
+                        vms.saveCelebrationCoordinator.dismissCurrent()
+                    }
+                )
+                .id(event.id)
+            }
+        }
+        .animation(
+            .easeInOut(duration: 0.25),
+            value: vms.saveCelebrationCoordinator.visibleEvent?.id
+        )
         .overlay {
             if let head = vms.homeVM.celebrationQueue.first {
                 UnlockCelebrationView(
@@ -309,6 +331,12 @@ private struct MainTabViewModels {
     let addRecordServices: HomeAddRecordServices
     let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel
     let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
+    /// C98: shared coordinator that decides whether each save earns
+    /// a silent toast or a milestone overlay. Captured by every
+    /// `makeAddRecord…` factory so the AddRecord submit callback
+    /// flows into one source of truth regardless of which tab the
+    /// user opened the form from.
+    let saveCelebrationCoordinator: SaveCelebrationCoordinator
 
     static func make(
         user: AuthUser,
@@ -359,6 +387,30 @@ private struct MainTabViewModels {
             entitlementsService: container.entitlementsService,
             photoUploadService: container.photoUploadService
         )
+        // C98: shared coordinator. Built here (not in
+        // `ServiceContainer`) because it captures `homeVM` for live
+        // history reads + needs the per-user ID. Lifetime mirrors
+        // `MainAuthenticatedShell` — fresh on every sign-in.
+        let saveCelebrationCoordinator = SaveCelebrationCoordinator(
+            userIDProvider: { user.id },
+            historyProvider: { homeVM.records },
+            store: container.saveMilestoneStore
+        )
+        // C98: every AddRecord factory's `onSubmitted` flows the
+        // saved record into the coordinator. `achievementUnlockPending`
+        // checks `homeVM.celebrationQueue` for an in-flight unlock —
+        // in practice it's almost always empty at callback time
+        // (records stream emits asynchronously after Firestore write
+        // resolves), so the achievement overlay stacks on top via
+        // z-order most of the time. The flag is kept as a defensive
+        // suppression for the rare case where the queue HAS already
+        // populated — see coord docstring for the layering rationale.
+        let onSubmittedHook: @MainActor (Record) -> Void = { saved in
+            saveCelebrationCoordinator.recordSaved(
+                saved,
+                achievementUnlockPending: !homeVM.celebrationQueue.isEmpty
+            )
+        }
         // C55: Calendar's "Add coffee" CTA. We hand `CalendarTabView`
         // a closure rather than the raw factory + services so the
         // call site (`AddRecordView` sheet) can stay one-arg short
@@ -370,7 +422,7 @@ private struct MainTabViewModels {
             return homeVM.makeAddRecordViewModel(
                 services: services,
                 initialDraft: draft,
-                onSubmitted: nil
+                onSubmitted: onSubmittedHook
             )
         }
         // C62 / C65b / C65c: every "open AddRecord" entry point on
@@ -397,7 +449,7 @@ private struct MainTabViewModels {
                 services: services,
                 initialDraft: AddRecordDraft(),
                 fallbackCoordinatesOverride: prefill?.coordinates,
-                onSubmitted: nil
+                onSubmitted: onSubmittedHook
             )
         }
         return MainTabViewModels(
@@ -407,7 +459,8 @@ private struct MainTabViewModels {
             geoMapVM: geoMapVM,
             addRecordServices: services,
             makeCalendarAddRecord: makeCalendarAddRecord,
-            makeGeoMapAddRecord: makeGeoMapAddRecord
+            makeGeoMapAddRecord: makeGeoMapAddRecord,
+            saveCelebrationCoordinator: saveCelebrationCoordinator
         )
     }
 }

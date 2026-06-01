@@ -12727,6 +12727,438 @@
       }
     },
     "profileSetup ← .signedIn + profile=nil": {},
+    "save.milestone.a11yHint": {
+      "comment": "C98 — VoiceOver hint for the save-milestone overlay. Tap-to-dismiss is the only gesture so the hint is short.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to dismiss"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажмите чтобы закрыть"
+          }
+        }
+      }
+    },
+    "save.milestone.country.body": {
+      "comment": "C98 — body line for the new-country milestone. %lld is the ordinal number of distinct countries the user has logged in (e.g. \"5 countries on your map.\").",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld countries on your map."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld стран на карте."
+          }
+        }
+      }
+    },
+    "save.milestone.country.headline": {
+      "comment": "C98 — uppercase tracked headline for the new-country milestone. Travel/exploration theme.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путешественник"
+          }
+        }
+      }
+    },
+    "save.milestone.cupTotal.body": {
+      "comment": "C98 — body line for the cup-count milestone (10, 50, 100, 250, 500, 1000, 2000, 5000). %lld is the cup count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cups and counting."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld чашек и считаем."
+          }
+        }
+      }
+    },
+    "save.milestone.cupTotal.headline": {
+      "comment": "C98 — uppercase tracked headline for cup-count milestones.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Milestone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Веха"
+          }
+        }
+      }
+    },
+    "save.milestone.currency.body": {
+      "comment": "C98 — body line for the new-currency milestone. %lld is the ordinal number of distinct currencies.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld currencies in your log."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld валют в журнале."
+          }
+        }
+      }
+    },
+    "save.milestone.currency.headline": {
+      "comment": "C98 — uppercase tracked headline for the new-currency milestone.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Globetrotter"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Космополит"
+          }
+        }
+      }
+    },
+    "save.milestone.expensive.body": {
+      "comment": "C98 — body line for the expensive-cup milestone. Static string — the price itself isn't shown to keep the celebration moment tone-safe.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pricey one. Worth it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дороже обычного. Стоило того."
+          }
+        }
+      }
+    },
+    "save.milestone.expensive.headline": {
+      "comment": "C98 — uppercase tracked headline for the expensive-cup milestone (price ≥ 2× same-currency median).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treat Yourself"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно и побаловать"
+          }
+        }
+      }
+    },
+    "save.milestone.firstCup.body": {
+      "comment": "C98 — body line for the first-ever-cup milestone.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welcome to your coffee journey."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добро пожаловать в кофейное путешествие."
+          }
+        }
+      }
+    },
+    "save.milestone.firstCup.headline": {
+      "comment": "C98 — uppercase tracked headline for the first-ever-cup milestone.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First Sip"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый глоток"
+          }
+        }
+      }
+    },
+    "save.milestone.place.body": {
+      "comment": "C98 — body line for the new-place milestone. %@ is the place's display title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ joined your map."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ теперь на вашей карте."
+          }
+        }
+      }
+    },
+    "save.milestone.place.headline": {
+      "comment": "C98 — uppercase tracked headline for the new-place milestone.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Spot"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое место"
+          }
+        }
+      }
+    },
+    "save.milestone.streak.body": {
+      "comment": "C98 — body line for the streak milestone. %lld is the streak length in days.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld days in a row."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld дней подряд."
+          }
+        }
+      }
+    },
+    "save.milestone.streak.headline": {
+      "comment": "C98 — uppercase tracked headline for the streak milestone.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a Streak"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ударе"
+          }
+        }
+      }
+    },
+    "save.toast.a11yLabel %lld": {
+      "comment": "C98 — VoiceOver label for the silent save-toast. %lld is the cup count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cup %lld saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чашка %lld сохранена"
+          }
+        }
+      }
+    },
+    "save.toast.copy.0": {
+      "comment": "C98 — silent save toast, rotation slot 0. Free copy (no cup count).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sip logged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записал."
+          }
+        }
+      }
+    },
+    "save.toast.copy.1": {
+      "comment": "C98 — silent save toast, rotation slot 1. %lld is the cup count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cup #%lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чашка №%lld."
+          }
+        }
+      }
+    },
+    "save.toast.copy.2": {
+      "comment": "C98 — silent save toast, rotation slot 2. Free copy (no cup count).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+1 cup."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+1 чашка."
+          }
+        }
+      }
+    },
+    "save.toast.copy.3": {
+      "comment": "C98 — silent save toast, rotation slot 3. %lld is the cup count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cup #%lld in the books."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чашка №%lld в копилке."
+          }
+        }
+      }
+    },
+    "save.toast.copy.4": {
+      "comment": "C98 — silent save toast, rotation slot 4. Free copy (no cup count).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brew counted."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учтено."
+          }
+        }
+      }
+    },
+    "save.toast.copy.5": {
+      "comment": "C98 — silent save toast, rotation slot 5. %lld is the cup count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That's %lld now."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже %lld."
+          }
+        }
+      }
+    },
+    "save.toast.copy.6": {
+      "comment": "C98 — silent save toast, rotation slot 6. Free copy (no cup count).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово."
+          }
+        }
+      }
+    },
+    "save.toast.copy.7": {
+      "comment": "C98 — silent save toast, rotation slot 7. %lld is the cup count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cup #%lld locked in."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "№%lld в журнале."
+          }
+        }
+      }
+    },
     "settings.about.contact.row": {
       "extractionState": "manual",
       "localizations": {

@@ -5,7 +5,85 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — closed **C97.3** AddRecord wizard polish round 3 (post-C97.2 manual smoke). 5-point review: refinement of C97.2's section spacing + pulse animation rewrite (round-trip bug fix) + Step 2 map preview overhaul (full-width, doubled height, contrast bump on address overlay). Все правки — presentational; ViewModel / Domain не тронуты.
+**Last update:** 2026-06-01 — closed **C98** post-save celebration system. Каждый успешный save теперь получает **ровно одну** визуальную реакцию: silent toast с rolling-counter'ом (~95% сейвов) или milestone-overlay (~2-5% — 6 категорий: firstCup / cupTotal / streak / countryNew / placeNew / currencyNew / expensive). Pure-core evaluator в `Features/Celebrations/Domain` + `@Observable` coordinator + два thin SwiftUI view'ера. Wired в три entry point'а AddRecord (Home, Calendar, GeoMap). Achievement-unlock overlay (C85) z-order'ится поверх save-celebration'а — никогда не пересекаются.
+
+**Что сделано:**
+
+1. **Domain layer (pure-core).** `Features/Celebrations/Domain/`:
+   - `SaveMilestone` enum (7 cases). Stable IDs (`firstCup`, `cupTotal:100`, `streak:7`, `country:5`, `place:10`, `currency:3`, `expensive:2026-06`) — детерминированные на-disk ключи, защищены от enum reorder'а.
+   - `SaveMilestoneEvaluator.evaluate(...)` — single highest-priority milestone из множества кандидатов на save. Ladder'ы: cupTotal {10, 50, 100, 250, 500, 1000, 2000, 5000}, streak {7, 14, 30, 60, 100, 365}, country {1, 5, 10, 25}, place {1, 10, 50}, currency {1, 3, 5, 10}. Expensive — price ≥ 2× same-currency median, sample ≥ 10. Stable-ID filter + locale-aware streak day-counting.
+   - `SaveMilestoneStore` protocol + `UserDefaults`-backed prod / `InMemory` test impls. Per-user keying (`celebrations.saveMilestones.<userID>.firedIDs` + `.rotation`). Идентично shape'у `UnlockEventStore` (C85).
+   - `SaveToastCopyCatalog` — pure rotation picker, 8 hand-ordered variants (4 с `%lld` cup count, 4 free-form). Modulo-cycle гарантирует "8 saves подряд = 8 разных copy variants".
+
+2. **Presentation layer.** `Features/Celebrations/Presentation/`:
+   - `SaveCelebrationCoordinator` (`@Observable @MainActor`) — single mutator of `visibleEvent`. Defensively appends `newRecord` в history snapshot если observeAll-stream ещё не emit'нул его (race-condition между Firestore write resolve и snapshot listener tick).
+   - `SaveToastView` — bottom-anchored pill, brand-primary fill. Cup-count variant'ы анимируются через `.contentTransition(.numericText(value:))` + `.monospacedDigit()` — Apple Find My distance idiom. 1.8s display + 0.55s snappy roll + 0.08 extra bounce. `sensoryFeedback(.success, trigger:)` для light haptic. Reduce Motion → counter снаружи без spring, `.identity` вместо numeric transition.
+   - `SaveMilestoneOverlay` — top-anchored 340×200pt card, `LinearGradient(brandPrimary → brandSecondary)` + 60pt brand-accent disc + per-category SF symbol (`cup.and.heat.waves.fill` / `medal.fill` / `flame.fill` / `globe.europe.africa.fill` / `mappin.and.ellipse` / `dollarsign.circle.fill` / `crown.fill`). 6-particle sparkle drift через `TimelineView(.animation)` (упрощённая версия `UnlockCelebrationView.sparkleLayer`). Spring entrance 0.85→1.0, 2.8s auto-dismiss, tap-to-dismiss. Reduce Motion fallback — 6 static sparkle glyphs around card perimeter, opacity-only entrance.
+   - `SaveCelebrationHost` — glue view, switch'ит payload и применяет правильные анchor + transition (toast: bottom + `.move(.bottom).opacity`; milestone: top + asymmetric scale-in/opacity-out).
+
+3. **Wire-up.**
+   - `ServiceContainer.saveMilestoneStore` — UD-backed prod, in-memory preview. Mirrors `unlockEventStore` injection point.
+   - `MainAuthenticatedShell` (RootView) — `vms.saveCelebrationCoordinator` поверх MainTabView через два независимых `.overlay { ... }` модификатора. Save-overlay добавлен **первым** (нижним по z-order), unlock-celebration — **вторым** (верхним) — Apple Health "ring closed + trophy earned" stack pattern.
+   - `MainTabViewModels.make` — coordinator captured `homeVM.records` + `user.id`; единый `onSubmittedHook` передан в `makeCalendarAddRecord` + `makeGeoMapAddRecord` factory closures.
+   - `HomeView.startAddRecord` — `onSubmitted` invokes `saveCoord.recordSaved(saved, achievementUnlockPending: !homeVM.celebrationQueue.isEmpty)`.
+
+4. **L10n.** ~24 ключа в `Localizable.xcstrings` (en + ru): 8 toast copy variants + 7 milestone headline + 7 milestone body + 1 a11y label + 1 a11y hint. Headlines tracked-uppercase (First Sip / Milestone / On a Streak / Explorer / New Spot / Globetrotter / Treat Yourself + рус. эквиваленты). Body lines с `%lld` substitution для динамических чисел.
+
+**Тесты (все зелёные):**
+- `SaveMilestoneEvaluatorTests` (15) — firstCup, cupTotal exact-threshold + между порогами, streak с consecutive days + gap, countryNew first / repeat, placeNew, currencyNew distinct, expensive ≥ 2× median + sample < 10, priority cupTotal > country, fired-filter exclusion + countryNew fallback, nil-country, stableID determinism.
+- `SaveMilestoneStoreTests` (5) — fresh load, mark/union, per-user isolation, rotation index increment + per-user, UD shape sorted-array.
+- `SaveCelebrationCoordinatorTests` (6) — milestone fire on non-nil evaluator, toast on nil, achievement-pending suppression, dismiss clears, rotation advances, milestone marked persists across re-evaluations.
+- `SaveToastCopyCatalogTests` (3) — 8 distinct keys, wrap modulo, 4-of-8 cupCount flag balance.
+
+**Файлы созданы:**
+- `Features/Celebrations/Domain/SaveMilestone.swift`
+- `Features/Celebrations/Domain/SaveMilestoneEvaluator.swift`
+- `Features/Celebrations/Domain/SaveMilestoneStore.swift`
+- `Features/Celebrations/Domain/SaveToastCopyCatalog.swift`
+- `Features/Celebrations/Presentation/SaveCelebrationCoordinator.swift`
+- `Features/Celebrations/Presentation/SaveToastView.swift`
+- `Features/Celebrations/Presentation/SaveMilestoneOverlay.swift`
+- `Features/Celebrations/Presentation/SaveCelebrationHost.swift`
+- `CoffeeTests/SaveMilestoneEvaluatorTests.swift`
+- `CoffeeTests/SaveMilestoneStoreTests.swift`
+- `CoffeeTests/SaveCelebrationCoordinatorTests.swift`
+- `CoffeeTests/SaveToastCopyCatalogTests.swift`
+
+**Файлы изменены:**
+- `Features/App/Domain/ServiceContainer.swift` — `saveMilestoneStore` property + init param + live/preview wiring.
+- `Features/App/Presentation/RootView.swift` — `MainTabViewModels.saveCelebrationCoordinator` + `onSubmittedHook` + double `.overlay` z-order layering.
+- `Features/App/Presentation/MainTabView.swift` — `saveCelebrationCoordinator` thread-through param.
+- `Features/Home/Presentation/HomeView.swift` — `saveCelebrationCoordinator` init param + `presentAddRecord()` `onSubmitted` callback. Previews обновлены (homeVM extracted в `let`).
+- `Shared/Resources/Localizable.xcstrings` — 24 новых ключа.
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`. ReadLints — clean. Полный suite зелёный (29 новых тестов).
+
+**Известные debt'ы:**
+
+- `c98-rolling-counter-not-cross-event` — counter rolls _within_ a single toast (N-1 → N). При двух back-to-back saves каждый toast — fresh `.id`-rebuild, между ними нет rolling transition'а (cup #137 → cup #138 = два независимых toast'а, не один с roll'ом). Apple-correct поведение для discrete events; если позже захочется continuous count tile на Home — там и применим тот же `.contentTransition`.
+- `c98-month-keyed-expensive` — `.expensive` милестоун fires максимум 1× в календарный месяц (stableID = `expensive:YYYY-MM`). Power-user, который пьёт expensive coffee ежедневно весь месяц, увидит только первый. Принято осознанно — "не надоест" overrides "every outlier counted".
+- `c98-once-ever-streak-country-place` — streak/country/place/currency stableID'ы НЕ session-stamped, а ordinal-only. Юзер, broken-streak'аем restored до 7 days, не получит повторный "On a Streak" overlay. Trade-off в пользу не-надоест-семантики.
+
+**Открытые решения:** none new.
+
+**Manual smoke checklist (передаю user'у):**
+
+1. **Toast — fresh save без milestone'а.** Drink/size/price + place → bottom toast, counter тиккает N-1 → N, light haptic.
+2. **firstCup — wipe install + sign-up + 1st ever save.** Top-anchored gradient overlay, "FIRST SIP" + "Welcome to your coffee journey.", auto-dismiss ~3s.
+3. **cupTotal[10]** — prefill 9 records + add 10th → "MILESTONE" overlay с "10 cups and counting.".
+4. **streak[7]** — prefill 6 consecutive days + add today → "ON A STREAK" + flame icon.
+5. **countryNew[1]** — first-ever save в новой стране с countryCode (любое distinct location'е) → "EXPLORER" + globe.
+6. **achievement collision** — 5-й distinct drink + 3-й country fires `experimenter` achievement (C85). Save-toast НЕ должен показываться (suppress'ится через `achievementUnlockPending: true`); видим только UnlockCelebrationView.
+7. **Reduce Motion** — Settings > Accessibility > Motion ON → toast без spring, milestone без sparkle drift / scale entrance, only opacity. Counter `.contentTransition` падает в `.identity`.
+8. **Multi-save burst** — 3 saves подряд за 5s → 3 toast'а, counter правильно идёт N → N+1 → N+2 → N+3, никаких overlap'ов (новый event `.id`-rebuilds view).
+9. **Rotation** — 8 saves подряд → 8 разных copy variants, 9-й save = вариант #1.
+10. **VoiceOver** — trigger toast / milestone, проверить произношение ("Cup 137 saved", "Tap to dismiss").
+
+**Closes C98 post-save celebration system. Next: C99 (TBD per phase-plan, либо смена фазы).**
+
+---
+
+**Previous update:** 2026-06-01 — closed **C97.3** AddRecord wizard polish round 3 (post-C97.2 manual smoke). 5-point review: refinement of C97.2's section spacing + pulse animation rewrite (round-trip bug fix) + Step 2 map preview overhaul (full-width, doubled height, contrast bump on address overlay). Все правки — presentational; ViewModel / Domain не тронуты.
 
 **Что поменялось:**
 

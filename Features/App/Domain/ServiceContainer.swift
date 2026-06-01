@@ -91,6 +91,12 @@ public final class ServiceContainer {
     /// and the rationale for keeping this device-local instead of
     /// Firestore-backed for v1.
     public let unlockEventStore: UnlockEventStore
+    /// Save-celebration memory (Phase 8.5 / C98). Per-user `Set<String>`
+    /// of `SaveMilestone.stableID` values that have been celebrated on
+    /// this device, plus the rotating index that drives toast copy
+    /// variety. Same UD-backed-in-prod / in-memory-in-preview pattern
+    /// as `unlockEventStore`. See `SaveMilestoneStore.swift`.
+    public let saveMilestoneStore: SaveMilestoneStore
 
     // MARK: - Init
 
@@ -117,7 +123,8 @@ public final class ServiceContainer {
         photoUploadService: PhotoUploadService,
         chartsPreferences: ChartsPreferences,
         countryGeometryRepository: CountryGeometryRepository,
-        unlockEventStore: UnlockEventStore
+        unlockEventStore: UnlockEventStore,
+        saveMilestoneStore: SaveMilestoneStore
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -142,6 +149,7 @@ public final class ServiceContainer {
         self.chartsPreferences = chartsPreferences
         self.countryGeometryRepository = countryGeometryRepository
         self.unlockEventStore = unlockEventStore
+        self.saveMilestoneStore = saveMilestoneStore
     }
 
     // MARK: - Factories
@@ -200,7 +208,8 @@ public final class ServiceContainer {
             photoUploadService: LiveStoragePhotoUploadService(),
             chartsPreferences: UserDefaultsChartsPreferences(),
             countryGeometryRepository: NaturalEarthCountryRepository(),
-            unlockEventStore: UserDefaultsUnlockEventStore()
+            unlockEventStore: UserDefaultsUnlockEventStore(),
+            saveMilestoneStore: UserDefaultsSaveMilestoneStore()
         )
     }
 
@@ -248,7 +257,8 @@ public final class ServiceContainer {
             photoUploadService: PhotoUploadServiceMock(),
             chartsPreferences: InMemoryChartsPreferences(),
             countryGeometryRepository: InMemoryCountryGeometryRepository(),
-            unlockEventStore: InMemoryUnlockEventStore()
+            unlockEventStore: InMemoryUnlockEventStore(),
+            saveMilestoneStore: InMemorySaveMilestoneStore()
         )
     }
     #endif

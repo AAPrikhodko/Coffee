@@ -49,6 +49,11 @@ public struct HomeView: View {
     /// implementation.
     let onSignOut: () -> Void
     let onDeleteAccount: () async throws -> Void
+    /// C98: post-save celebration coordinator. Captured by
+    /// `startAddRecord()`'s `onSubmitted` closure so a save initiated
+    /// from the Home tab feeds the same toast/milestone pipeline as
+    /// saves from Calendar / GeoMap.
+    let saveCelebrationCoordinator: SaveCelebrationCoordinator
 
     @State private var addRecordViewModel: AddRecordViewModel?
     /// **C92**: navigation push state for the merged `AccountView`.
@@ -80,7 +85,8 @@ public struct HomeView: View {
         addRecordServices: HomeAddRecordServices,
         userProfileService: any UserProfileService,
         onSignOut: @escaping () -> Void,
-        onDeleteAccount: @escaping () async throws -> Void
+        onDeleteAccount: @escaping () async throws -> Void,
+        saveCelebrationCoordinator: SaveCelebrationCoordinator
     ) {
         self.viewModel = viewModel
         self.user = user
@@ -88,6 +94,7 @@ public struct HomeView: View {
         self.addRecordServices = addRecordServices
         self.userProfileService = userProfileService
         self.onSignOut = onSignOut
+        self.saveCelebrationCoordinator = saveCelebrationCoordinator
         self.onDeleteAccount = onDeleteAccount
     }
 
@@ -371,11 +378,26 @@ public struct HomeView: View {
         // never shows stale state from a previous attempt. Setting
         // `addRecordViewModel` is sufficient — `.sheet(item:)` reads
         // it directly and presents. The form dismisses itself via
-        // its environment `dismiss` on success; we don't need an
-        // `onSubmitted` callback to drive presentation state.
+        // its environment `dismiss` on success.
+        //
+        // C98: `onSubmitted` flows the saved record into the
+        // `SaveCelebrationCoordinator`. The `achievementUnlockPending`
+        // flag is read at callback-time — in practice the records
+        // observation stream resolves a few hundred ms after the
+        // submit returns, so the queue is almost always empty here
+        // and the achievement overlay (if any) stacks on top via
+        // z-order — see `MainAuthenticatedShell.body` for the
+        // layering rationale.
+        let coordinator = saveCelebrationCoordinator
+        let homeVM = viewModel
         addRecordViewModel = viewModel.makeAddRecordViewModel(
             services: addRecordServices,
-            onSubmitted: nil
+            onSubmitted: { saved in
+                coordinator.recordSaved(
+                    saved,
+                    achievementUnlockPending: !homeVM.celebrationQueue.isEmpty
+                )
+            }
         )
     }
 }
@@ -562,23 +584,29 @@ private enum HomePreviewFixtures {
             ))
         }
     }
+    let homeVM = HomeViewModel(
+        userID: user.id,
+        profile: profile,
+        recordRepository: container.recordRepository,
+        fxService: container.fxService,
+        appCatalogs: container.appCatalogs,
+        userDrinkTypeRepository: container.userDrinkTypeRepository,
+        userDrinkSizeRepository: container.userDrinkSizeRepository,
+        userPlaceTypeRepository: container.userPlaceTypeRepository
+    )
     return HomeView(
-        viewModel: HomeViewModel(
-            userID: user.id,
-            profile: profile,
-            recordRepository: container.recordRepository,
-            fxService: container.fxService,
-            appCatalogs: container.appCatalogs,
-            userDrinkTypeRepository: container.userDrinkTypeRepository,
-            userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository
-        ),
+        viewModel: homeVM,
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
         userProfileService: container.userProfileService,
         onSignOut: {},
-        onDeleteAccount: {}
+        onDeleteAccount: {},
+        saveCelebrationCoordinator: SaveCelebrationCoordinator(
+            userIDProvider: { user.id },
+            historyProvider: { homeVM.records },
+            store: container.saveMilestoneStore
+        )
     )
 }
 
@@ -586,23 +614,29 @@ private enum HomePreviewFixtures {
     let container = ServiceContainer.preview()
     let user = HomePreviewFixtures.user
     let profile = HomePreviewFixtures.profile
+    let homeVM = HomeViewModel(
+        userID: user.id,
+        profile: profile,
+        recordRepository: container.recordRepository,
+        fxService: container.fxService,
+        appCatalogs: container.appCatalogs,
+        userDrinkTypeRepository: container.userDrinkTypeRepository,
+        userDrinkSizeRepository: container.userDrinkSizeRepository,
+        userPlaceTypeRepository: container.userPlaceTypeRepository
+    )
     return HomeView(
-        viewModel: HomeViewModel(
-            userID: user.id,
-            profile: profile,
-            recordRepository: container.recordRepository,
-            fxService: container.fxService,
-            appCatalogs: container.appCatalogs,
-            userDrinkTypeRepository: container.userDrinkTypeRepository,
-            userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository
-        ),
+        viewModel: homeVM,
         user: user,
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
         userProfileService: container.userProfileService,
         onSignOut: {},
-        onDeleteAccount: {}
+        onDeleteAccount: {},
+        saveCelebrationCoordinator: SaveCelebrationCoordinator(
+            userIDProvider: { user.id },
+            historyProvider: { homeVM.records },
+            store: container.saveMilestoneStore
+        )
     )
 }
 #endif

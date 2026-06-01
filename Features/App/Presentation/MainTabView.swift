@@ -76,6 +76,10 @@ struct MainTabView: View {
     let userDrinkTypeRepository: any UserDrinkTypeRepository
     let userDrinkSizeRepository: any UserDrinkSizeRepository
     let userPlaceTypeRepository: any UserPlaceTypeRepository
+    /// C98: shared post-save celebration coordinator. Threaded into
+    /// `HomeView` so its in-tab AddRecord factory can wire `onSubmitted`
+    /// the same way the Calendar / GeoMap factories already do upstream.
+    let saveCelebrationCoordinator: SaveCelebrationCoordinator
 
     init(
         homeViewModel: HomeViewModel,
@@ -95,7 +99,8 @@ struct MainTabView: View {
         onDeleteAccount: @escaping () async throws -> Void,
         userDrinkTypeRepository: any UserDrinkTypeRepository,
         userDrinkSizeRepository: any UserDrinkSizeRepository,
-        userPlaceTypeRepository: any UserPlaceTypeRepository
+        userPlaceTypeRepository: any UserPlaceTypeRepository,
+        saveCelebrationCoordinator: SaveCelebrationCoordinator
     ) {
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
@@ -115,6 +120,7 @@ struct MainTabView: View {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userPlaceTypeRepository = userPlaceTypeRepository
+        self.saveCelebrationCoordinator = saveCelebrationCoordinator
     }
 
     var body: some View {
@@ -126,7 +132,8 @@ struct MainTabView: View {
                 addRecordServices: addRecordServices,
                 userProfileService: userProfileService,
                 onSignOut: onSignOut,
-                onDeleteAccount: onDeleteAccount
+                onDeleteAccount: onDeleteAccount,
+                saveCelebrationCoordinator: saveCelebrationCoordinator
             )
             .tabItem {
                 Label("tab.home.title", app: .tabHome)
