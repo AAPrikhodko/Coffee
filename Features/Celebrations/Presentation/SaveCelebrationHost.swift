@@ -22,10 +22,19 @@ struct SaveCelebrationHost: View {
     var body: some View {
         switch event.kind {
         case .toast(let payload):
+            // C98.1: bottom padding bumped from `AppSpacing.xl` (24pt)
+            // to `huge + lg` (80pt) so the toast clears Home's
+            // sticky-bottom Add CTA pill (~52pt button + 8 + 8 padding
+            // band) without visually merging into it (both share
+            // `backgroundSecondary` so a small gap reads as no gap
+            // at all). On Calendar / GeoMap (no bottom CTA) the same
+            // 80pt offset reads as "floating note above the tab bar"
+            // — still bottom-anchored, still single-line, still
+            // dismissible. One value = no per-tab branching.
             VStack {
                 Spacer()
                 SaveToastView(payload: payload, onDismiss: onDismiss)
-                    .padding(.bottom, AppSpacing.xl)
+                    .padding(.bottom, AppSpacing.huge + AppSpacing.lg)
                     .padding(.horizontal, AppSpacing.lg)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

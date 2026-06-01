@@ -64,6 +64,10 @@ public final class ChartsViewModel {
     /// rationale; same bug, same fix). Always normalized to 3 chars
     /// uppercased; invalid input rejected by `updateBaseCurrency(_:)`.
     public private(set) var baseCurrencyCode: String
+    /// C98.1 — see `HomeViewModel.onRecordDeleted` for rationale.
+    /// Wired by `RootView` to fire a "Removed." toast on the same
+    /// global host that handles save toasts.
+    private let onRecordDeleted: (@MainActor () -> Void)?
     private let clock: @Sendable () -> Date
     /// Calendar used for all period boundary math. Exposed so the
     /// period-sheet (and any future view that needs to re-derive
@@ -177,7 +181,8 @@ public final class ChartsViewModel {
         preferences: ChartsPreferences,
         baseCurrencyCode: String,
         clock: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
         self.registeredAt = registeredAt
@@ -192,6 +197,7 @@ public final class ChartsViewModel {
         self.baseCurrencyCode = normalised
         self.clock = clock
         self.calendar = calendar
+        self.onRecordDeleted = onRecordDeleted
 
         self.period = .thisMonth
         self.measure = .spent
@@ -536,6 +542,8 @@ public final class ChartsViewModel {
             try await recordRepository.delete(id: record.id)
             // observeAll() pushes the new snapshot → recompute()
             // fires automatically. Nothing else to do here.
+            // C98.1 — fire the global "Removed." toast.
+            onRecordDeleted?()
         } catch let error as RecordRepositoryError {
             topLevelError = ChartsError(repositoryError: error)
         } catch {

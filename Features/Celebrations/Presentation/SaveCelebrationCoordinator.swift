@@ -159,6 +159,26 @@ public final class SaveCelebrationCoordinator {
         }
     }
 
+    /// Shows a "Removed" toast when a record is deleted (Phase 8.5
+    /// / C98.1). Bypasses the milestone evaluator entirely — deletion
+    /// is never a celebration, just a quiet confirmation. Same shape
+    /// as `recordSaved`'s toast branch (`.id`-rebuilt view, light
+    /// haptic, auto-dismiss) but with a distinct visual variant.
+    public func recordDeleted() {
+        let payload = SaveToastPayload(
+            variant: .deleted,
+            cupCount: 0,
+            copy: SaveToastCopy(
+                key: "save.toast.deleted",
+                containsCupCount: false
+            )
+        )
+        visibleEvent = SaveCelebrationEvent(
+            kind: .toast(payload),
+            nonce: UUID()
+        )
+    }
+
     /// Clears the visible event. Called from the toast / overlay's
     /// auto-dismiss timer or tap-to-dismiss gesture.
     public func dismissCurrent() {
@@ -187,13 +207,35 @@ public struct SaveCelebrationEvent: Equatable, Identifiable, Sendable {
 }
 
 /// The data a `SaveToastView` needs to render: which copy variant
-/// to use (already picked by `SaveToastCopyCatalog`) and the cup
-/// count to embed when the variant has a `%lld` placeholder.
+/// to use (already picked by `SaveToastCopyCatalog` for save-toasts,
+/// or hard-coded for delete-toasts) and which visual variant
+/// (`.saved` brand-primary fill + check / `.deleted` muted secondary
+/// fill + trash) to draw.
+///
+/// Why one struct, two variants
+/// ----------------------------
+///
+/// "Saved" and "Deleted" are the same UX primitive — bottom-anchored
+/// pill, ~1.8s visible, tap-to-dismiss, light haptic. The only thing
+/// that differs is the icon and the fill colour. Splitting into two
+/// SwiftUI views would duplicate the lifetime / accessibility /
+/// haptic plumbing for no architectural gain, so they share
+/// `SaveToastView` and switch on `variant` internally.
 public struct SaveToastPayload: Equatable, Sendable {
+    /// "Saved" → checkmark + brandPrimary fill + cup-count counter
+    /// (when the copy embeds `%lld`).
+    /// "Deleted" → trash glyph + textSecondary fill + no counter.
+    public enum Variant: Equatable, Sendable {
+        case saved
+        case deleted
+    }
+
+    public let variant: Variant
     public let cupCount: Int
     public let copy: SaveToastCopy
 
-    public init(cupCount: Int, copy: SaveToastCopy) {
+    public init(variant: Variant = .saved, cupCount: Int, copy: SaveToastCopy) {
+        self.variant = variant
         self.cupCount = cupCount
         self.copy = copy
     }

@@ -66,19 +66,19 @@ struct SaveToastView: View {
 
     var body: some View {
         HStack(spacing: AppSpacing.sm) {
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: iconName)
                 .font(.app.headline)
                 .foregroundStyle(Color.app.textOnBrand)
             textContent
         }
         .padding(.vertical, AppSpacing.sm)
         .padding(.horizontal, AppSpacing.lg)
-        .background(AppShape.pill.fill(Color.app.brandPrimary))
+        .background(AppShape.pill.fill(backgroundFill))
         .appShadow(.medium)
         .contentShape(AppShape.pill)
         .onTapGesture { onDismiss() }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("save.toast.a11yLabel \(payload.cupCount)"))
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isButton)
         .sensoryFeedback(.success, trigger: payload.cupCount)
         .task {
@@ -94,6 +94,38 @@ struct SaveToastView: View {
             try? await Task.sleep(for: Self.displayDuration - Self.rollDelay)
             guard !Task.isCancelled else { return }
             onDismiss()
+        }
+    }
+
+    /// SF Symbol shown on the left edge. Brand-coloured glyph for
+    /// `.saved` (positive feedback), neutral trash for `.deleted`
+    /// (acknowledgement, not celebration).
+    private var iconName: String {
+        switch payload.variant {
+        case .saved:   return "checkmark.circle.fill"
+        case .deleted: return "trash.fill"
+        }
+    }
+
+    /// Pill fill colour. `.saved` reuses the brand-primary celebration
+    /// hue; `.deleted` switches to `textSecondary` so a removal
+    /// doesn't read as "achievement". Same shape, different tone.
+    private var backgroundFill: Color {
+        switch payload.variant {
+        case .saved:   return Color.app.brandPrimary
+        case .deleted: return Color.app.textSecondary
+        }
+    }
+
+    /// VoiceOver label. Save toasts include the cup count ("Cup 137
+    /// saved"); delete toasts read the localised "Removed" copy
+    /// directly.
+    private var accessibilityLabel: Text {
+        switch payload.variant {
+        case .saved:
+            return Text("save.toast.a11yLabel \(payload.cupCount)")
+        case .deleted:
+            return Text("save.toast.deleted.a11yLabel")
         }
     }
 
@@ -148,6 +180,27 @@ struct SaveToastView: View {
                     cupCount: 12,
                     copy: SaveToastCopy(
                         key: "save.toast.copy.0",
+                        containsCupCount: false
+                    )
+                ),
+                onDismiss: {}
+            )
+            .padding(.bottom, AppSpacing.xl)
+        }
+    }
+}
+
+#Preview("Save toast — deleted") {
+    ZStack {
+        Color.app.background.ignoresSafeArea()
+        VStack {
+            Spacer()
+            SaveToastView(
+                payload: SaveToastPayload(
+                    variant: .deleted,
+                    cupCount: 0,
+                    copy: SaveToastCopy(
+                        key: "save.toast.deleted",
                         containsCupCount: false
                     )
                 ),

@@ -168,6 +168,67 @@ final class SaveCelebrationCoordinatorTests: XCTestCase {
         )
     }
 
+    // MARK: - Deletion (C98.1)
+
+    func test_recordDeleted_emitsDeletedToast() {
+        let coord = makeCoordinator()
+
+        coord.recordDeleted()
+
+        guard case .toast(let payload) = coord.visibleEvent?.kind else {
+            return XCTFail(
+                "Expected toast event, got \(String(describing: coord.visibleEvent))"
+            )
+        }
+        XCTAssertEqual(payload.variant, .deleted)
+        XCTAssertEqual(payload.copy.key, "save.toast.deleted")
+        XCTAssertFalse(payload.copy.containsCupCount)
+        XCTAssertEqual(payload.cupCount, 0)
+    }
+
+    func test_recordDeleted_doesNotConsumeRotationIndex() {
+        // Deletion uses a hard-coded copy, so it must not advance the
+        // toast rotation counter (otherwise a delete-spam would skew
+        // the variant rotation that drives positive saves).
+        let store = InMemorySaveMilestoneStore()
+        let coord = makeCoordinator(store: store)
+
+        let before = store.nextToastRotationIndex(for: "u1")
+        // peek again so we know the "next" value without mutating
+        // beyond what we just took.
+        let restoreTo = before
+        // Restore so the delete call sees the same starting index.
+        // (InMemorySaveMilestoneStore advances on every read; we want
+        // a clean baseline.)
+        _ = restoreTo
+
+        coord.recordDeleted()
+
+        let afterDelete = store.nextToastRotationIndex(for: "u1")
+        // We took two indices manually (`before` + `afterDelete`),
+        // so the gap must be exactly 1 — recordDeleted itself didn't
+        // bump the counter.
+        XCTAssertEqual(afterDelete, before + 1)
+    }
+
+    func test_recordDeleted_overridesPriorMilestone() {
+        // Save fires a milestone; deleting right after replaces the
+        // visible event with a delete toast.
+        let r = record()
+        let coord = makeCoordinator(history: [r])
+        coord.recordSaved(r, achievementUnlockPending: false)
+        guard case .milestone = coord.visibleEvent?.kind else {
+            return XCTFail("Expected milestone before delete")
+        }
+
+        coord.recordDeleted()
+
+        guard case .toast(let payload) = coord.visibleEvent?.kind else {
+            return XCTFail("Expected toast after delete")
+        }
+        XCTAssertEqual(payload.variant, .deleted)
+    }
+
     func test_milestoneStableID_persistsAcrossEvaluations() {
         // First save fires firstCup; second save with the same
         // history (same record id repeated) should NOT re-fire

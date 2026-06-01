@@ -62,6 +62,8 @@ public final class GeoMapTabViewModel {
     public let registeredAt: Date
     public let calendar: Calendar
     private let clock: @Sendable () -> Date
+    /// C98.1 — see `HomeViewModel.onRecordDeleted` for rationale.
+    private let onRecordDeleted: (@MainActor () -> Void)?
 
     // MARK: - Live state
 
@@ -183,7 +185,8 @@ public final class GeoMapTabViewModel {
         recordRepository: any RecordRepository,
         userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
         self.registeredAt = registeredAt
@@ -191,6 +194,7 @@ public final class GeoMapTabViewModel {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.clock = clock
         self.calendar = calendar
+        self.onRecordDeleted = onRecordDeleted
     }
 
     // MARK: - Lifecycle
@@ -357,6 +361,8 @@ public final class GeoMapTabViewModel {
         do {
             try await recordRepository.delete(id: record.id)
             // Live stream pushes the new snapshot.
+            // C98.1 — fire the global "Removed." toast.
+            onRecordDeleted?()
         } catch let error as RecordRepositoryError {
             topLevelError = GeoMapError(repositoryError: error)
         } catch {

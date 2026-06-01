@@ -13015,6 +13015,42 @@
         }
       }
     },
+    "save.toast.deleted": {
+      "comment": "C98.1 — silent toast copy shown after a record is deleted from any tab. Static (no rotation, no cup count).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено."
+          }
+        }
+      }
+    },
+    "save.toast.deleted.a11yLabel": {
+      "comment": "C98.1 — VoiceOver label for the deletion toast.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись удалена"
+          }
+        }
+      }
+    },
     "save.toast.copy.0": {
       "comment": "C98 — silent save toast, rotation slot 0. Free copy (no cup count).",
       "extractionState": "manual",

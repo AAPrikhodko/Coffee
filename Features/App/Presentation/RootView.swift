@@ -343,6 +343,17 @@ private struct MainTabViewModels {
         profile: UserProfile,
         container: ServiceContainer
     ) -> MainTabViewModels {
+        // C98.1 — circular wiring: every VM's `deleteRecord` needs to
+        // call `coord.recordDeleted()`, but `coord` itself captures
+        // `homeVM.records` via `historyProvider`. We break the loop
+        // with a tiny class holder: VMs receive a closure that reads
+        // `holder.fire` (lookup at fire time, not at capture time);
+        // after `coord` is built we point `holder.fire` at it. No
+        // retain cycle — the holder strongly references nothing.
+        let deletionHookHolder = _DeletionHookHolder()
+        let onRecordDeletedHook: @MainActor () -> Void = { [deletionHookHolder] in
+            deletionHookHolder.fire()
+        }
         let homeVM = HomeViewModel(
             userID: user.id,
             profile: profile,
@@ -352,7 +363,8 @@ private struct MainTabViewModels {
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             userPlaceTypeRepository: container.userPlaceTypeRepository,
-            unlockEventStore: container.unlockEventStore
+            unlockEventStore: container.unlockEventStore,
+            onRecordDeleted: onRecordDeletedHook
         )
         let chartsVM = ChartsViewModel(
             userID: user.id,
@@ -363,19 +375,22 @@ private struct MainTabViewModels {
             fxService: container.fxService,
             appCatalogs: container.appCatalogs,
             preferences: container.chartsPreferences,
-            baseCurrencyCode: profile.baseCurrencyCode
+            baseCurrencyCode: profile.baseCurrencyCode,
+            onRecordDeleted: onRecordDeletedHook
         )
         let calendarVM = CalendarTabViewModel(
             userID: user.id,
             registeredAt: profile.createdAt,
             recordRepository: container.recordRepository,
-            userDrinkTypeRepository: container.userDrinkTypeRepository
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            onRecordDeleted: onRecordDeletedHook
         )
         let geoMapVM = GeoMapTabViewModel(
             userID: user.id,
             registeredAt: profile.createdAt,
             recordRepository: container.recordRepository,
-            userDrinkTypeRepository: container.userDrinkTypeRepository
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            onRecordDeleted: onRecordDeletedHook
         )
         let services = HomeAddRecordServices(
             geocodingService: container.geocodingService,
@@ -396,6 +411,15 @@ private struct MainTabViewModels {
             historyProvider: { homeVM.records },
             store: container.saveMilestoneStore
         )
+        // Late-bind the deletion hook now that the coord exists.
+        // `weak coord` would normally guard the cycle, but since the
+        // holder is the only thing that strongly retains the closure
+        // and the closure is the only path from holder to coord, a
+        // weak ref isn't strictly necessary. Kept for symmetry with
+        // every other "callback into coord" site in this file.
+        deletionHookHolder.fire = { [weak saveCelebrationCoordinator] in
+            saveCelebrationCoordinator?.recordDeleted()
+        }
         // C98: every AddRecord factory's `onSubmitted` flows the
         // saved record into the coordinator. `achievementUnlockPending`
         // checks `homeVM.celebrationQueue` for an in-flight unlock —
@@ -463,4 +487,28 @@ private struct MainTabViewModels {
             saveCelebrationCoordinator: saveCelebrationCoordinator
         )
     }
+}
+
+// MARK: - Deletion hook holder (C98.1)
+
+/// Tiny `@MainActor` reference type used to break the chicken-and-egg
+/// problem in `MainTabViewModels.make`:
+///
+/// - Every tab's view-model needs an `onRecordDeleted` closure at
+///   construction time, *before* `SaveCelebrationCoordinator` exists
+///   (the coord captures `homeVM.records`, so homeVM must be built
+///   first).
+/// - That closure must call `coord.recordDeleted()`.
+///
+/// The holder lets us hand a stable closure to every VM up-front
+/// (`{ holder.fire() }`) and rebind `holder.fire` once the coord is
+/// live. The closure does its lookup at call time, so the late
+/// rebind takes effect without re-touching the VMs.
+///
+/// Lifetime mirrors `MainTabViewModels` — fresh holder per sign-in,
+/// dropped on sign-out together with the coordinator and the VMs
+/// that own its closure capture.
+@MainActor
+private final class _DeletionHookHolder {
+    var fire: () -> Void = {}
 }

@@ -81,6 +81,12 @@ public final class HomeViewModel {
     public private(set) var baseCurrencyCode: String
     private let clock: @Sendable () -> Date
     private let calendar: Calendar
+    /// C98.1 — fired immediately after a successful
+    /// `recordRepository.delete(id:)` call. Wired by `RootView` to
+    /// `SaveCelebrationCoordinator.recordDeleted()` so the user sees
+    /// a "Removed." toast in symmetry with the post-save toast. Nil
+    /// in tests / previews / legacy callers.
+    private let onRecordDeleted: (@MainActor () -> Void)?
 
     // MARK: - Public observable state
 
@@ -234,7 +240,8 @@ public final class HomeViewModel {
         userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
         unlockEventStore: UnlockEventStore = InMemoryUnlockEventStore(),
         clock: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
         self.profile = profile
@@ -252,6 +259,7 @@ public final class HomeViewModel {
         self.baseCurrencyCode = normalised
         self.clock = clock
         self.calendar = calendar
+        self.onRecordDeleted = onRecordDeleted
         self.stats = HomeStats(
             cupsCount: 0,
             totalSpent: Money.zero(in: normalised),
@@ -479,6 +487,11 @@ public final class HomeViewModel {
     public func deleteRecord(id: UUID) async {
         do {
             try await recordRepository.delete(id: id)
+            // C98.1 — toast fires only on success. The repository
+            // contract treats a missing id as a no-op (idempotent),
+            // and we still want the visual ack in that case (the
+            // user did intend to delete), so no extra branching.
+            onRecordDeleted?()
         } catch let error as RecordRepositoryError {
             topLevelError = HomeError(repositoryError: error)
         } catch {

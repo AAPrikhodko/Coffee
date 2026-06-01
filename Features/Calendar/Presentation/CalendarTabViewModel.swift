@@ -63,6 +63,8 @@ public final class CalendarTabViewModel {
     /// disagree on `firstWeekday` / time zone.
     public let calendar: Calendar
     private let clock: @Sendable () -> Date
+    /// C98.1 — see `HomeViewModel.onRecordDeleted` for rationale.
+    private let onRecordDeleted: (@MainActor () -> Void)?
 
     // MARK: - State
 
@@ -121,7 +123,8 @@ public final class CalendarTabViewModel {
         recordRepository: any RecordRepository,
         userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
         self.registeredAt = registeredAt
@@ -129,6 +132,7 @@ public final class CalendarTabViewModel {
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.clock = clock
         self.calendar = calendar
+        self.onRecordDeleted = onRecordDeleted
 
         let now = clock()
         // Initial displayedMonth = month of "now" (always within
@@ -366,6 +370,8 @@ public final class CalendarTabViewModel {
         do {
             try await recordRepository.delete(id: record.id)
             // observeAll() will fire and update `records` shortly.
+            // C98.1 — fire the global "Removed." toast.
+            onRecordDeleted?()
         } catch let error as RecordRepositoryError {
             topLevelError = CalendarError(repositoryError: error)
         } catch {
