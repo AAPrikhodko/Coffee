@@ -3218,19 +3218,56 @@
         }
       }
     },
-    "addRecord.section.optional": {
+    "addRecord.section.notes": {
+      "comment": "C97 — Step 3 section header for the optional note editor.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Optional details"
+            "value": "Notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Дополнительно"
+            "value": "Заметки"
+          }
+        }
+      }
+    },
+    "addRecord.section.placeType": {
+      "comment": "C97 — Step 3 override row for the place category. Auto-detect (C96) usually fills it from the snapped POI; this lets the user switch to office/home/park/hotel/etc.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place type"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тип места"
+          }
+        }
+      }
+    },
+    "addRecord.section.rating": {
+      "comment": "C97 — Step 3 section header for the optional 1-5 rating picker.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rating"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка"
           }
         }
       }
@@ -3317,6 +3354,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новая запись"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.continue": {
+      "comment": "C97 — primary CTA on Steps 1 and 2 of the AddRecord wizard. Step 3 swaps to addRecord.action.add.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.indicator.a11y %lld %lld": {
+      "comment": "C97 — VoiceOver label for the 3-dot step indicator. %1$lld = current step number (1-based), %2$lld = total step count (always 3).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld of %2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.step1.headline": {
+      "comment": "C97 — Step 1 question-style headline. Drink + size + price page.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What did you have?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что вы пили?"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.step1.sub": {
+      "comment": "C97 — Step 1 subtitle. One short sentence under the headline.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell us about your coffee."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расскажите о напитке."
+          }
+        }
+      }
+    },
+    "addRecord.wizard.step2.headline": {
+      "comment": "C97 — Step 2 question-style headline. Date + place page.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin the moment"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зафиксируйте момент"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.step2.sub": {
+      "comment": "C97 — Step 2 subtitle.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When and where you had it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда и где это было."
+          }
+        }
+      }
+    },
+    "addRecord.wizard.step3.headline": {
+      "comment": "C97 — Step 3 question-style headline. Optional photos + rating + notes + place-type override.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make it yours"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделайте запись своей"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.step3.sub": {
+      "comment": "C97 — Step 3 subtitle. Signals that everything on this page is optional.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional details. Skip if you like."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По желанию. Можно пропустить."
           }
         }
       }
