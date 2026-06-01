@@ -84,13 +84,6 @@ public struct AddRecordView: View {
     /// (the form dismisses anyway, but defensive).
     @State private var didAttemptSubmit: Bool = false
 
-    /// Drives the current-step ring pulse animation. Toggled once on
-    /// `.onAppear` of the first badge that needs it; the
-    /// `.repeatForever` modifier keeps it cycling for the rest of
-    /// the form lifetime. Pure presentational state — does not
-    /// touch view-model.
-    @State private var currentRingPulse: Bool = false
-
     /// Identifies which inline wheel is currently expanded. Used
     /// rather than parallel `Bool` flags so the "single open at a
     /// time" rule is enforced at the type level.
@@ -335,13 +328,15 @@ public struct AddRecordView: View {
 
     // MARK: - Step 1 — What's in your cup?
 
-    /// C97.2 polish: tightened section spacing on Steps 1 and 3 so an
-    /// expanded inline wheel (drink/size on Step 1, place-type on
-    /// Step 3) fits without forcing the user to scroll the form. Step 2
-    /// keeps the default spacing — its two sections (date + map
-    /// preview) already sit comfortably without help. 20pt is a deliberate
-    /// half-step between `.compact` (~12pt) and the default (~34pt) — we
-    /// want a *little* less air, not a Settings-style stack.
+    /// C97.2 polish: `.listSectionSpacing(.compact)` on Steps 1 and 3
+    /// so an expanded inline wheel (drink/size on Step 1, place-type
+    /// on Step 3) fits the visible form area without forced scroll.
+    /// Step 2 keeps the default — its two sections (date + map
+    /// preview) already sit with plenty of air. The earlier
+    /// `.listSectionSpacing(20)` was visually indistinguishable from
+    /// the default ~24-32pt; `.compact` gives the proper ~10pt
+    /// drop and is Apple's canonical "tight" preset (Settings,
+    /// Photos sharing, Wallet add-card use it).
     private var stepWhatForm: some View {
         Form {
             drinkSection
@@ -352,7 +347,7 @@ public struct AddRecordView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .listSectionSpacing(20)
+        .listSectionSpacing(.compact)
     }
 
     private var drinkSection: some View {
@@ -463,24 +458,51 @@ public struct AddRecordView: View {
         }
     }
 
+    /// C97.2 polish #10: hidden `NavigationLink` + visible map
+    /// preview overlay. SwiftUI's vanilla
+    /// `NavigationLink { dest } label: { content }` inside a `Form`
+    /// always reserves ~24pt of trailing space for the stock
+    /// chevron — which previously squeezed the map preview. The
+    /// `Button { … } + .navigationDestination(isPresented:)` swap
+    /// would normally fix it, but `.navigationDestination` placed
+    /// on a `TabView(.page)` chain doesn't fire reliably (TabView
+    /// page-style creates its own navigation context that swallows
+    /// destinations).
+    ///
+    /// Workaround: ZStack with an *invisible* `NavigationLink`
+    /// underneath an `.allowsHitTesting(false)` `AddRecordMapPreview`.
+    /// The link receives the tap (because the map view declines
+    /// hit-testing), pushes the destination via the ambient
+    /// NavigationStack, and is opacity-0 so neither the chevron
+    /// nor the link's chrome shows. The map then renders at full
+    /// row width (combined with `.listRowInsets(EdgeInsets())`).
+    /// Apple-native idiom — Settings uses the same trick on rows
+    /// like "Account Settings" where the entire row is a card and
+    /// the chevron would clutter the design.
     private var placeSection: some View {
         Section {
-            NavigationLink {
-                LocationDetailMapView(
-                    viewModel: viewModel.makeDetailMapViewModel(),
-                    searchViewModelFactory: { current in
-                        viewModel.makeSearchViewModel(currentRegion: current)
-                    },
-                    onSelect: { picked in viewModel.setPlace(picked) }
-                )
-            } label: {
+            ZStack {
+                NavigationLink {
+                    LocationDetailMapView(
+                        viewModel: viewModel.makeDetailMapViewModel(),
+                        searchViewModelFactory: { current in
+                            viewModel.makeSearchViewModel(currentRegion: current)
+                        },
+                        onSelect: { picked in viewModel.setPlace(picked) }
+                    )
+                } label: {
+                    EmptyView()
+                }
+                .opacity(0)
+
                 AddRecordMapPreview(
                     place: viewModel.draft.place,
                     fallbackCoordinates: viewModel.defaultPlaceCoordinates,
                     isAutoDetecting: viewModel.isAutoDetectingPlace
                 )
+                .allowsHitTesting(false)
             }
-            .buttonStyle(.plain)
+            .listRowInsets(EdgeInsets())
             .accessibilityIdentifier("addRecord.placePicker")
         } header: {
             sectionHeader("addRecord.section.place", systemImage: "mappin.and.ellipse")
@@ -505,7 +527,7 @@ public struct AddRecordView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .listSectionSpacing(20)
+        .listSectionSpacing(.compact)
     }
 
     private var ratingSection: some View {
@@ -675,41 +697,47 @@ public struct AddRecordView: View {
     /// Concentric "you are here" ring around the current step badge.
     /// Two flavours:
     ///   - `pulsing == true` (current step is incomplete + Reduce
-    ///     Motion off): scale 1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25,
-    ///     1.2s ease-in-out, autoreversing forever. ~38pt resting
-    ///     diameter, ~43pt at apex — stays comfortably inside the
-    ///     44pt button frame so it doesn't visually overlap the
-    ///     adjacent connector lines.
+    ///     Motion off): clock-driven sin-wave breathing, scale
+    ///     1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25 over a 1.2s period.
+    ///     ~38pt resting diameter, ~43pt at apex — stays comfortably
+    ///     inside the 44pt button frame so it doesn't visually
+    ///     overlap the adjacent connector lines.
     ///   - `pulsing == false` (current is complete OR Reduce Motion
     ///     on): static 38pt ring at fixed 0.5 opacity. Same visual
     ///     baseline so toggling Reduce Motion doesn't change layout.
+    ///
+    /// Implementation note (C97.2 fix #2)
+    /// ----------------------------------
+    /// Earlier draft used `@State currentRingPulse` toggled in
+    /// `.onAppear` + `.animation(.repeatForever, value:)`. That
+    /// pattern fails the round-trip case: `currentRingPulse` was
+    /// already `true` after the first appearance, so subsequent
+    /// re-appearances (Step 1 → Step 2 → Step 1) didn't observe
+    /// any change → animation never restarted, ring sat frozen.
+    /// `TimelineView(.animation)` is clock-driven and re-evaluates
+    /// every frame; lifecycle is automatic, no @State, no
+    /// `onAppear`/`onChange` choreography. Cost is negligible
+    /// (one 38pt circle at 60fps) and the animation is identical
+    /// to what users expect from `.symbolEffect(.pulse)`.
     @ViewBuilder
     private func currentRing(pulsing: Bool) -> some View {
-        Circle()
-            .stroke(
-                Color.app.brandPrimary.opacity(pulsing && currentRingPulse ? 0.25 : 0.55),
-                lineWidth: 1.5
-            )
-            .frame(width: 38, height: 38)
-            .scaleEffect(pulsing && currentRingPulse ? 1.12 : 1.0)
-            .animation(
-                pulsing
-                    ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true)
-                    : .default,
-                value: currentRingPulse
-            )
-            .onAppear {
-                guard pulsing else { return }
-                currentRingPulse = true
+        if pulsing {
+            TimelineView(.animation) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                // sin → 0…1 with a 1.2s period.
+                let phase = (sin(t * 2 * .pi / 1.2) + 1) / 2
+                let scale: CGFloat = 1.0 + 0.12 * phase
+                let opacity = 0.55 - 0.30 * phase
+                Circle()
+                    .stroke(Color.app.brandPrimary.opacity(opacity), lineWidth: 1.5)
+                    .frame(width: 38, height: 38)
+                    .scaleEffect(scale)
             }
-            .onChange(of: pulsing) { _, newValue in
-                // If pulsing turns off mid-flight (step became
-                // complete, or Reduce Motion flipped on), let the
-                // ring settle on its static value rather than
-                // freezing in a half-pulsed state.
-                if !newValue { currentRingPulse = false }
-                else { currentRingPulse = true }
-            }
+        } else {
+            Circle()
+                .stroke(Color.app.brandPrimary.opacity(0.5), lineWidth: 1.5)
+                .frame(width: 38, height: 38)
+        }
     }
 
     private func connector(after s: WizardStep) -> some View {

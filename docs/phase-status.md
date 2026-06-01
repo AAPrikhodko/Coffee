@@ -5,31 +5,28 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — closed **C97.2** AddRecord wizard micro-polish (3 точечных правки на C97.1: section spacing на Step 1+3, симметричный numbered-only indicator, pulsing ring на current incomplete step). Закрывает manual-smoke feedback на C97.1 без architectural изменений.
+**Last update:** 2026-06-01 — closed **C97.3** AddRecord wizard polish round 3 (post-C97.2 manual smoke). 5-point review: refinement of C97.2's section spacing + pulse animation rewrite (round-trip bug fix) + Step 2 map preview overhaul (full-width, doubled height, contrast bump on address overlay). Все правки — presentational; ViewModel / Domain не тронуты.
 
 **Что поменялось:**
 
-1. **Section spacing — `.listSectionSpacing(20)` на Step 1 и Step 3** (Step 2 не тронут). Дефолт `Form` insetGrouped = ~34pt между секциями; 20pt = промежуточный half-step (не агрессивный `.compact` ~12pt). Цель: при раскрытом inline wheel'е (drink/size на Step 1, place-type на Step 3) форма помещается без forced-scroll'а. Step 2 имеет всего 2 секции (date + map preview) и достаточно воздуха — не сжимаем.
+1. **Section spacing refined: `.listSectionSpacing(20)` → `.listSectionSpacing(.compact)`** на Step 1 + Step 3 (Step 2 по-прежнему нетронут). Первая попытка C97.2 — кастомное `(20)` — дала visually-неотличимый result (clamp'илось снизу или iOS интерпретировал как `.default`); Apple-canonical preset `.compact` (~10-12pt) дал заметное уменьшение зазоров под раскрытыми wheel'ями.
 
-2. **Indicator — number ВСЕГДА, без checkmark'а.** Pre-C97.2 ветка `if isComplete { Image("checkmark") } else { Text(number) }` приводила к асимметричному `[1 — ✓ — ✓]` на свежей форме (smart-defaults C95 + auto-detect C96 пред-completed Steps 2 & 3, Step 1 с пустым price'ом — единственный incomplete). User-feedback: "где 2 и 3?". Apple Wallet "Add Card" onboarding idiom — number unconditionally, state через color/fill:
-    - Complete: filled `brandPrimary` + `textOnBrand` number.
-    - Incomplete: clear fill + `textTertiary.opacity(0.6)` outline + `brandPrimary` number.
-    - Current: концентрический ring поверх (см. #3).
+2. **Pulse animation rewrite: `@State + .repeatForever(value:)` → `TimelineView(.animation)`.** Предыдущий C97.2 pattern имел round-trip баг — `currentRingPulse @State` устанавливался в `true` один раз на `.onAppear`, на возвращении на Step 1 после Step 1 → Step 2 → Step 1 значение уже было `true`, SwiftUI не видел изменения, анимация замирала. `TimelineView` clock-driven (sin(t·2π/1.2), ~60fps) не зависит от lifecycle, всегда консистентен. Стоимость — один 38pt circle, negligible. Удалён `@State currentRingPulse` + `.onAppear`/`.onChange` choreography из `currentRing(pulsing:)`. Параметры pulse'а сохранены: scale 1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25, gated на `isCurrent && !complete && !reduceMotion`.
 
-3. **Pulsing ring на current step** — `.repeatForever(autoreverses: true)` 1.2s ease-in-out, scale 1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25. ~38pt resting → ~43pt apex (умещается в 44pt button frame, не overlap'ится с adjacent connector lines). Apple Find My / Health "live" idiom: pulse = "look here", static = "all good":
-    - Pulses ТОЛЬКО когда `isCurrent && !isStepMandatoryComplete && !accessibilityReduceMotion`.
-    - На complete-current step или с включенным Reduce Motion → static 38pt ring at 0.5 opacity. Same baseline diameter, нет visual jump'а при toggle'е accessibility setting'а.
-    - `@State currentRingPulse` toggled `onAppear` of pulsing badge + sync'ится через `onChange(of: pulsing)` чтобы не залип в half-pulsed state'е если step стал complete mid-flight.
-    - Button frame увеличен 40 → 44pt чтобы pulse не croped'ился.
+3. **Step 2 map preview: full-width edge-to-edge.** До C97.3 row'а имела стандартный `Form` chevron `>` справа (~24pt) + internal padding (~16pt с каждой стороны):
+    - **Chevron removed** через `ZStack`-trick: invisible `NavigationLink { dest } label: { EmptyView() }.opacity(0)` под `AddRecordMapPreview` с `.allowsHitTesting(false)`. Tap'ы проходят сквозь preview на link, который пушит `LocationDetailMapView`. **Почему не `Button + .navigationDestination(isPresented:)`** — пробовал первым подходом, но `.navigationDestination` на TabView(.page) chain не fire'ит reliably (TabView page-style создаёт собственный navigation context, swallow'ит destination'ы). ZStack-trick — Apple-blessed pattern для card-rows без chevron (Settings "Account Settings", Find My location cards).
+    - **Row insets removed** через `.listRowInsets(EdgeInsets())` — карта заполняет section's pill width edge-to-edge. Map уже имеет `RoundedRectangle(cornerRadius: 14)` clipShape, визуально читается как self-contained card.
 
-**Архитектура:**
+4. **Map height — 160 → 320pt** (`AddRecordMapPreview.body`). Step 2 имел ~280pt пустого пространства под preview'ой до bottom indicator'а; doubling canvas'а turns map into hero element страницы (Apple Find My / Maps idiom — map *is* the content, не thumbnail). Pin glyph 30pt с `.offset(y: -16)` остался по центру canvas'а.
 
-- Все 3 правки чисто presentational (View-layer SwiftUI). `AddRecordViewModel` не тронут.
-- Дополнительный env value `\.accessibilityReduceMotion` injected в View — Apple HIG требует respecting'а для любой repeating decorative анимации.
-- Никаких новых l10n keys — `addRecord.wizard.indicator.a11y` ("Step 1 of 3") остался валидным под новый visual.
+5. **Address overlay contrast bump** (`addressCapsule`). Жалоба: «Avenue Victoria, 75004 Paris, France» терялась на цветной карте Парижа. Что изменилось:
+    - `.ultraThinMaterial` → `.regularMaterial` (плотнее scrim, лучше отделяет capsule от map background).
+    - Address text `textSecondary` → `textPrimary` + `font.weight(.medium)` — теперь name (footnote.semibold) + address (caption1.medium) одного visual weight'а.
+    - Apple Maps "Suggested Places" cards над satellite view используют ту же связку.
 
 **Файлы:**
-- `Features/AddRecord/Presentation/AddRecordView.swift` — `.listSectionSpacing(20)` на двух Form'ах + `currentRingPulse` state + `reduceMotion` env + новый `currentRing(pulsing:)` helper + `badge(for:)` упрощён (one branch для number, всегда). Doc-comment в шапке `stepIndicator` обновлён под C97.2 idiom.
+- `Features/AddRecord/Presentation/AddRecordView.swift` — `.listSectionSpacing(.compact)` (вместо `(20)`) на двух Form'ах; `currentRing(pulsing:)` rewrite через `TimelineView(.animation)` (удалён `@State currentRingPulse`); `placeSection` rewrite через ZStack-trick (invisible NavigationLink + `.allowsHitTesting(false)` map preview) + `.listRowInsets(EdgeInsets())`. Doc-comment'ы обновлены.
+- `Features/AddRecord/Presentation/AddRecordMapPreview.swift` — `frame(height: 320)` (было 160); `addressCapsule` повышен contrast (`.regularMaterial` + `textPrimary` + `.medium` weight). Doc-comment обновлён.
 
 **Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`. Никаких новых unit-тестов — все правки чисто visual. Полный suite зелёный.
 
@@ -37,15 +34,37 @@
 
 **Открытые решения:** none new.
 
-**Manual smoke:**
+**Manual smoke (выполнен — все 5 точек подтверждены user'ом):**
 
-1. **Section spacing:** Open AddRecord → Step 1. Tap drink → expanded wheel + "Manage all drinks" footer + sizes section "How big?" + price section "How much?" — все три helpers + price tile должны помещаться без scroll'а на iPhone 17 Pro в portrait. Tap size → drink wheel collapse'ится, size wheel раскроется → также fits. Step 3 — same check (photos + rating + place-type wheel + notes).
-2. **Step 2 нетронут:** Step 2 spacing должен оставаться "просторным" (date + map preview с ~34pt между ними) — визуально не сжатый.
-3. **Indicator symmetry:** на свежей форме индикатор должен показывать `[1] — [2 ✓] — [3 ✓]` где квадратные скобки = filled brand circles с белой цифрой; первый — outlined с brand-цифрой. Все три circle'а одного размера.
-4. **Pulsing:** на Step 1 свежей формы (price пустой → step1 incomplete) ring вокруг badge 1 должен мягко пульсировать (1.2s cycle, ~12% scale, opacity dip). Заполни price → wheel collapse → smart-defaults satisfied → step1 complete → pulse автоматически останавливается, ring static. Swipe на Step 2 (если complete) → pulse not active. Swipe на Step 3 → если step3 complete (placeType pre-filled) → static; если clear placeType wheel → pulse возвращается.
-5. **Reduce Motion:** Settings → Accessibility → Motion → Reduce Motion: ON → open AddRecord → ring static независимо от complete/incomplete state. Toggle OFF в Settings → re-open форма → pulse возвращается на incomplete current.
+1. Step 1 + Step 3 при раскрытых wheel'ях помещаются без forced-scroll'а; Step 2 spacing нетронут.
+2. Pulse на incomplete current step alive, после round-trip Step 1 → Step 2 → Step 1 не залип, корректно останавливается на complete state.
+3. Map preview на Step 2 — full-width 320pt без chevron, tap pushes на detail map.
+4. Address capsule «Avenue Victoria, 75004 Paris, France» читается чётко на цветной карте.
+5. Reduce Motion: ring static при ON, layout не прыгает при toggle.
 
-**Closes C97.2 micro-polish. Next: C98 (post-save celebration system).**
+**Closes C97.3 polish round 3. Next: C98 (post-save celebration system).**
+
+---
+
+**Previous update:** 2026-06-01 — closed **C97.2** AddRecord wizard micro-polish (3 точечных правки на C97.1: section spacing на Step 1+3, симметричный numbered-only indicator, pulsing ring на current incomplete step). Закрывает manual-smoke feedback на C97.1 без architectural изменений.
+
+**Что поменялось:**
+
+1. **Section spacing — `.listSectionSpacing(20)` на Step 1 и Step 3** (Step 2 не тронут). Дефолт `Form` insetGrouped = ~34pt между секциями; 20pt = промежуточный half-step (не агрессивный `.compact` ~12pt). Цель: при раскрытом inline wheel'е (drink/size на Step 1, place-type на Step 3) форма помещается без forced-scroll'а. Step 2 имеет всего 2 секции (date + map preview) и достаточно воздуха — не сжимаем. **Уточнено в C97.3:** `(20)` оказалось visually-неотличимым от дефолта; в C97.3 заменено на `.compact`.
+
+2. **Indicator — number ВСЕГДА, без checkmark'а.** Pre-C97.2 ветка `if isComplete { Image("checkmark") } else { Text(number) }` приводила к асимметричному `[1 — ✓ — ✓]` на свежей форме (smart-defaults C95 + auto-detect C96 пред-completed Steps 2 & 3, Step 1 с пустым price'ом — единственный incomplete). User-feedback: "где 2 и 3?". Apple Wallet "Add Card" onboarding idiom — number unconditionally, state через color/fill:
+    - Complete: filled `brandPrimary` + `textOnBrand` number.
+    - Incomplete: clear fill + `textTertiary.opacity(0.6)` outline + `brandPrimary` number.
+    - Current: концентрический ring поверх (см. #3).
+
+3. **Pulsing ring на current step** — `.repeatForever(autoreverses: true)` 1.2s ease-in-out, scale 1.0 ↔ 1.12 + opacity 0.55 ↔ 0.25. **Round-trip баг обнаружен в smoke; в C97.3 переписано через `TimelineView(.animation)`** (см. C97.3 entry).
+
+**Файлы:**
+- `Features/AddRecord/Presentation/AddRecordView.swift` — `.listSectionSpacing(20)` на двух Form'ах + `currentRingPulse` state + `reduceMotion` env + новый `currentRing(pulsing:)` helper + `badge(for:)` упрощён (one branch для number, всегда). Doc-comment в шапке `stepIndicator` обновлён под C97.2 idiom.
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **`. Никаких новых unit-тестов — все правки чисто visual. Полный suite зелёный.
+
+**Closes C97.2 micro-polish.**
 
 ---
 

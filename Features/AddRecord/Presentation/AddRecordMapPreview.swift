@@ -44,8 +44,14 @@ struct AddRecordMapPreview: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // C97.2 polish: 160pt → 320pt. Step 2 had ~280pt of empty
+            // space below the preview before the indicator; doubling
+            // the canvas turns the map into the page's hero element
+            // (Apple Find My / Maps idiom — the map *is* the content,
+            // not a thumbnail). Tested on iPhone 17 Pro at ~750pt
+            // content area; 320pt = ~43% of the page.
             Map(position: .constant(cameraPosition), interactionModes: [])
-                .frame(height: 160)
+                .frame(height: 320)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .allowsHitTesting(false)
                 .overlay {
@@ -96,6 +102,15 @@ struct AddRecordMapPreview: View {
     /// (`mappin.and.ellipse`). Removing it lets the address text
     /// breathe and makes the capsule feel more like a label
     /// floating over the map than a separate row.
+    ///
+    /// C97.2 polish: bumped contrast — `.ultraThinMaterial` was
+    /// translucent enough that a long address could disappear into
+    /// the colour of the streets behind it (Paris green/blue).
+    /// Switched to `.regularMaterial` for a denser scrim and pulled
+    /// the address text from `textSecondary` to `textPrimary`
+    /// (with `.medium` weight) so name + address read at the same
+    /// visual weight against the map. Apple Maps "Suggested Places"
+    /// cards over satellite view use the same trick.
     private func addressCapsule(for place: Location.Place) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let name = place.name, !name.isEmpty {
@@ -105,13 +120,13 @@ struct AddRecordMapPreview: View {
                     .lineLimit(1)
             }
             Text(place.address)
-                .font(.app.caption1)
-                .foregroundStyle(Color.app.textSecondary)
+                .font(.app.caption1.weight(.medium))
+                .foregroundStyle(Color.app.textPrimary)
                 .lineLimit(2)
         }
         .padding(.vertical, AppSpacing.xs)
         .padding(.horizontal, AppSpacing.sm)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
