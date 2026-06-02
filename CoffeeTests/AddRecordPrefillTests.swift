@@ -40,4 +40,34 @@ final class AddRecordPrefillTests: XCTestCase {
     func test_equatable_nilEqualsNil() {
         XCTAssertEqual(AddRecordPrefill(), AddRecordPrefill(coordinates: nil))
     }
+
+    // MARK: - C100a: country / currency fields
+
+    func test_defaultInit_hasNilCountryAndCurrency() {
+        let prefill = AddRecordPrefill()
+        XCTAssertNil(prefill.countryCode)
+        XCTAssertNil(prefill.currencyCode)
+    }
+
+    func test_initWithCountryAndCurrency_storesValues() {
+        let prefill = AddRecordPrefill(
+            coordinates: .init(latitude: 41.9, longitude: 12.5),
+            countryCode: "IT",
+            currencyCode: "EUR"
+        )
+        XCTAssertEqual(prefill.countryCode, "IT")
+        XCTAssertEqual(prefill.currencyCode, "EUR")
+    }
+
+    func test_equatable_differentCountryCodesAreNotEqual() {
+        let a = AddRecordPrefill(coordinates: nil, countryCode: "IT")
+        let b = AddRecordPrefill(coordinates: nil, countryCode: "FR")
+        XCTAssertNotEqual(a, b)
+    }
+
+    func test_equatable_differentCurrencyCodesAreNotEqual() {
+        let a = AddRecordPrefill(coordinates: nil, currencyCode: "EUR")
+        let b = AddRecordPrefill(coordinates: nil, currencyCode: "USD")
+        XCTAssertNotEqual(a, b)
+    }
 }

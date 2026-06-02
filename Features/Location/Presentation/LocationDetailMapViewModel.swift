@@ -311,12 +311,31 @@ public final class LocationDetailMapViewModel {
     /// `selectedPlace`. The View observes the change and calls the
     /// host's completion handler.
     ///
-    /// Returns `false` if the address is still loading — the View
-    /// disables the "Select" button on `canSelect`, so this guard
-    /// is only hit for programmatic mis-use.
+    /// Two valid commit paths (C100a):
+    ///
+    /// 1. **Address resolved** — happy path. The produced `Place`
+    ///    carries the formatted address, optional POI name, city,
+    ///    and country code from the geocoded result.
+    /// 2. **Geocoding failed** — offline / API error / "no results
+    ///    for these coordinates". We must NOT block the user from
+    ///    saving a record (this is the core flow). Falls back to a
+    ///    `Place` whose `address` is a deterministic
+    ///    `"%.5f, %.5f"` rendering of the pin coordinates and whose
+    ///    `cityName` / `countryCode` are `nil`. The user can edit
+    ///    the address later in the record-detail view (Phase 4+)
+    ///    or just leave it as coordinates.
+    ///
+    /// Returns `false` only while geocoding is *actively in flight*
+    /// (the View's `canSelect` already disables the button so this
+    /// is mostly a programmatic-misuse guard).
     @discardableResult
     public func select() -> Bool {
-        guard let address else { return false }
+        // Mirrors `canSelect`: the View disables the button
+        // outside of these states, so this is a programmatic-misuse
+        // guard. We deliberately keep the test of `canSelect` here
+        // (rather than re-deriving from the public computed) so the
+        // contract is obvious from the function body.
+        guard !isGeocoding, address != nil || geocodingError != nil else { return false }
         // Derive the placeTypeID from the snapped POI's category
         // when one is set (C96). Without a snap, fall back to the
         // form's incoming value — the AddRecord wizard's Step 3
@@ -324,22 +343,62 @@ public final class LocationDetailMapViewModel {
         let resolvedPlaceTypeID = snappedPOICategory.map(
             AddRecordPOIPlaceTypeMapper.placeTypeID(for:)
         ) ?? fallbackPlaceTypeID
+        let resolvedAddress: String
+        let resolvedName: String?
+        let resolvedCity: String?
+        let resolvedCountry: String?
+        if let address {
+            resolvedAddress = address.formattedAddress
+            resolvedName = address.pointOfInterestName
+            resolvedCity = address.cityName
+            resolvedCountry = address.countryCode
+        } else {
+            // Geocoding produced nothing useful — render the pin
+            // coordinates so the saved record still has a
+            // human-readable label. 5 decimal places ≈ 1.1m
+            // precision, plenty for an address fallback.
+            resolvedAddress = String(
+                format: "%.5f, %.5f",
+                coordinates.latitude,
+                coordinates.longitude
+            )
+            resolvedName = nil
+            resolvedCity = nil
+            resolvedCountry = nil
+        }
         let place = Location.Place(
-            name: address.pointOfInterestName,
+            name: resolvedName,
             coordinates: coordinates,
-            address: address.formattedAddress,
-            cityName: address.cityName,
-            countryCode: address.countryCode,
+            address: resolvedAddress,
+            cityName: resolvedCity,
+            countryCode: resolvedCountry,
             placeTypeID: resolvedPlaceTypeID
         )
         selectedPlace = place
         return true
     }
 
-    /// View binding helper: enabled once we have an address to
-    /// associate with the pin.
+    /// View binding helper. Enabled once geocoding has settled
+    /// for the *current* pin coordinates — either with a real
+    /// address or with an error (the error path produces a
+    /// coordinates-fallback `Place`, see `select()`). Stays
+    /// disabled before the first `start()` call (no result yet
+    /// on either side) and while a geocode request is in flight.
     public var canSelect: Bool {
-        address != nil && !isGeocoding
+        !isGeocoding && (address != nil || geocodingError != nil)
+    }
+
+    /// User tapped the inline "Retry" link inside the address
+    /// card after a geocoding failure (typically caused by an
+    /// offline transient). Re-runs the same pipeline that
+    /// `setCoordinates` would have run, against the *current* pin
+    /// without changing it. Idempotent — calling while already
+    /// in flight cancels the previous attempt.
+    public func retryGeocode() {
+        // Reset the visible error so the spinner can take over
+        // immediately; the pipeline will re-set it on failure.
+        geocodingError = nil
+        scheduleGeocode(for: coordinates, immediate: true)
     }
 
     // MARK: - Geocoding pipeline

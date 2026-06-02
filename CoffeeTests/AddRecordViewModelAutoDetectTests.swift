@@ -41,7 +41,9 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
         geocoding: Location.GeocodingService? = nil,
         nearbyPOIs: [Location.NearbyPOI]? = nil,
         poiFailure: Location.NearbyPOIError? = nil,
-        initialDraft: AddRecordDraft = .init()
+        initialDraft: AddRecordDraft = .init(),
+        defaultCurrencyCode: String = "USD",
+        prefill: AddRecordPrefill? = nil
     ) -> AddRecordViewModel {
         // `Self.…` can't appear in default arguments (covariant
         // Self), so we resolve fixtures here in the body instead.
@@ -55,7 +57,7 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
             userID: "u1",
             recordRepository: RecordRepositoryMock(),
             appCatalogs: .preview,
-            defaultCurrencyCode: "USD",
+            defaultCurrencyCode: defaultCurrencyCode,
             geocodingService: resolvedGeocoding,
             currentLocationProvider: resolvedLocation,
             nearbyPOIService: Location.NearbyPOIServiceMock(
@@ -63,6 +65,7 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
                 failure: poiFailure
             ),
             initialDraft: initialDraft,
+            prefill: prefill,
             clock: { Self.now }
         )
     }
@@ -162,6 +165,82 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
         XCTAssertNil(vm.draft.place)
         XCTAssertNil(vm.topLevelError)
         XCTAssertFalse(vm.isAutoDetectingPlace)
+    }
+
+    // MARK: - C100a: prefill country / currency
+
+    func test_autoDetect_skipsWhenPrefillCarriesCountryCode() async {
+        // Country detail sheet → "Add coffee in Italy" CTA. The
+        // user explicitly chose Italy; running auto-detect would
+        // silently reverse-geocode their actual GPS location and
+        // turn the country anchor into "a cafe in Berlin".
+        let provider = Location.CurrentLocationProviderMock(result: { Self.cafeCoords })
+        let vm = makeVM(
+            currentLocation: provider,
+            prefill: AddRecordPrefill(
+                coordinates: .init(latitude: 41.9, longitude: 12.5),
+                countryCode: "IT",
+                currencyCode: "EUR"
+            )
+        )
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        // Pipeline is skipped — provider must not be hit.
+        XCTAssertEqual(provider.recorder.count, 0)
+        XCTAssertNil(vm.draft.place)
+    }
+
+    func test_autoDetect_runsWhenPrefillCarriesOnlyCoordinates() async {
+        // Long-press flow on empty Pins map: prefill carries only
+        // coordinates (no countryCode / currencyCode). Auto-detect
+        // should still run — the long-press anchor is the *camera*,
+        // the place itself comes from the device GPS like usual.
+        let provider = Location.CurrentLocationProviderMock(result: { Self.cafeCoords })
+        let vm = makeVM(
+            currentLocation: provider,
+            prefill: AddRecordPrefill(coordinates: Self.cafeCoords)
+        )
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(provider.recorder.count, 1)
+        XCTAssertNotNil(vm.draft.place)
+    }
+
+    func test_init_seedsCurrencyFromPrefill_overProfileDefault() {
+        let vm = makeVM(
+            defaultCurrencyCode: "USD",
+            prefill: AddRecordPrefill(
+                coordinates: nil,
+                countryCode: "IT",
+                currencyCode: "EUR"
+            )
+        )
+        XCTAssertEqual(vm.draft.currencyCode, "EUR")
+    }
+
+    func test_init_seedsCurrencyFromProfile_whenPrefillCurrencyIsNil() {
+        let vm = makeVM(
+            defaultCurrencyCode: "USD",
+            prefill: AddRecordPrefill(coordinates: nil, countryCode: "IT")
+        )
+        XCTAssertEqual(vm.draft.currencyCode, "USD")
+    }
+
+    func test_init_keepsExplicitDraftCurrency_overPrefillCurrency() {
+        // Caller-provided draft currency wins over *both* prefill
+        // and profile default — covers the (rare but possible)
+        // future case where a different entry point also pre-fills
+        // a currency on the draft itself.
+        var draft = AddRecordDraft()
+        draft.currencyCode = "JPY"
+        let vm = makeVM(
+            initialDraft: draft,
+            defaultCurrencyCode: "USD",
+            prefill: AddRecordPrefill(coordinates: nil, currencyCode: "EUR")
+        )
+        XCTAssertEqual(vm.draft.currencyCode, "JPY")
     }
 
     func test_autoDetect_silentOnGeocodeFailure() async {

@@ -469,10 +469,17 @@ private struct MainTabViewModels {
         // "страна по умолчанию будет отображаться выбранная" —
         // *displayed*, not *committed*).
         let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel = { prefill in
+            // C100a: the full prefill (not just `coordinates`) is now
+            // forwarded so the AddRecord VM can also read
+            // `currencyCode` (seeds the form's currency) and
+            // `countryCode` (suppresses C96 auto-detect when the
+            // user explicitly chose a country from the Country
+            // detail sheet).
             homeVM.makeAddRecordViewModel(
                 services: services,
                 initialDraft: AddRecordDraft(),
                 fallbackCoordinatesOverride: prefill?.coordinates,
+                prefill: prefill,
                 onSubmitted: onSubmittedHook
             )
         }

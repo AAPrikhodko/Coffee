@@ -5,7 +5,56 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-01 — закрыт **C99 — Welcome v2: 5 animated pages** (Phase 8.5 финальный C-чекпоинт перед wrap-up).
+**Last update:** 2026-06-02 — закрыт **C100a — Map UX overhaul, часть 1: Country prefill + offline-tolerant Select** (post-Phase 8.5 hotfix, 2 баг-репорта из manual smoke C99).
+
+**C100a — что сделано:**
+
+1. **AddRecordPrefill расширен.** Добавлены два опциональных поля рядом с существующим `coordinates`: `countryCode: String?` (ISO-3166-1 alpha-2) и `currencyCode: String?` (ISO-4217 alpha-3). Существующие call-сайты (long-press на пустой карте) продолжают передавать только `coordinates: ...` — оба новых поля nilable с дефолтом nil. Equatable conformance автоматически покрывает новые поля.
+
+2. **GeoMap → Country detail "Add coffee" CTA seed'ит валюту.** `GeoMapTabView.presentAddRecordForSelectedCountry()` теперь после resolve'а centroid'а извлекает валюту через существующий `CurrencyCatalog.currency(forCountry:)` (тот же путь, что использует `ProfileSetupViewModel`) и складывает в prefill: `AddRecordPrefill(coordinates: centroid, countryCode: normalisedISO, currencyCode: currencyCode)`. Если страна не найдена в catalog'е (некорректный ISO) — currencyCode остаётся nil, fallback на профильную валюту, без crash'а.
+
+3. **AddRecordViewModel.init принимает `prefill: AddRecordPrefill?`.** `prefill?.currencyCode` подаётся в `seeded(...)` как `defaultCurrencyCode` — explicit draft.currencyCode > prefill.currencyCode > profile default (caller-set draft всегда выигрывает). `HomeViewModel.makeAddRecordViewModel` пробрасывает prefill дальше; `RootView.makeGeoMapAddRecord` теперь forward'ит **полный** prefill, а не только `coordinates`.
+
+4. **Auto-detect skip when prefill carries countryCode.** `autoDetectInitialPlaceIfNeeded()` — early return, если `prefill?.countryCode != nil`. Логика: пользователь явно выбрал страну в Countries-mode, и тихо reverse-geocode'ить его GPS-локацию (которая в другой стране) — это silent corruption "Add coffee in Italy" → cafe в Берлине. Long-press flow (только `coordinates`, без countryCode) auto-detect продолжает работать.
+
+5. **LocationDetailMap — Select без resolved address.**
+   - `canSelect`: было `address != nil && !isGeocoding` → стало `!isGeocoding && (address != nil || geocodingError != nil)`. До первого `start()` остаётся false (нет ни результата, ни ошибки), кнопка не включается; во время in-flight геокода — false; после settle'а в любую сторону — true.
+   - `select()`: на error-пути строит `Place` с deterministic `"%.5f, %.5f"` адресом из координат и nil city/country/name. Place'у достаётся placeTypeID из form'ы (snapped POI category только если был snap). Пользователь сохраняет запись, а адрес может позже поправить через record-detail.
+   - `retryGeocode()` — публичный метод: clears `geocodingError` + `scheduleGeocode(for: coordinates, immediate: true)`. Idempotent, в-flight retry cancel'ится через ту же `geocodeTask?.cancel()`-логику.
+
+6. **Inline Retry в address card.** `LocationDetailMapView.addressCard` рендерит компактный `Button("location.action.retry")` справа в той же HStack, где title — только когда `geocodingError != nil && !isGeocoding`. Использует уже существующие L10n ключи (`location.action.retry` + `location.address.error`) — новых строк не понадобилось.
+
+**Файлы изменены:**
+- `Features/AddRecord/Domain/AddRecordPrefill.swift` — +2 поля + расширенная док.
+- `Features/AddRecord/Presentation/AddRecordViewModel.swift` — prefill в init + currency seed + auto-detect early-exit.
+- `Features/Home/Presentation/HomeViewModel.swift` — `makeAddRecordViewModel` принимает + пробрасывает prefill.
+- `Features/App/Presentation/RootView.swift` — `makeGeoMapAddRecord` forwards full prefill (не только coords).
+- `Features/GeoMap/Presentation/GeoMapTabView.swift` — `presentAddRecordForSelectedCountry` derives currency из CurrencyCatalog.
+- `Features/Location/Presentation/LocationDetailMapViewModel.swift` — `canSelect` reshape + `select()` coords-fallback + `retryGeocode()`.
+- `Features/Location/Presentation/LocationDetailMapView.swift` — inline Retry button в address card.
+- `CoffeeTests/AddRecordPrefillTests.swift` — +4 теста на новые поля.
+- `CoffeeTests/AddRecordViewModelAutoDetectTests.swift` — +5 тестов: skip-on-countryCode, run-on-coords-only, currency seed (3 ветки).
+- `CoffeeTests/LocationDetailMapViewModelTests.swift` — +2 теста: error-fallback Place + retry-recovery (через stateful inline mock).
+
+**Build + tests:** `** BUILD SUCCEEDED **`. `** TEST SUCCEEDED **` — `AddRecordPrefillTests` 10/10 ✓, `AddRecordViewModelAutoDetectTests` 12/12 ✓, `LocationDetailMapViewModelTests` 17/17 ✓. ReadLints — clean.
+
+**Known debts (новые):** none. C100a полностью закрыт.
+
+**Manual smoke checklist (передаю user'у):**
+
+1. **Country CTA prefill — валюта.** Открыть `Map` tab → переключиться на mode `Countries` → tap по любой стране (например, Германия). На детали-sheet'е tap "Add coffee in Germany" → AddRecord wizard должен открыться **уже на EUR** (а не на профильной валюте, если профиль USD/RUB). Проверить numpad header "EUR" + currency-pill в numpad подсветить.
+2. **Country CTA prefill — скип auto-detect.** Из той же Add-flow в Германии (вы физически в другой стране): step 2 (place picker) должен открываться **на bbox-центре Германии** и **не подменять place** на ваш реальный cafe. Address card может быть пустым (зависит от того, есть ли геокодер по centroid'у) — это OK.
+3. **Long-press flow — auto-detect не сломан.** Map tab → mode `Pins` → long-press где-нибудь в карте → "Add coffee here" → AddRecord должен **сам определить ваш place** (если permissions OK) — это старое поведение, не должно регрессировать.
+4. **Offline geocode — Select работает.** Включить airplane mode → "+ Add coffee" с Home → step 2 откроется без интернета: address card покажет "Couldn't load address" + появится **Retry**-кнопка справа. **Select** должен быть enabled (а не disabled, как раньше). Tap Select → place сохраняется как координатная строка ("51.51250, -0.12400" или похожее). Отключить airplane mode → step 2 → tap **Retry** → address подтянется.
+5. **Геокод в работе — Select disabled.** Открыть step 2 при медленном интернете (или на симуляторе с `Network Link Conditioner`). Пока крутится spinner и показано "Loading address..." — Select должен быть disabled. Как только settle'нется (с результатом или с ошибкой) — становится enabled.
+
+**Pending:** smoke от user'а → если OK, идём в C100b (Map UX γ paradigm: teardrop pin + drop POI dots + nearby-places sheet + smart fetch policy).
+
+**Commit planned:** `C100a: AddRecord country prefill + offline-tolerant Select`.
+
+---
+
+**Previous update:** 2026-06-01 — закрыт **C99 — Welcome v2: 5 animated pages** (Phase 8.5 финальный C-чекпоинт перед wrap-up).
 
 **C99 — что сделано:**
 

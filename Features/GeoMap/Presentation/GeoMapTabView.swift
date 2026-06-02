@@ -515,7 +515,25 @@ public struct GeoMapTabView: View {
                 }
                 return CountryCentroid.boundingBoxCenter(of: geometry)
             }()
-            presentAddRecord(prefill: AddRecordPrefill(coordinates: centroid))
+            // C100a: the user explicitly chose a country in
+            // Countries-mode, so we forward both the ISO code and
+            // its derived currency through the prefill. The VM
+            // uses `currencyCode` to seed the numpad/picker so the
+            // form opens already-tuned to the chosen country, and
+            // uses `countryCode` to suppress the C96 auto-detect
+            // pipeline (otherwise the device's actual GPS location
+            // would silently overwrite the country anchor with a
+            // cafe in the user's *current* country).
+            let normalisedISO = iso?.uppercased()
+            let currencyCode = normalisedISO
+                .flatMap { CurrencyCatalog.currency(forCountry: $0)?.code }
+            presentAddRecord(
+                prefill: AddRecordPrefill(
+                    coordinates: centroid,
+                    countryCode: normalisedISO,
+                    currencyCode: currencyCode
+                )
+            )
         }
     }
 

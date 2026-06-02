@@ -182,6 +182,73 @@ final class LocationDetailMapViewModelTests: XCTestCase {
         XCTAssertNil(vm.selectedPlace)
     }
 
+    // MARK: - C100a: select-without-address fallback + retry
+
+    func test_canSelect_trueOnGeocodingError_fallbackPlaceUsesCoordsString() async {
+        // Geocoder fails (offline / noResults). The user must
+        // still be able to commit with a coordinates-string
+        // fallback so they can save the record.
+        let geocoder = Location.GeocodingServiceMock(failure: .noResults)
+        let vm = makeViewModel(geocoder: geocoder)
+        vm.start()
+        await waitUntil { vm.geocodingError != nil }
+
+        XCTAssertNil(vm.address)
+        XCTAssertTrue(vm.canSelect)
+        XCTAssertTrue(vm.select())
+
+        let place = vm.selectedPlace
+        XCTAssertNotNil(place)
+        // Coordinates-fallback formatted to 5 decimals.
+        XCTAssertEqual(
+            place?.address,
+            String(format: "%.5f, %.5f", Self.london.latitude, Self.london.longitude)
+        )
+        XCTAssertNil(place?.cityName)
+        XCTAssertNil(place?.countryCode)
+        XCTAssertNil(place?.name)
+        XCTAssertEqual(place?.placeTypeID, "cafe")
+    }
+
+    func test_retryGeocode_clearsErrorAndRefiresLookup() async {
+        // Failure followed by recovery: stateful mock toggles the
+        // geocoder from "fails" to "succeeds" between the initial
+        // start() and the retryGeocode() call. retryGeocode()
+        // should clear the visible error and pull the recovered
+        // address in.
+        let stateful = StatefulGeocodingMock()
+        stateful.failure = .noResults
+        let vm = LocationDetailMapViewModel(
+            initialCoordinates: Self.london,
+            placeTypeID: "cafe",
+            geocodingService: stateful,
+            currentLocationProvider: Location.CurrentLocationProviderMock(),
+            nearbyPOIService: Location.NearbyPOIServiceMock(lookup: { _, _ in [] }),
+            geocodeDebounce: .zero,
+            poiDebounce: .zero
+        )
+        vm.start()
+        await waitUntil { vm.geocodingError != nil }
+        XCTAssertNil(vm.address)
+
+        // Toggle the mock so the next call succeeds.
+        stateful.failure = nil
+        stateful.next = Location.GeocodedAddress(
+            formattedAddress: "55 Long Acre, London",
+            cityName: "London",
+            countryCode: "GB",
+            countryName: "United Kingdom",
+            pointOfInterestName: nil
+        )
+
+        vm.retryGeocode()
+        await waitUntil { vm.address != nil }
+
+        XCTAssertNil(vm.geocodingError)
+        XCTAssertEqual(vm.address?.formattedAddress, "55 Long Acre, London")
+        XCTAssertTrue(vm.canSelect)
+    }
+
     // MARK: - Nearby POIs / snap
 
     private static func poi(at coords: Location.Coordinates, name: String = "Cafe Test") -> Location.NearbyPOI {
@@ -301,5 +368,24 @@ final class LocationDetailMapViewModelTests: XCTestCase {
         XCTAssertEqual(place?.address, "5 Knightsbridge, London, UK")
         XCTAssertEqual(place?.countryCode, "GB")
         XCTAssertEqual(place?.name, "Hyde Park Corner")
+    }
+}
+
+// MARK: - Stateful geocoding mock for retry tests
+
+/// A two-state mock: returns `failure` when set, otherwise returns
+/// `next`. Mutated from the test thread between `start()` and
+/// `retryGeocode()` calls. Class storage so the inner async
+/// closure observes the latest values without a copy.
+private final class StatefulGeocodingMock: Location.GeocodingService, @unchecked Sendable {
+    var failure: Location.GeocodingError?
+    var next: Location.GeocodedAddress = .fixture
+
+    func reverseGeocode(
+        coordinates: Location.Coordinates,
+        locale: Locale
+    ) async throws -> Location.GeocodedAddress {
+        if let failure { throw failure }
+        return next
     }
 }

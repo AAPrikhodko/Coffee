@@ -193,6 +193,7 @@ public final class AddRecordViewModel {
         recentPlacesRepository: Location.RecentPlacesRepository = Location.InMemoryRecentPlacesRepository(),
         fallbackCoordinates: Location.Coordinates = Location.Coordinates(latitude: 51.5125, longitude: -0.1240),
         initialDraft: AddRecordDraft = .init(),
+        prefill: AddRecordPrefill? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil,
         clock: @escaping @Sendable () -> Date = Date.init
     ) {
@@ -211,14 +212,29 @@ public final class AddRecordViewModel {
         self.nearbyPOIService = nearbyPOIService
         self.recentPlacesRepository = recentPlacesRepository
         self.fallbackCoordinates = fallbackCoordinates
+        self.prefill = prefill
         self.onSubmitted = onSubmitted
         self.clock = clock
         self.draft = Self.seeded(
             initialDraft,
-            defaultCurrencyCode: defaultCurrencyCode,
+            defaultCurrencyCode: prefill?.currencyCode ?? defaultCurrencyCode,
             now: clock()
         )
     }
+
+    /// Captured prefill (C100a). The VM uses two signals from it:
+    ///
+    /// 1. `currencyCode` is folded into `seeded(...)` above so the
+    ///    form's numpad / picker open with the country-explicit
+    ///    currency (e.g. EUR for "Add coffee in Italy") rather than
+    ///    the user's profile default.
+    /// 2. `countryCode` (and `coordinates`) gate the C96 auto-detect
+    ///    pipeline in `autoDetectInitialPlaceIfNeeded()` — when the
+    ///    user explicitly chose a country, we must NOT quietly
+    ///    reverse-geocode their physical GPS location and replace
+    ///    the country-centroid camera with whatever cafe they're
+    ///    currently sitting in.
+    private let prefill: AddRecordPrefill?
 
     /// Fills empty defaults so the form opens in a usable state:
     /// today's date, the user's profile currency. Anything the
@@ -299,6 +315,18 @@ public final class AddRecordViewModel {
     /// the radio fires up its first GPS fix.
     public func autoDetectInitialPlaceIfNeeded() async {
         guard draft.place == nil, !hasAutoDetectAttempted else { return }
+        // C100a: when the user explicitly chose a country (Country
+        // detail sheet → "Add coffee in {Country}" CTA), the prefill
+        // carries `countryCode`. Auto-detect would silently reverse-
+        // geocode the device's physical GPS location and clobber
+        // the country anchor — turning "Add coffee in Italy" into
+        // "Add coffee at the user's actual cafe in Berlin" without
+        // any visible signal. Skip the pipeline; the user picks a
+        // place via the embedded map/search like before.
+        if prefill?.countryCode != nil {
+            hasAutoDetectAttempted = true
+            return
+        }
         hasAutoDetectAttempted = true
         isAutoDetectingPlace = true
         defer { isAutoDetectingPlace = false }

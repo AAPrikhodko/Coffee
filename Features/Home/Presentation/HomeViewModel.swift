@@ -772,6 +772,7 @@ public final class HomeViewModel {
         services: HomeAddRecordServices,
         initialDraft: AddRecordDraft = .init(),
         fallbackCoordinatesOverride: Location.Coordinates? = nil,
+        prefill: AddRecordPrefill? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil
     ) -> AddRecordViewModel {
         // C95: seed the form with last-used drink / size / placeType so
@@ -803,6 +804,7 @@ public final class HomeViewModel {
             recentPlacesRepository: services.recentPlacesRepository,
             fallbackCoordinates: fallbackCoordinatesOverride ?? services.fallbackCoordinates,
             initialDraft: seededDraft,
+            prefill: prefill,
             onSubmitted: onSubmitted,
             clock: clock
         )

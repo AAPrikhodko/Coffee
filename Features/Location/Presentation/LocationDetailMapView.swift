@@ -246,6 +246,26 @@ public struct LocationDetailMapView: View {
                     .font(.app.subheadline.weight(.semibold))
                     .foregroundStyle(Color.app.textPrimary)
                     .lineLimit(1)
+                // C100a: inline retry next to the failure title.
+                // The user got "couldn't load address" — instead of
+                // forcing them to pan the camera around to trigger
+                // a fresh geocode, give them a one-tap recovery.
+                // The Select button stays enabled (canSelect now
+                // tolerates the no-address path with a coordinates-
+                // fallback Place), so this is purely an "try again"
+                // for users who'd rather have a real address.
+                if viewModel.geocodingError != nil, !viewModel.isGeocoding {
+                    Spacer(minLength: 0)
+                    Button {
+                        viewModel.retryGeocode()
+                    } label: {
+                        Text("location.action.retry")
+                            .font(.app.footnote.weight(.semibold))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.app.brandPrimary)
+                    .accessibilityIdentifier("locationDetail.retryGeocode")
+                }
             }
             if let district = viewModel.address?.district, !district.isEmpty {
                 Text(district)
