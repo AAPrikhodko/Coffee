@@ -65,8 +65,14 @@ struct AddRecordPriceInputSheet: View {
             AddRecordCurrencyPicker(viewModel: viewModel)
         } label: {
             HStack(spacing: AppSpacing.xs) {
+                // C100a.2: cross-fade the chip text when auto-detect
+                // swaps the currency (RUB → EUR etc). The animation
+                // is scoped to the Text alone so the surrounding
+                // chip / chevron don't shimmer.
                 Text(viewModel.selectedCurrency?.code ?? viewModel.draft.currencyCode)
                     .font(.app.subheadline.weight(.semibold))
+                    .contentTransition(.opacity)
+                    .animation(.smooth(duration: 0.35), value: viewModel.draft.currencyCode)
                 Image(app: .chevronRight)
                     .imageScale(.small)
             }
@@ -93,6 +99,8 @@ struct AddRecordPriceInputSheet: View {
             Text(symbol)
                 .font(.system(size: 28, weight: .light, design: .rounded))
                 .foregroundStyle(isPlaceholder ? Color.app.textTertiary : Color.app.textSecondary)
+                .contentTransition(.opacity)
+                .animation(.smooth(duration: 0.35), value: viewModel.draft.currencyCode)
             Text(displayed)
                 .font(.system(size: 52, weight: .light, design: .rounded))
                 .foregroundStyle(isPlaceholder ? Color.app.textTertiary : Color.app.textPrimary)

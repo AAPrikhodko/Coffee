@@ -226,16 +226,57 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
         XCTAssertEqual(provider.recorder.count, 0, "Country-CTA flow must not poll GPS")
     }
 
-    func test_autoDetect_runsWhenPrefillCarriesOnlyCoordinates() async {
-        // Long-press flow on empty Pins map: prefill carries only
-        // coordinates (no countryCode / currencyCode). Auto-detect
-        // should still run — the long-press anchor is the *camera*,
-        // the place itself comes from the device GPS like usual.
-        let provider = Location.CurrentLocationProviderMock(result: { Self.cafeCoords })
-        let vm = makeVM(
-            currentLocation: provider,
-            prefill: AddRecordPrefill(coordinates: Self.cafeCoords)
+    func test_autoDetect_usesPrefillCoordinatesInsteadOfGPS_whenLongPressFlow() async {
+        // C100a.2: long-press flow on empty Pins map. Prefill
+        // carries the long-pressed coordinates (no countryCode).
+        // Auto-detect must reverse-geocode the **prefill** point,
+        // not poll GPS — the user's physical location is in a
+        // different country (the simulator's "Paris" default in
+        // this scenario), and using GPS would produce a Paris
+        // place even though the user explicitly tapped Tokyo.
+        let tokyoCoords = Location.Coordinates(latitude: 35.6762, longitude: 139.6503)
+        let tokyoAddress = Location.GeocodedAddress(
+            formattedAddress: "Shibuya, Tokyo, Japan",
+            cityName: "Tokyo",
+            countryCode: "JP",
+            countryName: "Japan",
+            pointOfInterestName: nil
         )
+        let geocoder = Location.GeocodingServiceMock(lookup: { coords in
+            // Mock: reverse-geocode any coords to "Tokyo, JP" so
+            // we can assert the input was the prefill, not the
+            // simulator default.
+            XCTAssertEqual(coords, tokyoCoords)
+            return tokyoAddress
+        })
+        let parisProvider = Location.CurrentLocationProviderMock(
+            result: { Self.cafeCoords } // London/cafeCoords stand-in for "device GPS"
+        )
+        let vm = makeVM(
+            currentLocation: parisProvider,
+            geocoding: geocoder,
+            nearbyPOIs: [],
+            defaultCurrencyCode: "RUB",
+            prefill: AddRecordPrefill(coordinates: tokyoCoords)
+        )
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(parisProvider.recorder.count, 0, "Long-press flow must not poll GPS")
+        XCTAssertEqual(vm.draft.place?.countryCode, "JP")
+        XCTAssertEqual(vm.draft.place?.cityName, "Tokyo")
+        XCTAssertEqual(vm.draft.place?.coordinates, tokyoCoords)
+        // C100a.1 currency-swap should still kick in for the
+        // prefill-coords path: detected JP → JPY (assuming JP is
+        // in CurrencyCatalog).
+        XCTAssertEqual(vm.draft.currencyCode, "JPY")
+    }
+
+    func test_autoDetect_pollsGPS_whenNoPrefillCoordinates() async {
+        // Home / Calendar flow: no prefill at all. Auto-detect
+        // falls back to the device GPS provider as before.
+        let provider = Location.CurrentLocationProviderMock(result: { Self.cafeCoords })
+        let vm = makeVM(currentLocation: provider, prefill: nil)
 
         await vm.autoDetectInitialPlaceIfNeeded()
 

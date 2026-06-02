@@ -5,7 +5,43 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-02 — закрыт **C100a.1 — Currency-follows-country + capital-as-prefill-place** (smoke-фолоу-ап после C100a, 2 inconsistencies замечены user'ом).
+**Last update:** 2026-06-02 — закрыт **C100a.2 — Smoke-фолоу-ап после C100a.1** (4 проблемы из manual smoke).
+
+**C100a.2 — что сделано:**
+
+1. **Issue 1 — Currency flicker (RUB → EUR через долю секунды).** На Home / Calendar при первом auto-detect'е currency switching выглядит как мигание. Решение: SwiftUI animation на стороне View. `AddRecordView.priceSummary`, `AddRecordPriceInputSheet.currencyChip`, и `amountDisplay.symbol` получили `.contentTransition(.opacity) + .animation(.smooth(duration: 0.35), value: viewModel.draft.currencyCode)`. ViewModel остаётся чистым (без SwiftUI imports) — animation timing — это presentation concern. Под Reduce Motion смузинг автоматически отключается системой. Юзер всё ещё кратко видит старый код, но переход теперь читается как cross-fade refresh, а не как глитч.
+
+2. **Issue 3 — Map / Locations long-press: place определяется по device GPS, а не по тапнутой точке.** Корень — в `autoDetectInitialPlaceIfNeeded()` была единая ветка, которая всегда дёргала `currentLocationProvider.currentCoordinates()`. Long-press flow передавал `prefill.coordinates` (тапнутая точка), но эти координаты использовались только для камеры карты, а place auto-detect'ился через GPS-радио → "Tokyo tap" превращался в "Paris (sim GPS) cafe". Решение: новая ветка в `autoDetectInitialPlaceIfNeeded()` — если `prefill.coordinates != nil && prefill.countryCode == nil`, используем prefill.coordinates как input для reverse-geocode'а, скипая GPS-радио целиком. Currency-swap (C100a.1) автоматически работает поверх этого — detected JP → JPY, и т.д. Дрожинков drink/size — это смарт-дефолтс из последнего record'а (через `homeVM.makeAddRecordViewModel` → `AddRecordSmartDefaults.seeded`), они и так применяются — если не подставляются, значит у юзера нет previous records (fresh account scenario, expected).
+
+3. **Issue 4 — Step 2 indicator горит "incomplete" при заполненных date + place.** Корень — в `AddRecordDraft.invalidFields(now:registeredAt:)` сравнение `date < registeredAt` выполнялось на полном timestamp'е. Calendar tab нормализует `selectedDay` до `Calendar.startOfDay(for:)` (полночь дня), а `registeredAt = profile.createdAt` — это точный timestamp подписки (например, "сегодня 09:00"). Если юзер зарегистрировался утром и пытается добавить кофе на "сегодня" из Calendar → date = today midnight (00:00), registeredAt = today 09:00 → `date < registeredAt` → `.date` invalid → step 2 indicator пульсирует "incomplete". Решение: validation теперь сравнивает `Calendar.startOfDay(for: date) < Calendar.startOfDay(for: registeredAt)` — день-уровневое сравнение, как в Charts/Calendar period queries. "Same-day pick" всегда валиден независимо от времени регистрации.
+
+4. **Issue 2 — Map / Countries (Sweden) — confirmed working** после C100a.1, фикс не нужен.
+
+**Файлы изменены:**
+- `Features/AddRecord/Domain/AddRecordDraft.swift` — day-level `registeredAt` сравнение в `invalidFields(now:registeredAt:)`.
+- `Features/AddRecord/Presentation/AddRecordViewModel.swift` — `autoDetectInitialPlaceIfNeeded()` использует `prefill.coordinates` как input при long-press flow.
+- `Features/AddRecord/Presentation/AddRecordView.swift` — `.contentTransition + .animation` на priceSummary currency.
+- `Features/AddRecord/Presentation/AddRecordPriceInputSheet.swift` — то же на chip code + amountDisplay symbol.
+- `CoffeeTests/AddRecordDraftTests.swift` — обновлён существующий day-boundary test (sub-day → multi-day) + 2 новых positive теста (today midnight valid, yesterday midnight valid).
+- `CoffeeTests/AddRecordViewModelTests.swift` — обновлены 2 теста (canSubmit/submit boundary) на multi-day deltas.
+- `CoffeeTests/AddRecordViewModelAutoDetectTests.swift` — переписан `runsWhenPrefillCarriesOnlyCoordinates` → `usesPrefillCoordinatesInsteadOfGPS_whenLongPressFlow` + новый `pollsGPS_whenNoPrefillCoordinates`.
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **` (full suite). ReadLints — clean.
+
+**Manual smoke checklist (передаю user'у):**
+
+1. **Issue 1 — Currency animation.** Профиль = Germany / RUB. Симулятор location = Paris (custom 48.857, 2.351). "+ Add coffee" с Home → step 1 numpad row "How much?" → currency должна **плавно cross-fade'нуться** RUB → EUR (~350ms), не дёрнуться. То же на Calendar tab.
+2. **Issue 3 — Long-press flow.** Map tab → Locations mode → long-press где-нибудь далеко от sim location (например, Tokyo / Москва-центр). Sheet "Add coffee here" → tap "Add coffee". Step 2 должен показать reverse-geocoded **тапнутую точку** (Tokyo / Moscow), не Paris. Currency должна автоматически свапнуться (RUB → JPY / RUB остаётся для Москвы). Если сim location = Москва и tap'нул где-то в Центральной Москве — currency остаётся RUB (correct).
+3. **Issue 4 — Step indicator.** Зарегистрировать тестовый аккаунт сегодня в любой час дня (или просто проверить с существующим). Calendar tab → tap "сегодня" → "+ Add coffee". На step 2 — date = "today", place = auto-detected. Step indicator: badge **2 должен быть filled** (gold, как 1 и 3), не hollow. Если pulse — значит баг ещё есть.
+4. **Не сломали Country CTA.** Map tab → Countries → Sweden → "Add coffee in Sweden" → step 2 показывает Stockholm, currency SEK (как в C100a.1).
+
+**Pending:** smoke от user'а → если OK, идём в C100b.
+
+**Commit planned:** `C100a.2: smooth currency animation + long-press uses tapped coords + day-level registeredAt validation`.
+
+---
+
+**Previous update:** 2026-06-02 — закрыт **C100a.1 — Currency-follows-country + capital-as-prefill-place** (smoke-фолоу-ап после C100a, 2 inconsistencies замечены user'ом).
 
 **C100a.1 — что сделано:**
 

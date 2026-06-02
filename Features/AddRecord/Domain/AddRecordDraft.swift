@@ -224,8 +224,26 @@ extension AddRecordDraft {
             invalid.insert(.date)
         }
 
-        if let registeredAt, date < registeredAt {
-            invalid.insert(.date)
+        // C100a.2: day-level comparison against `registeredAt`.
+        // Calendar tab normalises `selectedDay` to
+        // `Calendar.startOfDay(for:)` (midnight, local), so a user
+        // who registered earlier today and picks "today" in the
+        // grid hands us `date = today 00:00:00`. Comparing that
+        // raw timestamp against `registeredAt = today 09:00:00`
+        // (their actual sign-up moment) flips `.date` invalid even
+        // though both refer to the same calendar day.
+        // Charts / Calendar period queries already floor everything
+        // to startOfDay (see `CalendarMonthData` + `ChartsPeriod`),
+        // so day-level alignment is the right semantic — "no
+        // records dated on a day strictly before the day you
+        // registered".
+        if let registeredAt {
+            let calendar = Calendar.current
+            let dateDay = calendar.startOfDay(for: date)
+            let registeredDay = calendar.startOfDay(for: registeredAt)
+            if dateDay < registeredDay {
+                invalid.insert(.date)
+            }
         }
 
         if place == nil {

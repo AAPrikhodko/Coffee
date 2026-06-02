@@ -125,9 +125,12 @@ final class AddRecordDraftTests: XCTestCase {
     }
 
     func test_invalidFields_flagsDateBeforeRegisteredAt() {
+        // Registration: today minus ~3 days (still mid-afternoon).
+        // Picked date: same time, ~10 days ago. Strictly before
+        // registration day, must be flagged.
         var draft = validDraft()
-        let registeredAt = Self.now.addingTimeInterval(-3600 / 2)   // 30 min before now
-        draft.date = Self.now.addingTimeInterval(-3600)             // 60 min before now
+        let registeredAt = Self.now.addingTimeInterval(-3 * 86_400)
+        draft.date = Self.now.addingTimeInterval(-10 * 86_400)
         let invalid = draft.invalidFields(now: Self.now, registeredAt: registeredAt)
         XCTAssertTrue(invalid.contains(.date))
         XCTAssertFalse(draft.isValid(now: Self.now, registeredAt: registeredAt))
@@ -139,6 +142,39 @@ final class AddRecordDraftTests: XCTestCase {
         draft.date = registeredAt
         XCTAssertFalse(draft.invalidFields(now: Self.now, registeredAt: registeredAt).contains(.date))
         XCTAssertTrue(draft.isValid(now: Self.now, registeredAt: registeredAt))
+    }
+
+    /// C100a.2: regression coverage for the Calendar tab "+ Add coffee"
+    /// flow when the user registered earlier today. `selectedDay` is
+    /// normalised to `Calendar.startOfDay(for:)` (midnight) and would
+    /// previously read as `< registeredAt` (today's afternoon),
+    /// flipping the step-2 indicator into "incomplete" state. The
+    /// validation is now day-level so same-calendar-day picks
+    /// always pass.
+    func test_invalidFields_acceptsTodayMidnight_whenRegisteredAtThisMorning() {
+        var draft = validDraft()
+        let calendar = Calendar.current
+        let todayMidnight = calendar.startOfDay(for: Self.now)
+        let registeredAt = todayMidnight.addingTimeInterval(9 * 3600)   // today 09:00
+        draft.date = todayMidnight                                     // today 00:00
+        XCTAssertFalse(
+            draft.invalidFields(now: Self.now, registeredAt: registeredAt).contains(.date),
+            "Same-day midnight pick must be valid even if registration was later in the day."
+        )
+        XCTAssertTrue(draft.isValid(now: Self.now, registeredAt: registeredAt))
+    }
+
+    func test_invalidFields_acceptsYesterdayMidnight_whenRegisteredYesterdayAfternoon() {
+        var draft = validDraft()
+        let calendar = Calendar.current
+        let todayMidnight = calendar.startOfDay(for: Self.now)
+        let yesterdayMidnight = todayMidnight.addingTimeInterval(-86_400)
+        let registeredAt = yesterdayMidnight.addingTimeInterval(15 * 3600) // yesterday 15:00
+        draft.date = yesterdayMidnight                                     // yesterday 00:00
+        XCTAssertFalse(
+            draft.invalidFields(now: Self.now, registeredAt: registeredAt).contains(.date),
+            "Same-day pick is valid regardless of timestamp ordering inside the day."
+        )
     }
 
     func test_invalidFields_nilRegisteredAt_skipsLowerBound() {
@@ -203,9 +239,12 @@ final class AddRecordDraftTests: XCTestCase {
     }
 
     func test_build_returnsNilWhenDateBeforeRegisteredAt() {
+        // C100a.2: validation now compares calendar days, so the
+        // bad-date case has to live on a strictly earlier day,
+        // not just a sub-day timestamp gap.
         var draft = validDraft()
-        let registeredAt = Self.now.addingTimeInterval(-3600 / 2)
-        draft.date = Self.now.addingTimeInterval(-3600)
+        let registeredAt = Self.now.addingTimeInterval(-3 * 86_400)
+        draft.date = Self.now.addingTimeInterval(-10 * 86_400)
         XCTAssertNil(draft.build(userID: "u1", now: Self.now, registeredAt: registeredAt))
     }
 

@@ -424,8 +424,15 @@ public struct AddRecordView: View {
         HStack(spacing: AppSpacing.xs) {
             Text(amount)
                 .foregroundStyle(isEmpty ? Color.app.textTertiary : Color.app.textPrimary)
+            // C100a.2: cross-fade the currency code when auto-detect
+            // swaps it (e.g., RUB → EUR for a Russian profile in
+            // Paris). `.contentTransition(.opacity)` + the local
+            // `.animation(_:value:)` makes the abrupt swap read as
+            // a smooth refresh.
             Text(viewModel.selectedCurrency?.code ?? viewModel.draft.currencyCode)
                 .foregroundStyle(Color.app.textSecondary)
+                .contentTransition(.opacity)
+                .animation(.smooth(duration: 0.35), value: viewModel.draft.currencyCode)
         }
         .font(.app.body)
         .monospacedDigit()

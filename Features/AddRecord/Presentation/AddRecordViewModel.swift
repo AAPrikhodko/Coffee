@@ -315,9 +315,18 @@ public final class AddRecordViewModel {
     /// Three-step pipeline, each step silently tolerates failure
     /// because the manual map picker is always available as the
     /// fallback path:
-    /// 1. `currentLocationProvider.currentCoordinates()` — one-shot
-    ///    `CLLocationManager.requestLocation()` under the hood.
-    ///    Permission-denied / timeout / unavailable → bail silently.
+    /// 1. **Pin coordinates source.** Two cases:
+    ///    - `prefill.coordinates` is set (long-press on Pins-mode
+    ///      empty map → "Add coffee here" — C100a.2): the user
+    ///      explicitly tapped a point on the map, that point is
+    ///      authoritative. We skip the GPS poll entirely and feed
+    ///      those coordinates to step 2/3 directly.
+    ///    - Otherwise (Home / Calendar / floating Add CTA): the
+    ///      device GPS is the best signal — call
+    ///      `currentLocationProvider.currentCoordinates()`
+    ///      (one-shot `CLLocationManager.requestLocation()`).
+    ///    Permission-denied / timeout / unavailable on the GPS
+    ///    branch → bail silently.
     /// 2. `geocodingService.reverseGeocode(...)` — turns the
     ///    coordinates into a human-readable address. `noResults`
     ///    (middle of an ocean, etc.) → bail silently.
@@ -350,13 +359,23 @@ public final class AddRecordViewModel {
         defer { isAutoDetectingPlace = false }
 
         let coords: Location.Coordinates
-        do {
-            coords = try await currentLocationProvider.currentCoordinates()
-        } catch {
-            // Permission denied / timed out / unavailable — silent
-            // fall-through. The user will tap the map preview to
-            // pick manually, exactly like pre-C96.
-            return
+        // C100a.2: long-press flow (`prefill.coordinates` set, no
+        // `countryCode`) hands us an authoritative point — the
+        // user literally tapped the map there. Polling GPS would
+        // produce a place at the user's *physical* location
+        // instead, breaking the "Add coffee here" promise. Use
+        // the prefill coordinates and skip the radio entirely.
+        if let prefilled = prefill?.coordinates {
+            coords = prefilled
+        } else {
+            do {
+                coords = try await currentLocationProvider.currentCoordinates()
+            } catch {
+                // Permission denied / timed out / unavailable — silent
+                // fall-through. The user will tap the map preview to
+                // pick manually, exactly like pre-C96.
+                return
+            }
         }
 
         let address: Location.GeocodedAddress
@@ -428,6 +447,11 @@ public final class AddRecordViewModel {
             let detectedCurrency = CurrencyCatalog.currency(forCountry: resolvedCountryCode)?.code,
             detectedCurrency != draft.currencyCode
         {
+            // C100a.2: presentation layer attaches
+            // `.animation(.smooth, value: draft.currencyCode)` to
+            // the affected currency labels so this swap reads as a
+            // cross-fade rather than a hard cut. The VM stays free
+            // of SwiftUI imports — animation timing is a UI concern.
             draft.currencyCode = detectedCurrency
         }
     }

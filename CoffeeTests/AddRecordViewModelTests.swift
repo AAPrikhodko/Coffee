@@ -130,7 +130,9 @@ final class AddRecordViewModelTests: XCTestCase {
     }
 
     func test_canSubmit_falseWhenDateBeforeRegisteredAt() {
-        let registeredAt = Self.now.addingTimeInterval(-3600) // 1 hour ago
+        // C100a.2: validation compares calendar days, so the boundary
+        // is "strictly earlier day", not sub-day milliseconds.
+        let registeredAt = Self.now.addingTimeInterval(-3 * 86_400) // 3 days ago
         let vm = AddRecordViewModel(
             userID: "u1",
             registeredAt: registeredAt,
@@ -140,16 +142,17 @@ final class AddRecordViewModelTests: XCTestCase {
             clock: { Self.now }
         )
         fillValidDraft(vm)
-        // fillValidDraft sets date to now-3600 (== registeredAt) — still valid.
+        // fillValidDraft sets date to ~now — same day as `now`, valid.
         XCTAssertTrue(vm.canSubmit)
-        // Push date 1ms below registeredAt → must invalidate.
-        vm.draft.date = registeredAt.addingTimeInterval(-0.001)
+        // Push date 10 days before registeredAt → must invalidate.
+        vm.draft.date = registeredAt.addingTimeInterval(-7 * 86_400)
         XCTAssertFalse(vm.canSubmit)
         XCTAssertTrue(vm.invalidFields.contains(.date))
     }
 
     func test_submit_rejectsDateBeforeRegisteredAt() async {
-        let registeredAt = Self.now.addingTimeInterval(-3600)
+        // C100a.2: see day-level validation note above.
+        let registeredAt = Self.now.addingTimeInterval(-3 * 86_400)
         let repo = RecordRepositoryMock(clock: { Self.now })
         let vm = AddRecordViewModel(
             userID: "u1",
@@ -160,7 +163,7 @@ final class AddRecordViewModelTests: XCTestCase {
             clock: { Self.now }
         )
         fillValidDraft(vm)
-        vm.draft.date = registeredAt.addingTimeInterval(-1) // 1s before sign-up
+        vm.draft.date = registeredAt.addingTimeInterval(-7 * 86_400) // 10 days before sign-up
         await vm.submit()
         XCTAssertNil(vm.savedRecord)
         XCTAssertEqual(vm.topLevelError, .invalidDraft)
