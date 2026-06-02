@@ -70,4 +70,49 @@ final class AddRecordPrefillTests: XCTestCase {
         let b = AddRecordPrefill(coordinates: nil, currencyCode: "USD")
         XCTAssertNotEqual(a, b)
     }
+
+    // MARK: - C100a.1: place field
+
+    func test_defaultInit_hasNilPlace() {
+        XCTAssertNil(AddRecordPrefill().place)
+    }
+
+    func test_initWithPlace_storesValue() {
+        let stockholm = Location.Place(
+            name: "Stockholm",
+            coordinates: .init(latitude: 59.3293, longitude: 18.0686),
+            address: "Stockholm, Sweden",
+            cityName: "Stockholm",
+            countryCode: "SE",
+            placeTypeID: "other"
+        )
+        let prefill = AddRecordPrefill(
+            coordinates: stockholm.coordinates,
+            countryCode: "SE",
+            currencyCode: "SEK",
+            place: stockholm
+        )
+        XCTAssertEqual(prefill.place?.cityName, "Stockholm")
+        XCTAssertEqual(prefill.place?.countryCode, "SE")
+    }
+
+    func test_equatable_differentPlacesAreNotEqual() {
+        let a = AddRecordPrefill(place: Location.Place(
+            name: "Stockholm",
+            coordinates: .init(latitude: 59.3293, longitude: 18.0686),
+            address: "Stockholm, Sweden",
+            cityName: "Stockholm",
+            countryCode: "SE",
+            placeTypeID: "other"
+        ))
+        let b = AddRecordPrefill(place: Location.Place(
+            name: "Oslo",
+            coordinates: .init(latitude: 59.9139, longitude: 10.7522),
+            address: "Oslo, Norway",
+            cityName: "Oslo",
+            countryCode: "NO",
+            placeTypeID: "other"
+        ))
+        XCTAssertNotEqual(a, b)
+    }
 }

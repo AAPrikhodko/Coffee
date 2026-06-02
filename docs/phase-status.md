@@ -5,7 +5,55 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-02 — закрыт **C100a — Map UX overhaul, часть 1: Country prefill + offline-tolerant Select** (post-Phase 8.5 hotfix, 2 баг-репорта из manual smoke C99).
+**Last update:** 2026-06-02 — закрыт **C100a.1 — Currency-follows-country + capital-as-prefill-place** (smoke-фолоу-ап после C100a, 2 inconsistencies замечены user'ом).
+
+**C100a.1 — что сделано:**
+
+1. **Auto-detect → currency follows detected country.** `AddRecordViewModel` теперь хранит `profileBaseCurrencyCode` отдельно от `seeded(...)` пути (где prefill.currencyCode уже мерджится). После успешного reverse-geocode'а в `autoDetectInitialPlaceIfNeeded()` — если `address.countryCode` есть И `draft.currencyCode == profileBaseCurrencyCode` (юзер не вмешивался) И `CurrencyCatalog.currency(forCountry:)` отдал валидный код — `draft.currencyCode` обновляется на детектированную валюту. Закрывает баг "RUB-профиль + Paris (симулятор) → RUB на Paris-cafe". Гейт `== profileBase` не клобберит manual-changes (юзер тыкнул JPY — auto-detect не отнимет).
+
+2. **`CountryCapitalCoords` curated table.** Новый `Features/GeoMap/Domain/CountryCapitalCoords.swift`: namespace-enum + `Capital(name:coordinates:)` struct + `static let table: [String: Capital]` (~200 ISO entries, отсортированных alphabetically). Coverage: все UN members + HK / MO / PR / GU / XK; де-факто capitals для разногласных пар (Bolivia → La Paz, South Africa → Pretoria, Israel → Jerusalem — нейтрально через CLDR). Disputed без капитала (Western Sahara, Taiwan-как-страна) — `nil`. Точность ~5 decimals (≈ 1m), drawn from CLDR / GeoNames / Wikipedia. Lookup `capital(for:)` — case-insensitive ISO. `nil` ⇒ caller fallbacks на bbox-centroid.
+
+3. **`GeoMapTabView.presentAddRecordForSelectedCountry` — capital primary, bbox fallback.** Логика:
+   - **Сначала** — `CountryCapitalCoords.capital(for: iso)` (для 200 стран — capital coords).
+   - **Если capital нет в таблице** — старый `CountryCentroid.boundingBoxCenter(of: geometry)` (загружает CountryGeometry через repo, как раньше).
+   - **Если оба провалились** — `coordinates = nil` (degraded fallback).
+   - Закрывает баг "Sweden bbox-centre в Балтийском море".
+
+4. **`AddRecordPrefill.place` field.** Новое опциональное поле в prefill — `Location.Place?`. Пробрасывается из `GeoMapTabView` (capital → Place) → `RootView.makeGeoMapAddRecord` (мерджит в `initialDraft.place`) → `AddRecordViewModel(initialDraft:)`. `Place` строится из `(capital.name, capital.coordinates, "{capital}, {countryName}", capital.name as cityName, iso, fallbackPlaceTypeID)`. `countryName` через `Locale.current.localizedString(forRegionCode:)` — тот же idiom, что в `CountryDetailSheet`. C100a auto-detect-skip гейт остаётся: prefill.countryCode != nil → `autoDetectInitialPlaceIfNeeded()` early-returns, capital остаётся как stable seed (не подменяется реальным GPS).
+
+**Файлы созданы:**
+- `Features/GeoMap/Domain/CountryCapitalCoords.swift` (~210 LOC, ~6 KB compiled).
+- `CoffeeTests/CountryCapitalCoordsTests.swift` (6 тестов).
+
+**Файлы изменены:**
+- `Features/AddRecord/Domain/AddRecordPrefill.swift` — `+ place: Location.Place?`.
+- `Features/AddRecord/Presentation/AddRecordViewModel.swift` — `profileBaseCurrencyCode` storage + currency-swap clause в `autoDetectInitialPlaceIfNeeded()`.
+- `Features/GeoMap/Presentation/GeoMapTabView.swift` — capital-first lookup в `presentAddRecordForSelectedCountry()` + Place-construction.
+- `Features/App/Presentation/RootView.swift` — `makeGeoMapAddRecord` now folds `prefill.place` в `initialDraft`.
+- `CoffeeTests/AddRecordPrefillTests.swift` — +3 теста (place field).
+- `CoffeeTests/AddRecordViewModelAutoDetectTests.swift` — +5 тестов (currency-swap × 4 + capital-place-survives).
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **` для четырёх затронутых suites (50/50 ✓: AddRecordPrefillTests 13/13, AddRecordViewModelAutoDetectTests 14/14, CountryCapitalCoordsTests 6/6, LocationDetailMapViewModelTests 17/17). ReadLints — clean.
+
+**Known debts (новые):**
+- `c100a.1-capital-table-maintenance` — таблица 200 капиталов hardcoded в Swift; политические изменения (новые столицы / переименования) требуют ручного апдейта. Низкий приоритет: capitals меняются 1-2 раза в десятилетие.
+
+**Manual smoke checklist (передаю user'у):**
+
+1. **Issue 1 — Home / Calendar flow currency follows GPS.** Симулятор должен быть в Paris (Xcode → Features → Location → Paris) ИЛИ дефолтные Apple-coords. Профиль приложения = RUB. "+ Add coffee" с Home → step 2 определяет place как Paris cafe → numpad / currency picker должны показать **EUR** (не RUB). С Calendar tab → tap дату → "Add coffee" → то же самое. Если в симуляторе симулировать Russia (`Settings.app → Privacy → Location` или Xcode debug menu) → currency останется RUB.
+2. **Issue 1 — manual currency override survives auto-detect.** Открыть AddRecord (не дожидаясь auto-detect — открыть сразу), быстро тапнуть currency picker → выбрать USD → дождаться auto-detect → currency должна остаться **USD**, не подмениться на EUR.
+3. **Issue 2 — Sweden CTA opens at Stockholm.** Map tab → Countries mode → tap Sweden → "Add coffee in Sweden" → AddRecord step 2: address card должен сразу показывать **"Stockholm, Stockholm, Sweden"** (or similar) с реальной картой Стокгольма, **не пустую воду Балтийского моря**. Currency = SEK как раньше.
+4. **Issue 2 — другие страны.** Повторить 3 для Norway (Oslo), Italy (Rome), Brazil (Brasília), USA (Washington), Russia (Moscow). Все должны открывать столицу.
+5. **Issue 2 — fallback for missing-country.** Если в таблице нет какой-то редкой страны (нет в `mustHave` smoke-list — например, BV / IO / GS) — `capital(for:)` вернёт nil → код упадёт на bbox-centre. Ничего не должно крашиться, просто как до C100a.1.
+6. **Не сломали long-press flow.** Pins mode → long-press на пустом месте → "Add coffee here" → place определяется через GPS auto-detect (старое поведение).
+
+**Pending:** smoke от user'а → если OK, идём в C100b (γ paradigm: teardrop pin + drop POI dots + nearby-places sheet + smart fetch policy).
+
+**Commit planned:** `C100a.1: currency-follows-country + capital-as-prefill-place`.
+
+---
+
+**Previous update:** 2026-06-02 — закрыт **C100a — Map UX overhaul, часть 1: Country prefill + offline-tolerant Select** (post-Phase 8.5 hotfix, 2 баг-репорта из manual smoke C99).
 
 **C100a — что сделано:**
 

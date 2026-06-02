@@ -191,6 +191,41 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
         XCTAssertNil(vm.draft.place)
     }
 
+    func test_autoDetect_keepsPrefilledCapitalPlace_whenCountryCTAFlow() async {
+        // C100a.1 end-to-end: GeoMap → "Add coffee in Sweden" CTA
+        // hands the form an `initialDraft.place` (Stockholm, from
+        // the capital table) AND a prefill carrying countryCode +
+        // currencyCode. Auto-detect must skip (countryCode set),
+        // leaving the prefilled Stockholm place untouched.
+        let stockholm = Location.Place(
+            name: "Stockholm",
+            coordinates: .init(latitude: 59.3293, longitude: 18.0686),
+            address: "Stockholm, Sweden",
+            cityName: "Stockholm",
+            countryCode: "SE",
+            placeTypeID: "other"
+        )
+        let provider = Location.CurrentLocationProviderMock(result: { Self.cafeCoords })
+        let vm = makeVM(
+            currentLocation: provider,
+            initialDraft: AddRecordDraft(place: stockholm),
+            prefill: AddRecordPrefill(
+                coordinates: stockholm.coordinates,
+                countryCode: "SE",
+                currencyCode: "SEK",
+                place: stockholm
+            )
+        )
+
+        XCTAssertEqual(vm.draft.place?.id, stockholm.id)
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(vm.draft.place?.id, stockholm.id)
+        XCTAssertEqual(vm.draft.place?.cityName, "Stockholm")
+        XCTAssertEqual(provider.recorder.count, 0, "Country-CTA flow must not poll GPS")
+    }
+
     func test_autoDetect_runsWhenPrefillCarriesOnlyCoordinates() async {
         // Long-press flow on empty Pins map: prefill carries only
         // coordinates (no countryCode / currencyCode). Auto-detect
@@ -241,6 +276,105 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
             prefill: AddRecordPrefill(coordinates: nil, currencyCode: "EUR")
         )
         XCTAssertEqual(vm.draft.currencyCode, "JPY")
+    }
+
+    // MARK: - C100a.1: currency follows detected country
+
+    /// French address (`countryCode = "FR"`) returned from the
+    /// reverse-geocoder. Exercises the "user is in Paris" pattern.
+    private static let parisAddress = Location.GeocodedAddress(
+        formattedAddress: "1 Place Vendôme, 75001 Paris, France",
+        cityName: "Paris",
+        countryCode: "FR",
+        countryName: "France",
+        pointOfInterestName: nil
+    )
+
+    func test_autoDetect_swapsCurrencyToDetectedCountry_whenUntouched() async {
+        // Profile baseCurrency = RUB, but the device GPS lands in
+        // Paris. Currency should follow auto-detect to EUR — the
+        // user hasn't touched the field, so we know the RUB seed
+        // was just the profile fallback.
+        let geocoder = Location.GeocodingServiceMock(lookup: { _ in Self.parisAddress })
+        let vm = makeVM(
+            geocoding: geocoder,
+            nearbyPOIs: [],
+            defaultCurrencyCode: "RUB"
+        )
+        XCTAssertEqual(vm.draft.currencyCode, "RUB")
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(vm.draft.currencyCode, "EUR")
+        XCTAssertEqual(vm.draft.place?.countryCode, "FR")
+    }
+
+    func test_autoDetect_keepsManuallyChangedCurrency() async {
+        // Same setup, but the user manually picked JPY between
+        // form open and auto-detect completion. Auto-detect must
+        // NOT clobber that — `JPY != RUB (profileBase)` so the
+        // gate fails.
+        let geocoder = Location.GeocodingServiceMock(lookup: { _ in Self.parisAddress })
+        let vm = makeVM(
+            geocoding: geocoder,
+            nearbyPOIs: [],
+            defaultCurrencyCode: "RUB"
+        )
+        vm.draft.currencyCode = "JPY"
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(vm.draft.currencyCode, "JPY")
+        XCTAssertEqual(vm.draft.place?.countryCode, "FR")
+    }
+
+    func test_autoDetect_keepsCurrency_whenDetectedCountryMatchesProfile() async {
+        // Profile RUB + GPS resolves to a Russian address — the
+        // existing currency is already correct, the swap clause
+        // short-circuits because `detectedCurrency == draft.currencyCode`.
+        let moscowAddress = Location.GeocodedAddress(
+            formattedAddress: "Red Square, Moscow, Russia",
+            cityName: "Moscow",
+            countryCode: "RU",
+            countryName: "Russia",
+            pointOfInterestName: nil
+        )
+        let geocoder = Location.GeocodingServiceMock(lookup: { _ in moscowAddress })
+        let vm = makeVM(
+            geocoding: geocoder,
+            nearbyPOIs: [],
+            defaultCurrencyCode: "RUB"
+        )
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(vm.draft.currencyCode, "RUB")
+        XCTAssertEqual(vm.draft.place?.countryCode, "RU")
+    }
+
+    func test_autoDetect_doesNotSwapCurrency_whenCountryUnknownToCatalog() async {
+        // Geocoder returns a country code the catalog doesn't know
+        // ("XX" — not a real ISO code). The lookup fails and we
+        // keep the profile default rather than wiping it to
+        // something nonsensical.
+        let weirdAddress = Location.GeocodedAddress(
+            formattedAddress: "Antarctic Research Base, Sector 9",
+            cityName: nil,
+            countryCode: "XX",
+            countryName: "Unknown",
+            pointOfInterestName: nil
+        )
+        let geocoder = Location.GeocodingServiceMock(lookup: { _ in weirdAddress })
+        let vm = makeVM(
+            geocoding: geocoder,
+            nearbyPOIs: [],
+            defaultCurrencyCode: "RUB"
+        )
+
+        await vm.autoDetectInitialPlaceIfNeeded()
+
+        XCTAssertEqual(vm.draft.currencyCode, "RUB")
+        XCTAssertEqual(vm.draft.place?.countryCode, "XX")
     }
 
     func test_autoDetect_silentOnGeocodeFailure() async {

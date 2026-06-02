@@ -76,13 +76,30 @@ public struct AddRecordPrefill: Equatable, Sendable {
     /// having to switch. `nil` ⇒ profile-default (existing behaviour).
     public let currencyCode: String?
 
+    /// Optional starting `Place` for `draft.place` (C100a.1). Used by
+    /// the Country-detail CTA flow to pre-fill the form with the
+    /// country's *capital city* (resolved via
+    /// `CountryCapitalCoords.capital(for:)` at the call site) so the
+    /// embedded map preview opens with a meaningful address card
+    /// ("Stockholm, Sweden") instead of an empty water tile.
+    ///
+    /// The user can pan the embedded map → push the detail picker →
+    /// pick a different place; that overrides this seed exactly the
+    /// same way it overrides any other initial place. Auto-detect
+    /// (C96) is still skipped for this flow because `countryCode`
+    /// is set — the seed is the user's last-line-of-defence default,
+    /// not a temporary placeholder waiting to be replaced.
+    public let place: Location.Place?
+
     public init(
         coordinates: Location.Coordinates? = nil,
         countryCode: String? = nil,
-        currencyCode: String? = nil
+        currencyCode: String? = nil,
+        place: Location.Place? = nil
     ) {
         self.coordinates = coordinates
         self.countryCode = countryCode
         self.currencyCode = currencyCode
+        self.place = place
     }
 }

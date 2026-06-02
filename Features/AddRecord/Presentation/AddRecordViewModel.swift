@@ -62,6 +62,15 @@ public final class AddRecordViewModel {
     /// the user's profile country centre. Used by the detail map's
     /// initial camera and as the search-region bias.
     private let fallbackCoordinates: Location.Coordinates
+    /// Profile-default currency captured at init. Used by the
+    /// auto-detect pipeline (C100a.1) to decide whether the
+    /// reverse-geocoded country's currency should override the
+    /// form's currency: only when the user hasn't manually
+    /// changed `draft.currencyCode` away from the profile default.
+    /// This is intentionally NOT what `seeded(...)` consumes —
+    /// `seeded` already merges in `prefill.currencyCode` if any,
+    /// while this field is the unconditional profile fallback.
+    private let profileBaseCurrencyCode: String
     private let onSubmitted: (@MainActor (Record) -> Void)?
     private let clock: @Sendable () -> Date
 
@@ -213,6 +222,15 @@ public final class AddRecordViewModel {
         self.recentPlacesRepository = recentPlacesRepository
         self.fallbackCoordinates = fallbackCoordinates
         self.prefill = prefill
+        // Capture the *profile* default before merging the prefill
+        // override so the auto-detect currency-swap logic can tell
+        // "user hasn't touched the field" apart from "user explicitly
+        // set EUR via the prefill country flow".
+        let normalisedProfileCurrency: String = {
+            let trimmed = defaultCurrencyCode.uppercased()
+            return trimmed.count == 3 ? trimmed : "USD"
+        }()
+        self.profileBaseCurrencyCode = normalisedProfileCurrency
         self.onSubmitted = onSubmitted
         self.clock = clock
         self.draft = Self.seeded(
@@ -381,15 +399,37 @@ public final class AddRecordViewModel {
         // we were waiting on the radio — don't clobber their choice.
         guard draft.place == nil else { return }
 
+        let resolvedCountryCode = snappedPOI?.countryCode ?? address.countryCode
         draft.place = Location.Place(
             name: resolvedName,
             coordinates: coords,
             address: resolvedAddress,
             cityName: snappedPOI?.cityName ?? address.cityName,
-            countryCode: snappedPOI?.countryCode ?? address.countryCode,
+            countryCode: resolvedCountryCode,
             placeTypeID: derivedPlaceTypeID
         )
         draft.placeTypeID = derivedPlaceTypeID
+        // C100a.1: when auto-detect lands the user in a different
+        // country than their profile (typical: traveller; common in
+        // simulators where the default GPS sits in Cupertino / Paris),
+        // update the form's currency to the detected country's
+        // currency. The profile baseCurrency is just a starting
+        // hint, and "RUB profile + Paris cafe" is a UX inconsistency
+        // — `300 ₽` next to `Café Lorraine, Paris` reads as a bug.
+        //
+        // Gated on `draft.currencyCode == profileBaseCurrencyCode` so
+        // we never clobber a manual change. The user typed JPY?
+        // Auto-detect won't undo that. Also gated on a successful
+        // catalog lookup — exotic / disputed codes that aren't in
+        // `CurrencyCatalog` keep the existing fallback.
+        if
+            let resolvedCountryCode,
+            draft.currencyCode == profileBaseCurrencyCode,
+            let detectedCurrency = CurrencyCatalog.currency(forCountry: resolvedCountryCode)?.code,
+            detectedCurrency != draft.currencyCode
+        {
+            draft.currencyCode = detectedCurrency
+        }
     }
 
     private func observeRecentPlaces() async {

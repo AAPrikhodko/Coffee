@@ -507,7 +507,20 @@ public struct GeoMapTabView: View {
     private func presentAddRecordForSelectedCountry() {
         let iso = viewModel.selectedCountry?.iso
         Task { @MainActor in
-            let centroid: Location.Coordinates? = await {
+            // C100a.1: capital lookup is the **primary** source for
+            // the prefill camera anchor — bbox-centre lands in
+            // ocean / unpopulated regions for elongated or
+            // antimeridian-spanning countries (Sweden, Chile,
+            // Russia, USA + Aleutians). The capital table covers
+            // ~200 countries; for any ISO not in the table we fall
+            // back to the old bbox algorithm so the CTA still works
+            // for future Natural Earth additions.
+            let normalisedISO = iso?.uppercased()
+            let capital: CountryCapitalCoords.Capital? = normalisedISO
+                .flatMap { CountryCapitalCoords.capital(for: $0) }
+
+            let coordinates: Location.Coordinates? = await {
+                if let capital { return capital.coordinates }
                 guard let iso else { return nil }
                 let geometries = (try? await countryGeometryRepository.loadAll()) ?? []
                 guard let geometry = geometries.first(where: { $0.id == iso.uppercased() }) else {
@@ -515,23 +528,39 @@ public struct GeoMapTabView: View {
                 }
                 return CountryCentroid.boundingBoxCenter(of: geometry)
             }()
-            // C100a: the user explicitly chose a country in
-            // Countries-mode, so we forward both the ISO code and
-            // its derived currency through the prefill. The VM
-            // uses `currencyCode` to seed the numpad/picker so the
-            // form opens already-tuned to the chosen country, and
-            // uses `countryCode` to suppress the C96 auto-detect
-            // pipeline (otherwise the device's actual GPS location
-            // would silently overwrite the country anchor with a
-            // cafe in the user's *current* country).
-            let normalisedISO = iso?.uppercased()
+
             let currencyCode = normalisedISO
                 .flatMap { CurrencyCatalog.currency(forCountry: $0)?.code }
+
+            // C100a.1: seed `draft.place` with the capital so the
+            // embedded preview opens with an address card ("Stockholm,
+            // Sweden") instead of an empty water tile. The user can
+            // still tap the map to pick a different place — the seed
+            // is the default, not a permanent commitment. Address
+            // string composes capital + localised country name via
+            // `Locale.current.localizedString(forRegionCode:)`, the
+            // same idiom used by `CountryDetailSheet.subtitle`.
+            let place: Location.Place? = {
+                guard let normalisedISO, let capital, let coordinates else { return nil }
+                let countryName = Locale.current.localizedString(
+                    forRegionCode: normalisedISO
+                ) ?? normalisedISO
+                return Location.Place(
+                    name: capital.name,
+                    coordinates: coordinates,
+                    address: "\(capital.name), \(countryName)",
+                    cityName: capital.name,
+                    countryCode: normalisedISO,
+                    placeTypeID: AddRecordPOIPlaceTypeMapper.fallbackPlaceTypeID
+                )
+            }()
+
             presentAddRecord(
                 prefill: AddRecordPrefill(
-                    coordinates: centroid,
+                    coordinates: coordinates,
                     countryCode: normalisedISO,
-                    currencyCode: currencyCode
+                    currencyCode: currencyCode,
+                    place: place
                 )
             )
         }

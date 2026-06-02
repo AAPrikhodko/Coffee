@@ -475,9 +475,19 @@ private struct MainTabViewModels {
             // `countryCode` (suppresses C96 auto-detect when the
             // user explicitly chose a country from the Country
             // detail sheet).
-            homeVM.makeAddRecordViewModel(
+            //
+            // C100a.1: prefill.place (capital city for the country-
+            // CTA flow) is folded into initialDraft so the form
+            // opens with a meaningful address card right away
+            // instead of an empty map tile.
+            var initialDraft = AddRecordDraft()
+            if let place = prefill?.place {
+                initialDraft.place = place
+                initialDraft.placeTypeID = place.placeTypeID
+            }
+            return homeVM.makeAddRecordViewModel(
                 services: services,
-                initialDraft: AddRecordDraft(),
+                initialDraft: initialDraft,
                 fallbackCoordinatesOverride: prefill?.coordinates,
                 prefill: prefill,
                 onSubmitted: onSubmittedHook
