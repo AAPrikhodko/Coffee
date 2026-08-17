@@ -67,7 +67,7 @@ struct AddRecordMapPreview: View {
             // the wizard preview and the full-screen picker read as
             // the same affordance.
             ZStack {
-                Image(systemName: "mappin")
+                Image(app: .pinDrop)
                     .font(.system(size: 30, weight: .bold))
                     .foregroundStyle(place == nil ? Color.app.textTertiary : Color.app.brandPrimary)
                     .shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 1)

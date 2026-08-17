@@ -68,6 +68,11 @@ public enum AppIcon: String {
     case coffee     = "cup.and.saucer"
     case map        = "map"
     case pin        = "mappin.circle.fill"
+    /// Bare teardrop marker whose tip is the anchor point. Used for
+    /// the fixed centre pin on pick-a-place maps, where the glyph
+    /// must point at an exact coordinate — `pin`'s filled circle
+    /// has no tip and reads as offset from what it marks.
+    case pinDrop    = "mappin"
     case camera     = "camera.fill"
     case photo      = "photo"
     case clock      = "clock"

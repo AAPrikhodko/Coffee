@@ -337,7 +337,11 @@ final class LocationDetailMapViewModelTests: XCTestCase {
         XCTAssertEqual(vm.address?.pointOfInterestName, "Paris Pick")
         XCTAssertEqual(vm.selectedPOIID, poi.id)
         XCTAssertFalse(vm.isGeocoding)
-        XCTAssertEqual(vm.cameraNudge, nudgeBefore, "Sheet pick must not nudge the camera (C100b)")
+        XCTAssertEqual(
+            vm.cameraNudge,
+            nudgeBefore &+ 1,
+            "An explicit sheet pick must move the camera onto the chosen venue (C100c)"
+        )
     }
 
     func test_setCoordinates_snapsToPOI_doesNotMoveCamera() async {
@@ -407,6 +411,63 @@ final class LocationDetailMapViewModelTests: XCTestCase {
 
         XCTAssertTrue(vm.nearbyPOIs.contains(where: { $0.name == "First Cafe" }))
         XCTAssertTrue(vm.nearbyPOIs.contains(where: { $0.name == "Second Cafe" }))
+    }
+
+    // MARK: - Your places (C100c)
+
+    private nonisolated static func knownPlace(
+        _ name: String,
+        at coords: Location.Coordinates
+    ) -> Location.Place {
+        Location.Place(
+            name: name,
+            coordinates: coords,
+            address: "\(name) address",
+            cityName: "Testville",
+            countryCode: "GB",
+            placeTypeID: "cafe"
+        )
+    }
+
+    func test_nearbyKnownPlaces_surfacesOnlyWhatIsInView() {
+        let inView = Self.knownPlace("The usual", at: Self.london)
+        let elsewhere = Self.knownPlace("Paris spot", at: Self.paris)
+        let vm = LocationDetailMapViewModel(
+            initialCoordinates: Self.london,
+            placeTypeID: "cafe",
+            geocodingService: Location.GeocodingServiceMock(),
+            currentLocationProvider: Location.CurrentLocationProviderMock(),
+            nearbyPOIService: Location.NearbyPOIServiceMock(lookup: { _, _ in [] }),
+            knownPlaces: [inView, elsewhere],
+            geocodeDebounce: .zero,
+            poiDebounce: .zero
+        )
+
+        XCTAssertEqual(vm.nearbyKnownPlaces.map(\.name), ["The usual"])
+    }
+
+    func test_selectKnownPlace_movesPinAddressAndCamera() {
+        let known = Self.knownPlace("The usual", at: Self.paris)
+        let vm = LocationDetailMapViewModel(
+            initialCoordinates: Self.london,
+            placeTypeID: "cafe",
+            geocodingService: Location.GeocodingServiceMock(),
+            currentLocationProvider: Location.CurrentLocationProviderMock(),
+            nearbyPOIService: Location.NearbyPOIServiceMock(lookup: { _, _ in [] }),
+            knownPlaces: [known],
+            geocodeDebounce: .zero,
+            poiDebounce: .zero
+        )
+        let nudgeBefore = vm.cameraNudge
+
+        vm.selectKnownPlace(known)
+
+        XCTAssertEqual(vm.coordinates, Self.paris)
+        XCTAssertEqual(vm.address?.pointOfInterestName, "The usual")
+        XCTAssertEqual(vm.address?.formattedAddress, "The usual address")
+        XCTAssertNil(vm.selectedPOIID)
+        XCTAssertFalse(vm.isGeocoding)
+        XCTAssertEqual(vm.cameraNudge, nudgeBefore &+ 1)
     }
 
     func test_select_buildsPlaceWithStampedTypeID() async {

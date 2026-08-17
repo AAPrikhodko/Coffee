@@ -127,6 +127,9 @@ public final class LocationDetailMapViewModel {
     private var lastFetchedCenter: Location.Coordinates?
     private var lastFetchedHalfSpanMeters: Double?
 
+    /// The user's own coffee spots, supplied once at init.
+    private let knownPlaces: [Location.Place]
+
     // MARK: - Init
 
     /// - Parameters:
@@ -144,12 +147,16 @@ public final class LocationDetailMapViewModel {
     ///     throttling — 500ms keeps the UI responsive while staying
     ///     polite. Tests pass `.zero` to bypass.
     ///   - locale: Language for the geocoded address / country name.
+    ///   - knownPlaces: Places the user has logged before. Only the
+    ///     ones inside the current viewport surface, as the "your
+    ///     places" section of the nearby sheet.
     public init(
         initialCoordinates: Location.Coordinates,
         placeTypeID: String,
         geocodingService: Location.GeocodingService,
         currentLocationProvider: Location.CurrentLocationProvider,
         nearbyPOIService: Location.NearbyPOIService,
+        knownPlaces: [Location.Place] = [],
         geocodeDebounce: Duration = .milliseconds(500),
         poiDebounce: Duration = .milliseconds(600),
         locale: Locale = .current
@@ -159,6 +166,7 @@ public final class LocationDetailMapViewModel {
         self.geocodingService = geocodingService
         self.currentLocationProvider = currentLocationProvider
         self.nearbyPOIService = nearbyPOIService
+        self.knownPlaces = knownPlaces
         self.geocodeDebounce = geocodeDebounce
         self.poiDebounce = poiDebounce
         self.locale = locale
@@ -255,10 +263,16 @@ public final class LocationDetailMapViewModel {
         scheduleNearbyPOIs(immediate: true)
     }
 
-    /// User picked a POI from the nearby-places sheet (C100b).
-    /// Updates the logical pin location + address card without
-    /// nudging the map camera — the centre pin stays fixed while
-    /// the record will store the POI's coordinates.
+    /// User picked a POI from the nearby-places sheet.
+    ///
+    /// This is an *explicit* pick, so the camera follows (C100c). The
+    /// first cut kept the map still, which broke the screen's core
+    /// promise: the centre pin marks the chosen coordinate. Picking
+    /// "Café X" two blocks away left the pin sitting over an
+    /// unrelated street while the card claimed Café X, and the user
+    /// had no way to see what they were about to save. Passive snaps
+    /// from `attemptSnapToPOI` still leave the camera alone — there
+    /// the pin is already where the user put it.
     public func selectPOI(_ poi: Location.NearbyPOI) {
         coordinates = poi.coordinates
         address = Location.GeocodedAddress(
@@ -273,6 +287,40 @@ public final class LocationDetailMapViewModel {
         geocodeTask?.cancel()
         selectedPOIID = poi.id
         snappedPOICategory = poi.category
+        cameraNudge &+= 1
+    }
+
+    /// The user's previously-logged places that fall inside the
+    /// current viewport, nearest first (C100c). Empty — and so the
+    /// section is hidden — whenever they're looking somewhere new.
+    public var nearbyKnownPlaces: [Location.Place] {
+        LocationDetailPOIPolicy.nearbyRecentPlaces(
+            from: knownPlaces,
+            viewportCenter: coordinates,
+            halfSpanMeters: viewportHalfSpanMeters,
+            excluding: nearbyPOIs
+        )
+    }
+
+    /// User picked one of their own places from the nearby sheet.
+    /// Same contract as `selectPOI` — pin, address and camera all
+    /// move — but the address comes from what we stored rather than
+    /// from a fresh lookup, so it works offline.
+    public func selectKnownPlace(_ place: Location.Place) {
+        coordinates = place.coordinates
+        address = Location.GeocodedAddress(
+            formattedAddress: place.address,
+            cityName: place.cityName,
+            countryCode: place.countryCode,
+            countryName: nil,
+            pointOfInterestName: place.name
+        )
+        geocodingError = nil
+        isGeocoding = false
+        geocodeTask?.cancel()
+        selectedPOIID = nil
+        snappedPOICategory = nil
+        cameraNudge &+= 1
     }
 
     // MARK: - Intents — locate me

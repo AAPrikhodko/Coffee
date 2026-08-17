@@ -1077,7 +1077,11 @@ public final class AddRecordViewModel {
             placeTypeID: typeID,
             geocodingService: geocodingService,
             currentLocationProvider: currentLocationProvider,
-            nearbyPOIService: nearbyPOIService
+            nearbyPOIService: nearbyPOIService,
+            // Same recents that back the search sheet (C100c). Passed
+            // by value: the map filters them by viewport itself, and
+            // the list can't change while the picker is on screen.
+            knownPlaces: recentPlaces.map(\.place)
         )
     }
 

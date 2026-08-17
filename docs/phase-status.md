@@ -5,7 +5,43 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-02 — закрыт **C100b — Map UX γ paradigm (centre-pin + nearby sheet + smart POI policy)**.
+**Last update:** 2026-06-03 — закрыт **C100c — Map polish (контраст, trailing-колонка контролов, camera-follow, «твои места»)**.
+
+**C100c — что сделано** (по 6 пунктам smoke-фидбека после C100b):
+
+1. **Контраст (1+2).** Новый DS-атом `MapFloatingButton` (`.regularMaterial` + `appShadow(.strong)`, `.regular`/`.prominent` размеры) — заменил две приватные копии round-кнопки в `LocationDetailMapView` и `GeoMapTabView` (долг из C64 закрыт). Address card: `.regularMaterial` + radius 16 + `appShadow(.strong)`, subtitle поднят с `textSecondary` на `textPrimary` (как в step 2 визарда).
+
+2. **«Choose nearby» (3).** Divider + вертикальный отступ отделяют кнопку от адреса (выбор пользователя — «spacing», без tinted-капсулы). Плюс `list.bullet` слева, счётчик вариантов и chevron справа. Пока POI грузятся и список пуст — на том же месте `ProgressView` + «Looking around…».
+
+3. **Camera follow (4).** `selectPOI` снова бампает `cameraNudge` — явный пик из sheet'а двигает карту на выбранное место (в C100b карта стояла, и пин показывал не то, что заявляла карточка). Passive snap из `attemptSnapToPOI` камеру по-прежнему не трогает. Хардкод 800 м в recentre убран: `nudgeRegion(centeredOn:)` сохраняет текущий span, клампясь только при span > ~11 км.
+
+4. **Раскладка контролов (5).** Search / zoom± / locate-me переехали из нижнего ряда в вертикальную колонку у правого края через `safeAreaInset(edge: .trailing, alignment: .bottom)`; address card — через `safeAreaInset(edge: .bottom)`. Побочный эффект и главная причина: MapKit-атрибуция (логотип + Legal) теперь автоматически поднимается над нашим chrome — до этого search-кнопка лежала прямо на логотипе (нарушение Maps guidelines). Верхний navbar по решению пользователя оставлен как есть.
+
+5. **Тактильность + «живой» пин (6).** `.sensoryFeedback(.selection)` на acquiring-snap (не на потерю). Пин приподнимается на 4pt с усиленной тенью, пока камера движется (`onMapCameraChange(frequency: .continuous)`), под Reduce Motion — только тень.
+
+6. **«Твои места» (6).** Pure-core `LocationDetailPOIPolicy.nearbyRecentPlaces` — берёт recents (`recentPlacesCap = 5`, тот же источник, что и search-sheet), оставляет только попавшие в текущий viewport, дедупит против MapKit-результатов по stable key, сортирует по дистанции, cap 5. Отдельная секция «Your places» в `NearbyPlacesSheet` (скрыта, когда пуста). `selectKnownPlace` работает офлайн — адрес берётся из сохранённого `Place`, без геокодера.
+
+**Файлы созданы:** `Shared/DesignSystem/Components/Atoms/MapFloatingButton.swift`.
+
+**Файлы изменены:** `LocationDetailMapView`, `LocationDetailMapViewModel` (`knownPlaces`, `nearbyKnownPlaces`, `selectKnownPlace`, camera nudge), `LocationDetailPOIPolicy` (+`nearbyRecentPlaces`, stable key для `Place`), `NearbyPlacesSheet` (две секции), `AddRecordViewModel.makeDetailMapViewModel` (прокидывает recents), `GeoMapTabView` (roundButton → DS-атом), `AddRecordMapPreview` + `AppIcon` (`pinDrop` токен вместо raw `"mappin"`), `Localizable.xcstrings` (3 ключа en/ru).
+
+**Тесты:** +7 `LocationDetailPOIPolicyTests` (viewport-фильтр, сортировка, дедуп против MapKit, дедуп повторных визитов, cap, нулевой viewport, unnamed-place fallback), +2 `LocationDetailMapViewModelTests` (`nearbyKnownPlaces`, `selectKnownPlace`), обновлён `test_selectPOI_setsAddressAndHighlights` (теперь ждёт nudge). Full suite `** TEST SUCCEEDED **`.
+
+**Manual smoke checklist:**
+
+1. **Контраст.** AddRecord → тап по карте: адрес и кнопки читаются над светлыми и тёмными тайлами; тень отделяет карточку от карты.
+2. **Колонка справа.** Search / + / − / locate-me столбиком у правого края; логотип Apple и «Legal» видны слева над карточкой и ничем не перекрыты.
+3. **Zoom.** Приблизиться вплотную → выбрать место из sheet'а → карта переезжает, но масштаб сохраняется (раньше отбрасывало на 800 м).
+4. **Choose nearby.** Кнопка визуально отделена, показывает число вариантов; в sheet'е сверху «Your places» (если рядом есть ранее сохранённое место), ниже «Nearby».
+5. **Camera follow.** Выбор места из sheet'а двигает и карту, и пин — пин стоит поверх выбранной точки.
+6. **Пин + хаптик.** Тянем карту — пин чуть приподнимается с тенью; при попадании на POI — короткий тик и адрес меняется на название заведения.
+7. **Loading.** Первое открытие на новом месте: пока POI грузятся, в карточке «Looking around…».
+
+**Pending:** smoke от user'а. После этого C100 (a/b/c) закрыт полностью.
+
+---
+
+**Previous update:** 2026-06-02 — закрыт **C100b — Map UX γ paradigm (centre-pin + nearby sheet + smart POI policy)**.
 
 **C100b — что сделано:**
 
@@ -44,9 +80,7 @@
 5. **POI stability.** Slight pan/zoom — nearby list should not flicker empty; large pan (>~30% viewport) refreshes list.
 6. **AddRecord preview.** Step 2 map thumbnail uses same teardrop style.
 
-**Pending:** smoke от user'а. C100 (country prefill + offline Select + map γ) полностью закрыт после smoke.
-
-**Commit planned:** `C100b: centre-pin map UX — teardrop glyph, nearby sheet, smart POI cache`.
+**Итог:** закоммичено (`2f92bb3`); по итогам smoke'а часть решений пересмотрена в C100c (см. выше) — `selectPOI` снова двигает камеру, custom POI dots остались убранными.
 
 ---
 
@@ -1279,7 +1313,8 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 1. **Phase 8.5 продолжение — C98 / C99 + wrap.** C91 not-reproduced, C92 (Account merge + Google avatar) ✅, C93 (unified Home tiles) ✅, C94 (AccountHeader polish + #2 deferred) ✅, **C95 (AddRecord part 1: inline pickers + smart defaults + section icons + brand-amber CTA + place-type drop) ✅**, **C96 (AddRecord part 2: auto-detect on appear + reverse-geocoded address overlay + POI-derived placeTypeID + numpad medium detent) ✅**, **C97 (AddRecord part 3: 3-step wizard W3-A) ✅**. AddRecord chain полностью закрыт. После manual-smoke C97 — celebration / welcome:
     - **C98** — Post-save celebration system: silent toast (every save) + counter rolls + milestone celebrations для cup/country/place/streak/currency/expensive (#6 variant E).
-    - **C99** — Welcome v2: 5 animated pages (cups stack, globe, donut, medals, privacy) в стиле `UnlockCelebrationView`, +10 l10n keys (#15).
+    - **C99** — Welcome v2: 5 animated pages (cups stack, globe, donut, medals, privacy) в стиле `UnlockCelebrationView`, +10 l10n keys (#15). ✅
+    - **C100** — Map UX overhaul: **C100a** (country prefill + offline-tolerant Select) ✅, **C100a.1/.2** (currency-follows-country, capital-as-prefill, long-press coords, day-level date validation) ✅, **C100b** (centre-pin paradigm + nearby sheet + smart POI cache) ✅, **C100c** (контраст + trailing-колонка + camera-follow + «твои места» + хаптик) 🟡 ждёт smoke.
     - **wrap** — обновить phase-status / phase-plan, закрыть все 25 баг-id, подготовиться к Phase 9 spec session.
 
 2. **Phase 9 spec session — Notifications / Shortcuts / Siri.** Открыть `phase-plan.md` § Phase 9, согласовать scope C-чекпоинтов: (a) local notifications (morning prompt «время записать вчерашний кофе?», streak risk reminder), (b) Siri Shortcuts donation для AddRecord («Hey Siri, log a coffee»), (c) optional `App Intents` exposure для Spotlight / Shortcuts app. Решения по premium-gating уже в `phase-plan.md` § final-free-premium-split.

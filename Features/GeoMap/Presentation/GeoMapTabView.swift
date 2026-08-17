@@ -814,29 +814,22 @@ public struct GeoMapTabView: View {
         }
     }
 
-    /// Round 48×48 `.ultraThinMaterial` circle — exact mirror of
-    /// `LocationDetailMapView.roundButton(...)` so the AddRecord
-    /// map preview and the GeoMap tab share one visual idiom.
-    /// Reproduced here (instead of imported) because the helper
-    /// in `LocationDetailMapView` is `private`; consolidation
-    /// into the design system (`MapFloatingButton`) is queued as
-    /// its own polish step alongside `SwipeableListRow`.
+    /// Thin wrapper over the shared `MapFloatingButton` atom that
+    /// attaches this tab's localized accessibility label. The visual
+    /// definition moved into the design system in C100c — previously
+    /// this file and `LocationDetailMapView` each carried a private
+    /// copy, and retuning one of them silently desynced the other.
     private func roundButton(
         symbolName: String,
         accessibilityKey: LocalizedStringKey,
         isEnabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbolName)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(isEnabled ? Color.app.brandPrimary : Color.app.textTertiary)
-                .frame(width: 48, height: 48)
-                .background(.ultraThinMaterial, in: Circle())
-                .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
+        MapFloatingButton(
+            symbolName: symbolName,
+            isEnabled: isEnabled,
+            action: action
+        )
         .accessibilityLabel(accessibilityKey)
     }
 }

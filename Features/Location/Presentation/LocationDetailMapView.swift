@@ -11,11 +11,16 @@ import MapKit
 /// │           [pin]             │  ← Map (full bleed)
 /// │                             │
 /// │                             │
+/// │                        🔍   │
+/// │                        ＋   │  ← trailing control column
+/// │                        －   │
+/// │                        📍   │
 /// │  ┌───────────────────────┐  │
 /// │  │ City • Country        │  │
 /// │  │ Full address line…    │  │
+/// │  │ ─────────────────     │  │
+/// │  │ Choose nearby     5 › │  │
 /// │  └───────────────────────┘  │  ← address card
-/// │  🔍                  📍     │  ← search / locate-me FABs
 /// └─────────────────────────────┘
 /// ```
 ///
@@ -59,6 +64,11 @@ public struct LocationDetailMapView: View {
     @State private var currentRegion: MKCoordinateRegion
     @State private var searchViewModel: LocationSearchViewModel?
     @State private var showsNearbyPlacesSheet = false
+    /// True between the first continuous camera callback and the
+    /// gesture's `.onEnd`. Drives the pin's lift + shadow only.
+    @State private var isMapMoving = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// - Parameters:
     ///   - viewModel: An autoclosure that produces the
@@ -100,20 +110,6 @@ public struct LocationDetailMapView: View {
                 // finger and the underlying `Map`, swallowing pan
                 // gestures and (visibly) leaving the camera frozen.
                 .allowsHitTesting(false)
-            VStack {
-                Spacer()
-                    // Same reason — the `Spacer()` is invisible but
-                    // covers most of the screen above the address
-                    // card. SwiftUI's default hit testing on
-                    // ZStack-stacked views can route touches through
-                    // it inconsistently; disabling explicitly removes
-                    // the guesswork.
-                    .allowsHitTesting(false)
-                addressCard
-                bottomBar
-            }
-            .padding(.horizontal, AppSpacing.lg)
-            .padding(.bottom, AppSpacing.lg)
         }
         .background(Color.app.background.ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
@@ -122,8 +118,15 @@ public struct LocationDetailMapView: View {
         .task { viewModel.start() }
         .onChange(of: viewModel.cameraNudge) { _, _ in
             withAnimation(.easeInOut(duration: 0.35)) {
-                cameraPosition = Self.cameraRegion(centeredOn: viewModel.coordinates)
+                cameraPosition = .region(nudgeRegion(centeredOn: viewModel.coordinates))
             }
+        }
+        // Light tap the moment the pin adopts a venue — the same
+        // cue Apple Maps gives when a dragged pin snaps to a place.
+        // Only on acquiring a snap; losing one is a by-product of
+        // panning away and doesn't deserve its own feedback.
+        .sensoryFeedback(trigger: viewModel.selectedPOIID) { old, new in
+            (new != nil && new != old) ? .selection : nil
         }
         .onChange(of: viewModel.selectedPlace) { _, place in
             if let place {
@@ -149,9 +152,11 @@ public struct LocationDetailMapView: View {
             NavigationStack {
                 NearbyPlacesSheet(
                     pois: viewModel.nearbyPOIs,
+                    knownPlaces: viewModel.nearbyKnownPlaces,
                     pinCoordinates: viewModel.coordinates,
                     selectedPOIID: viewModel.selectedPOIID,
-                    onPick: { viewModel.selectPOI($0) }
+                    onPick: { viewModel.selectPOI($0) },
+                    onPickKnown: { viewModel.selectKnownPlace($0) }
                 )
             }
             .presentationDetents([.medium, .large])
@@ -202,25 +207,70 @@ public struct LocationDetailMapView: View {
             // Span-half in metres ≈ latDelta * 111_000 / 2.
             let halfSpanMeters = context.region.span.latitudeDelta * 111_000 / 2
             viewModel.setViewport(halfSpanMeters: halfSpanMeters)
+            if isMapMoving { isMapMoving = false }
+        }
+        // Second observer at `.continuous` frequency purely to drive
+        // the pin's lift animation. Kept separate from the `.onEnd`
+        // handler above so the expensive work (geocode scheduling,
+        // POI policy) still runs once per gesture, not per frame.
+        .onMapCameraChange(frequency: .continuous) { _ in
+            if !isMapMoving { isMapMoving = true }
+        }
+        // Both overlays go through `safeAreaInset` rather than a
+        // ZStack overlay: MapKit positions its required attribution
+        // (Apple logo + "Legal" link) inside the safe area, so an
+        // inset moves them above our chrome automatically. With the
+        // previous ZStack the search button sat right on top of the
+        // logo — a Maps-guidelines violation that would surface at
+        // review time.
+        .safeAreaInset(edge: .bottom) {
+            addressCard
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.bottom, AppSpacing.lg)
+        }
+        // Controls live in a trailing column (Google / Yandex Maps
+        // idiom) instead of a bottom row. Two wins: the bottom-left
+        // corner stays free for the attribution, and a one-handed
+        // grip reaches every control without crossing the screen.
+        .safeAreaInset(edge: .trailing, alignment: .bottom) {
+            controlColumn
+                .padding(.trailing, AppSpacing.lg)
+                .padding(.bottom, AppSpacing.sm)
         }
         .ignoresSafeArea(edges: .top)
     }
 
+    /// Fixed screen-centre pin (C100b teardrop, C100c lift).
+    ///
+    /// Three parts, and each one earns its place:
+    /// - **Anchor dot** at the exact centre — the coordinate being
+    ///   committed. Without it the user can't tell whether the glyph
+    ///   marks its tip or its middle.
+    /// - **Teardrop glyph** lifted by half its height so the tip
+    ///   lands on the dot rather than the bounding box centre.
+    /// - **Shadow** that grows while the camera moves. The pin also
+    ///   rises ~4pt, which is what sells the "the map slides, the pin
+    ///   is fixed" model — the same trick Apple Maps uses when you
+    ///   drag under a dropped pin. On Reduce Motion the lift is
+    ///   skipped and only the (static) shadow remains.
     private var centerPin: some View {
-        // C100b teardrop: SF `mappin` tip-down glyph + a 6pt dot at
-        // the exact screen centre so the user sees precisely which
-        // coordinate they are committing. `offset(y: -18)` lifts the
-        // 36pt glyph so its tip lands on centre (not the bbox centre).
-        ZStack {
-            Image(systemName: "mappin")
-                .font(.system(size: 36, weight: .bold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
-                .offset(y: -18)
+        let lift: CGFloat = (isMapMoving && !reduceMotion) ? 4 : 0
+        return ZStack {
             Circle()
                 .fill(Color.app.brandPrimary.opacity(0.45))
                 .frame(width: 6, height: 6)
+            Image(app: .pinDrop)
+                .font(.system(size: 36, weight: .bold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .shadow(
+                    color: .black.opacity(isMapMoving ? 0.35 : 0.25),
+                    radius: isMapMoving ? 7 : 4,
+                    x: 0,
+                    y: isMapMoving ? 5 : 2
+                )
+                .offset(y: -18 - lift)
         }
+        .animation(.snappy(duration: 0.18), value: isMapMoving)
         .accessibilityHidden(true)
     }
 
@@ -269,32 +319,78 @@ public struct LocationDetailMapView: View {
                     .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(1)
             }
+            // C100c: `textPrimary`, not `textSecondary`. Over a
+            // material laid on live map tiles the secondary tone
+            // dropped below a comfortable reading contrast — this is
+            // the line the user actually verifies before committing
+            // a place, so it gets full weight, matching the address
+            // row in the wizard's step 2.
             Text(addressSubtitle)
                 .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
+                .foregroundStyle(Color.app.textPrimary)
                 .lineLimit(2)
-            if !viewModel.nearbyPOIs.isEmpty {
-                Button {
-                    showsNearbyPlacesSheet = true
-                } label: {
-                    HStack(spacing: AppSpacing.xs) {
-                        Text("location.nearby.choose")
-                            .font(.app.footnote.weight(.semibold))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .foregroundStyle(Color.app.brandPrimary)
-                }
-                .buttonStyle(.plain)
-                .padding(.top, AppSpacing.xs)
-                .accessibilityIdentifier("locationDetail.chooseNearby")
-            }
+
+            nearbyAction
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.md)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .appShadow(.strong)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("locationDetail.addressCard")
+    }
+
+    /// "Not this place?" escape hatch, plus the nearby-lookup
+    /// progress state.
+    ///
+    /// Separated from the address block by a divider (C100c): as a
+    /// bare fourth line of text it read as part of the address and
+    /// users missed it entirely, even though it is the only way to
+    /// reach a named venue when the pin lands mid-pavement. The
+    /// divider makes it a distinct action zone without introducing a
+    /// second filled button competing with "Select" in the toolbar.
+    @ViewBuilder
+    private var nearbyAction: some View {
+        let choiceCount = viewModel.nearbyPOIs.count + viewModel.nearbyKnownPlaces.count
+        if choiceCount > 0 {
+            Divider()
+                .padding(.vertical, AppSpacing.xs)
+
+            Button {
+                showsNearbyPlacesSheet = true
+            } label: {
+                HStack(spacing: AppSpacing.xs) {
+                    Image(app: .list)
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("location.nearby.choose")
+                        .font(.app.footnote.weight(.semibold))
+                    Spacer(minLength: 0)
+                    Text("\(choiceCount)")
+                        .font(.app.caption1.weight(.semibold))
+                        .monospacedDigit()
+                    Image(app: .chevronRight)
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(Color.app.brandPrimary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("locationDetail.chooseNearby")
+        } else if viewModel.isLoadingPOIs {
+            // Only shown while the list is still empty — once we have
+            // results, a refresh in the background shouldn't make the
+            // card jump between two layouts on every pan.
+            Divider()
+                .padding(.vertical, AppSpacing.xs)
+
+            HStack(spacing: AppSpacing.xs) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("location.nearby.loading")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+        }
     }
 
     private var addressTitle: String {
@@ -349,35 +445,44 @@ public struct LocationDetailMapView: View {
         return flag
     }
 
-    // MARK: - Bottom bar (search + locate me)
+    // MARK: - Control column (search + zoom + locate me)
 
-    private var bottomBar: some View {
-        HStack(spacing: AppSpacing.md) {
-            roundButton(systemIcon: .search, accessibilityKey: "location.action.search") {
+    /// Vertical stack of map tools pinned to the trailing edge.
+    ///
+    /// Replaced the C99 bottom row in C100c. The row spanned the full
+    /// width and therefore had to share the bottom strip with Apple's
+    /// attribution; the column frees that corner entirely. Order is
+    /// by frequency, closest-to-thumb last: search (rare) on top,
+    /// zoom in the middle, locate-me (most used) at the bottom.
+    /// Zoom keeps its pair tight (`xs`) so it reads as one stepper,
+    /// as in Google Maps.
+    private var controlColumn: some View {
+        VStack(spacing: AppSpacing.md) {
+            MapFloatingButton(icon: .search) {
                 searchViewModel = searchViewModelFactory(viewModel.coordinates)
             }
+            .accessibilityLabel("location.action.search")
             .accessibilityIdentifier("locationDetail.search")
 
-            Spacer()
-
-            // Custom +/- zoom column. iOS's SwiftUI Map doesn't ship
-            // a native zoom stepper (macOS-only). We halve / double
-            // the latitudinal span on each tap and animate the
-            // camera into the new region so the zoom feels physical.
-            HStack(spacing: AppSpacing.xs) {
-                roundButton(systemIcon: .remove, accessibilityKey: "location.action.zoomOut") {
-                    zoom(by: 2.0)
-                }
-                .accessibilityIdentifier("locationDetail.zoomOut")
-                roundButton(systemIcon: .add, accessibilityKey: "location.action.zoomIn") {
+            // Custom +/- zoom stepper. iOS's SwiftUI Map doesn't ship
+            // a native one (macOS-only). We halve / double the
+            // latitudinal span on each tap and animate the camera
+            // into the new region so the zoom feels physical.
+            VStack(spacing: AppSpacing.xs) {
+                MapFloatingButton(icon: .add) {
                     zoom(by: 0.5)
                 }
+                .accessibilityLabel("location.action.zoomIn")
                 .accessibilityIdentifier("locationDetail.zoomIn")
+
+                MapFloatingButton(icon: .remove) {
+                    zoom(by: 2.0)
+                }
+                .accessibilityLabel("location.action.zoomOut")
+                .accessibilityIdentifier("locationDetail.zoomOut")
             }
 
-            Spacer()
-
-            roundButton(systemIcon: .locationOn, accessibilityKey: "location.action.locateMe") {
+            MapFloatingButton(icon: .locationOn) {
                 viewModel.centerOnUser()
             }
             .overlay {
@@ -387,9 +492,9 @@ public struct LocationDetailMapView: View {
                         .tint(Color.app.brandPrimary)
                 }
             }
+            .accessibilityLabel("location.action.locateMe")
             .accessibilityIdentifier("locationDetail.locateMe")
         }
-        .padding(.top, AppSpacing.sm)
         .alert(
             "location.error.title",
             isPresented: locationErrorBinding,
@@ -401,23 +506,6 @@ public struct LocationDetailMapView: View {
         } message: { error in
             Text(error.localizedMessageKey)
         }
-    }
-
-    private func roundButton(
-        systemIcon: AppIcon,
-        accessibilityKey: LocalizedStringKey,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(app: systemIcon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .frame(width: 48, height: 48)
-                .background(.ultraThinMaterial, in: Circle())
-                .shadow(color: .black.opacity(0.15), radius: 4, x: 0, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityKey)
     }
 
     private var locationErrorBinding: Binding<Bool> {
@@ -453,12 +541,27 @@ public struct LocationDetailMapView: View {
 
     // MARK: - Helpers
 
-    private static func cameraRegion(centeredOn coordinates: Location.Coordinates) -> MapCameraPosition {
-        .region(MKCoordinateRegion(
-            center: coordinates.clCoordinate,
-            latitudinalMeters: 800,
-            longitudinalMeters: 800
-        ))
+    /// Region for a view-model-driven recentre (search result picked,
+    /// locate-me, nearby place chosen).
+    ///
+    /// Keeps the user's current span instead of the old hardcoded
+    /// 800 m: someone who zoomed into a courtyard to place their pin
+    /// precisely was getting yanked back out to street level every
+    /// time the model nudged the camera. The span is only clamped
+    /// when it's so wide that the new centre would be an invisible
+    /// speck (> ~11 km), in which case we fall back to a
+    /// neighbourhood view.
+    private func nudgeRegion(centeredOn coordinates: Location.Coordinates) -> MKCoordinateRegion {
+        let maxDelta = 0.1 // ≈ 11 km of latitude
+        let current = currentRegion.span
+        guard current.latitudeDelta <= maxDelta else {
+            return MKCoordinateRegion(
+                center: coordinates.clCoordinate,
+                latitudinalMeters: 800,
+                longitudinalMeters: 800
+            )
+        }
+        return MKCoordinateRegion(center: coordinates.clCoordinate, span: current)
     }
 
     /// Multiplies the current latitudinal/longitudinal span by
