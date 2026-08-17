@@ -58,6 +58,7 @@ public struct LocationDetailMapView: View {
     /// rewrite `cameraPosition` with a halved or doubled span.
     @State private var currentRegion: MKCoordinateRegion
     @State private var searchViewModel: LocationSearchViewModel?
+    @State private var showsNearbyPlacesSheet = false
 
     /// - Parameters:
     ///   - viewModel: An autoclosure that produces the
@@ -144,6 +145,18 @@ public struct LocationDetailMapView: View {
                 }
             }
         }
+        .sheet(isPresented: $showsNearbyPlacesSheet) {
+            NavigationStack {
+                NearbyPlacesSheet(
+                    pois: viewModel.nearbyPOIs,
+                    pinCoordinates: viewModel.coordinates,
+                    selectedPOIID: viewModel.selectedPOIID,
+                    onPick: { viewModel.selectPOI($0) }
+                )
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
     }
 
     // MARK: - Map
@@ -154,29 +167,10 @@ public struct LocationDetailMapView: View {
         // from a future refactor. We deliberately don't restrict
         // interactions: pan/zoom/rotate/tilt all feel natural for
         // pin-drop UX.
-        Map(position: $cameraPosition, interactionModes: .all) {
-            // POI annotations layer (C38). Each cafe / bakery
-            // around the current viewport is rendered as a
-            // tappable circular marker. The selected one
-            // (whether tapped explicitly or snapped via the
-            // 30m proximity rule) gets visually promoted.
-            ForEach(viewModel.nearbyPOIs) { poi in
-                Annotation(
-                    poi.name,
-                    coordinate: poi.coordinates.clCoordinate,
-                    anchor: .bottom
-                ) {
-                    POIAnnotationView(
-                        poi: poi,
-                        isSelected: viewModel.selectedPOIID == poi.id
-                    ) {
-                        viewModel.selectPOI(poi)
-                    }
-                }
-                .tag(poi.id)
-                .annotationTitles(.hidden)
-            }
-        }
+        // C100b: no custom POI dots — Apple's built-in map POIs
+        // stay visible; our cached `nearbyPOIs` feed auto-snap and
+        // the "Choose nearby" sheet only.
+        Map(position: $cameraPosition, interactionModes: .all)
         .mapStyle(.standard(elevation: .flat))
         .mapControls {
             // iOS MapKit doesn't ship a native `+ / -` button (those
@@ -213,17 +207,19 @@ public struct LocationDetailMapView: View {
     }
 
     private var centerPin: some View {
-        // The image's tip should sit at the screen centre, so we
-        // offset the icon up by half its height. Using a fixed
-        // 36pt height keeps the tip-to-shadow ratio consistent
-        // across Dynamic Type sizes.
-        VStack(spacing: 0) {
-            Image(app: .pin)
+        // C100b teardrop: SF `mappin` tip-down glyph + a 6pt dot at
+        // the exact screen centre so the user sees precisely which
+        // coordinate they are committing. `offset(y: -18)` lifts the
+        // 36pt glyph so its tip lands on centre (not the bbox centre).
+        ZStack {
+            Image(systemName: "mappin")
                 .font(.system(size: 36, weight: .bold))
                 .foregroundStyle(Color.app.brandPrimary)
                 .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 2)
                 .offset(y: -18)
-            Spacer().frame(height: 36)
+            Circle()
+                .fill(Color.app.brandPrimary.opacity(0.45))
+                .frame(width: 6, height: 6)
         }
         .accessibilityHidden(true)
     }
@@ -277,6 +273,22 @@ public struct LocationDetailMapView: View {
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
                 .lineLimit(2)
+            if !viewModel.nearbyPOIs.isEmpty {
+                Button {
+                    showsNearbyPlacesSheet = true
+                } label: {
+                    HStack(spacing: AppSpacing.xs) {
+                        Text("location.nearby.choose")
+                            .font(.app.footnote.weight(.semibold))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Color.app.brandPrimary)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, AppSpacing.xs)
+                .accessibilityIdentifier("locationDetail.chooseNearby")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AppSpacing.md)
@@ -487,64 +499,6 @@ extension LocationSearchViewModel: Identifiable {
     /// conformance doesn't cross actor boundaries — `ObjectIdentifier`
     /// only reads the pointer, no isolated state.
     public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
-}
-
-// MARK: - POI annotation
-
-/// Coffee-tinted circular marker for `Location.NearbyPOI`. Picked
-/// over MapKit's default `Marker` so we can:
-/// - Use a brand glyph (cup vs croissant per category).
-/// - Visually promote the selected POI without needing to re-emit
-///   the whole annotation set.
-/// - Keep tap handling crisp (subview taps don't fight the map's
-///   pan recogniser).
-private struct POIAnnotationView: View {
-    let poi: Location.NearbyPOI
-    let isSelected: Bool
-    let onTap: () -> Void
-
-    var body: some View {
-        Button(action: onTap) {
-            VStack(spacing: 2) {
-                ZStack {
-                    Circle()
-                        .fill(Color.app.brandPrimary)
-                        .frame(width: isSelected ? 38 : 30, height: isSelected ? 38 : 30)
-                        .shadow(color: Color.black.opacity(0.18), radius: 3, y: 2)
-                    Image(systemName: glyph)
-                        .font(.system(size: isSelected ? 18 : 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                if isSelected {
-                    Text(poi.name)
-                        .font(.app.caption1.weight(.semibold))
-                        .foregroundStyle(Color.app.textPrimary)
-                        .padding(.horizontal, AppSpacing.sm)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.app.surfaceRaised)
-                                .shadow(color: Color.black.opacity(0.12), radius: 2, y: 1)
-                        )
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .animation(.easeInOut(duration: 0.18), value: isSelected)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(poi.name)
-        .accessibilityHint("location.poi.tapHint")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var glyph: String {
-        switch poi.category {
-        case .cafe: return "cup.and.saucer.fill"
-        case .bakery: return "fork.knife"
-        case .other: return "mappin"
-        }
-    }
 }
 
 // MARK: - Error copy

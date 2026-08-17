@@ -11274,6 +11274,40 @@
         }
       }
     },
+    "location.nearby.choose": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not this place? Choose nearby"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не то место? Выбрать рядом"
+          }
+        }
+      }
+    },
+    "location.nearby.sheet.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby places"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Места рядом"
+          }
+        }
+      }
+    },
     "location.address.error": {
       "extractionState": "manual",
       "localizations": {

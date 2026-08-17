@@ -251,7 +251,7 @@ final class LocationDetailMapViewModelTests: XCTestCase {
 
     // MARK: - Nearby POIs / snap
 
-    private static func poi(at coords: Location.Coordinates, name: String = "Cafe Test") -> Location.NearbyPOI {
+    private nonisolated static func poi(at coords: Location.Coordinates, name: String = "Cafe Test") -> Location.NearbyPOI {
         Location.NearbyPOI(
             name: name,
             category: .cafe,
@@ -329,6 +329,7 @@ final class LocationDetailMapViewModelTests: XCTestCase {
     func test_selectPOI_setsAddressAndHighlights() {
         let poi = Self.poi(at: Self.paris, name: "Paris Pick")
         let vm = makeViewModel()
+        let nudgeBefore = vm.cameraNudge
 
         vm.selectPOI(poi)
 
@@ -336,6 +337,76 @@ final class LocationDetailMapViewModelTests: XCTestCase {
         XCTAssertEqual(vm.address?.pointOfInterestName, "Paris Pick")
         XCTAssertEqual(vm.selectedPOIID, poi.id)
         XCTAssertFalse(vm.isGeocoding)
+        XCTAssertEqual(vm.cameraNudge, nudgeBefore, "Sheet pick must not nudge the camera (C100b)")
+    }
+
+    func test_setCoordinates_snapsToPOI_doesNotMoveCamera() async {
+        let nearbyCoords = Location.Coordinates(
+            latitude: Self.london.latitude,
+            longitude: Self.london.longitude + 0.000130
+        )
+        let poi = Self.poi(at: nearbyCoords, name: "Snap Cafe")
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in [poi] })
+        let vm = makeViewModel(poi: service)
+        vm.start()
+        await waitUntil { !vm.nearbyPOIs.isEmpty }
+        let nudgeBefore = vm.cameraNudge
+
+        vm.setCoordinates(nearbyCoords)
+        await waitUntil { vm.selectedPOIID == poi.id }
+
+        XCTAssertEqual(vm.cameraNudge, nudgeBefore)
+    }
+
+    func test_smallPan_doesNotRefetchPOIs() async {
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in [Self.poi(at: Self.london)] })
+        let vm = makeViewModel(poi: service)
+        vm.start()
+        await waitUntil { service.recorder.calls.count == 1 }
+
+        let nudged = Location.Coordinates(
+            latitude: Self.london.latitude,
+            longitude: Self.london.longitude + 0.0005
+        )
+        vm.setCoordinates(nudged)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertEqual(service.recorder.calls.count, 1)
+    }
+
+    func test_largePan_refetchesPOIs() async {
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in [Self.poi(at: Self.london)] })
+        let vm = makeViewModel(poi: service)
+        vm.start()
+        await waitUntil { service.recorder.calls.count == 1 }
+
+        vm.setCoordinates(Self.paris)
+        await waitUntil { service.recorder.calls.count >= 2 }
+
+        XCTAssertGreaterThanOrEqual(service.recorder.calls.count, 2)
+    }
+
+    func test_mergePOIs_retainsPriorBatchOnRefetch() async {
+        let first = Self.poi(at: Self.london, name: "First Cafe")
+        let offsetCoords = Location.Coordinates(
+            latitude: Self.london.latitude + 0.004,
+            longitude: Self.london.longitude
+        )
+        let second = Self.poi(at: offsetCoords, name: "Second Cafe")
+        var callIndex = 0
+        let service = Location.NearbyPOIServiceMock(lookup: { _, _ in
+            callIndex += 1
+            return callIndex == 1 ? [first] : [second]
+        })
+        let vm = makeViewModel(poi: service)
+        vm.start()
+        await waitUntil { vm.nearbyPOIs.contains(where: { $0.name == "First Cafe" }) }
+
+        vm.setCoordinates(offsetCoords)
+        await waitUntil { vm.nearbyPOIs.contains(where: { $0.name == "Second Cafe" }) }
+
+        XCTAssertTrue(vm.nearbyPOIs.contains(where: { $0.name == "First Cafe" }))
+        XCTAssertTrue(vm.nearbyPOIs.contains(where: { $0.name == "Second Cafe" }))
     }
 
     func test_select_buildsPlaceWithStampedTypeID() async {

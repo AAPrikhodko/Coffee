@@ -122,6 +122,11 @@ public final class LocationDetailMapViewModel {
     private var locateTask: Task<Void, Never>?
     private var poiTask: Task<Void, Never>?
 
+    /// Last viewport used for a successful POI fetch (C100b smart
+    /// refetch). `nil` until the first batch lands.
+    private var lastFetchedCenter: Location.Coordinates?
+    private var lastFetchedHalfSpanMeters: Double?
+
     // MARK: - Init
 
     /// - Parameters:
@@ -250,12 +255,10 @@ public final class LocationDetailMapViewModel {
         scheduleNearbyPOIs(immediate: true)
     }
 
-    /// User tapped a POI marker. Treats the POI as the picked
-    /// destination — coordinates animate to it, address card swaps
-    /// to the POI's name + address, and the POI is highlighted.
-    /// We DON'T auto-confirm via `select()`: the user may have
-    /// tapped exploratorily, so they still tap "Select" once they're
-    /// happy.
+    /// User picked a POI from the nearby-places sheet (C100b).
+    /// Updates the logical pin location + address card without
+    /// nudging the map camera — the centre pin stays fixed while
+    /// the record will store the POI's coordinates.
     public func selectPOI(_ poi: Location.NearbyPOI) {
         coordinates = poi.coordinates
         address = Location.GeocodedAddress(
@@ -270,7 +273,6 @@ public final class LocationDetailMapViewModel {
         geocodeTask?.cancel()
         selectedPOIID = poi.id
         snappedPOICategory = poi.category
-        cameraNudge &+= 1
     }
 
     // MARK: - Intents — locate me
@@ -447,10 +449,26 @@ public final class LocationDetailMapViewModel {
     // MARK: - Nearby POIs pipeline
 
     private func scheduleNearbyPOIs(immediate: Bool) {
-        poiTask?.cancel()
-        isLoadingPOIs = true
         let center = coordinates
         let halfSpan = viewportHalfSpanMeters
+
+        // C100b: keep the cached list on micro-pans / minor zoom
+        // tweaks so POIs don't flicker out of existence while the
+        // user is trying to tap "Choose nearby". Still re-run snap
+        // against the cache — the pin may have moved onto a venue.
+        if !immediate,
+           !LocationDetailPOIPolicy.shouldRefetchPOIs(
+               lastCenter: lastFetchedCenter,
+               lastHalfSpanMeters: lastFetchedHalfSpanMeters,
+               newCenter: center,
+               newHalfSpanMeters: halfSpan
+           ) {
+            _ = attemptSnapToPOI()
+            return
+        }
+
+        poiTask?.cancel()
+        isLoadingPOIs = true
         let locale = self.locale
         let debounce = immediate ? .zero : poiDebounce
         poiTask = Task { [weak self] in
@@ -475,7 +493,14 @@ public final class LocationDetailMapViewModel {
                 if self.coordinates.distance(to: center) > 1_000 {
                     return
                 }
-                self.nearbyPOIs = pois
+                self.nearbyPOIs = LocationDetailPOIPolicy.mergePOIs(
+                    existing: self.nearbyPOIs,
+                    incoming: pois,
+                    viewportCenter: center,
+                    halfSpanMeters: halfSpan
+                )
+                self.lastFetchedCenter = center
+                self.lastFetchedHalfSpanMeters = halfSpan
                 self.isLoadingPOIs = false
                 _ = self.attemptSnapToPOI()
             } catch {

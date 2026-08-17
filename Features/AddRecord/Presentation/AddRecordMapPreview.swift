@@ -63,17 +63,23 @@ struct AddRecordMapPreview: View {
                     }
                 }
 
-            // Centred pin glyph — always present so the surface
-            // reads as "this is a map you can drop a pin on".
-            VStack {
-                Spacer()
-                Image(app: .pin)
+            // C100b teardrop pin — matches LocationDetailMapView so
+            // the wizard preview and the full-screen picker read as
+            // the same affordance.
+            ZStack {
+                Image(systemName: "mappin")
                     .font(.system(size: 30, weight: .bold))
                     .foregroundStyle(place == nil ? Color.app.textTertiary : Color.app.brandPrimary)
                     .shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 1)
-                    .offset(y: -16)
-                Spacer()
+                    .offset(y: -15)
+                Circle()
+                    .fill(
+                        (place == nil ? Color.app.textTertiary : Color.app.brandPrimary)
+                            .opacity(0.4)
+                    )
+                    .frame(width: 5, height: 5)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(maxWidth: .infinity)
             .accessibilityHidden(true)
 

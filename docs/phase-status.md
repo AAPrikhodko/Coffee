@@ -5,7 +5,52 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-02 — закрыт **C100a.2 — Smoke-фолоу-ап после C100a.1** (4 проблемы из manual smoke).
+**Last update:** 2026-06-02 — закрыт **C100b — Map UX γ paradigm (centre-pin + nearby sheet + smart POI policy)**.
+
+**C100b — что сделано:**
+
+1. **Teardrop centre pin (3a).** `LocationDetailMapView` + `AddRecordMapPreview` — SF `mappin` tip-down + 6pt anchor dot at screen centre (replaces `mappin.circle.fill` blob that read misaligned).
+
+2. **Dropped custom POI dots (3b).** Removed `ForEach(nearbyPOIs)` annotation layer from detail map. System map POIs remain; our cache feeds snap + sheet only.
+
+3. **Auto-snap without camera jump (3c).** `attemptSnapToPOI` unchanged logic; `selectPOI` no longer bumps `cameraNudge` — sheet pick updates address/coords while map stays put.
+
+4. **"Choose nearby" sheet (3d).** Address card shows `location.nearby.choose` when `nearbyPOIs.count > 0` (variant B — hidden when empty). New `NearbyPlacesSheet` — `.medium/.large` detent, sorted rows with distance + category glyph, tap → `selectPOI` + dismiss.
+
+5. **Smart POI refetch (3e).** New pure-core `LocationDetailPOIPolicy.shouldRefetchPOIs` — refetch when pan > 30% of last half-span OR zoom delta ≥ 40%. Micro-pans reuse cache + re-run snap.
+
+6. **POI cache merge (3f).** `LocationDetailPOIPolicy.mergePOIs` — union by stable key (name + rounded coords), prune outside `2×halfSpan`, cap 50.
+
+**Файлы созданы:**
+- `Features/Location/Domain/LocationDetailPOIPolicy.swift`
+- `Features/Location/Presentation/NearbyPlacesSheet.swift`
+- `CoffeeTests/LocationDetailPOIPolicyTests.swift` (7 tests)
+
+**Файлы изменены:**
+- `Features/Location/Presentation/LocationDetailMapViewModel.swift` — refetch gate, merge, `lastFetched*` tracking, `selectPOI` sans camera nudge
+- `Features/Location/Presentation/LocationDetailMapView.swift` — teardrop pin, no POI layer, choose-nearby + sheet
+- `Features/AddRecord/Presentation/AddRecordMapPreview.swift` — matching teardrop pin
+- `CoffeeTests/LocationDetailMapViewModelTests.swift` — +5 tests (snap-no-camera, small/large pan refetch, merge, selectPOI nudge)
+- `Shared/Resources/Localizable.xcstrings` — `location.nearby.choose`, `location.nearby.sheet.title` (en/ru)
+
+**Build + tests:** `** BUILD SUCCEEDED **` + `** TEST SUCCEEDED **` (full suite).
+
+**Manual smoke checklist:**
+
+1. **Detail map pin.** AddRecord → tap map preview → centre pin is teardrop with small dot at crosshair; pan map — pin stays fixed, address updates.
+2. **No custom POI clutter.** Pan around a cafe district — no brand-coloured circles from us; system POIs may still show (MapKit default).
+3. **Auto-snap.** Pan so pin lands on/near a cafe — address card should flip to venue name without map jumping.
+4. **Choose nearby.** When POIs load, card shows "Not this place? Choose nearby" → sheet lists venues with distances → pick one → card updates, map does **not** fly away.
+5. **POI stability.** Slight pan/zoom — nearby list should not flicker empty; large pan (>~30% viewport) refreshes list.
+6. **AddRecord preview.** Step 2 map thumbnail uses same teardrop style.
+
+**Pending:** smoke от user'а. C100 (country prefill + offline Select + map γ) полностью закрыт после smoke.
+
+**Commit planned:** `C100b: centre-pin map UX — teardrop glyph, nearby sheet, smart POI cache`.
+
+---
+
+**Previous update:** 2026-06-02 — закрыт **C100a.2 — Smoke-фолоу-ап после C100a.1** (4 проблемы из manual smoke).
 
 **C100a.2 — что сделано:**
 
