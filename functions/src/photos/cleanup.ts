@@ -33,9 +33,8 @@
  * Both functions split orchestration (`runRecordDeleted`,
  * `runOrphanReaper`) from the trigger wrappers. Tests inject
  * stub `listFiles` / `deleteFile` / `recordExists` deps; the
- * triggers inject `firebase-admin` SDK calls. This is the same
- * pattern as `fx/refresh.ts` — keeps unit tests fast and
- * deterministic.
+ * triggers inject `firebase-admin` SDK calls — keeps unit tests
+ * fast and deterministic.
  */
 
 import { logger } from "firebase-functions";
@@ -216,7 +215,10 @@ export async function runOrphanReaper(
 export const recordDeleted = onDocumentDeleted(
   {
     document: "users/{uid}/records/{recordID}",
-    region: "us-central1",
+    // Must match the Firestore database location — v2 Firestore
+    // triggers are refused at deploy time when the function region
+    // and the database region differ.
+    region: "europe-west1",
   },
   async (event) => {
     const uid = event.params["uid"];
@@ -268,7 +270,10 @@ export const storagePhotoOrphanReaper = onSchedule(
     timeoutSeconds: 540,
     memory: "512MiB",
     retryCount: 0,
-    region: "us-central1",
+    // Co-located with Firestore and the default Storage bucket, both
+    // in europe-west1 — the reaper lists the whole bucket nightly,
+    // so a cross-region deployment would pay egress on every scan.
+    region: "europe-west1",
   },
   async () => {
     const bucket = getStorage().bucket();

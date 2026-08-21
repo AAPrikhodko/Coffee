@@ -133,11 +133,23 @@ ship.
 
 ## Production functions
 
+Everything runs in **`europe-west1`** — the location of the Firestore
+database and the default Storage bucket. Firestore triggers are
+rejected at deploy time if the function region differs from the
+database region, and co-location keeps the nightly bucket scan free
+of cross-region egress.
+
 | Function | Trigger | Schedule / event | Purpose |
 |---|---|---|---|
-| `fxRefresh` | Cloud Scheduler | Daily, 16:00 UTC | Pulls Frankfurter rates and writes `/fx/{date}`. |
 | `recordDeleted` | Firestore | `onDocumentDeleted` of `/users/{uid}/records/{recordID}` | Lists `users/{uid}/records/{recordID}/` in Storage and deletes every blob. Idempotent — re-fires on a tombstone are no-ops. |
 | `storagePhotoOrphanReaper` | Cloud Scheduler | Daily, 03:00 UTC | Walks `users/` in Storage, groups blobs by `(uid, recordID)`, deletes those whose Firestore parent doc is gone. Compensates for client-side rollbacks that didn't reach `delete()`. |
+
+There is no FX function. C24 shipped `fxRefresh`, which wrote daily
+rates to `/fx/{date}`, but it never reached production: the deploy
+was blocked on the Spark plan, and C89.5 moved exchange rates to a
+direct client-side fetch (`RemoteFXService` → jsDelivr CDN) instead.
+The TypeScript was deleted when Blaze finally landed rather than
+deployed, because nothing reads `/fx/{date}` any more.
 
 ### Photo cleanup design notes
 
