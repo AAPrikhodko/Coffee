@@ -1,0 +1,8 @@
+// Deploy build. Same strictness as `tsconfig.json`, minus the test
+// files: jest specs are typechecked by ts-jest against the base
+// config, and shipping their compiled output to Cloud Functions
+// would put test doubles in the production bundle.
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "lib", "src/**/*.test.ts"]
+}

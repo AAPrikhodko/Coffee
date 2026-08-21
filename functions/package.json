@@ -3,12 +3,13 @@
   "private": true,
   "description": "Cloud Functions for the Coffee iOS app — FX snapshots, server-side aggregations, and any other backend that doesn't fit into a client SDK.",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "lib/index.js",
   "scripts": {
-    "build": "tsc",
-    "build:watch": "tsc --watch",
+    "build": "tsc -p tsconfig.build.json",
+    "build:watch": "tsc -p tsconfig.build.json --watch",
+    "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 \"src/**/*.ts\"",
     "test": "jest",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,auth",
@@ -19,14 +20,18 @@
   },
   "dependencies": {
     "firebase-admin": "^13.8.0",
-    "firebase-functions": "^7.2.5"
+    "firebase-functions": "^7.3.2"
   },
   "devDependencies": {
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.20.1",
     "@typescript-eslint/eslint-plugin": "^8.59.0",
     "@typescript-eslint/parser": "^8.59.0",
     "eslint": "^9.0.0",
     "firebase-tools": "^15.15.0",
     "globals": "^17.5.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.4.12",
     "typescript": "^5.7.0"
   }
 }
