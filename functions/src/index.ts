@@ -26,3 +26,5 @@ export {
   recordDeleted,
   storagePhotoOrphanReaper,
 } from "./photos/cleanup.js";
+
+export { userDeleted } from "./account/deleteUserData.js";
