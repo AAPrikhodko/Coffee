@@ -59,6 +59,11 @@ struct RecordsSheet: View {
     /// either confirm or cancel.
     @State private var recordPendingDeletion: Record?
 
+    /// Record whose detail sheet is open (C101a). Presented over
+    /// this sheet rather than pushed into its navigation stack —
+    /// see `RecordDetailSheet` for why.
+    @State private var recordForDetail: Record?
+
     /// URL of the temp CSV file to share. Set synchronously by the
     /// share button's tap-handler immediately before the share
     /// sheet is presented. `nil` when no share is in flight.
@@ -148,6 +153,15 @@ struct RecordsSheet: View {
                 ShareSheet(items: [exportURL])
             }
         }
+        .sheet(item: $recordForDetail) { record in
+            RecordDetailSheet(
+                record: record,
+                catalogs: viewModel.appCatalogs,
+                customDrinkTypes: viewModel.customDrinkTypes,
+                customDrinkSizes: viewModel.customDrinkSizes,
+                locale: locale
+            )
+        }
         .alert(
             "common.error",
             isPresented: exportErrorBinding,
@@ -188,12 +202,16 @@ struct RecordsSheet: View {
         List {
             Section {
                 ForEach(records) { record in
-                    ChartsRecordRow(
-                        record: record,
-                        catalogs: viewModel.appCatalogs,
-                        customDrinkTypes: viewModel.customDrinkTypes,
-                        locale: locale
-                    )
+                    Button {
+                        recordForDetail = record
+                    } label: {
+                        ChartsRecordRow(
+                            record: record,
+                            catalogs: viewModel.appCatalogs,
+                            customDrinkTypes: viewModel.customDrinkTypes,
+                            locale: locale
+                        )
+                    }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
                             recordPendingDeletion = record

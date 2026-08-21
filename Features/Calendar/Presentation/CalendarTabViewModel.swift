@@ -51,6 +51,7 @@ public final class CalendarTabViewModel {
     private let userID: String
     private let recordRepository: any RecordRepository
     private let userDrinkTypeRepository: any UserDrinkTypeRepository
+    private let userDrinkSizeRepository: any UserDrinkSizeRepository
     /// Earliest selectable / displayable instant for this user.
     /// Exposed (rather than kept private) so the SwiftUI custom
     /// grid (`CalendarMonthGrid`, polish v3) can disable cells
@@ -79,6 +80,13 @@ public final class CalendarTabViewModel {
     /// independent `observe(userID:)` loop so the day-detail list
     /// reflects renames / additions immediately.
     public private(set) var customDrinkTypes: [UserDrinkType] = []
+
+    /// Live snapshot of the user's custom drink sizes. Only the
+    /// record-detail sheet (C101a) reads these — `ChartsRecordRow`
+    /// still resolves sizes against the system catalog alone — but
+    /// the detail screen is where a "375 ml" the user defined
+    /// themselves has to survive the round trip.
+    public private(set) var customDrinkSizes: [UserDrinkSize] = []
 
     /// Currently displayed month, **normalised to the first
     /// instant of that month** in `calendar`. Mutated only via
@@ -122,6 +130,7 @@ public final class CalendarTabViewModel {
         registeredAt: Date,
         recordRepository: any RecordRepository,
         userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
+        userDrinkSizeRepository: any UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
@@ -130,6 +139,7 @@ public final class CalendarTabViewModel {
         self.registeredAt = registeredAt
         self.recordRepository = recordRepository
         self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
         self.clock = clock
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
@@ -163,7 +173,8 @@ public final class CalendarTabViewModel {
     public func start() async {
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
-        _ = await (recordsLoop, drinkTypesLoop)
+        async let drinkSizesLoop: Void = observeCustomDrinkSizes()
+        _ = await (recordsLoop, drinkTypesLoop, drinkSizesLoop)
     }
 
     private func observeRecords() async {
@@ -179,6 +190,12 @@ public final class CalendarTabViewModel {
     private func observeCustomDrinkTypes() async {
         for await snapshot in userDrinkTypeRepository.observe(userID: userID) {
             customDrinkTypes = snapshot
+        }
+    }
+
+    private func observeCustomDrinkSizes() async {
+        for await snapshot in userDrinkSizeRepository.observe(userID: userID) {
+            customDrinkSizes = snapshot
         }
     }
 

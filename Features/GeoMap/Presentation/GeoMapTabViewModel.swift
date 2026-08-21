@@ -54,6 +54,7 @@ public final class GeoMapTabViewModel {
     private let userID: String
     private let recordRepository: any RecordRepository
     private let userDrinkTypeRepository: any UserDrinkTypeRepository
+    private let userDrinkSizeRepository: any UserDrinkSizeRepository
     /// Earliest selectable instant for this user. Not used by the
     /// pure-core aggregates today (they take `now` only) but the UI
     /// layer needs it for the empty-state copy ("You've been with us
@@ -128,6 +129,11 @@ public final class GeoMapTabViewModel {
     /// immediately.
     public private(set) var customDrinkTypes: [UserDrinkType] = []
 
+    /// Live snapshot of the user's custom drink sizes. Read by the
+    /// record-detail sheet (C101a) so a user-defined volume survives
+    /// into the pin / country sheets, same as on the Calendar tab.
+    public private(set) var customDrinkSizes: [UserDrinkSize] = []
+
     /// `true` until the first `observeAll()` snapshot arrives. The
     /// view shows a skeleton / muted map until the first frame so
     /// the empty-state CTA doesn't blink before populated data.
@@ -184,6 +190,7 @@ public final class GeoMapTabViewModel {
         registeredAt: Date,
         recordRepository: any RecordRepository,
         userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
+        userDrinkSizeRepository: any UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
@@ -192,6 +199,7 @@ public final class GeoMapTabViewModel {
         self.registeredAt = registeredAt
         self.recordRepository = recordRepository
         self.userDrinkTypeRepository = userDrinkTypeRepository
+        self.userDrinkSizeRepository = userDrinkSizeRepository
         self.clock = clock
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
@@ -213,7 +221,8 @@ public final class GeoMapTabViewModel {
         // so tab cancellation / sign-out tears both down at once.
         async let recordsLoop: Void = observeRecords()
         async let drinkTypesLoop: Void = observeCustomDrinkTypes()
-        _ = await (recordsLoop, drinkTypesLoop)
+        async let drinkSizesLoop: Void = observeCustomDrinkSizes()
+        _ = await (recordsLoop, drinkTypesLoop, drinkSizesLoop)
     }
 
     private func observeRecords() async {
@@ -253,6 +262,12 @@ public final class GeoMapTabViewModel {
     private func observeCustomDrinkTypes() async {
         for await snapshot in userDrinkTypeRepository.observe(userID: userID) {
             customDrinkTypes = snapshot
+        }
+    }
+
+    private func observeCustomDrinkSizes() async {
+        for await snapshot in userDrinkSizeRepository.observe(userID: userID) {
+            customDrinkSizes = snapshot
         }
     }
 

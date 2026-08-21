@@ -383,6 +383,7 @@ private struct MainTabViewModels {
             registeredAt: profile.createdAt,
             recordRepository: container.recordRepository,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
             onRecordDeleted: onRecordDeletedHook
         )
         let geoMapVM = GeoMapTabViewModel(
@@ -390,6 +391,7 @@ private struct MainTabViewModels {
             registeredAt: profile.createdAt,
             recordRepository: container.recordRepository,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
             onRecordDeleted: onRecordDeletedHook
         )
         let services = HomeAddRecordServices(

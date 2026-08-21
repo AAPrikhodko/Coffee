@@ -5,7 +5,19 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-08-21 — **Blaze разблокирован**, бэкенд впервые выкачен в прод.
+**Last update:** 2026-08-21 — закрыт **C101a — экран детали записи (read-only)**.
+
+Дыра, найденная на смоуке фото: третий шаг визарда собирает фото, рейтинг и заметку, но ни одно из этих полей нигде не отображалось после сохранения, а тап по строке записи не делал ничего. Премиум-сплит при этом продаёт «несколько фото + заметки» — то, что нельзя посмотреть.
+
+- Pure-core `RecordDetailPresentation` резолвит напиток/размер (system + custom), цену в исходной валюте, дату, место и фото-URL'ы. Фильтр фото строже, чем `URL(string:)`: с iOS 17 парсер принимает строки, которые загрузчик никогда не резолвит, и такой слот вечно крутил бы спиннер.
+- `RecordDetailSheet` — фото-карусель (тап → полноэкранный просмотрщик с drag-to-dismiss), крупная цена в rounded-стиле нумпада, звёзды рейтинга, заметка, карта с адресом и переходом в Apple Maps, тихая сноска «Изменено …» по `updatedAt`.
+- Открывается тапом по строке из всех четырёх поверхностей (Charts, день Календаря, шит пина, детали страны). Именно **sheet**, а не push: три из четырёх контейнеров сами живут в `.medium`-детенте, где фото-страница не помещается.
+- `CalendarTabViewModel` / `GeoMapTabViewModel` получили `userDrinkSizeRepository` — без него кастомный размер («375 мл») показывался бы только в Charts.
+- Редактирования тут намеренно нет — оно в C101b, вместе с круговоротом фотографий (`DraftPhoto` сегодня умеет только локальные JPEG-байты).
+
+---
+
+**Previous update:** 2026-08-21 — **Blaze разблокирован**, бэкенд впервые выкачен в прод.
 
 - Оплата прошла (billing-аккаунт Kyrgyzstan, free trial $300/90 дней). Бюджет-алерт на $5 выставлен. **Напоминание: до истечения trial перевести аккаунт в полноценный pay-as-you-go, иначе платные сервисы отключатся.**
 - Default Storage bucket создан в **`europe-west1`** — там же, где Firestore. Выбран не бесплатный US-регион сознательно: персональные данные (фото с геопривязкой) остаются в одной юрисдикции с базой, что сильно упрощает GDPR-раздел политики конфиденциальности в Phase 9. Цена — отсутствие free tier у Storage (единицы долларов в месяц на реальных объёмах).
@@ -1270,7 +1282,7 @@ Brand-voice фразы (final, согласованы с user):
 
 Tile description **намеренно не трогали** (lineLimit 3 + minHeight 188pt) — user попросил «никаких скачков высоты», truncation редкое. Build green, все achievement test suites зелёные.
 **Active phase:** Phase 9 — Notifications / Shortcuts / Siri. Phase 8 закрыта (C81 ✅, C82 ✅, C83 ✅, C84 ✅ + polish v1 ✅ + polish v2 ✅, C85 ✅, C86 ✅).
-**Next checkpoint:** TBD — open `phase-plan.md` § Phase 9 при старте сессии. Перед стартом C-чекпоинта: manual smoke фото против боевого бакета (Storage поднят 2026-08-21) и сверка scope Phase 9 — в `phase-plan.md` и в этом файле он расходится.
+**Next checkpoint:** C101b — редактирование записи (см. Next steps §2). После него — сверка scope Phase 9: в `phase-plan.md` он про release prep, в этом файле про notifications/Siri.
 
 ## Snapshot
 
@@ -1302,7 +1314,8 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 - **`donut-carousel-peek-at-rest`** — peek соседних слайдов виден во время drag, исчезает at rest. 3 попытки полировки не сошлись. Visual, не functional. Deferred.
 - **`home-insights-i3-i5-i6-roadmap`** — план Home v2 (`~/.cursor/plans/home_v2_redesign_a84330ea.plan.md`) описывал I3 Travel coffee / I5 Discovery / I6 Spend rhythm. В реализации (C67) их заменили на favouriteCity / bestRatedDrink / favouritePlaceType. Roadmap для будущих C: настоящий travel-distance insight (требует profile.homeCity или geohash), spend-rhythm chart, discovery counter ("tried N of M bundled drink types").
 - **`dev-account-orphan-records`** — у dev-аккаунта `kolpGhkjsZhpoX5FOxRPfbhYsoM2` есть записи с `record.date < profile.createdAt` (4 из 6). Старые testdata, сделанные до того, как закрепили инвариант "никаких записей до регистрации". Чистка вручную в Firestore консоли когда удобно.
-- **`edit-record-cross-tab`** — отдельный C-чекпоинт. В Charts/Calendar/GeoMap swipe-row сейчас только Delete. Edit заслуживает unified flow (наиболее естественно — переиспользовать `AddRecordView` с `editingRecord: Record?`, как в legacy `ce50ddc:CalendarTabView`). Phase 7 Settings → Data естественный момент.
+- **`edit-record-cross-tab`** — теперь это **C101b** (следующий чекпоинт). Просмотр закрыт в C101a, осталось редактирование: `AddRecordView` с `editingRecord: Record?` (как в legacy `ce50ddc:CalendarTabView`), кнопка «Изменить» в шите детали и swipe-Edit рядом с Delete во всех четырёх списках. Дорогая часть — фото: `DraftPhoto` моделирует только локальные JPEG-байты, для edit нужно уметь представлять уже загруженный блоб по URL, отличать его от нового и удалять из Storage то, что пользователь убрал.
+- **`record-row-custom-size`** — `ChartsRecordRow` резолвит размер только против системного каталога, поэтому запись с кастомным размером в списке идёт без размера, а в шите детали (C101a) — с ним. Не противоречие, но строку стоит перевести на `DrinkSizeChoice.resolve` при C101b, когда кастомные размеры и так будут прокинуты во все контейнеры.
 - **`calendar-charts-swipe-corner-radius-quirk`** — `List(.insetGrouped) + .swipeActions` рендерит прямоугольный край Delete-кнопки на ~1 секунду до того, как round mask догоняет. Visual, не functional. Корень — UICollectionView clipping. В C77 polish v1 уже написан кастомный `SwipeableRow` (`Features/Settings/Presentation/MyCatalogs/SwipeableRow.swift`, `DragGesture` + clip-by-card) — можно промоутить в design-system и подменить им `swipeActions` в Charts/Calendar/GeoMap при `edit-record-cross-tab`.
 - **`app-review-prompt-contextual-trigger`** — C80 убрал "Rate on App Store" строку из Settings → About. Apple HIG прямо рекомендует не давать prominent rate-this-app row: `SKStoreReviewController.requestReview()` имеет квоту 3 prompt/year/user и silently no-ops после, так что лучше тратить эти 3 шанса на momenты delight, а не на manual tap. **Когда триггерить:** после положительного действия, не сразу при первом запуске. Кандидаты: (1) после `recordsCount % 50 == 0` (юзер вернулся за 50-й чашкой — явный engagement), (2) после первого Achievement unlock (uplift момент), (3) после успешного export CSV из Charts (юзер активно использует данные). Apple-best-practice — combine: trigger fires только если все три условия min-thresholds. ~30 LoC + dependency на `requestReview` env. Phase 9 / 10 release prep.
 - **`app-icon-picker-phase10`** — C80 deferred. App icon picker (light / dark / brand-coloured variants) — премиум-only фича, нет ассетов сегодня. Делать когда (1) есть финальный AppIcon design + 2-3 вариации (designer task), (2) Phase 10 Subscription готов гейтить через `EntitlementsService.canPickAppIcon()`. Технически — `UIApplication.shared.setAlternateIconName(...)`, ~50 LoC + Info.plist `CFBundleAlternateIcons`. Phase 10.
@@ -1329,8 +1342,10 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
     - **C100** — Map UX overhaul: **C100a** (country prefill + offline-tolerant Select) ✅, **C100a.1/.2** (currency-follows-country, capital-as-prefill, long-press coords, day-level date validation) ✅, **C100b** (centre-pin paradigm + nearby sheet + smart POI cache) ✅, **C100c** (контраст + trailing-колонка + camera-follow + «твои места» + хаптик) 🟡 ждёт smoke.
     - **wrap** — обновить phase-status / phase-plan, закрыть все 25 баг-id, подготовиться к Phase 9 spec session.
 
-2. **Phase 9 spec session — Notifications / Shortcuts / Siri.** Открыть `phase-plan.md` § Phase 9, согласовать scope C-чекпоинтов: (a) local notifications (morning prompt «время записать вчерашний кофе?», streak risk reminder), (b) Siri Shortcuts donation для AddRecord («Hey Siri, log a coffee»), (c) optional `App Intents` exposure для Spotlight / Shortcuts app. Решения по premium-gating уже в `phase-plan.md` § final-free-premium-split.
+2. **C101b — редактирование записи.** Кнопка «Изменить» в шите детали + swipe-Edit во всех четырёх списках, `AddRecordView` с `editingRecord: Record?`, круговорот фотографий (гидратация уже загруженных блобов в `DraftPhoto`, удаление снятых из Storage), перевод `ChartsRecordRow` на `DrinkSizeChoice.resolve`. Закрывает `edit-record-cross-tab` и `record-row-custom-size`.
 
-3. **`coffee.md` Phase 8 storytelling section** — если пользователь явно попросит. Workflow rule запрещает trogать `coffee.md` без explicit request, поэтому отложено как pending tag.
+3. **Phase 9 spec session — Notifications / Shortcuts / Siri.** Открыть `phase-plan.md` § Phase 9, согласовать scope C-чекпоинтов: (a) local notifications (morning prompt «время записать вчерашний кофе?», streak risk reminder), (b) Siri Shortcuts donation для AddRecord («Hey Siri, log a coffee»), (c) optional `App Intents` exposure для Spotlight / Shortcuts app. Решения по premium-gating уже в `phase-plan.md` § final-free-premium-split.
+
+4. **`coffee.md` Phase 8 storytelling section** — если пользователь явно попросит. Workflow rule запрещает trogать `coffee.md` без explicit request, поэтому отложено как pending tag.
 
 **Инфраструктура разблокирована 2026-08-21** — правило «спрашивать про Blaze в начале сессии» больше не действует. Осталось из этой ветки: (1) manual smoke загрузки фото против реального бакета, (2) апгрейд рантайма до дедлайна Node 20 (`functions-node20-eol`), (3) перевод billing-аккаунта из free trial в pay-as-you-go до истечения 90 дней.

@@ -45,6 +45,9 @@ struct CalendarTabView: View {
     /// confirm or cancel. Same pattern as `RecordsSheet` (C49).
     @State private var recordPendingDeletion: Record?
 
+    /// Record whose detail sheet is open (C101a).
+    @State private var recordForDetail: Record?
+
     /// Drives the Add-Record sheet. `.sheet(item:)` binds to a
     /// non-nil VM, so we never present a sheet without an
     /// initialised draft. Built lazily via
@@ -101,6 +104,14 @@ struct CalendarTabView: View {
             }
             .sheet(item: $addRecordViewModel) { vm in
                 AddRecordView(viewModel: vm)
+            }
+            .sheet(item: $recordForDetail) { record in
+                RecordDetailSheet(
+                    record: record,
+                    catalogs: appCatalogs,
+                    customDrinkTypes: viewModel.customDrinkTypes,
+                    customDrinkSizes: viewModel.customDrinkSizes
+                )
             }
         }
     }
@@ -185,11 +196,15 @@ struct CalendarTabView: View {
         List {
             Section {
                 ForEach(records) { record in
-                    ChartsRecordRow(
-                        record: record,
-                        catalogs: appCatalogs,
-                        customDrinkTypes: viewModel.customDrinkTypes
-                    )
+                    Button {
+                        recordForDetail = record
+                    } label: {
+                        ChartsRecordRow(
+                            record: record,
+                            catalogs: appCatalogs,
+                            customDrinkTypes: viewModel.customDrinkTypes
+                        )
+                    }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
                             recordPendingDeletion = record

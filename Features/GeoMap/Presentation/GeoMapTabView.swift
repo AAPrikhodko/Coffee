@@ -367,6 +367,7 @@ public struct GeoMapTabView: View {
                 records: viewModel.recordsForCurrentSheet(),
                 catalogs: appCatalogs,
                 customDrinkTypes: viewModel.customDrinkTypes,
+                customDrinkSizes: viewModel.customDrinkSizes,
                 onDelete: { record in
                     await viewModel.deleteRecord(record)
                 }
@@ -384,6 +385,7 @@ public struct GeoMapTabView: View {
                 records: viewModel.recordsForCountry(iso: selection.iso),
                 catalogs: appCatalogs,
                 customDrinkTypes: viewModel.customDrinkTypes,
+                customDrinkSizes: viewModel.customDrinkSizes,
                 onDelete: { record in
                     await viewModel.deleteRecord(record)
                 },

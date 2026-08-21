@@ -60,6 +60,7 @@ struct CountryDetailSheet: View {
     let records: [Record]
     let catalogs: AppCatalogs
     let customDrinkTypes: [UserDrinkType]
+    let customDrinkSizes: [UserDrinkSize]
     let locale: Locale
 
     /// Async delete callback for the swipe action. Identical
@@ -81,6 +82,7 @@ struct CountryDetailSheet: View {
         records: [Record],
         catalogs: AppCatalogs,
         customDrinkTypes: [UserDrinkType],
+        customDrinkSizes: [UserDrinkSize] = [],
         locale: Locale = .current,
         onDelete: @escaping (Record) async -> Void,
         onAddCoffee: @escaping () -> Void
@@ -90,6 +92,7 @@ struct CountryDetailSheet: View {
         self.records = records
         self.catalogs = catalogs
         self.customDrinkTypes = customDrinkTypes
+        self.customDrinkSizes = customDrinkSizes
         self.locale = locale
         self.onDelete = onDelete
         self.onAddCoffee = onAddCoffee
@@ -103,6 +106,9 @@ struct CountryDetailSheet: View {
     /// Same pattern as `GeoMapRecordsSheet`, Charts' `RecordsSheet`
     /// and Calendar's day detail.
     @State private var recordPendingDeletion: Record?
+
+    /// Record whose detail sheet is open (C101a).
+    @State private var recordForDetail: Record?
 
     // MARK: - Body
 
@@ -139,6 +145,15 @@ struct CountryDetailSheet: View {
             }
         } message: { _ in
             Text("charts.records.delete.confirm.message")
+        }
+        .sheet(item: $recordForDetail) { record in
+            RecordDetailSheet(
+                record: record,
+                catalogs: catalogs,
+                customDrinkTypes: customDrinkTypes,
+                customDrinkSizes: customDrinkSizes,
+                locale: locale
+            )
         }
         // Auto-dismiss when the user deletes the last record in
         // the country — otherwise they'd stare at an empty city
@@ -215,12 +230,16 @@ struct CountryDetailSheet: View {
             ForEach(citySections) { section in
                 Section {
                     ForEach(section.records) { record in
-                        ChartsRecordRow(
-                            record: record,
-                            catalogs: catalogs,
-                            customDrinkTypes: customDrinkTypes,
-                            locale: locale
-                        )
+                        Button {
+                            recordForDetail = record
+                        } label: {
+                            ChartsRecordRow(
+                                record: record,
+                                catalogs: catalogs,
+                                customDrinkTypes: customDrinkTypes,
+                                locale: locale
+                            )
+                        }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) {
                                 recordPendingDeletion = record
