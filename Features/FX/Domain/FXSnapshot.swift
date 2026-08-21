@@ -30,9 +30,9 @@ import Foundation
 /// We use rates to scale `Money.amount`, which is also `Decimal` for
 /// the precision reasons documented in `Money.swift`. Multiplying a
 /// `Decimal` by a `Double` would force a lossy conversion, defeating
-/// the purpose. The on-disk representation in Firestore is a string
-/// (see `FXSnapshotMapper`) precisely so we can parse it back to
-/// `Decimal` without going through a `Double`.
+/// the purpose. Both the upstream feed and our own cache keep rates
+/// as strings precisely so we can parse them back to `Decimal`
+/// without going through a `Double`.
 ///
 /// Date semantics
 /// --------------

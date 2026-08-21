@@ -242,7 +242,7 @@ public enum CurrencyAPIResponseParser {
         guard let dateString = root["date"] as? String else {
             throw CurrencyAPIError.malformed("date")
         }
-        guard let date = FXSnapshotMapper.parseISODate(dateString) else {
+        guard let date = FXISODate.parse(dateString) else {
             throw CurrencyAPIError.malformed("date(\(dateString))")
         }
 

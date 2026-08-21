@@ -3,7 +3,7 @@ import XCTest
 
 final class FXSnapshotTests: XCTestCase {
 
-    private let date = FXSnapshotMapper.parseISODate("2026-04-26")!
+    private let date = FXISODate.parse("2026-04-26")!
     private let fetchedAt = Date(timeIntervalSince1970: 1_745_678_400)
 
     private func snapshot(rates: [String: Decimal] = [

@@ -48,7 +48,7 @@ final class CurrencyAPIClientTests: XCTestCase {
         )
 
         XCTAssertEqual(snapshot.base, "EUR")
-        XCTAssertEqual(FXSnapshotMapper.formatISODate(snapshot.date), "2026-05-29")
+        XCTAssertEqual(FXISODate.format(snapshot.date), "2026-05-29")
         XCTAssertEqual(snapshot.fetchedAt, fetchedAt)
         XCTAssertEqual(snapshot.source, "currency-api")
     }

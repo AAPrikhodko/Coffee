@@ -5,7 +5,7 @@ final class FXServiceMockTests: XCTestCase {
 
     private func snapshot(forISODate isoDate: String, rates: [String: Decimal]) -> FXSnapshot {
         FXSnapshot(
-            date: FXSnapshotMapper.parseISODate(isoDate)!,
+            date: FXISODate.parse(isoDate)!,
             base: "EUR",
             fetchedAt: Date(),
             source: "frankfurter.dev",

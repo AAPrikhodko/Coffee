@@ -97,7 +97,7 @@ extension FXSnapshot {
         ]
     ) -> FXSnapshot {
         FXSnapshot(
-            date: FXSnapshotMapper.parseISODate(isoDate) ?? Date(),
+            date: FXISODate.parse(isoDate) ?? Date(),
             base: base,
             fetchedAt: Date(),
             source: "currency-api",

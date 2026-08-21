@@ -21,8 +21,10 @@ rules_version = '2';
 //    client-side bugs ("save to someone else's collection") *and*
 //    is the single contract the backend (Cloud Functions, BigQuery
 //    exports) can rely on without traversing the path.
-// 4. FX is global, read-only. Cloud Function (admin SDK) is the
-//    sole writer; clients only read.
+// 4. No global collections. Every document in the database hangs off
+//    /users/{uid}. C24 briefly added a global /fx/{date} cache, but
+//    C89.5 moved exchange rates to a direct CDN fetch, so the rule
+//    was removed along with its reader.
 //
 // We deliberately omit field-level validation (e.g. "rating must be
 // 1..5", "priceAmount must parse as Decimal") at the rules layer.
@@ -135,18 +137,6 @@ service cloud.firestore {
           && incomingRecentPlaceIsWellFormed();
         allow delete: if isOwner(uid);
       }
-    }
-
-    // ----- FX snapshots -----
-    //
-    // Path: /fx/{date}
-    //
-    // Populated daily by a Cloud Function (C24). Clients only read
-    // — write attempts from clients are rejected so a client can't
-    // poison the FX cache.
-    match /fx/{date} {
-      allow read: if request.auth != null;
-      allow write: if false;
     }
   }
 }

@@ -3,18 +3,16 @@ import os
 
 /// `FXService` implementation that fetches rates directly from
 /// `@fawazahmed0/currency-api` (via `CurrencyAPIClient`) with a
-/// `UserDefaults`-backed cache. Replaces `FirestoreFXService` as
-/// the production wiring in C89.5.
+/// `UserDefaults`-backed cache. Replaced the Firestore-backed
+/// implementation as the production wiring in C89.5.
 ///
 /// Why this lives in `Data/`
 /// -------------------------
 ///
-/// `FXService` is a Domain protocol. `RemoteFXService` is one
-/// concrete implementation; `FirestoreFXService` is another (kept
-/// in the codebase but no longer wired — see C89.5 entry in
-/// `docs/phase-status.md` for the trade-off discussion). View
-/// models depend only on the protocol so the swap is invisible
-/// outside `ServiceContainer`.
+/// `FXService` is a Domain protocol and this is its only concrete
+/// implementation today. View models depend on the protocol, so a
+/// future backend-driven variant would be invisible outside
+/// `ServiceContainer`.
 ///
 /// Cache contract
 /// --------------
@@ -119,10 +117,10 @@ public final class RemoteFXService: FXService, @unchecked Sendable {
     public func fetchSnapshot(forISODate isoDate: String) async throws -> FXSnapshot {
         // Best-effort: we only carry "today's" snapshot in cache, so
         // return it iff its date matches. Any other date → notFound.
-        // No iOS caller exercises this path today; this exists for
-        // protocol parity with FirestoreFXService.
+        // No iOS caller exercises this path today; it exists so the
+        // `FXService` protocol stays honest for historical lookups.
         if let cached = try? cache.read(),
-           FXSnapshotMapper.formatISODate(cached.date) == isoDate {
+           FXISODate.format(cached.date) == isoDate {
             return cached
         }
         throw FXServiceError.notFound
@@ -219,7 +217,7 @@ public final class UserDefaultsFXSnapshotCache: FXSnapshotCache, @unchecked Send
         let rates: [String: String]
 
         init(snapshot: FXSnapshot) {
-            self.date = FXSnapshotMapper.formatISODate(snapshot.date)
+            self.date = FXISODate.format(snapshot.date)
             self.base = snapshot.base
             self.fetchedAt = snapshot.fetchedAt
             self.source = snapshot.source
@@ -233,7 +231,7 @@ public final class UserDefaultsFXSnapshotCache: FXSnapshotCache, @unchecked Send
         }
 
         func toSnapshot() throws -> FXSnapshot {
-            guard let parsedDate = FXSnapshotMapper.parseISODate(date) else {
+            guard let parsedDate = FXISODate.parse(date) else {
                 throw CacheDecodeError.invalidDate(date)
             }
             var decimalRates: [String: Decimal] = [:]

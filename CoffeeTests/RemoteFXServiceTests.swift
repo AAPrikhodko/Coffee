@@ -17,7 +17,7 @@ final class RemoteFXServiceTests: XCTestCase {
         date isoDate: String = "2026-05-29"
     ) -> FXSnapshot {
         FXSnapshot(
-            date: FXSnapshotMapper.parseISODate(isoDate)!,
+            date: FXISODate.parse(isoDate)!,
             base: "EUR",
             fetchedAt: fetchedAt ?? baseDate,
             source: "currency-api",
@@ -310,7 +310,7 @@ final class RemoteFXServiceTests: XCTestCase {
             "JPY": Decimal(string: "185.47757646")!,
         ]
         let original = FXSnapshot(
-            date: FXSnapshotMapper.parseISODate("2026-05-29")!,
+            date: FXISODate.parse("2026-05-29")!,
             base: "EUR",
             fetchedAt: baseDate,
             source: "currency-api",
