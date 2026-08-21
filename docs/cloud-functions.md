@@ -4,9 +4,10 @@ This document covers the Cloud Functions side of Coffee: how to set
 up a dev environment, run the Firebase emulators locally, deploy to
 production, and reason about the production layout.
 
-The Swift app does not invoke Cloud Functions directly — they are
-Firestore triggers and scheduled workers that maintain server-side
-state (FX snapshots in C24, future server aggregations).
+The Swift app does not invoke Cloud Functions directly. They are
+event triggers and scheduled workers whose job is to keep server
+state consistent with what the client does — deleting the blobs and
+documents that a record or an account leaves behind.
 
 ---
 
@@ -15,6 +16,7 @@ state (FX snapshots in C24, future server aggregations).
 ```bash
 # One-time setup
 cd functions
+nvm use          # Node 22, per .nvmrc
 npm install
 
 # Build + lint locally
@@ -45,7 +47,10 @@ npm run deploy
 | `functions/src/` | TypeScript source for every Cloud Function. |
 | `functions/lib/` | Build output (`tsc`). Gitignored. |
 | `functions/eslint.config.mjs` | Flat ESLint config — TypeScript-aware, strict by design (`--max-warnings 0`). |
-| `functions/tsconfig.json` | Strict TypeScript compiler config. Every `noUnused*` and `strict*` flag is on. |
+| `functions/tsconfig.json` | Strict TypeScript compiler config. Every `noUnused*` and `strict*` flag is on. Covers `src/**/*`, tests included, and is what ts-jest typechecks against. |
+| `functions/tsconfig.build.json` | Same config minus `*.test.ts`. Used by `npm run build` so test doubles never reach the deployed bundle. |
+| `functions/jest.config.cjs` | ts-jest setup. Tests share the production compiler settings, so a `noUnused*` violation fails a test run too. |
+| `functions/.nvmrc` | Pins Node 22 for local work — the same major the functions run on in production. |
 
 ---
 
@@ -123,11 +128,15 @@ ship.
 
 1. Create `functions/src/<feature>/<name>.ts`.
 2. Export a function from there (HTTPS, scheduled, Firestore
-   trigger, …) using the **Firebase Functions v2** API.
-3. Re-export it from `functions/src/index.ts`.
-4. `npm run build` to verify.
-5. Add unit tests next to the implementation (suffix `.test.ts`)
-   — wired in C24 alongside the FX function.
+   trigger, …) using the **Firebase Functions v2** API. Reach for v1
+   only when v2 has no equivalent, as with the Auth delete trigger.
+3. Split orchestration from the trigger: a pure `run<Name>` that
+   takes an injected deps object, plus a thin wrapper that supplies
+   the `firebase-admin` calls. That is what makes the logic testable
+   without emulators.
+4. Re-export it from `functions/src/index.ts`.
+5. Add unit tests next to the implementation (suffix `.test.ts`).
+6. `npm run typecheck && npm run lint && npm test` to verify.
 
 ---
 
@@ -139,17 +148,24 @@ rejected at deploy time if the function region differs from the
 database region, and co-location keeps the nightly bucket scan free
 of cross-region egress.
 
-| Function | Trigger | Schedule / event | Purpose |
-|---|---|---|---|
-| `recordDeleted` | Firestore | `onDocumentDeleted` of `/users/{uid}/records/{recordID}` | Lists `users/{uid}/records/{recordID}/` in Storage and deletes every blob. Idempotent — re-fires on a tombstone are no-ops. |
-| `storagePhotoOrphanReaper` | Cloud Scheduler | Daily, 03:00 UTC | Walks `users/` in Storage, groups blobs by `(uid, recordID)`, deletes those whose Firestore parent doc is gone. Compensates for client-side rollbacks that didn't reach `delete()`. |
+| Function | Gen | Trigger | Schedule / event | Purpose |
+|---|---|---|---|---|
+| `recordDeleted` | 2 | Firestore | `onDocumentDeleted` of `/users/{uid}/records/{recordID}` | Lists `users/{uid}/records/{recordID}/` in Storage and deletes every blob. Idempotent — re-fires on a tombstone are no-ops. |
+| `storagePhotoOrphanReaper` | 2 | Cloud Scheduler | Daily, 03:00 UTC | Walks `users/` in Storage, groups blobs by `(uid, recordID)`, deletes those whose Firestore parent doc is gone. Compensates for client-side rollbacks that didn't reach `delete()`. |
+| `userDeleted` | 1 | Auth | `auth.user().onDelete` | Erases `/users/{uid}` and every subcollection, then sweeps `users/{uid}/` in Storage. Closes the GDPR gap left by `Auth.deleteUser()`, which only removes the auth record. |
+
+The runtime is **Node 22**. Node 20 is decommissioned on 2026-10-30,
+after which it can no longer be deployed at all — `engines.node` in
+`functions/package.json` and `runtime` in `firebase.json` have to
+agree, and both were moved off 20 well ahead of that date.
 
 There is no FX function. C24 shipped `fxRefresh`, which wrote daily
 rates to `/fx/{date}`, but it never reached production: the deploy
 was blocked on the Spark plan, and C89.5 moved exchange rates to a
 direct client-side fetch (`RemoteFXService` → jsDelivr CDN) instead.
 The TypeScript was deleted when Blaze finally landed rather than
-deployed, because nothing reads `/fx/{date}` any more.
+deployed, and the client-side reader plus the `/fx/{date}` security
+rule followed — nothing reads or writes that collection any more.
 
 ### Photo cleanup design notes
 
@@ -174,6 +190,36 @@ covers 99% of cleanup; the reaper handles the residual cases:
 `retryCount: 0` on the reaper because the function is idempotent
 and runs again every day anyway — retrying a one-off failure
 would double the daily list-bucket cost without any benefit.
+
+### Account-deletion cascade design notes
+
+`userDeleted` is the one **1st-gen** function in the codebase.
+Firebase has never shipped a v2 equivalent: `v2/identity` only has
+the blocking `beforeUserCreated` / `beforeUserSignedIn` hooks, with
+no delete counterpart. Mixing a single gen-1 function into a gen-2
+codebase is supported and deploys from the same source tree.
+
+A callable invoked by the app right before `Auth.deleteUser()` was
+rejected as the alternative: it leaks data whenever the app is
+killed, drops connectivity, or crashes between the two calls, which
+are exactly the moments a deletion flow tends to be interrupted. The
+Auth trigger also covers deletions made from the console or the
+Admin SDK.
+
+Order is **Firestore first, Storage second**, and that matters. If
+the Storage sweep dies halfway, the leftover blobs are now
+parentless and `storagePhotoOrphanReaper` deletes them on its next
+nightly pass — the failure heals itself. The reverse order has no
+safety net: Firestore documents whose owner is gone are invisible to
+every sweeper we have, so a crash would strand personal data
+indefinitely.
+
+The price of that order is that `recursiveDelete` fires
+`recordDeleted` once per record, and those invocations race the
+cascade for the same blobs. `userDeleted` therefore deletes with
+`ignoreNotFound: true`. The duplicated work is harmless, and one
+extra invocation per record is nothing next to how rarely accounts
+are deleted.
 
 ---
 
