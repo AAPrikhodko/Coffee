@@ -5,7 +5,18 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Отдельная "История обновлений" больше не ведётся: за два года она разрослась до ~900 KB и перестала читаться инструментами.
 
-**Last update:** 2026-06-03 — закрыт **C100c — Map polish (контраст, trailing-колонка контролов, camera-follow, «твои места»)**.
+**Last update:** 2026-08-21 — **Blaze разблокирован**, бэкенд впервые выкачен в прод.
+
+- Оплата прошла (billing-аккаунт Kyrgyzstan, free trial $300/90 дней). Бюджет-алерт на $5 выставлен. **Напоминание: до истечения trial перевести аккаунт в полноценный pay-as-you-go, иначе платные сервисы отключатся.**
+- Default Storage bucket создан в **`europe-west1`** — там же, где Firestore. Выбран не бесплатный US-регион сознательно: персональные данные (фото с геопривязкой) остаются в одной юрисдикции с базой, что сильно упрощает GDPR-раздел политики конфиденциальности в Phase 9. Цена — отсутствие free tier у Storage (единицы долларов в месяц на реальных объёмах).
+- `storage.rules` задеплоены. `recordDeleted` + `storagePhotoOrphanReaper` (C37) задеплоены в `europe-west1`, `functions:list` совпадает с исходниками. Региона было два хардкода `us-central1` — v2 Firestore-триггер отказывается деплоиться, если регион функции не совпадает с регионом базы.
+- `fxRefresh` и вся `functions/src/fx/` удалены: после C89.5 курсы тянутся клиентом с jsDelivr, `/fx/{date}` никто не читает.
+- Политика очистки образов Artifact Registry — 3 дня (иначе контейнеры сборок копятся в счёт).
+- **Не проверено вживую:** загрузка фото. Код из Phase 3 ни разу не выполнялся против реального бакета — нужен manual smoke.
+
+---
+
+**Previous update:** 2026-06-03 — закрыт **C100c — Map polish (контраст, trailing-колонка контролов, camera-follow, «твои места»)**.
 
 **C100c — что сделано** (по 6 пунктам smoke-фидбека после C100b):
 
@@ -1259,14 +1270,14 @@ Brand-voice фразы (final, согласованы с user):
 
 Tile description **намеренно не трогали** (lineLimit 3 + minHeight 188pt) — user попросил «никаких скачков высоты», truncation редкое. Build green, все achievement test suites зелёные.
 **Active phase:** Phase 9 — Notifications / Shortcuts / Siri. Phase 8 закрыта (C81 ✅, C82 ✅, C83 ✅, C84 ✅ + polish v1 ✅ + polish v2 ✅, C85 ✅, C86 ✅).
-**Next checkpoint:** TBD — open `phase-plan.md` § Phase 9 при старте сессии. Storage unblock check + `firebase-storage-blaze-blocked` — спросить пользователя перед стартом C-чекпоинта (workflow rule).
+**Next checkpoint:** TBD — open `phase-plan.md` § Phase 9 при старте сессии. Перед стартом C-чекпоинта: manual smoke фото против боевого бакета (Storage поднят 2026-08-21) и сверка scope Phase 9 — в `phase-plan.md` и в этом файле он расходится.
 
 ## Snapshot
 
 - **Phase 0 — Foundation** ✅ — Firebase Auth/Firestore/Functions/Crashlytics/Privacy Manifest, ServiceContainer DI, design system, models (Money/Place/Record/UserProfile), bundled catalogs, FX, Firestore rules, String Catalog.
 - **Phase 1 — Onboarding & Auth** ✅ — Email+password, Google, Apple. Welcome screen + анонимный режим — отложены (см. debts).
 - **Phase 2 — Home v1** ✅ (по литере). C29 (Firestore-rules integration tests) blocked Java JDK.
-- **Phase 3 — AddRecord (custom drink/size/place + photo + rating + numpad)** ✅ — C30–C37 closed. Photo upload работает архитектурно, но Storage не provisioned в проде (см. `firebase-storage-blaze-blocked`).
+- **Phase 3 — AddRecord (custom drink/size/place + photo + rating + numpad)** ✅ — C30–C37 closed. Storage-бакет и функции очистки фото задеплоены 2026-08-21; сам photo flow вживую ещё не прогонялся.
 - **Phase 4 — Charts** ✅ — C39–C51 closed, CSV/PDF export с Premium-gating через `EntitlementsService.canExportPDF()`.
 - **Phase 5 — Calendar** ✅ — C52–C56 closed (month grid + day-detail + agenda).
 - **Phase 6 — GeoMap** ✅ — C57–C65 closed (Pins + Countries modes, ISO overrides, country prefill в AddRecord).
@@ -1279,7 +1290,8 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 Короткие записи с `id` для ссылок из коммитов / decisions. Резолв = удалить bullet (история — в git log).
 
-- **`firebase-storage-blaze-blocked`** — проект на Spark plan, Storage в `europe-west1` требует Blaze, **и Cloud Functions deploy тоже требует Blaze** (выяснилось при попытке C89-deploy 2026-05-29 — `artifactregistry.googleapis.com` отказался enable'иться). Карта пользователя не принимается в Google Pay/billing. **Scope сужен после C89.5:** FX больше не зависит от Blaze (pivot на client-side fetch через jsDelivr CDN). Остаётся blocker'ом для: (1) Storage аватаров пользователей (Phase 9 release prep), (2) push notifications через FCM (Phase 9 — local notifications работают без Blaze), (3) StoreKit-server-validation (Phase 10 subscription). Workflow: спрашивать про unblock в начале каждой сессии и при закрытии Phase 9. Hard deadline — Phase 10 (App Store submission всё равно требует Blaze).
+- **`functions-node20-eol`** — рантайм Cloud Functions на Node.js 20, который **выводится из эксплуатации 2026-10-30**; после этой даты деплой невозможен без апгрейда. Плюс CLI ругается на устаревший `firebase-functions`. Работы немного (`engines.node` + `runtime` в `firebase.json` + `npm install firebase-functions@latest` + прогон 8 тестов), но дедлайн жёсткий и внешний. Сделать до конца Phase 9.
+- **`fx-firestore-deadcode`** — после удаления серверной `fxRefresh` в приложении остались `Features/FX/Data/FirestoreFXService.swift` (читает `/fx/{date}`, в `ServiceContainer` не подключён) и соответствующий блок правил в `firestore.rules`. Писать туда больше некому, поэтому «альтернативная реализация `FXService`» — уже неправда. Снести обе вместе с ближайшей правкой Firestore-правил.
 - **`account-delete-firestore-cleanup`** — `Auth.deleteUser()` уничтожает auth account, но Firestore subcollections (`records`, `customDrinks`, `customSizes`, `customPlaces`, `users/{uid}`) остаются orphan. Apple-compliance НЕ нарушает, GDPR — нарушает. Fix через Cloud Function `auth.user().onDelete(...)` server-side batch-delete (~80–150 LoC). Phase 9 / 10.
 - **`account-delete-silent-reauth`** — на `AuthError.requiresRecentLogin` сейчас alert "Sign out + sign back in + retry". Идеальный UX — silent re-auth через сохранённый refresh token / Apple credential / Google ID token. ~150–200 LoC + provider detection. Phase 9 если smoke реальных юзеров покажет friction.
 - **`c29-firestore-rules-tests`** — `@firebase/rules-unit-testing` требует Java JDK 11+, на машине нет. Phase 0 leftover. Решается отдельной установкой.
@@ -1321,4 +1333,4 @@ Tile description **намеренно не трогали** (lineLimit 3 + minHe
 
 3. **`coffee.md` Phase 8 storytelling section** — если пользователь явно попросит. Workflow rule запрещает trogать `coffee.md` без explicit request, поэтому отложено как pending tag.
 
-**Storage unblock check** (workflow rule): спрашивать пользователя в начале каждой сессии и при закрытии каждой фазы — решился ли вопрос с картой / Blaze. Если да → Storage Get started в `europe-west1` + `firebase deploy --only storage` + `firebase deploy --only functions` (C37 reaper) + manual smoke photo flow. **Hard deadline — Phase 9** (пользовательских аватаров не будет без Storage).
+**Инфраструктура разблокирована 2026-08-21** — правило «спрашивать про Blaze в начале сессии» больше не действует. Осталось из этой ветки: (1) manual smoke загрузки фото против реального бакета, (2) апгрейд рантайма до дедлайна Node 20 (`functions-node20-eol`), (3) перевод billing-аккаунта из free trial в pay-as-you-go до истечения 90 дней.
