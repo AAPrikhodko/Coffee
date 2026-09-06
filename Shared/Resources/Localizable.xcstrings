@@ -14260,13 +14260,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The welcome screen will reappear on next launch. Quit and reopen the app to see it."
+            "value": "The welcome pager, the permission cards and the analytics question will all come back. Quit and reopen the app to see them."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Экран приветствия появится при следующем запуске. Закрой и открой приложение, чтобы его увидеть."
+            "value": "Приветствие, карточки разрешений и вопрос об аналитике появятся заново. Закрой и открой приложение, чтобы их увидеть."
           }
         }
       }
@@ -14296,13 +14296,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quit and reopen the app to see the welcome flow."
+            "value": "Quit and reopen the app to run onboarding again."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Закрой и открой приложение, чтобы увидеть приветствие заново."
+            "value": "Закрой и открой приложение, чтобы пройти онбординг заново."
           }
         }
       }
@@ -14332,13 +14332,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset welcome screen"
+            "value": "Reset onboarding"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сбросить приветствие"
+            "value": "Сбросить онбординг"
           }
         }
       }
@@ -14350,13 +14350,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show the onboarding flow on next app launch."
+            "value": "Replay the welcome pager, permission cards and analytics question."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Показать онбординг при следующем запуске."
+            "value": "Пройти заново приветствие, карточки разрешений и вопрос об аналитике."
           }
         }
       }

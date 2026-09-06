@@ -486,12 +486,19 @@ struct SettingsTabView: View {
             titleVisibility: .visible
         ) {
             Button("settings.developer.resetWelcome.confirm.action", role: .destructive) {
-                // Production store — DEBUG-only feature, but
-                // operating on the real persisted flag is the
+                // Production stores — DEBUG-only feature, but
+                // operating on the real persisted flags is the
                 // whole point. Constructed inline so we don't
                 // widen `SettingsTabView`'s constructor for a
                 // single dev affordance.
                 UserDefaultsWelcomeCompletionStore().reset()
+                // C103: the permissions wizard and the analytics
+                // answer are part of onboarding too. Without these
+                // the row only half kept its promise — the pager
+                // came back, the permission cards and the consent
+                // question did not.
+                UserDefaultsPermissionsFlowCompletionStore().resetForDebug()
+                analyticsConsent.resetForDebug()
                 devShowResetWelcomeDoneAlert = true
             }
             Button("common.cancel", role: .cancel) {}
