@@ -41,28 +41,31 @@ the extension-free links in the pages and in the app work as written.
 
 Keep this file out of `web/` — anything in that folder is served publicly.
 
-## Connecting the domain
+## The domain
 
-The site is live at `geolocoffee.pages.dev` regardless of DNS. Putting it on
-`geolocoffee.com` needs the zone inside Cloudflare, which is a dashboard job —
-neither wrangler nor the OAuth token it holds can create a zone.
+Done, and recorded here because none of it is visible from the repository.
+`geolocoffee.com` is registered at reg.ru but its nameservers now point at
+Cloudflare (`alex`/`athena.ns.cloudflare.com`), so the zone — and with it the
+future MX records — lives in the same account as the Pages project. The apex
+and `www` are `CNAME`s onto `geolocoffee.pages.dev`, proxied; an apex `CNAME`
+is legal here because Cloudflare flattens it. Certificates come from Google
+Trust Services and renew on their own.
 
-1. Cloudflare dashboard → **Add a domain** → `geolocoffee.com` → **Free** plan.
-   Cloudflare imports the existing records and hands back two nameservers.
-2. reg.ru, where all three domains are registered → the domain's DNS settings →
-   replace reg.ru's nameservers with the Cloudflare pair. `.ru` and `.com` both
-   allow foreign nameservers; delegation usually updates within the hour.
-3. Once the zone shows **Active**: **Workers & Pages** → `geolocoffee` →
-   **Custom domains** → add `geolocoffee.com` and `www.geolocoffee.com`.
-   The certificate is issued automatically.
+Two things about this that cost time and would cost it again:
 
-Moving the nameservers is what makes the support mailbox possible too — Email
-Routing works only on zones whose MX records Cloudflare controls. Pointing a
-single `CNAME` at Pages from reg.ru would serve the site but leave no way to
-receive mail on the domain.
+The OAuth token wrangler holds can read zones but not write DNS records, so
+`POST /zones/{id}/dns_records` answers `10000 Authentication error`. Attaching
+a custom domain over the API therefore leaves it `pending` forever — the API
+does not create the record the way the dashboard wizard does. Either add the
+two `CNAME`s by hand first, or do the whole custom-domain step in the UI.
 
-`geolocoffee.ru` and `geolocoffee.store` can stay parked, or redirect to the
-`.com` so there is one canonical address. Nothing in the app refers to them.
+`.com` delegation propagated in about five minutes despite reg.ru warning about
+24 hours, but the dashboard kept showing a stale "pending until we can verify
+ownership" banner well after the zone had gone active. Trust
+`GET /zones?name=…` over the banner.
+
+`geolocoffee.ru` and `geolocoffee.store` are still parked at reg.ru. Nothing in
+the app refers to them; they can redirect to the `.com` whenever it matters.
 
 ## Support mailbox
 
