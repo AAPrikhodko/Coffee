@@ -225,6 +225,74 @@
         }
       }
     },
+    "account.guest.prompt.notNow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сейчас"
+          }
+        }
+      }
+    },
+    "account.guest.prompt.subtitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right now they live only on this iPhone. Add a way to sign in and they'll be waiting on any device you pick up."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас они хранятся только на этом iPhone. Добавьте способ входа — и они будут ждать вас на любом устройстве."
+          }
+        }
+      }
+    },
+    "account.guest.prompt.title.achievement": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nice work — let's keep it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличная работа — сохраним её?"
+          }
+        }
+      }
+    },
+    "account.guest.prompt.title.records %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld cups in. Worth keeping?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже %lld чашек. Сохраним?"
+          }
+        }
+      }
+    },
     "account.guest.section": {
       "extractionState": "manual",
       "localizations": {

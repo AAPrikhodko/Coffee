@@ -270,7 +270,8 @@ private struct MainAuthenticatedShell: View {
         self._vms = State(initialValue: MainTabViewModels.make(
             user: user,
             profile: profile,
-            container: container
+            container: container,
+            guestUpgradeServices: guestUpgradeServices
         ))
     }
 
@@ -346,6 +347,55 @@ private struct MainAuthenticatedShell: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: vms.homeVM.celebrationQueue.first?.id)
+        // C102b: the guest-upgrade nudge. Presented from the shell for the
+        // same reason as the two overlays above — it must outlive whichever
+        // tab the save came from.
+        .sheet(isPresented: isPresentingGuestPrompt) {
+            if let trigger = vms.guestPromptCoordinator.pending {
+                GuestUpgradePromptSheet(
+                    trigger: trigger,
+                    viewModel: vms.promptLinkVM,
+                    onDismiss: { vms.guestPromptCoordinator.dismiss() }
+                )
+                // Counted on appearance, not on eligibility: a prompt that
+                // waited out a celebration and then got cancelled by a
+                // sign-out was never seen, and burning one of three on it
+                // would be a silent loss.
+                .onAppear { vms.guestPromptCoordinator.markShown() }
+            }
+        }
+        .onChange(of: vms.promptLinkVM.linkedUser) { _, linked in
+            guard let linked else { return }
+            Task {
+                guard let updated = GuestUpgradeName.adopted(
+                    profile: profile,
+                    linkedUser: linked
+                ) else { return }
+                _ = try? await container.userProfileService.saveProfile(updated)
+            }
+        }
+    }
+
+    /// Gated on an empty screen rather than presented the moment the prompt
+    /// becomes eligible.
+    ///
+    /// Every save raises either a toast, a milestone overlay or an unlock
+    /// celebration, and all three are on screen for a second or two after
+    /// the AddRecord sheet dismisses. Waiting them out therefore does two
+    /// jobs at once: it keeps the nudge from landing on top of a
+    /// celebration, and it keeps SwiftUI from being asked to present a
+    /// sheet while another one is still going away.
+    private var isPresentingGuestPrompt: Binding<Bool> {
+        Binding(
+            get: {
+                vms.guestPromptCoordinator.pending != nil
+                    && vms.saveCelebrationCoordinator.visibleEvent == nil
+                    && vms.homeVM.celebrationQueue.isEmpty
+            },
+            set: { presented in
+                if !presented { vms.guestPromptCoordinator.dismiss() }
+            }
+        )
     }
 }
 
@@ -375,11 +425,21 @@ private struct MainTabViewModels {
     /// flows into one source of truth regardless of which tab the
     /// user opened the form from.
     let saveCelebrationCoordinator: SaveCelebrationCoordinator
+    /// C102b: decides whether the guest who just saved a record has earned
+    /// one of their three lifetime nudges to keep it. Built alongside the
+    /// celebration coordinator because it is fed from the same submit hook
+    /// and needs the same live `homeVM` reads.
+    let guestPromptCoordinator: GuestUpgradePromptCoordinator
+    /// One link model per session, shared by the prompt sheet. `AccountView`
+    /// keeps its own — the two surfaces are never on screen together, and a
+    /// shared instance would leak a half-typed email between them.
+    let promptLinkVM: LinkAccountViewModel
 
     static func make(
         user: AuthUser,
         profile: UserProfile,
-        container: ServiceContainer
+        container: ServiceContainer,
+        guestUpgradeServices: GuestUpgradeServices
     ) -> MainTabViewModels {
         // C98.1 — circular wiring: every VM's `deleteRecord` needs to
         // call `coord.recordDeleted()`, but `coord` itself captures
@@ -451,6 +511,10 @@ private struct MainTabViewModels {
             historyProvider: { homeVM.records },
             store: container.saveMilestoneStore
         )
+        let guestPromptCoordinator = GuestUpgradePromptCoordinator(
+            userIDProvider: { user.id },
+            store: container.guestUpgradePromptStore
+        )
         // Late-bind the deletion hook now that the coord exists.
         // `weak coord` would normally guard the cycle, but since the
         // holder is the only thing that strongly retains the closure
@@ -473,6 +537,19 @@ private struct MainTabViewModels {
             saveCelebrationCoordinator.recordSaved(
                 saved,
                 achievementUnlockPending: !homeVM.celebrationQueue.isEmpty
+            )
+            // C102b. Same staleness caveat as above: the records stream has
+            // not necessarily emitted the new record yet, so count it in by
+            // hand rather than nudging the guest one save late.
+            let observed = homeVM.records
+            let count = observed.contains(where: { $0.id == saved.id })
+                ? observed.count
+                : observed.count + 1
+            guestPromptCoordinator.evaluate(
+                isAnonymous: user.isAnonymous,
+                recordCount: count,
+                hasUnlockedAchievement: !homeVM.achievements.isEmpty
+                    || !homeVM.celebrationQueue.isEmpty
             )
         }
         // C55: Calendar's "Add coffee" CTA. We hand `CalendarTabView`
@@ -541,7 +618,9 @@ private struct MainTabViewModels {
             addRecordServices: services,
             makeCalendarAddRecord: makeCalendarAddRecord,
             makeGeoMapAddRecord: makeGeoMapAddRecord,
-            saveCelebrationCoordinator: saveCelebrationCoordinator
+            saveCelebrationCoordinator: saveCelebrationCoordinator,
+            guestPromptCoordinator: guestPromptCoordinator,
+            promptLinkVM: LinkAccountViewModel(services: guestUpgradeServices)
         )
     }
 }

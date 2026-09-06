@@ -97,6 +97,11 @@ public final class ServiceContainer {
     /// variety. Same UD-backed-in-prod / in-memory-in-preview pattern
     /// as `unlockEventStore`. See `SaveMilestoneStore.swift`.
     public let saveMilestoneStore: SaveMilestoneStore
+    /// Guest-upgrade prompt bookkeeping (C102b). How many times this
+    /// install has asked a guest to save their records, and when it last
+    /// did. Device-local for the same reason as the two stores above, and
+    /// with an extra one: a guest has no account to sync it to.
+    public let guestUpgradePromptStore: GuestUpgradePromptStore
 
     // MARK: - Init
 
@@ -124,7 +129,8 @@ public final class ServiceContainer {
         chartsPreferences: ChartsPreferences,
         countryGeometryRepository: CountryGeometryRepository,
         unlockEventStore: UnlockEventStore,
-        saveMilestoneStore: SaveMilestoneStore
+        saveMilestoneStore: SaveMilestoneStore,
+        guestUpgradePromptStore: GuestUpgradePromptStore
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -150,6 +156,7 @@ public final class ServiceContainer {
         self.countryGeometryRepository = countryGeometryRepository
         self.unlockEventStore = unlockEventStore
         self.saveMilestoneStore = saveMilestoneStore
+        self.guestUpgradePromptStore = guestUpgradePromptStore
     }
 
     // MARK: - Factories
@@ -208,7 +215,8 @@ public final class ServiceContainer {
             chartsPreferences: UserDefaultsChartsPreferences(),
             countryGeometryRepository: NaturalEarthCountryRepository(),
             unlockEventStore: UserDefaultsUnlockEventStore(),
-            saveMilestoneStore: UserDefaultsSaveMilestoneStore()
+            saveMilestoneStore: UserDefaultsSaveMilestoneStore(),
+            guestUpgradePromptStore: UserDefaultsGuestUpgradePromptStore()
         )
     }
 
@@ -257,7 +265,8 @@ public final class ServiceContainer {
             chartsPreferences: InMemoryChartsPreferences(),
             countryGeometryRepository: InMemoryCountryGeometryRepository(),
             unlockEventStore: InMemoryUnlockEventStore(),
-            saveMilestoneStore: InMemorySaveMilestoneStore()
+            saveMilestoneStore: InMemorySaveMilestoneStore(),
+            guestUpgradePromptStore: InMemoryGuestUpgradePromptStore()
         )
     }
     #endif

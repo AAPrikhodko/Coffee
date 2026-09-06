@@ -29,6 +29,37 @@ public enum GuestUpgradeName {
         case keep
     }
 
+    /// The profile to persist after a link, or `nil` when nothing should
+    /// change.
+    ///
+    /// Shared by both upgrade surfaces — the section in `AccountView` and
+    /// the prompt sheet (C102b) — so a Google name lands the same way
+    /// whichever one the user came through. Kept pure and returning a value
+    /// rather than writing through a service so the decision stays testable
+    /// without a profile-service double.
+    public static func adopted(
+        profile: UserProfile,
+        linkedUser: AuthUser,
+        now: Date = Date()
+    ) -> UserProfile? {
+        guard case let .adopt(firstName, lastName) = resolve(
+            profile: profile,
+            linkedUser: linkedUser
+        ) else { return nil }
+
+        return UserProfile(
+            userID: profile.userID,
+            firstName: firstName,
+            lastName: lastName,
+            countryCode: profile.countryCode,
+            baseCurrencyCode: profile.baseCurrencyCode,
+            avatarURL: linkedUser.photoURL ?? profile.avatarURL,
+            privacyAcceptedAt: profile.privacyAcceptedAt,
+            createdAt: profile.createdAt,
+            updatedAt: now
+        )
+    }
+
     public static func resolve(
         profile: UserProfile,
         linkedUser: AuthUser

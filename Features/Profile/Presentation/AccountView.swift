@@ -97,7 +97,6 @@ public struct AccountView: View {
     // MARK: - State
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
 
     @State private var draft: UserProfileDraft
     @State private var isSaving: Bool = false
@@ -112,10 +111,10 @@ public struct AccountView: View {
     /// become unreachable. A named account can always come back, which is
     /// why only the guest path gets a confirmation.
     @State private var isPresentingGuestSignOutConfirm: Bool = false
-    /// C102a: set when a completed link left the profile still holding the
-    /// `Guest` placeholder and the provider gave us nothing to adopt.
-    @State private var isAskingForName: Bool = false
-    @State private var linkViewModel: LinkAccountViewModel?
+    /// Built in `init` rather than lazily on first tap: creating it inside
+    /// `body` would mutate `@State` during a view update, and the object is
+    /// inert until something calls one of its `link…` methods anyway.
+    @State private var linkViewModel: LinkAccountViewModel
     @State private var isPresentingLinkForm: Bool = false
 
     public init(
@@ -132,6 +131,9 @@ public struct AccountView: View {
         self.userProfileService = userProfileService
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
+        _linkViewModel = State(
+            initialValue: LinkAccountViewModel(services: guestUpgradeServices)
+        )
         // Seed the draft from the persisted profile.
         // `hasAcceptedPrivacy = true` unconditionally — the user
         // already agreed at onboarding; editing later doesn't
@@ -195,9 +197,11 @@ public struct AccountView: View {
             )
         }
         .navigationDestination(isPresented: $isPresentingLinkForm) {
-            if let linkViewModel {
-                LinkAccountView(viewModel: linkViewModel)
-            }
+            LinkAccountView(viewModel: linkViewModel)
+        }
+        .onChange(of: linkViewModel.linkedUser) { _, user in
+            guard let user else { return }
+            Task { await applyLinkedIdentity(user) }
         }
         // Guest sign-out is a one-way door — spell that out before it
         // closes. Named accounts keep the existing immediate behaviour.
@@ -356,54 +360,11 @@ public struct AccountView: View {
                     .foregroundStyle(Color.app.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                AuthProviderButton(
-                    titleKey: "account.link.email.cta",
-                    foreground: Color.app.textOnBrand,
-                    background: Color.app.brandPrimary,
-                    action: { presentLinkForm() }
-                ) {
-                    Image(app: .email)
-                        .font(.system(size: 22, weight: .semibold))
-                }
-                .accessibilityIdentifier("account.guest.linkEmail")
-
-                AuthProviderButton(
-                    titleKey: "account.link.apple.cta",
-                    isLoading: linkViewModel?.activeProvider == .apple,
-                    foreground: appleForeground,
-                    background: appleBackground,
-                    action: { runProviderLink { await $0.linkWithApple() } }
-                ) {
-                    Image(app: .apple)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 24, height: 24)
-                }
-                .accessibilityIdentifier("account.guest.linkApple")
-
-                AuthProviderButton(
-                    titleKey: "account.link.google.cta",
-                    isLoading: linkViewModel?.activeProvider == .google,
-                    foreground: Color.app.textPrimary,
-                    background: Color.app.surfaceRaised,
-                    borderColor: Color.app.borderStrong,
-                    borderWidth: 1,
-                    action: { runProviderLink { await $0.linkWithGoogle() } }
-                ) {
-                    Text(verbatim: "G")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(googleMark)
-                }
-                .accessibilityIdentifier("account.guest.linkGoogle")
-
-                if let messageKey = linkViewModel?.failureMessageKey {
-                    InfoBanner(
-                        tone: .error,
-                        title: messageKey,
-                        actionTitle: "common.dismiss",
-                        action: { linkViewModel?.dismissFailure() }
-                    )
-                }
+                GuestUpgradeOptions(
+                    viewModel: linkViewModel,
+                    onEmailTapped: { isPresentingLinkForm = true },
+                    identifierPrefix: "account.guest"
+                )
             }
             .padding(.vertical, AppSpacing.xs)
             .listRowBackground(Color.clear)
@@ -416,31 +377,22 @@ public struct AccountView: View {
         }
     }
 
-    private var appleForeground: Color {
-        colorScheme == .dark ? .black : .white
-    }
-
-    private var appleBackground: Color {
-        colorScheme == .dark ? .white : .black
-    }
-
-    private var googleMark: LinearGradient {
-        LinearGradient(
-            colors: [Color(red: 0.26, green: 0.52, blue: 0.96),
-                     Color(red: 0.92, green: 0.26, blue: 0.21),
-                     Color(red: 0.98, green: 0.74, blue: 0.02),
-                     Color(red: 0.20, green: 0.66, blue: 0.33)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
     // MARK: - Identity section
+
+    /// C102b: derived rather than a flag flipped on a successful link.
+    ///
+    /// A named account still carrying the `Guest` placeholder is the same
+    /// situation whether the link happened a second ago on this screen, a
+    /// minute ago in the prompt sheet, or last week before the app was
+    /// killed. A stored flag would only have caught the first of those.
+    private var isAskingForName: Bool {
+        !authUser.isAnonymous && GuestUpgradeName.isPlaceholder(profile)
+    }
 
     private var identitySection: some View {
         Section {
             if isAskingForName {
-                // Only shown after an email link, which carries no name.
+                // In practice only after an email link, which carries no name.
                 // Not an alert: the user has already done the thing that
                 // mattered, and interrupting a success with a modal would
                 // make a nicety feel like a chore.
@@ -684,34 +636,6 @@ public struct AccountView: View {
 
     // MARK: - Guest upgrade flow (C102a)
 
-    /// Builds the link view model lazily and on demand.
-    ///
-    /// One instance is shared by the pushed email form and the two provider
-    /// buttons on this screen, so a failure raised by either surface is
-    /// visible wherever the user is looking, and `activeProvider` can drive
-    /// the spinner on the button that was actually tapped.
-    private func linkModel() -> LinkAccountViewModel {
-        if let linkViewModel { return linkViewModel }
-        let model = LinkAccountViewModel(
-            services: guestUpgradeServices,
-            onLinked: { user in await applyLinkedIdentity(user) }
-        )
-        linkViewModel = model
-        return model
-    }
-
-    private func presentLinkForm() {
-        _ = linkModel()
-        isPresentingLinkForm = true
-    }
-
-    private func runProviderLink(
-        _ body: @escaping (LinkAccountViewModel) async -> Void
-    ) {
-        let model = linkModel()
-        Task { await body(model) }
-    }
-
     /// Reconciles the profile with the identity we just attached.
     ///
     /// The auth stream re-emits the upgraded `AuthUser` by itself (see the
@@ -722,31 +646,18 @@ public struct AccountView: View {
     /// Apple thinks otherwise.
     @MainActor
     private func applyLinkedIdentity(_ user: AuthUser) async {
-        switch GuestUpgradeName.resolve(profile: profile, linkedUser: user) {
-        case .keep:
-            return
-        case .ask:
-            isAskingForName = true
-        case let .adopt(firstName, lastName):
-            draft.firstName = firstName
-            draft.lastName = lastName ?? ""
-            let updated = UserProfile(
-                userID: profile.userID,
-                firstName: firstName,
-                lastName: lastName,
-                countryCode: profile.countryCode,
-                baseCurrencyCode: profile.baseCurrencyCode,
-                avatarURL: user.photoURL ?? profile.avatarURL,
-                privacyAcceptedAt: profile.privacyAcceptedAt,
-                createdAt: profile.createdAt,
-                updatedAt: Date()
-            )
-            // Best-effort: the upgrade itself already succeeded, and
-            // failing to persist a name is not worth an error alert that
-            // would read as "your account was not saved". The fields are
-            // populated either way, so the user can hit ✓ themselves.
-            _ = try? await userProfileService.saveProfile(updated)
-        }
+        guard let updated = GuestUpgradeName.adopted(
+            profile: profile,
+            linkedUser: user
+        ) else { return }
+
+        draft.firstName = updated.firstName
+        draft.lastName = updated.lastName ?? ""
+        // Best-effort: the upgrade itself already succeeded, and failing to
+        // persist a name is not worth an error alert that would read as
+        // "your account was not saved". The fields are populated either
+        // way, so the user can hit ✓ themselves.
+        _ = try? await userProfileService.saveProfile(updated)
     }
 
     // MARK: - Delete flow

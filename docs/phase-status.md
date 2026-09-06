@@ -5,15 +5,15 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Здесь не ведётся **ни** «История обновлений», **ни** цепочка блоков «Previous update»: первую удалили 2026-05-24 за то, что она доросла до ~900 KB, после чего она отросла заново под вторым именем и к 2026-09-06 занимала 240 KB из 266 KB файла при шестидесяти строках живого содержимого. Контекст ушедшего чекпоинта достаётся из `git log --grep "C97" -p`, а не отсюда.
 
-**Last update:** 2026-09-06 — закрыт **C102a — апгрейд гостевого аккаунта (Settings + email/Apple/Google)**. В той же сессии: файл сжат с 266 KB до регламентного размера, четыре долга подняты из session-блоков в `Known debts`, обновлено решение `apple-developer-program-purchase`.
+**Last update:** 2026-09-06 — закрыт **C102b — мягкий промпт гостю сохранить записи**. Ранее в той же сессии: C102a (апгрейд гостевого аккаунта) и гигиена файла (266 KB → регламентный размер).
 
 **Active phase:** Phase 9 — scope не разведён, см. `phase-9-scope-conflict`. Phase 8 и Phase 8.5 (C87–C101a) закрыты.
-**Next checkpoint:** C102b (`guest-upgrade-soft-prompt`) либо разводка scope Phase 9 — по решению пользователя.
+**Next checkpoint:** разводка scope Phase 9 (`phase-9-scope-conflict`), C102c (`guest-upgrade-orphan-cleanup`) либо C101b — по решению пользователя.
 
 ## Snapshot
 
 - **Phase 0 — Foundation** ✅ — Firebase Auth/Firestore/Functions/Crashlytics/Privacy Manifest, ServiceContainer DI, design system, models (Money/Place/Record/UserProfile), bundled catalogs, FX, Firestore rules, String Catalog.
-- **Phase 1 — Onboarding & Auth** ✅ — Email+password, Google, Apple (SIWA написан, но не проверен вживую — см. `apple-developer-program-purchase`). Гостевой режим работает, апгрейд гостя в постоянный аккаунт — нет (`guest-upgrade-link-account-ui`). Welcome-экран закрыт в C99.
+- **Phase 1 — Onboarding & Auth** ✅ — Email+password, Google, Apple (SIWA написан, но не проверен вживую — см. `apple-developer-program-purchase`). Гостевой режим работает, апгрейд гостя в постоянный аккаунт закрыт в C102a (точка входа в Settings → Account) и C102b (промпт после 10-й записи). Welcome-экран закрыт в C99.
 - **Phase 2 — Home v1** ✅ (по литере). C29 (Firestore-rules integration tests) blocked Java JDK.
 - **Phase 3 — AddRecord (custom drink/size/place + photo + rating + numpad)** ✅ — C30–C37 closed. Photo flow проверен end-to-end 2026-08-21 на боевом бакете: загрузка кладёт блоб в `users/{uid}/records/{recordID}/`, удаление записи вычищает его через `recordDeleted`.
 - **Phase 4 — Charts** ✅ — C39–C51 closed, CSV/PDF export с Premium-gating через `EntitlementsService.canExportPDF()`.
@@ -50,7 +50,7 @@
 - **`app-icon-picker-phase10`** — C80 deferred. App icon picker (light / dark / brand-coloured variants) — премиум-only фича, нет ассетов сегодня. Делать когда (1) есть финальный AppIcon design + 2-3 вариации (designer task), (2) Phase 10 Subscription готов гейтить через `EntitlementsService.canPickAppIcon()`. Технически — `UIApplication.shared.setAlternateIconName(...)`, ~50 LoC + Info.plist `CFBundleAlternateIcons`. Phase 10.
 - **`achievement-share-deferred-phase10`** — C84 polish v1 deferred. Sheet-level "Share Award" affordance (как в Apple Fitness award detail) скипнут до Phase 10. Чтобы делать right — нужен `ImageRenderer` сценарий с дизайном квадратной 1080×1080 social-card (badge + title + date + brand watermark) + `ShareLink(item:)` обёртка, ~100-150 LoC + 2-3 итерации дизайна (что уместить в 1080×1080). До soft-launch неясно, шарят ли вообще ачивки в кофейном app'е (это не Strava с прайдом «пробежал 10 км»). Если smoke с реальными юзерами в Phase 10 покажет интерес — добавляем. Альтернатива минимум — текстовый `ShareLink(item: "I unlocked X in Coffee — visited 11 places ✨")` за ~10 LoC, но без image renderer'а это слабее визуально и потенциально отпугнёт от полноценной реализации позже.
 - **`phase10-legal-content-and-hosting`** — все ссылки в Settings → About + footer сейчас плейсхолдеры (`AppLinks.swift` → `https://example.com/coffee/privacy`, `https://example.com/coffee/terms`, `support@example.com`, App Store ID `0000000000`). Перед App Store submission (Phase 10 release prep) надо: (1) написать Privacy Policy текст (можно через [termly.io](https://termly.io) / [iubenda.com](https://iubenda.com) / [app-privacy-policy-generator.firebaseapp.com](https://app-privacy-policy-generator.firebaseapp.com) — заполнить форму, выгрузить HTML), (2) написать Terms of Service (опционально для бесплатной v1, обязательно к Phase 10 Subscription), (3) хостить оба HTML на GitHub Pages в репо типа `coffee-legal` (бесплатно), (4) зарегистрировать support-email (Cloudflare Email Routing → forward на личный Gmail — бесплатно, выглядит профессионально), (5) после первого Apple-build получить Apple ID — заменить `0000000000` в `appStoreProductURL`. После всех 5 шагов — один-edit-one-file правка в `Features/Settings/Domain/AppLinks.swift`. Apple App Store **обязательно требует** работающий Privacy URL на submission для приложения с Auth + аналитикой (у нас Firebase Auth + Firestore + Crashlytics). Hard deadline — Phase 10.
-- **`guest-upgrade-soft-prompt`** — C102b. Bottom sheet после 10-й записи / первой ачивки: «жаль будет это потерять, аккаунт за 30 секунд» с CTA в тот же flow, что и Settings → Account. Нужна pure-core политика «когда показывать» по образцу `SaveMilestone` + UserDefaults-стор факта показа, чтобы не долбить одним и тем же промптом. Вся сложность в копирайте и частоте, не в коде.
+- **`guest-prompt-no-ui-tests`** — C102b покрыт юнит-тестами на политику, стор и координатор, но не на презентацию. Условие показа шита живёт в `MainAuthenticatedShell.isPresentingGuestPrompt` (промпт ждёт, пока уйдут тост / milestone / unlock-оверлей) и проверяется только руками. Автоматизировать — либо UI-тестом на гостя с десятью записями, либо вынеся условие в pure-функцию от трёх флагов.
 - **`guest-upgrade-orphan-cleanup`** — C102c. Гости, которые нажали sign-out (UID становится недостижим) или потеряли Keychain при сбросе iOS, остаются висеть в Auth навсегда. Scheduled Cloud Function: обход аккаунтов с 12 мес неактивности → `admin.auth().deleteUser(uid)`. Каскад данных уже делает `userDeleted`, писать надо только обход. Чистый бэкенд.
 - **`guest-upgrade-account-merge`** — при линковке на занятый email Firebase возвращает `accountExistsWithDifferentCredential`, и C102a честно блокирует с текстом «записи не переедут» (`account.link.error.alreadyTaken`). Настоящее слияние — это re-parenting всех документов Firestore под другой UID плюс разрешение конфликтов дат/дублей; отдельная большая задача, делать только если смоук покажет, что люди реально в это упираются.
 
@@ -69,15 +69,13 @@
 
 ## Next steps
 
-1. **C102b (`guest-upgrade-soft-prompt`)** — вторая треть гостевого апгрейда. Точка входа из Settings → Account уже есть (C102a), но её надо найти; промпт после 10-й записи приводит туда сам.
+1. **`account-delete-cascade-unverified`** — ручной смоук минут на десять, закрывает GDPR-ветку по факту, а не на бумаге. Теперь дешевле: гостя можно завести, прокликать, слинковать и удалить за один заход.
 
-2. **`account-delete-cascade-unverified`** — ручной смоук минут на десять, закрывает GDPR-ветку по факту, а не на бумаге. Теперь дешевле: гостя можно завести, прокликать, слинковать и удалить за один заход.
+2. **`phase-9-scope-conflict`** — развести scope Phase 9 до старта самой фазы. Учесть, что push сейчас недоступен, так что «notifications-first» трактовка частично заблокирована Developer Program'ом.
 
-3. **`phase-9-scope-conflict`** — развести scope Phase 9 до старта самой фазы. Учесть, что push сейчас недоступен, так что «notifications-first» трактовка частично заблокирована Developer Program'ом.
+3. **C101b — редактирование записей** (`edit-record-cross-tab`). Самая заметная пользователю дыра после C101a; заодно закрывает `record-row-custom-size` и даёт повод промоутить `SwipeableRow` (`calendar-charts-swipe-corner-radius-quirk`).
 
-4. **C101b — редактирование записей** (`edit-record-cross-tab`). Самая заметная пользователю дыра после C101a; заодно закрывает `record-row-custom-size` и даёт повод промоутить `SwipeableRow` (`calendar-charts-swipe-corner-radius-quirk`).
-
-5. **`coffee.md` Phase 8 storytelling section** — только по явной просьбе пользователя (workflow rule).
+4. **`coffee.md` Phase 8 storytelling section** — только по явной просьбе пользователя (workflow rule).
 
 **Firebase billing:** free trial ($300 / 90 дней, начат 2026-08-21) истекает около 2026-11-19. До этого перевести billing-аккаунт в полноценный pay-as-you-go, иначе платные сервисы отключатся. Бюджет-алерт на $5 выставлен.
 

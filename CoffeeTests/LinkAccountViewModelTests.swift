@@ -94,11 +94,7 @@ final class LinkAccountViewModelTests: XCTestCase {
     /// so every record already written under `users/{uid}` keeps its owner.
     func test_linkWithEmail_preservesTheUidAndDropsGuestStatus() async {
         let mock = guestMock()
-        var linked: AuthUser?
-        let vm = LinkAccountViewModel(
-            services: makeServices(mock: mock),
-            onLinked: { linked = $0 }
-        )
+        let vm = LinkAccountViewModel(services: makeServices(mock: mock))
         vm.email = "user@example.com"
         vm.password = "password1"
         vm.passwordConfirmation = "password1"
@@ -107,11 +103,11 @@ final class LinkAccountViewModelTests: XCTestCase {
 
         XCTAssertTrue(vm.didLink)
         XCTAssertNil(vm.failure)
-        XCTAssertEqual(linked?.id, "anon_1")
-        XCTAssertEqual(linked?.isAnonymous, false)
-        XCTAssertEqual(linked?.email, "user@example.com")
-        XCTAssertTrue(linked?.providers.contains(.email) ?? false)
-        XCTAssertFalse(linked?.providers.contains(.anonymous) ?? true)
+        XCTAssertEqual(vm.linkedUser?.id, "anon_1")
+        XCTAssertEqual(vm.linkedUser?.isAnonymous, false)
+        XCTAssertEqual(vm.linkedUser?.email, "user@example.com")
+        XCTAssertTrue(vm.linkedUser?.providers.contains(.email) ?? false)
+        XCTAssertFalse(vm.linkedUser?.providers.contains(.anonymous) ?? true)
     }
 
     func test_linkWithEmail_clearsCredentialsOnSuccess() async {
@@ -129,18 +125,14 @@ final class LinkAccountViewModelTests: XCTestCase {
 
     func test_linkWithGoogle_preservesTheUid() async {
         let mock = guestMock()
-        var linked: AuthUser?
-        let vm = LinkAccountViewModel(
-            services: makeServices(mock: mock),
-            onLinked: { linked = $0 }
-        )
+        let vm = LinkAccountViewModel(services: makeServices(mock: mock))
 
         await vm.linkWithGoogle()
 
         XCTAssertTrue(vm.didLink)
-        XCTAssertEqual(linked?.id, "anon_1")
-        XCTAssertEqual(linked?.isAnonymous, false)
-        XCTAssertTrue(linked?.providers.contains(.google) ?? false)
+        XCTAssertEqual(vm.linkedUser?.id, "anon_1")
+        XCTAssertEqual(vm.linkedUser?.isAnonymous, false)
+        XCTAssertTrue(vm.linkedUser?.providers.contains(.google) ?? false)
     }
 
     /// Apple hands the full name over with the credential, which is what
@@ -150,20 +142,18 @@ final class LinkAccountViewModelTests: XCTestCase {
         components.givenName = "Andrei"
         components.familyName = "Prikhodko"
 
-        var linked: AuthUser?
         let vm = LinkAccountViewModel(
             services: makeServices(
                 mock: guestMock(),
                 appleCredential: {
                     .apple(idToken: "token", rawNonce: "nonce", fullName: components)
                 }
-            ),
-            onLinked: { linked = $0 }
+            )
         )
 
         await vm.linkWithApple()
 
-        XCTAssertEqual(linked?.displayName, "Andrei Prikhodko")
+        XCTAssertEqual(vm.linkedUser?.displayName, "Andrei Prikhodko")
     }
 
     // MARK: - Failures

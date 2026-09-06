@@ -21,7 +21,6 @@ public final class LinkAccountViewModel {
     // MARK: - Dependencies
 
     private let services: GuestUpgradeServices
-    private let onLinked: @MainActor (AuthUser) async -> Void
 
     // MARK: - Form state
 
@@ -46,19 +45,21 @@ public final class LinkAccountViewModel {
     public private(set) var isSubmitting: Bool = false
     public private(set) var activeProvider: AuthProvider?
     public private(set) var failure: AuthError?
-    /// Set once the link resolves. The view uses it to dismiss itself; the
-    /// account screen reacts to the refreshed `AuthUser` arriving on the
-    /// auth stream rather than to this flag, so the two stay decoupled.
-    public private(set) var didLink: Bool = false
+    /// The upgraded account, once a link resolves.
+    ///
+    /// Published rather than delivered through a completion closure so the
+    /// host view can react with `.onChange` and read its own current state
+    /// at that moment. A closure handed over at construction time would
+    /// capture whatever `profile` looked like when the view was first built,
+    /// which is the wrong value to reconcile a name against.
+    public private(set) var linkedUser: AuthUser?
+
+    public var didLink: Bool { linkedUser != nil }
 
     // MARK: - Init
 
-    public init(
-        services: GuestUpgradeServices,
-        onLinked: @escaping @MainActor (AuthUser) async -> Void = { _ in }
-    ) {
+    public init(services: GuestUpgradeServices) {
         self.services = services
-        self.onLinked = onLinked
     }
 
     // MARK: - Derived state
@@ -134,9 +135,8 @@ public final class LinkAccountViewModel {
         failure = nil
         do {
             let user = try await op()
-            didLink = true
             clearCredentials()
-            await onLinked(user)
+            linkedUser = user
         } catch let error as AuthError {
             failure = error
         } catch {
@@ -156,9 +156,8 @@ public final class LinkAccountViewModel {
         failure = nil
         do {
             let user = try await op()
-            didLink = true
             clearCredentials()
-            await onLinked(user)
+            linkedUser = user
         } catch AuthError.userCancelled {
             return
         } catch let error as AuthError {

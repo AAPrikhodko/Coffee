@@ -54,6 +54,9 @@ public enum AppIcon: String {
     case personCircle    = "person.crop.circle"
     case personCircleFill = "person.crop.circle.fill"
     case signOut         = "rectangle.portrait.and.arrow.right"
+    /// Guest state: records exist but live nowhere but this device.
+    /// Reads as "not backed up" without the alarm of a warning triangle.
+    case deviceOnly      = "icloud.slash"
 
     // MARK: Status
 
