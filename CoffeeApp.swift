@@ -22,6 +22,13 @@ struct CoffeeApp: App {
         Self.configureFirestore()
 
         let container = ServiceContainer.live()
+        // Analytics ships disabled via `FIREBASE_ANALYTICS_COLLECTION_ENABLED`
+        // in the Info.plist, so this is what turns it on — for a user
+        // who has agreed, or one outside the EEA and the UK who has not
+        // opted out. Runs before any screen so no event can precede the
+        // decision.
+        container.analyticsConsent.applyStoredDecision()
+
         let router = AppRouter(
             authService: container.authService,
             welcomeStore: container.welcomeStore,

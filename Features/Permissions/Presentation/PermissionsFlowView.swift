@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Two-step permissions wizard: location → notifications.
+/// Permissions wizard: location → notifications, plus analytics consent
+/// where the law requires asking (C103).
 ///
 /// Layout mirrors the extended-registration wizard: progress dots top,
 /// card body middle, CTAs bottom. Unlike the profile wizard there is no
@@ -43,7 +44,7 @@ public struct PermissionsFlowView: View {
 
     private var progressDots: some View {
         HStack(spacing: AppSpacing.xs) {
-            ForEach(PermissionsFlowViewModel.Step.allCases, id: \.rawValue) { step in
+            ForEach(viewModel.steps, id: \.rawValue) { step in
                 Capsule()
                     .fill(step.rawValue <= viewModel.currentStep.rawValue ? Color.app.brandPrimary : Color.app.borderSubtle)
                     .frame(width: step == viewModel.currentStep ? 24 : 8, height: 8)
@@ -103,6 +104,33 @@ public struct PermissionsFlowView: View {
                 insertion: .move(edge: .trailing).combined(with: .opacity),
                 removal: .move(edge: .leading).combined(with: .opacity)
             ))
+
+        // C103. Only present for users the GDPR covers — everyone else
+        // never sees this card, and their opt-out lives in Settings.
+        // Unlike the two steps above there is no system dialog behind
+        // the primary button: the tap *is* the consent.
+        case .analytics:
+            PermissionCard(
+                icon: .chartBar,
+                tint: Color.app.brandPrimary,
+                titleKey: "permissions.analytics.title",
+                descriptionKey: "permissions.analytics.description",
+                bullets: [
+                    "permissions.analytics.bullet.whatWorks",
+                    "permissions.analytics.bullet.noRecords",
+                    "permissions.analytics.bullet.changeMind"
+                ],
+                primaryTitleKey: "permissions.analytics.action.allow",
+                secondaryTitleKey: "permissions.analytics.action.decline",
+                isRequesting: viewModel.isRequesting,
+                statusMessageKey: nil,
+                onPrimary: { Task { await viewModel.primaryTapped() } },
+                onSecondary: { viewModel.skipTapped() }
+            )
+            .transition(.asymmetric(
+                insertion: .move(edge: .trailing).combined(with: .opacity),
+                removal: .move(edge: .leading).combined(with: .opacity)
+            ))
         }
     }
 
@@ -140,6 +168,20 @@ public struct PermissionsFlowView: View {
         viewModel: PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(initial: .denied, scenario: .preResolved(.denied)),
             notificationService: NotificationPermissionServiceMock()
+        )
+    )
+}
+
+#Preview("Permissions — with analytics consent") {
+    PermissionsFlowView(
+        viewModel: PermissionsFlowViewModel(
+            locationService: LocationPermissionServiceMock(),
+            notificationService: NotificationPermissionServiceMock(),
+            analyticsConsent: AnalyticsConsentCoordinator(
+                store: InMemoryAnalyticsConsentStore(),
+                service: AnalyticsServiceMock(),
+                regionCode: "DE"
+            )
         )
     )
 }

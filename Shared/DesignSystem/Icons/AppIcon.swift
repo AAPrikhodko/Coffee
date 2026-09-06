@@ -106,6 +106,7 @@ public enum AppIcon: String {
     case bellSlash   = "bell.slash.fill"
     case locationOn  = "location.fill"
     case locationOff = "location.slash.fill"
+    case chartBar    = "chart.bar.fill"
 }
 
 public extension Image {

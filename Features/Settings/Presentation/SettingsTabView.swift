@@ -129,6 +129,10 @@ struct SettingsTabView: View {
     /// the whole struct keeps the constructor symmetric with
     /// `AddRecord` (and is dirt-cheap to copy).
     let appCatalogs: AppCatalogs
+    /// C103: the analytics answer, bound directly by the Preferences
+    /// toggle. `@Bindable` rather than a plain `let` because flipping
+    /// the switch writes through it.
+    @Bindable var analyticsConsent: AnalyticsConsentCoordinator
 
     /// C77: instantiated lazily on first read — the VM owns three live
     /// snapshot listeners so we don't want to build it at `init` time
@@ -295,7 +299,53 @@ struct SettingsTabView: View {
                 )
             }
             .buttonStyle(.plain)
+
+            rowDivider
+
+            analyticsToggleRow
         }
+    }
+
+    /// C103: the standing opt-out. Shown to everyone, not just the
+    /// users who saw the consent card during onboarding — outside the
+    /// EEA and the UK collection runs on legitimate interest, and that
+    /// basis obliges us to offer a way out. `web/privacy.html` promises
+    /// this row exists; it is not decoration.
+    ///
+    /// Same recipe as `forcePremiumToggleRow`: `cardRow` assumes a
+    /// value-and-chevron trailing, which is navigation semantics, and
+    /// this is a control.
+    @ViewBuilder
+    private var analyticsToggleRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: "chart.bar.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 24, alignment: .leading)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("settings.preferences.analytics.row")
+                    .font(.app.body)
+                    .foregroundStyle(Color.app.textPrimary)
+                Text("settings.preferences.analytics.subtitle")
+                    .font(.app.caption2)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: AppSpacing.sm)
+
+            Toggle("", isOn: $analyticsConsent.isCollectionEnabled)
+                .labelsHidden()
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     /// Lazy + memoised `MyCatalogsViewModel` factory. Stored in `@State`
@@ -902,7 +952,11 @@ private struct SettingsFooterView: View {
         userDrinkTypeRepository: InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: InMemoryUserPlaceTypeRepository(),
-        appCatalogs: AppCatalogs.preview
+        appCatalogs: AppCatalogs.preview,
+        analyticsConsent: AnalyticsConsentCoordinator(
+            store: InMemoryAnalyticsConsentStore(),
+            service: AnalyticsServiceMock()
+        )
     )
 }
 #endif

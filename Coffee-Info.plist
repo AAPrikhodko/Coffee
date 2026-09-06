@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- C103. Firebase Analytics must not collect anything before the
+	     user has been asked, and the SDK starts during
+	     FirebaseApp.configure() — earlier than any code of ours can
+	     run. Only this flag can hold it back that early; the runtime
+	     call in AnalyticsConsentCoordinator then switches it on for
+	     users who agreed, or who are outside the EEA and the UK and
+	     have not opted out. Removing this line silently defeats the
+	     consent gate and contradicts web/privacy.html. -->
+	<key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Allow Coffee to use the camera so you can attach photos to your records.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

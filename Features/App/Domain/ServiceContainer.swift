@@ -102,6 +102,12 @@ public final class ServiceContainer {
     /// did. Device-local for the same reason as the two stores above, and
     /// with an extra one: a guest has no account to sync it to.
     public let guestUpgradePromptStore: GuestUpgradePromptStore
+    /// Analytics consent (Phase 9 / C103). Owns both the stored answer
+    /// and the vendor switch, so no other type has to hold the pair.
+    /// Read during `CoffeeApp.init` to decide whether Firebase Analytics
+    /// starts collecting at all — see `AnalyticsConsent.swift` for why
+    /// that differs by region.
+    public let analyticsConsent: AnalyticsConsentCoordinator
 
     // MARK: - Init
 
@@ -130,7 +136,8 @@ public final class ServiceContainer {
         countryGeometryRepository: CountryGeometryRepository,
         unlockEventStore: UnlockEventStore,
         saveMilestoneStore: SaveMilestoneStore,
-        guestUpgradePromptStore: GuestUpgradePromptStore
+        guestUpgradePromptStore: GuestUpgradePromptStore,
+        analyticsConsent: AnalyticsConsentCoordinator
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -157,6 +164,7 @@ public final class ServiceContainer {
         self.unlockEventStore = unlockEventStore
         self.saveMilestoneStore = saveMilestoneStore
         self.guestUpgradePromptStore = guestUpgradePromptStore
+        self.analyticsConsent = analyticsConsent
     }
 
     // MARK: - Factories
@@ -216,7 +224,11 @@ public final class ServiceContainer {
             countryGeometryRepository: NaturalEarthCountryRepository(),
             unlockEventStore: UserDefaultsUnlockEventStore(),
             saveMilestoneStore: UserDefaultsSaveMilestoneStore(),
-            guestUpgradePromptStore: UserDefaultsGuestUpgradePromptStore()
+            guestUpgradePromptStore: UserDefaultsGuestUpgradePromptStore(),
+            analyticsConsent: AnalyticsConsentCoordinator(
+                store: UserDefaultsAnalyticsConsentStore(),
+                service: FirebaseAnalyticsService()
+            )
         )
     }
 
@@ -266,7 +278,11 @@ public final class ServiceContainer {
             countryGeometryRepository: InMemoryCountryGeometryRepository(),
             unlockEventStore: InMemoryUnlockEventStore(),
             saveMilestoneStore: InMemorySaveMilestoneStore(),
-            guestUpgradePromptStore: InMemoryGuestUpgradePromptStore()
+            guestUpgradePromptStore: InMemoryGuestUpgradePromptStore(),
+            analyticsConsent: AnalyticsConsentCoordinator(
+                store: InMemoryAnalyticsConsentStore(),
+                service: AnalyticsServiceMock()
+            )
         )
     }
     #endif

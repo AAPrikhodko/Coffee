@@ -84,6 +84,10 @@ public struct RootView: View {
                 viewModel: PermissionsFlowViewModel(
                     locationService: container.locationPermissionService,
                     notificationService: container.notificationPermissionService,
+                    // C103: adds a third card only where consent is
+                    // legally required and not yet given. The wizard
+                    // decides on its own whether the step exists.
+                    analyticsConsent: container.analyticsConsent,
                     onCompleted: {
                         router.markPermissionsCompleted()
                     }
@@ -289,6 +293,7 @@ private struct MainAuthenticatedShell: View {
             countryGeometryRepository: container.countryGeometryRepository,
             userProfileService: container.userProfileService,
             guestUpgradeServices: guestUpgradeServices,
+            analyticsConsent: container.analyticsConsent,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,
             makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
             makeEditRecord: vms.makeEditRecord,

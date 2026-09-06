@@ -48,6 +48,9 @@ struct MainTabView: View {
     /// upgrade, threaded to both surfaces that push `AccountView` (Home
     /// avatar tap and Settings → Account).
     let guestUpgradeServices: GuestUpgradeServices
+    /// C103: analytics consent, threaded to Settings → Preferences so
+    /// the user can withdraw or give it after onboarding.
+    let analyticsConsent: AnalyticsConsentCoordinator
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
@@ -104,6 +107,7 @@ struct MainTabView: View {
         countryGeometryRepository: any CountryGeometryRepository,
         userProfileService: any UserProfileService,
         guestUpgradeServices: GuestUpgradeServices,
+        analyticsConsent: AnalyticsConsentCoordinator,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         makeEditRecord: @escaping @MainActor (Record) -> AddRecordViewModel,
@@ -126,6 +130,7 @@ struct MainTabView: View {
         self.countryGeometryRepository = countryGeometryRepository
         self.userProfileService = userProfileService
         self.guestUpgradeServices = guestUpgradeServices
+        self.analyticsConsent = analyticsConsent
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.makeEditRecord = makeEditRecord
@@ -200,7 +205,8 @@ struct MainTabView: View {
                 userDrinkTypeRepository: userDrinkTypeRepository,
                 userDrinkSizeRepository: userDrinkSizeRepository,
                 userPlaceTypeRepository: userPlaceTypeRepository,
-                appCatalogs: appCatalogs
+                appCatalogs: appCatalogs,
+                analyticsConsent: analyticsConsent
             )
             .tabItem {
                 Label("tab.settings.title", app: .tabSettings)
