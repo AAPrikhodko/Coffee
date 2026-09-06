@@ -217,6 +217,7 @@ struct RecordsSheet: View {
                             record: record,
                             catalogs: viewModel.appCatalogs,
                             customDrinkTypes: viewModel.customDrinkTypes,
+                            customDrinkSizes: viewModel.customDrinkSizes,
                             locale: locale
                         )
                     }

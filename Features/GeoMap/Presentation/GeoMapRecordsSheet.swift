@@ -168,6 +168,7 @@ struct GeoMapRecordsSheet: View {
                             record: record,
                             catalogs: catalogs,
                             customDrinkTypes: customDrinkTypes,
+                            customDrinkSizes: customDrinkSizes,
                             locale: locale
                         )
                     }

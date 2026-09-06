@@ -5,10 +5,10 @@
 >
 > **Audit trail** (что когда сделано) — `git log` + commit messages + agent transcripts. Здесь не ведётся **ни** «История обновлений», **ни** цепочка блоков «Previous update»: первую удалили 2026-05-24 за то, что она доросла до ~900 KB, после чего она отросла заново под вторым именем и к 2026-09-06 занимала 240 KB из 266 KB файла при шестидесяти строках живого содержимого. Контекст ушедшего чекпоинта достаётся из `git log --grep "C97" -p`, а не отсюда.
 
-**Last update:** 2026-09-06 — закрыт **C101b — редактирование записей**: форма AddRecord умеет открываться на существующей записи, блобы в Storage переименованы с индексных на `photo_{uuid}.jpg`, правила выкачены. Ранее в той же сессии: C102a, C102b, C102c и гигиена файла (266 KB → регламентный размер).
+**Last update:** 2026-09-06 — C101c частично: строки списков резолвят кастомные размеры (`record-row-custom-size` закрыт), остальной scope на паузе — см. `c101c-swipe-entry-questioned`. Ранее в той же сессии закрыт **C101b — редактирование записей**: форма AddRecord умеет открываться на существующей записи, блобы в Storage переименованы с индексных на `photo_{uuid}.jpg`, правила выкачены. Ранее в той же сессии: C102a, C102b, C102c и гигиена файла (266 KB → регламентный размер).
 
 **Active phase:** Phase 9 — scope не разведён, см. `phase-9-scope-conflict`. Phase 8 и Phase 8.5 (C87–C101a) закрыты.
-**Next checkpoint:** C101c — swipe-Edit в четырёх списках, `record-row-custom-size`, промоут `SwipeableRow`. Либо разводка scope Phase 9 (`phase-9-scope-conflict`) — по решению пользователя.
+**Next checkpoint:** решение по `c101c-swipe-entry-questioned` после ручного смоука, затем разводка scope Phase 9 (`phase-9-scope-conflict`).
 
 ## Snapshot
 
@@ -39,8 +39,7 @@
 - **`donut-carousel-peek-at-rest`** — peek соседних слайдов виден во время drag, исчезает at rest. 3 попытки полировки не сошлись. Visual, не functional. Deferred.
 - **`home-insights-i3-i5-i6-roadmap`** — план Home v2 (`~/.cursor/plans/home_v2_redesign_a84330ea.plan.md`) описывал I3 Travel coffee / I5 Discovery / I6 Spend rhythm. В реализации (C67) их заменили на favouriteCity / bestRatedDrink / favouritePlaceType. Roadmap для будущих C: настоящий travel-distance insight (требует profile.homeCity или geohash), spend-rhythm chart, discovery counter ("tried N of M bundled drink types").
 - **`dev-account-orphan-records`** — у dev-аккаунта `kolpGhkjsZhpoX5FOxRPfbhYsoM2` есть записи с `record.date < profile.createdAt` (4 из 6). Старые testdata, сделанные до того, как закрепили инвариант "никаких записей до регистрации". Чистка вручную в Firestore консоли когда удобно.
-- **`edit-record-swipe-entry`** — C101b закрыл редактирование через шит детали (кнопка «Изменить» в трёх табах, которые до него ведут). Остался swipe-Edit рядом с Delete в четырёх списках — C101c. Тогда же: `record-row-custom-size` и промоут `SwipeableRow`.
-- **`record-row-custom-size`** — `ChartsRecordRow` резолвит размер только против системного каталога, поэтому запись с кастомным размером в списке идёт без размера, а в шите детали (C101a) — с ним. Не противоречие, но строку стоит перевести на `DrinkSizeChoice.resolve` при C101c, когда кастомные размеры и так будут прокинуты во все контейнеры.
+- **`edit-record-swipe-entry`** — C101b закрыл редактирование через шит детали (кнопка «Изменить» во всех трёх табах, которые до него ведут). Нужен ли сверх этого swipe-Edit в строках — под вопросом, см. `c101c-swipe-entry-questioned`.
 - **`calendar-charts-swipe-corner-radius-quirk`** — `List(.insetGrouped) + .swipeActions` рендерит прямоугольный край Delete-кнопки на ~1 секунду до того, как round mask догоняет. Visual, не functional. Корень — UICollectionView clipping. В C77 polish v1 уже написан кастомный `SwipeableRow` (`Features/Settings/Presentation/MyCatalogs/SwipeableRow.swift`, `DragGesture` + clip-by-card) — можно промоутить в design-system и подменить им `swipeActions` в Charts/Calendar/GeoMap при C101c.
 - **`addrecord-wizard-continue-key-sirota`** — ключ `addRecord.wizard.continue` в `Localizable.xcstrings` осиротел, когда C97.1 заменил sticky bottom-CTA на toolbar Next/Add. Не удалён на случай возврата к bottom-CTA; если в release prep решим, что toolbar навсегда — вычистить ключ вместе с переводами.
 - **`addrecord-wizard-no-snapshot-tests`** — 3-step layout визарда (`TabView(.page)`, centered hero, numbered badge indicator) не покрыт ни снапшотами, ни UI-тестами. Кандидат на Phase 9, если решим инвестировать в snapshot suite.
@@ -59,6 +58,7 @@
 ## Open decisions
 
 - **`phase-9-scope-conflict`** — в `phase-plan.md` Phase 9 описана как release prep (локализация, App Store, аналитика, push, iPad, виджет), в этом файле — как Notifications / Shortcuts / Siri. Развести до старта фазы: либо править план, либо статус. Дополнительный вход: push сейчас недоступен без Developer Program, так что «notifications-first» трактовка частично заблокирована.
+- **`c101c-swipe-entry-questioned`** — долг `edit-record-swipe-entry` и промоут `SwipeableRow` записаны 2026-08-21, до того как появились C101a (экран детали) и C101b (редактирование из него). Сейчас все четыре списка ведут тапом в деталь, где есть «Изменить», поэтому swipe-Edit — второй маршрут к тому же экрану ценой в один тап: он сужает Delete, лишает полный свайп однозначности и высаживает пользователя в форму с фото/заметкой/рейтингом, которых строка не показывала. У Apple свайп несёт бесконтекстные, обычно разрушительные глаголы, а Edit живёт за деталью (Reminders, Contacts, Notes, Calendar). Промоут `SwipeableRow` отдельно сомнителен: он меняет нативный `.swipeActions` на кастомный `DragGesture` в четырёх списках, теряя full-swipe, действия VoiceOver-ротора и системные хаптики, ради односекундного косметического артефакта. Рекомендация ассистента — снять оба; пользователь смотрит вживую перед решением.
 - **`c98-milestone-frequency-tradeoffs`** — три осознанных ограничения celebration-системы, зафиксированы, чтобы будущая сессия не «чинила» их как баги. `.expensive` срабатывает максимум раз в календарный месяц (stableID `expensive:YYYY-MM`), поэтому ежедневный любитель дорогого кофе увидит только первый. Милестоуны streak / country / place / currency ordinal-only, без session-stamp, поэтому восстановленный после обрыва стрик повторного оверлея не даёт. Counter крутится внутри одного тоста: два сохранения подряд дают два независимых тоста без rolling-перехода между ними. Во всех трёх случаях «не надоест» сознательно перевесило «отметить каждое событие».
 - **`final-free-premium-split-phase8-10`** — Phase 7 закрыта (см. `phase-plan.md` § Phase 7). Phase 3 и Phase 4 закрыты (D2 + D11). Phase 8 (Achievements) и Phase 10 (Subscription) — не зафиксированы.
 - **`i18n-target-locales`** — ориентир 8 языков (en, ru, es, de, fr, it, pt-BR, ja), но финальный список не подтверждён. Phase 0/9.
@@ -75,7 +75,7 @@
 
 2. **`phase-9-scope-conflict`** — развести scope Phase 9 до старта самой фазы. Учесть, что push сейчас недоступен, так что «notifications-first» трактовка частично заблокирована Developer Program'ом.
 
-3. **C101c — swipe-Edit в списках** (`edit-record-swipe-entry`). Редактирование уже работает из шита детали; остаётся быстрый путь из строки. Заодно закрывает `record-row-custom-size` и даёт повод промоутить `SwipeableRow` (`calendar-charts-swipe-corner-radius-quirk`).
+3. **Решить `c101c-swipe-entry-questioned`** после смоука в симуляторе — нужен ли swipe-Edit сверх тапа в деталь, и стоит ли односекундный артефакт угла замены нативного `swipeActions`.
 
 4. **`coffee.md` Phase 8 storytelling section** — только по явной просьбе пользователя (workflow rule).
 

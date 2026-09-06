@@ -24,26 +24,32 @@ import SwiftUI
 ///   in `monospacedDigit()` so columns of currencies align by digit
 ///   width.
 ///
-/// The row deliberately has no tap action in C49 — edit-record
-/// arrives in a dedicated checkpoint after AddRecord supports an
-/// edit mode. Swipe-to-delete is wired by the parent (`List` is
-/// the only context where `.swipeActions` works).
+/// The tap action and swipe-to-delete are wired by the parent
+/// (`List` is the only context where `.swipeActions` works); every
+/// host wraps the row in a button that opens `RecordDetailSheet`.
 struct ChartsRecordRow: View {
 
     let record: Record
     let catalogs: AppCatalogs
     let customDrinkTypes: [UserDrinkType]
+    /// C101c: without these a record logged with a user-created size
+    /// rendered with no size at all, while the detail sheet — which
+    /// has always resolved against both catalogs — showed it. Same
+    /// record, two answers.
+    let customDrinkSizes: [UserDrinkSize]
     let locale: Locale
 
     init(
         record: Record,
         catalogs: AppCatalogs,
         customDrinkTypes: [UserDrinkType],
+        customDrinkSizes: [UserDrinkSize] = [],
         locale: Locale = .current
     ) {
         self.record = record
         self.catalogs = catalogs
         self.customDrinkTypes = customDrinkTypes
+        self.customDrinkSizes = customDrinkSizes
         self.locale = locale
     }
 
@@ -84,7 +90,7 @@ struct ChartsRecordRow: View {
     /// - Neither → fallback SF Symbol.
     @ViewBuilder
     private var leadingIcon: some View {
-        if let custom = customDrinkType {
+        if case .custom(let custom) = drinkChoice {
             Text(custom.emoji)
                 .font(.system(size: 22))
                 .frame(width: 32, height: 32)
@@ -102,23 +108,29 @@ struct ChartsRecordRow: View {
 
     // MARK: - Strings
 
-    private var customDrinkType: UserDrinkType? {
-        customDrinkTypes.first { $0.id.uuidString == record.drinkTypeID }
+    private var drinkChoice: DrinkTypeChoice? {
+        DrinkTypeChoice.resolve(
+            id: record.drinkTypeID,
+            systemCatalog: catalogs,
+            customDrinkTypes: customDrinkTypes
+        )
+    }
+
+    private var sizeChoice: DrinkSizeChoice? {
+        DrinkSizeChoice.resolve(
+            id: record.drinkSizeID,
+            systemCatalog: catalogs,
+            customDrinkSizes: customDrinkSizes
+        )
     }
 
     /// `Espresso · 250 ml` — drink name plus size. We use a middle
     /// dot (· `U+00B7`) as the inner separator, matching every
     /// other Charts label (period chip presentation, list rows).
     private var titleText: String {
-        let drinkName: String
-        if let custom = customDrinkType {
-            drinkName = custom.name
-        } else if let system = catalogs.drinkType(id: record.drinkTypeID) {
-            drinkName = system.displayName
-        } else {
-            drinkName = String(localized: "charts.records.row.unknownDrink")
-        }
-        if let sizeName = catalogs.drinkSize(id: record.drinkSizeID)?.displayName {
+        let drinkName = drinkChoice?.displayName
+            ?? String(localized: "charts.records.row.unknownDrink")
+        if let sizeName = sizeChoice?.displayName {
             return "\(drinkName) · \(sizeName)"
         }
         return drinkName

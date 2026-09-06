@@ -208,7 +208,8 @@ struct CalendarTabView: View {
                         ChartsRecordRow(
                             record: record,
                             catalogs: appCatalogs,
-                            customDrinkTypes: viewModel.customDrinkTypes
+                            customDrinkTypes: viewModel.customDrinkTypes,
+                            customDrinkSizes: viewModel.customDrinkSizes
                         )
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
