@@ -279,8 +279,13 @@ gcloud scheduler jobs run firebase-schedule-guestAccountReaper-europe-west1 \
 firebase functions:log --only guestAccountReaper
 ```
 
-The `guestReaper: sweep complete` line carries the tally. Once the
-numbers look right, drop the variable and redeploy.
+The `guestReaper: sweep complete` line carries the tally. The number
+to read first is `guestsWithoutRefreshTime`: it is the one assumption
+unit tests cannot check. If Auth turns out not to populate
+`lastRefreshTime`, every guest gets judged on their creation date
+instead, and a year-old account in daily use would be reaped. A large
+value there means stop and rethink, not "drop the flag and let it
+rip". Once the numbers look right, remove the variable and redeploy.
 
 ---
 

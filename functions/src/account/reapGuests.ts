@@ -184,6 +184,18 @@ export interface GuestReaperResult {
   readonly scanned: number;
   /** Of those, ones with no way to sign back in. */
   readonly guests: number;
+  /**
+   * Guests whose `lastRefreshTime` was absent, so the decision fell
+   * back to sign-in or creation time.
+   *
+   * Reported because it is the one assumption in this module that
+   * unit tests cannot check: if Auth turns out never to populate the
+   * field, every guest silently gets judged on their creation date,
+   * and a year-old account in daily use would be reaped. A dry run
+   * that returns a large number here means stop and rethink, not
+   * "remove the flag and let it rip".
+   */
+  readonly guestsWithoutRefreshTime: number;
   /** Guests idle past the threshold. */
   readonly eligible: number;
   /** Actually destroyed. Always 0 on a dry run. */
@@ -215,6 +227,7 @@ export async function runGuestReaper(
 
   let scanned = 0;
   let guests = 0;
+  let guestsWithoutRefreshTime = 0;
   let eligible = 0;
   let reaped = 0;
   let failed = 0;
@@ -227,6 +240,7 @@ export async function runGuestReaper(
       scanned += 1;
       if (!isGuest(user)) continue;
       guests += 1;
+      if (user.lastRefreshAtMs === null) guestsWithoutRefreshTime += 1;
       if (!shouldReap(user, nowMs, maxIdleMs)) continue;
       eligible += 1;
 
@@ -256,7 +270,16 @@ export async function runGuestReaper(
     logger.warn("guestReaper: hit the per-run ceiling", { maxReaped, eligible });
   }
 
-  return { scanned, guests, eligible, reaped, failed, capped, dryRun };
+  return {
+    scanned,
+    guests,
+    guestsWithoutRefreshTime,
+    eligible,
+    reaped,
+    failed,
+    capped,
+    dryRun,
+  };
 }
 
 // MARK: - Trigger

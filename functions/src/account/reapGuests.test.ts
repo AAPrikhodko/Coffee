@@ -287,6 +287,28 @@ describe("runGuestReaper", () => {
     expect(harness.authDeleted).toEqual([]);
   });
 
+  it("counts guests judged without a refresh timestamp", async () => {
+    // The one assumption unit tests cannot check is whether Auth
+    // populates lastRefreshTime at all. If it never does, every guest
+    // is judged on their creation date instead, and a year-old account
+    // in daily use gets reaped. The tally is how a dry run surfaces it.
+    const harness = makeHarness({
+      pages: [
+        [
+          candidate({ uid: "g1", lastRefreshAtMs: null }),
+          candidate({ uid: "g2", lastRefreshAtMs: null }),
+          candidate({ uid: "g3" }),
+          candidate({ uid: "named", providerCount: 1, lastRefreshAtMs: null }),
+        ],
+      ],
+    });
+
+    const result = await runGuestReaper(harness.deps, { dryRun: true });
+
+    expect(result.guests).toBe(3);
+    expect(result.guestsWithoutRefreshTime).toBe(2);
+  });
+
   it("is a no-op on an empty project", async () => {
     const harness = makeHarness({ pages: [[]] });
 
