@@ -153,6 +153,7 @@ of cross-region egress.
 | `recordDeleted` | 2 | Firestore | `onDocumentDeleted` of `/users/{uid}/records/{recordID}` | Lists `users/{uid}/records/{recordID}/` in Storage and deletes every blob. Idempotent — re-fires on a tombstone are no-ops. |
 | `storagePhotoOrphanReaper` | 2 | Cloud Scheduler | Daily, 03:00 UTC | Walks `users/` in Storage, groups blobs by `(uid, recordID)`, deletes those whose Firestore parent doc is gone. Compensates for client-side rollbacks that didn't reach `delete()`. |
 | `userDeleted` | 1 | Auth | `auth.user().onDelete` | Erases `/users/{uid}` and every subcollection, then sweeps `users/{uid}/` in Storage. Closes the GDPR gap left by `Auth.deleteUser()`, which only removes the auth record. |
+| `guestAccountReaper` | 2 | Cloud Scheduler | Monthly, 04:00 UTC on the 1st | Deletes anonymous accounts with no token refresh for 365 days, erasing their data first and their Auth record second. Capped at 500 deletions per run. |
 
 The runtime is **Node 22**. Node 20 is decommissioned on 2026-10-30,
 after which it can no longer be deployed at all — `engines.node` in
@@ -220,6 +221,68 @@ cascade for the same blobs. `userDeleted` therefore deletes with
 `ignoreNotFound: true`. The duplicated work is harmless, and one
 extra invocation per record is nothing next to how rarely accounts
 are deleted.
+
+### Guest-account reaper design notes
+
+Anonymous sign-in hands every visitor a real uid, and the app stores
+records under it. Most are never upgraded and never come back — the
+app is deleted, the phone is wiped, the Keychain entry is lost on a
+restore, or the person signs out of the guest session, which is a
+one-way door because there is no credential to sign back in with.
+Nothing removed those accounts, so they accumulated in Auth forever,
+each still holding whatever its owner logged before walking away.
+That is personal data retained with no purpose and no way for its
+owner to reach it.
+
+**Which accounts count as guests.** Empty `providerData`, no email,
+no phone number. Linking any provider populates all three, so one
+check would do; the reaper tests all three because a false positive
+here deletes a real person's account.
+
+**Which timestamp counts as activity.** `lastRefreshTime`, not
+`lastSignInTime`. A guest signs in exactly once, at creation, and the
+session then persists indefinitely — an account in daily use would
+look untouched since the day it was made. The ID token, by contrast,
+is renewed roughly hourly while the app is open. When every timestamp
+is missing or unparseable the account is **spared**, not reaped: the
+two possible mistakes are not symmetric.
+
+**Why it erases the data itself** instead of leaning on `userDeleted`.
+Single-user `deleteUser()` does fire that trigger, so this could have
+been a one-liner. But Firebase already ships one API where the trigger
+silently does not fire — bulk `deleteUsers()` skips it by design — so
+delivery is a behaviour that depends on which call you happen to make.
+And a trigger that fails leaves records whose owner no longer exists:
+invisible to the client, invisible to the photo reaper, unreachable by
+any future sweep. The reaper therefore erases data first and drops the
+Auth record second, and a guest whose data will not erase keeps their
+account for the next run rather than becoming an orphan. `userDeleted`
+still fires afterwards and finds nothing to do.
+
+**Safety rails.** A per-run ceiling of 500 deletions, so a bad
+predicate takes out at most that many and shows up in the logs as a
+suspiciously round number while everything else is still there. Plus
+a dry-run mode: set `GUEST_REAPER_DRY_RUN=true` in the function's
+environment and the run reports what it *would* destroy without
+touching anything. Intended for the first production run, since the
+predicate depends on Auth metadata whose shape we can only assume
+until we have seen it.
+
+Set it in `functions/.env` (gitignored), deploy, then trigger the job
+by hand rather than waiting for the 1st of the month:
+
+```bash
+echo 'GUEST_REAPER_DRY_RUN=true' >> functions/.env
+firebase deploy --only functions:guestAccountReaper
+gcloud scheduler jobs run firebase-schedule-guestAccountReaper-europe-west1 \
+  --location europe-west1
+firebase functions:log --only guestAccountReaper
+```
+
+The `guestReaper: sweep complete` line carries the tally. Once the
+numbers look right, drop the variable and redeploy.
+
+---
 
 ---
 

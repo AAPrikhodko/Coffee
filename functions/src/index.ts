@@ -28,3 +28,4 @@ export {
 } from "./photos/cleanup.js";
 
 export { userDeleted } from "./account/deleteUserData.js";
+export { guestAccountReaper } from "./account/reapGuests.js";
