@@ -57,6 +57,15 @@ public struct UserProfile: Equatable, Sendable, Identifiable, Codable {
         return (first + last).uppercased()
     }
 
+    /// Stand-in first name written into an auto-seeded guest profile.
+    ///
+    /// Deliberately not localized: it is a sentinel as much as a label.
+    /// `GuestUpgradeName` compares against it to decide whether a freshly
+    /// linked account still needs a real name, and a translated value
+    /// would make that check depend on the language the guest happened to
+    /// run the app in.
+    public static let guestPlaceholderName = "Guest"
+
     /// Locale-driven default profile used for anonymous (guest) sessions —
     /// they bypass the 3-step setup wizard and need a usable profile right
     /// away so Home can render with a sensible base currency, country, and
@@ -83,7 +92,7 @@ public struct UserProfile: Equatable, Sendable, Identifiable, Codable {
         }()
         return UserProfile(
             userID: userID,
-            firstName: "Guest",
+            firstName: guestPlaceholderName,
             lastName: nil,
             countryCode: resolvedCountry,
             baseCurrencyCode: resolvedCurrency,

@@ -100,6 +100,12 @@ import SwiftUI
 struct SettingsTabView: View {
 
     let profile: UserProfile
+    /// C102a: threaded purely so `AccountView` can tell a guest from a
+    /// signed-up user. Settings itself renders the same rows either way.
+    let authUser: AuthUser
+    /// C102a: collaborators for the guest upgrade, passed straight through
+    /// to `AccountView`.
+    let guestUpgradeServices: GuestUpgradeServices
     let userProfileService: any UserProfileService
     let entitlementsService: any EntitlementsService
     let onSignOut: () -> Void
@@ -181,12 +187,14 @@ struct SettingsTabView: View {
             // push view, Apple Settings → Apple ID pattern).
             // Same destination is reached from Home → avatar tap.
             NavigationLink {
-                AccountView(
-                    profile: profile,
-                    userProfileService: userProfileService,
-                    onSignOut: onSignOut,
-                    onDeleteAccount: onDeleteAccount
-                )
+            AccountView(
+                profile: profile,
+                authUser: authUser,
+                guestUpgradeServices: guestUpgradeServices,
+                userProfileService: userProfileService,
+                onSignOut: onSignOut,
+                onDeleteAccount: onDeleteAccount
+            )
             } label: {
                 cardRow(
                     titleKey: "settings.account.row",
@@ -876,6 +884,16 @@ private struct SettingsFooterView: View {
             privacyAcceptedAt: .now,
             createdAt: .now,
             updatedAt: .now
+        ),
+        authUser: .previewStub,
+        guestUpgradeServices: GuestUpgradeServices(
+            authService: AuthServiceMock(initialUser: .previewStub),
+            obtainAppleCredential: {
+                .apple(idToken: "preview", rawNonce: "nonce", fullName: nil)
+            },
+            obtainGoogleCredential: {
+                .google(idToken: "preview", accessToken: nil)
+            }
         ),
         userProfileService: UserProfileServiceMock(),
         entitlementsService: FreeEntitlementsService(),

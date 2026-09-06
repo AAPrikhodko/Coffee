@@ -24,7 +24,16 @@ public enum AuthError: Error, Sendable, Equatable {
     case unknown(String)
 
     /// Key into `Localizable.xcstrings` used by SwiftUI views.
-    public var messageKey: LocalizedStringKey {
+    public var messageKey: LocalizedStringKey { LocalizedStringKey(messageKeyString) }
+
+    /// Same key as `messageKey`, as a plain `String`.
+    ///
+    /// `LocalizedStringKey` is opaque — it can be rendered but not read
+    /// back — so anything that needs to *reason* about the key rather than
+    /// display it (tests, and `GuestUpgradeErrorCopy`, which substitutes
+    /// link-specific wording for a handful of cases) has to go through the
+    /// string form.
+    public var messageKeyString: String {
         switch self {
         case .invalidEmail:                         return "auth.error.invalidEmail"
         case .weakPassword:                         return "auth.error.weakPassword"

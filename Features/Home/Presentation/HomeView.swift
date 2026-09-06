@@ -42,6 +42,9 @@ public struct HomeView: View {
     /// (same destination as Settings → Account drill-down — single
     /// merged surface for identity edit + Sign Out + Delete).
     let userProfileService: any UserProfileService
+    /// C102a: collaborators for the guest upgrade, passed straight through
+    /// to `AccountView` (the avatar-tap destination).
+    let guestUpgradeServices: GuestUpgradeServices
     /// **C92**: tapping Sign Out / Delete Account inside the merged
     /// `AccountView` reuses these closures so behaviour matches
     /// Settings → Account exactly. Both surfaces share the same
@@ -84,6 +87,7 @@ public struct HomeView: View {
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
         userProfileService: any UserProfileService,
+        guestUpgradeServices: GuestUpgradeServices,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void,
         saveCelebrationCoordinator: SaveCelebrationCoordinator
@@ -93,6 +97,7 @@ public struct HomeView: View {
         self.profile = profile
         self.addRecordServices = addRecordServices
         self.userProfileService = userProfileService
+        self.guestUpgradeServices = guestUpgradeServices
         self.onSignOut = onSignOut
         self.saveCelebrationCoordinator = saveCelebrationCoordinator
         self.onDeleteAccount = onDeleteAccount
@@ -197,6 +202,8 @@ public struct HomeView: View {
             .navigationDestination(isPresented: $isPresentingAccount) {
                 AccountView(
                     profile: profile,
+                    authUser: user,
+                    guestUpgradeServices: guestUpgradeServices,
                     userProfileService: userProfileService,
                     onSignOut: onSignOut,
                     onDeleteAccount: onDeleteAccount
@@ -553,6 +560,19 @@ private enum HomePreviewFixtures {
             photoUploadService: container.photoUploadService
         )
     }
+
+    @MainActor
+    static func upgradeServices(_ container: ServiceContainer) -> GuestUpgradeServices {
+        GuestUpgradeServices(
+            authService: container.authService,
+            obtainAppleCredential: {
+                .apple(idToken: "preview", rawNonce: "nonce", fullName: nil)
+            },
+            obtainGoogleCredential: {
+                .google(idToken: "preview", accessToken: nil)
+            }
+        )
+    }
 }
 
 #Preview("Home — populated") {
@@ -600,6 +620,7 @@ private enum HomePreviewFixtures {
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
         userProfileService: container.userProfileService,
+        guestUpgradeServices: HomePreviewFixtures.upgradeServices(container),
         onSignOut: {},
         onDeleteAccount: {},
         saveCelebrationCoordinator: SaveCelebrationCoordinator(
@@ -630,6 +651,7 @@ private enum HomePreviewFixtures {
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
         userProfileService: container.userProfileService,
+        guestUpgradeServices: HomePreviewFixtures.upgradeServices(container),
         onSignOut: {},
         onDeleteAccount: {},
         saveCelebrationCoordinator: SaveCelebrationCoordinator(

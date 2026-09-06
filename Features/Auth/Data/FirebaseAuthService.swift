@@ -145,6 +145,7 @@ public final class FirebaseAuthService: AuthService {
         let credential = EmailAuthProvider.credential(withEmail: normalized, password: password)
         do {
             let result = try await current.link(with: credential)
+            broadcastUpgrade(result.user)
             return AuthUser(firebaseUser: result.user)
         } catch {
             throw Self.map(error)
@@ -158,10 +159,26 @@ public final class FirebaseAuthService: AuthService {
         let firebaseCredential = Self.firebaseCredential(from: credential)
         do {
             let result = try await current.link(with: firebaseCredential)
+            broadcastUpgrade(result.user)
             return AuthUser(firebaseUser: result.user)
         } catch {
             throw Self.map(error)
         }
+    }
+
+    /// Pushes a linked user onto `stateStream` by hand.
+    ///
+    /// `addStateDidChangeListener` fires when the *identity* changes — sign
+    /// in, sign out, token refresh — and linking a credential is none of
+    /// those: the uid is deliberately the same, which is the whole point of
+    /// an upgrade. So Firebase stays silent, and without this call every
+    /// observer keeps the stale `AuthUser` with `isAnonymous == true`.
+    /// `RootView` keys its shell on `user.id`, which also does not change,
+    /// so nothing would remount and the account screen would go on offering
+    /// to upgrade an account that had just been upgraded — until the next
+    /// cold start.
+    private func broadcastUpgrade(_ user: FirebaseAuth.User) {
+        broadcast(user)
     }
 
     // MARK: Session management

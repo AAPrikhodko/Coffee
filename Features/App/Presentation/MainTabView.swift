@@ -44,6 +44,10 @@ struct MainTabView: View {
     /// (avatar tap → push) and Settings (Account row → drill-down)
     /// — same instance everywhere.
     let userProfileService: any UserProfileService
+    /// C102a: auth service + provider credential closures for the guest
+    /// upgrade, threaded to both surfaces that push `AccountView` (Home
+    /// avatar tap and Settings → Account).
+    let guestUpgradeServices: GuestUpgradeServices
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
@@ -93,6 +97,7 @@ struct MainTabView: View {
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
         userProfileService: any UserProfileService,
+        guestUpgradeServices: GuestUpgradeServices,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void,
@@ -113,6 +118,7 @@ struct MainTabView: View {
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
         self.userProfileService = userProfileService
+        self.guestUpgradeServices = guestUpgradeServices
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.onSignOut = onSignOut
@@ -131,6 +137,7 @@ struct MainTabView: View {
                 profile: profile,
                 addRecordServices: addRecordServices,
                 userProfileService: userProfileService,
+                guestUpgradeServices: guestUpgradeServices,
                 onSignOut: onSignOut,
                 onDeleteAccount: onDeleteAccount,
                 saveCelebrationCoordinator: saveCelebrationCoordinator
@@ -173,6 +180,8 @@ struct MainTabView: View {
 
             SettingsTabView(
                 profile: profile,
+                authUser: user,
+                guestUpgradeServices: guestUpgradeServices,
                 userProfileService: userProfileService,
                 entitlementsService: entitlementsService,
                 onSignOut: onSignOut,

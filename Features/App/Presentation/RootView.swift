@@ -118,6 +118,7 @@ public struct RootView: View {
                 user: user,
                 profile: profile,
                 container: container,
+                guestUpgradeServices: guestUpgradeServices,
                 onSignOut: { Task { await router.signOut() } },
                 onDeleteAccount: { try await router.deleteAccount() }
             )
@@ -127,6 +128,39 @@ public struct RootView: View {
     }
 
     // MARK: - Helpers
+
+    /// C102a: collaborators for the guest upgrade, assembled here because
+    /// this is the only place that holds both the auth service and the two
+    /// provider coordinators.
+    ///
+    /// The `nil`-coordinator fallbacks mirror `AuthEntryView`: previews and
+    /// UI tests run without the platform SDKs wired, and a canned credential
+    /// lets those surfaces exercise the flow instead of dead-ending on a
+    /// button that silently does nothing.
+    private var guestUpgradeServices: GuestUpgradeServices {
+        GuestUpgradeServices(
+            authService: container.authService,
+            obtainAppleCredential: { [appleCoordinator] in
+                if let appleCoordinator {
+                    return try await appleCoordinator.requestCredential()
+                }
+                return .apple(
+                    idToken: "mock.apple.idToken",
+                    rawNonce: "mock.apple.nonce",
+                    fullName: nil
+                )
+            },
+            obtainGoogleCredential: { [googleCoordinator] in
+                if let googleCoordinator {
+                    return try await googleCoordinator.requestCredential()
+                }
+                return .google(
+                    idToken: "mock.google.idToken",
+                    accessToken: "mock.google.accessToken"
+                )
+            }
+        )
+    }
 
     /// Pre-fills the profile wizard with any display name and photo
     /// the auth provider handed us. Google and Apple both populate
@@ -213,6 +247,7 @@ private struct MainAuthenticatedShell: View {
     let user: AuthUser
     let profile: UserProfile
     let container: ServiceContainer
+    let guestUpgradeServices: GuestUpgradeServices
     let onSignOut: () -> Void
     let onDeleteAccount: () async throws -> Void
 
@@ -222,12 +257,14 @@ private struct MainAuthenticatedShell: View {
         user: AuthUser,
         profile: UserProfile,
         container: ServiceContainer,
+        guestUpgradeServices: GuestUpgradeServices,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void
     ) {
         self.user = user
         self.profile = profile
         self.container = container
+        self.guestUpgradeServices = guestUpgradeServices
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
         self._vms = State(initialValue: MainTabViewModels.make(
@@ -250,6 +287,7 @@ private struct MainAuthenticatedShell: View {
             appCatalogs: container.appCatalogs,
             countryGeometryRepository: container.countryGeometryRepository,
             userProfileService: container.userProfileService,
+            guestUpgradeServices: guestUpgradeServices,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,
             makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
             onSignOut: onSignOut,

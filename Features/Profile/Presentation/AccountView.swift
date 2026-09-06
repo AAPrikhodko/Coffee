@@ -79,6 +79,13 @@ public struct AccountView: View {
     // MARK: - Inputs
 
     let profile: UserProfile
+    /// C102a: needed for `isAnonymous`. Until now this screen only ever
+    /// saw the profile, which cannot distinguish a guest from a signed-up
+    /// user — both have a name, a country, and a "member since" date.
+    let authUser: AuthUser
+    /// C102a: auth service + provider credential closures for the guest
+    /// upgrade. See `GuestUpgradeServices` for why they travel as a bundle.
+    let guestUpgradeServices: GuestUpgradeServices
     let userProfileService: any UserProfileService
     let onSignOut: () -> Void
     /// Throws `AuthError`. The caller (`AppRouter.deleteAccount()`)
@@ -90,6 +97,7 @@ public struct AccountView: View {
     // MARK: - State
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var draft: UserProfileDraft
     @State private var isSaving: Bool = false
@@ -99,14 +107,28 @@ public struct AccountView: View {
     @State private var isPresentingDeleteConfirm: Bool = false
     @State private var deleteError: DeleteError?
     @State private var isDeleting: Bool = false
+    /// C102a: signing out of a guest session is unrecoverable — there is no
+    /// credential to sign back in with, so the uid and every record under it
+    /// become unreachable. A named account can always come back, which is
+    /// why only the guest path gets a confirmation.
+    @State private var isPresentingGuestSignOutConfirm: Bool = false
+    /// C102a: set when a completed link left the profile still holding the
+    /// `Guest` placeholder and the provider gave us nothing to adopt.
+    @State private var isAskingForName: Bool = false
+    @State private var linkViewModel: LinkAccountViewModel?
+    @State private var isPresentingLinkForm: Bool = false
 
     public init(
         profile: UserProfile,
+        authUser: AuthUser,
+        guestUpgradeServices: GuestUpgradeServices,
         userProfileService: any UserProfileService,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void
     ) {
         self.profile = profile
+        self.authUser = authUser
+        self.guestUpgradeServices = guestUpgradeServices
         self.userProfileService = userProfileService
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
@@ -135,6 +157,9 @@ public struct AccountView: View {
     public var body: some View {
         Form {
             heroSection
+            if authUser.isAnonymous {
+                guestUpgradeSection
+            }
             identitySection
             regionSection
             sessionSection
@@ -168,6 +193,25 @@ public struct AccountView: View {
                 selectedCode: draft.currencyCode,
                 onSelect: { currency in draft.currencyCode = currency.code }
             )
+        }
+        .navigationDestination(isPresented: $isPresentingLinkForm) {
+            if let linkViewModel {
+                LinkAccountView(viewModel: linkViewModel)
+            }
+        }
+        // Guest sign-out is a one-way door — spell that out before it
+        // closes. Named accounts keep the existing immediate behaviour.
+        .confirmationDialog(
+            "account.guest.signOut.confirm.title",
+            isPresented: $isPresentingGuestSignOutConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("account.guest.signOut.confirm.cta", role: .destructive) {
+                onSignOut()
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("account.guest.signOut.confirm.message")
         }
         .alert(item: $saveError) { alert in
             Alert(
@@ -297,10 +341,115 @@ public struct AccountView: View {
         }
     }
 
+    // MARK: - Guest upgrade section (C102a)
+
+    /// Sits directly under the hero, above identity and region, because it
+    /// is the single most consequential thing this screen can offer a
+    /// guest — Apple puts "Finish setting up your iPhone" in the same slot
+    /// for the same reason. For a named account the section is absent
+    /// entirely rather than shown disabled: there is nothing to finish.
+    private var guestUpgradeSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                Text("account.guest.pitch")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                AuthProviderButton(
+                    titleKey: "account.link.email.cta",
+                    foreground: Color.app.textOnBrand,
+                    background: Color.app.brandPrimary,
+                    action: { presentLinkForm() }
+                ) {
+                    Image(app: .email)
+                        .font(.system(size: 22, weight: .semibold))
+                }
+                .accessibilityIdentifier("account.guest.linkEmail")
+
+                AuthProviderButton(
+                    titleKey: "account.link.apple.cta",
+                    isLoading: linkViewModel?.activeProvider == .apple,
+                    foreground: appleForeground,
+                    background: appleBackground,
+                    action: { runProviderLink { await $0.linkWithApple() } }
+                ) {
+                    Image(app: .apple)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
+                }
+                .accessibilityIdentifier("account.guest.linkApple")
+
+                AuthProviderButton(
+                    titleKey: "account.link.google.cta",
+                    isLoading: linkViewModel?.activeProvider == .google,
+                    foreground: Color.app.textPrimary,
+                    background: Color.app.surfaceRaised,
+                    borderColor: Color.app.borderStrong,
+                    borderWidth: 1,
+                    action: { runProviderLink { await $0.linkWithGoogle() } }
+                ) {
+                    Text(verbatim: "G")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(googleMark)
+                }
+                .accessibilityIdentifier("account.guest.linkGoogle")
+
+                if let messageKey = linkViewModel?.failureMessageKey {
+                    InfoBanner(
+                        tone: .error,
+                        title: messageKey,
+                        actionTitle: "common.dismiss",
+                        action: { linkViewModel?.dismissFailure() }
+                    )
+                }
+            }
+            .padding(.vertical, AppSpacing.xs)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(
+                top: 0, leading: AppSpacing.xs,
+                bottom: 0, trailing: AppSpacing.xs
+            ))
+        } header: {
+            Text("account.guest.section")
+        }
+    }
+
+    private var appleForeground: Color {
+        colorScheme == .dark ? .black : .white
+    }
+
+    private var appleBackground: Color {
+        colorScheme == .dark ? .white : .black
+    }
+
+    private var googleMark: LinearGradient {
+        LinearGradient(
+            colors: [Color(red: 0.26, green: 0.52, blue: 0.96),
+                     Color(red: 0.92, green: 0.26, blue: 0.21),
+                     Color(red: 0.98, green: 0.74, blue: 0.02),
+                     Color(red: 0.20, green: 0.66, blue: 0.33)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     // MARK: - Identity section
 
     private var identitySection: some View {
         Section {
+            if isAskingForName {
+                // Only shown after an email link, which carries no name.
+                // Not an alert: the user has already done the thing that
+                // mattered, and interrupting a success with a modal would
+                // make a nicety feel like a chore.
+                Text("account.link.namePrompt")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             TextField(
                 "account.field.firstName",
                 text: $draft.firstName
@@ -395,7 +544,11 @@ public struct AccountView: View {
     private var sessionSection: some View {
         Section {
             Button(role: .destructive) {
-                onSignOut()
+                if authUser.isAnonymous {
+                    isPresentingGuestSignOutConfirm = true
+                } else {
+                    onSignOut()
+                }
             } label: {
                 rowLabel(
                     titleKey: "account.signOut.row",
@@ -529,6 +682,73 @@ public struct AccountView: View {
         }
     }
 
+    // MARK: - Guest upgrade flow (C102a)
+
+    /// Builds the link view model lazily and on demand.
+    ///
+    /// One instance is shared by the pushed email form and the two provider
+    /// buttons on this screen, so a failure raised by either surface is
+    /// visible wherever the user is looking, and `activeProvider` can drive
+    /// the spinner on the button that was actually tapped.
+    private func linkModel() -> LinkAccountViewModel {
+        if let linkViewModel { return linkViewModel }
+        let model = LinkAccountViewModel(
+            services: guestUpgradeServices,
+            onLinked: { user in await applyLinkedIdentity(user) }
+        )
+        linkViewModel = model
+        return model
+    }
+
+    private func presentLinkForm() {
+        _ = linkModel()
+        isPresentingLinkForm = true
+    }
+
+    private func runProviderLink(
+        _ body: @escaping (LinkAccountViewModel) async -> Void
+    ) {
+        let model = linkModel()
+        Task { await body(model) }
+    }
+
+    /// Reconciles the profile with the identity we just attached.
+    ///
+    /// The auth stream re-emits the upgraded `AuthUser` by itself (see the
+    /// broadcast in `FirebaseAuthService.link…`), which is what makes the
+    /// guest section disappear. This only deals with the name, and only
+    /// when the profile is still carrying the auto-seeded placeholder — a
+    /// guest who took the trouble to type their own name keeps it, even if
+    /// Apple thinks otherwise.
+    @MainActor
+    private func applyLinkedIdentity(_ user: AuthUser) async {
+        switch GuestUpgradeName.resolve(profile: profile, linkedUser: user) {
+        case .keep:
+            return
+        case .ask:
+            isAskingForName = true
+        case let .adopt(firstName, lastName):
+            draft.firstName = firstName
+            draft.lastName = lastName ?? ""
+            let updated = UserProfile(
+                userID: profile.userID,
+                firstName: firstName,
+                lastName: lastName,
+                countryCode: profile.countryCode,
+                baseCurrencyCode: profile.baseCurrencyCode,
+                avatarURL: user.photoURL ?? profile.avatarURL,
+                privacyAcceptedAt: profile.privacyAcceptedAt,
+                createdAt: profile.createdAt,
+                updatedAt: Date()
+            )
+            // Best-effort: the upgrade itself already succeeded, and
+            // failing to persist a name is not worth an error alert that
+            // would read as "your account was not saved". The fields are
+            // populated either way, so the user can hit ✓ themselves.
+            _ = try? await userProfileService.saveProfile(updated)
+        }
+    }
+
     // MARK: - Delete flow
 
     @MainActor
@@ -623,6 +843,21 @@ private struct SaveErrorAlert: Identifiable {
 }
 
 #if DEBUG
+@MainActor
+private func previewUpgradeServices(
+    initialUser: AuthUser = .previewStub
+) -> GuestUpgradeServices {
+    GuestUpgradeServices(
+        authService: AuthServiceMock(initialUser: initialUser),
+        obtainAppleCredential: {
+            .apple(idToken: "preview", rawNonce: "nonce", fullName: nil)
+        },
+        obtainGoogleCredential: {
+            .google(idToken: "preview", accessToken: nil)
+        }
+    )
+}
+
 #Preview("Account view — no avatar") {
     NavigationStack {
         AccountView(
@@ -637,6 +872,8 @@ private struct SaveErrorAlert: Identifiable {
                 createdAt: .now.addingTimeInterval(-86_400 * 90),
                 updatedAt: .now
             ),
+            authUser: .previewStub,
+            guestUpgradeServices: previewUpgradeServices(),
             userProfileService: UserProfileServiceMock(),
             onSignOut: {},
             onDeleteAccount: {}
@@ -658,6 +895,21 @@ private struct SaveErrorAlert: Identifiable {
                 createdAt: .now.addingTimeInterval(-86_400 * 90),
                 updatedAt: .now
             ),
+            authUser: .previewStub,
+            guestUpgradeServices: previewUpgradeServices(),
+            userProfileService: UserProfileServiceMock(),
+            onSignOut: {},
+            onDeleteAccount: {}
+        )
+    }
+}
+
+#Preview("Account view — guest") {
+    NavigationStack {
+        AccountView(
+            profile: .anonymousDefault(userID: "preview_anon", countryCode: "KG"),
+            authUser: .previewAnonymous,
+            guestUpgradeServices: previewUpgradeServices(initialUser: .previewAnonymous),
             userProfileService: UserProfileServiceMock(),
             onSignOut: {},
             onDeleteAccount: {}
