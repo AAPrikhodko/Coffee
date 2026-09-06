@@ -14,9 +14,9 @@ import Foundation
 /// (`profile.consent.text` used `coffee-app.example.com/...` while
 /// `AppLinks` already pointed at `example.com/coffee/...`).
 ///
-/// Single source of truth via `AppLinks`, single rendering helper —
-/// when the placeholders flip to real URLs in Phase 10, this whole
-/// surface stays a one-edit-one-file change.
+/// Single source of truth via `AppLinks`, single rendering helper.
+/// This paid off in Phase 9: pointing the app at the real
+/// `geolocoffee.com` pages was an edit to `AppLinks` alone.
 ///
 /// **Markdown contract:** templates must contain exactly two positional
 /// format specifiers `%1$@` and `%2$@`, used as the URL targets of two

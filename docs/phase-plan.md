@@ -347,9 +347,10 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 - RTL: проектирование с `leadingPadding` сразу, ar/he — позже.
 - App Store Connect: иконка, скриншоты (6 размеров × 8 языков), description, keywords (ASO).
 - Privacy Manifest: декларация собираемых данных (location, user ID, purchase). Уже частично есть.
-- Legal: Privacy Policy, Terms of Service на собственной странице (GitHub Pages + docs site).
+- Legal: Privacy Policy, Terms of Service на `geolocoffee.com` (Cloudflare Pages из папки `web/`), support-адрес через Cloudflare Email Routing.
 - Регуляторы: GDPR (EU), CCPA (CA), KVKK (TR), LGPD (BR), PIPL (CN). Явное согласие на location и data export/delete.
-- Analytics: TelemetryDeck + Crashlytics. События: `record_added`, `achievement_unlocked`, `paywall_shown`, `subscription_purchased`.
+- Analytics: Google Analytics for Firebase (GA4) + Crashlytics, плюс выгрузка сырых событий в BigQuery. События: `record_added`, `achievement_unlocked`, `paywall_shown`, `subscription_purchased`.
+- Consent gate для EEA/UK: аналитика выключена (`setAnalyticsCollectionEnabled(false)`) до явного согласия, тумблер в Settings.
 - Remote Config: feature flags (A/B paywall).
 - Push: FCM для daily reminder + weekly summary.
 - iPad: адаптивный UI (`NavigationSplitView`, адаптивные `Grid`).
@@ -357,7 +358,7 @@ manual-smoke'а в симуляторе (стабильность VM + тайм�
 
 **Ключевые развилки и рекомендации:**
 
-- Analytics → **TelemetryDeck + Crashlytics**.
+- Analytics → **GA4 + Crashlytics + BigQuery export** (пересмотрено 2026-09-06). Изначально план называл TelemetryDeck ради отсутствия экрана согласия. Отвергнуто: владелец хочет максимум метрик — географию, когорты удержания, воронки, путь конкретного пользователя, — а намеренно анонимизированные инструменты на такие вопросы не отвечают. Согласие в EEA/UK нужно при любом небанальном инструменте, так что оно перестало быть разделяющим фактором; при равном условии GA4 выигрывает тем, что бесплатен, уже слинкован, кормит Crashlytics хлебными крошками, а выгрузка в BigQuery даёт сырые события построчно под произвольный SQL. Отдельно: география потребления берётся точнее из собственных Firestore-записей (город и страна каждого места), без вендора и без согласия.
 - iPad → **адаптивный UI**, не отдельный layout.
 - Apple Watch → **отложить** в v1.2.
 - Widget → **home-widget** да, Live Activity — отложить.

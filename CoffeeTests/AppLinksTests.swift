@@ -9,8 +9,9 @@ import XCTest
 /// and explain the failure clearly, rather than letting the user
 /// ride into a runtime crash.
 ///
-/// We don't reach the placeholders themselves (`example.com`,
-/// `support@example.com`) — those are intentionally fake; we
+/// We don't assert the hostnames themselves — those can change
+/// without breaking anything, and one of them (the App Store
+/// product id) is still a placeholder. We
 /// just verify they parse and have the expected shape so any
 /// later swap to real URLs is a one-line edit that this suite
 /// re-validates.

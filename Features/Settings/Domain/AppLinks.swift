@@ -3,12 +3,14 @@ import Foundation
 /// Static placeholders for the external links Settings → About surfaces
 /// to the user (Privacy, Terms, Contact, App Store rating).
 ///
-/// **Status — placeholders only.** The actual legal pages and the
-/// support email aren't authored / hosted yet (tracked in
-/// `docs/phase-status.md` → `phase10-legal-content-and-hosting`).
-/// Before App Store submission (Phase 10 release prep) the constants
-/// below get swapped to real URLs in this single file — every call
-/// site reads through `AppLinks.x` so there's no scatter to chase.
+/// **Status.** The legal pages and the support address are real as of
+/// Phase 9; their source lives in `web/` in this repository and is
+/// published to `geolocoffee.com` (see `web/README.md`). The App Store
+/// product URL is still a placeholder — Apple only assigns the id
+/// after the first build reaches App Store Connect.
+///
+/// Every call site reads through `AppLinks.x`, so a URL change is a
+/// one-file edit with no scatter to chase.
 ///
 /// **Why a flat enum and not a struct + injection?** The links are
 /// build-time invariants, identical across all users, and read by
@@ -29,22 +31,24 @@ public enum AppLinks {
     /// review **requires** a live, working URL on submission for any
     /// app with auth + analytics + crash reporting (we have all
     /// three: Firebase Auth + Firestore reads/writes + Crashlytics).
-    /// Final URL: TBD — see Phase 10 debt.
-    public static let privacyPolicy: URL = URL(string: "https://example.com/coffee/privacy")!
+    /// Source: `web/privacy.html`.
+    public static let privacyPolicy: URL = URL(string: "https://geolocoffee.com/privacy")!
 
     /// External web page hosting Terms of Service. Not strictly
     /// required by Apple at submission for a free app without
     /// in-app purchases, but **required** once Phase 10 Subscription
     /// ships (Apple's standard EULA covers paid features unless
     /// you provide your own — best practice is to provide your own
-    /// once revenue surfaces). Placeholder for now.
-    public static let termsOfService: URL = URL(string: "https://example.com/coffee/terms")!
+    /// once revenue surfaces). Source: `web/terms.html`.
+    public static let termsOfService: URL = URL(string: "https://geolocoffee.com/terms")!
 
     /// Contact email surfaced via `mailto:` — opens the user's
     /// default mail app pre-addressed to support. Apple's "Support
-    /// URL" submission field can also point to a webpage; a plain
-    /// `mailto:` is the lightest path until Phase 10. Placeholder.
-    public static let supportEmail: String = "support@example.com"
+    /// URL" submission field points at `https://geolocoffee.com`,
+    /// which carries the same address; in-app we use a plain
+    /// `mailto:` so the row opens the user's mail client directly.
+    /// Delivered by Cloudflare Email Routing — see `web/README.md`.
+    public static let supportEmail: String = "support@geolocoffee.com"
 
     /// `mailto:` URL with the support email and a pre-filled subject
     /// line keyed off the app + version (helps support-side triage).

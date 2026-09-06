@@ -127,11 +127,10 @@ struct ProfileStepConsent: View {
 
     private var consentText: some View {
         // C87.4: legal links unified via `LegalCopy` helper so the URLs
-        // ride on the canonical `AppLinks` constants (previously this
-        // template hardcoded `coffee-app.example.com/...` which had
-        // silently drifted from `AppLinks` already pointing at
-        // `example.com/coffee/...`). Real URLs land in Phase 10 release
-        // prep — no further edits needed at this call site.
+        // ride on the canonical `AppLinks` constants, rather than being
+        // hardcoded in the string catalog where they had already drifted
+        // once. Phase 9 swapped in the real `geolocoffee.com` pages
+        // without touching this call site.
         Text(LegalCopy.attributedString(forKey: "profile.consent.text"))
             .font(.app.footnote)
             .foregroundStyle(Color.app.textSecondary)
