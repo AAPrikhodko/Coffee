@@ -87,15 +87,17 @@ final class AddRecordViewModelPhotosTests: XCTestCase {
         }
         XCTAssertEqual(saved.photoURLs.count, 2)
 
-        // Mock yields URLs that include the record id and index —
-        // serial upload must produce exactly photo_0, photo_1.
-        XCTAssertTrue(saved.photoURLs[0].contains("photo_0.jpg"), "got \(saved.photoURLs[0])")
-        XCTAssertTrue(saved.photoURLs[1].contains("photo_1.jpg"), "got \(saved.photoURLs[1])")
-
+        // Each blob is named after its own photo (C101b), and the
+        // record's URL order must follow the order they were picked in.
         let calls = mockUpload.uploadCalls
         XCTAssertEqual(calls.count, 2)
-        XCTAssertEqual(calls[0].index, 0)
-        XCTAssertEqual(calls[1].index, 1)
+        XCTAssertEqual(calls.map(\.photoID), vm.draftPhotos.map(\.id))
+        for (url, photo) in zip(saved.photoURLs, vm.draftPhotos) {
+            XCTAssertTrue(
+                url.contains("photo_\(photo.id.uuidString).jpg"),
+                "got \(url)"
+            )
+        }
         XCTAssertEqual(calls[0].recordID, saved.id, "Storage path must key off the same id")
     }
 
@@ -182,7 +184,7 @@ private final class FailingAfterUploadService: PhotoUploadService, @unchecked Se
         return _deleteCalls
     }
 
-    func upload(jpegData: Data, userID: String, recordID: UUID, index: Int) async throws -> URL {
+    func upload(jpegData: Data, userID: String, recordID: UUID, photoID: UUID) async throws -> URL {
         lock.lock()
         let current = _uploadIndex
         _uploadIndex += 1
@@ -191,7 +193,7 @@ private final class FailingAfterUploadService: PhotoUploadService, @unchecked Se
         if current >= failAfter {
             throw PhotoUploadError.offline
         }
-        return URL(string: "https://test.coffee.app/users/\(userID)/records/\(recordID.uuidString)/photo_\(index).jpg")!
+        return URL(string: "https://test.coffee.app/users/\(userID)/records/\(recordID.uuidString)/photo_\(photoID.uuidString).jpg")!
     }
 
     func delete(url: URL) async throws {

@@ -149,7 +149,7 @@ public struct AddRecordView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .background(Color.app.background.ignoresSafeArea())
-            .navigationTitle("addRecord.title")
+            .navigationTitle(viewModel.isEditing ? "addRecord.title.edit" : "addRecord.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { wizardToolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -225,7 +225,11 @@ public struct AddRecordView: View {
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("addRecord.next")
             case .make:
-                Button("addRecord.action.add") { attemptSubmit() }
+                Button(
+                    viewModel.isEditing
+                        ? "addRecord.action.save"
+                        : "addRecord.action.add"
+                ) { attemptSubmit() }
                     .fontWeight(.semibold)
                     .disabled(viewModel.isSubmitting)
                     .accessibilityIdentifier("addRecord.submit")

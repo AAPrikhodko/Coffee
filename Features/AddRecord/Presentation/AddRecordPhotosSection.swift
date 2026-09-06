@@ -206,21 +206,24 @@ struct AddRecordPhotosSection: View {
 
     @ViewBuilder
     private func thumbnail(_ photo: DraftPhoto) -> some View {
-        let image = uiImage(from: photo.jpegData)
         ZStack(alignment: .topTrailing) {
-            #if canImport(UIKit)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 80, height: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
-                fallbackTile
+            switch photo.source {
+            case .local(let jpegData):
+                localThumbnail(jpegData)
+            case .remote(let url):
+                // Already in Storage, so it arrives over the network
+                // like any other remote image. `AsyncImage` caches per
+                // URL, so scrolling the strip does not refetch.
+                AsyncImage(url: url) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    fallbackTile.overlay(ProgressView())
+                }
+                .frame(width: 80, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            #else
-            fallbackTile
-            #endif
 
             Button {
                 viewModel.removeDraftPhoto(id: photo.id)
@@ -235,6 +238,23 @@ struct AddRecordPhotosSection: View {
             .accessibilityIdentifier("addRecord.photos.remove.\(photo.id.uuidString)")
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func localThumbnail(_ jpegData: Data) -> some View {
+        #if canImport(UIKit)
+        if let image = uiImage(from: jpegData) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 80, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
+            fallbackTile
+        }
+        #else
+        fallbackTile
+        #endif
     }
 
     private var fallbackTile: some View {

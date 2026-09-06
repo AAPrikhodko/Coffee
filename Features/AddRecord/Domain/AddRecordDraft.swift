@@ -277,6 +277,48 @@ extension AddRecordDraft {
     ///     fails to build instead of silently producing an orphaned
     ///     record.
     public func build(userID: String, now: Date = .now, registeredAt: Date? = nil) -> Record? {
+        build(
+            userID: userID,
+            id: UUID(),
+            createdAt: now,
+            photoURLs: [],
+            now: now,
+            registeredAt: registeredAt
+        )
+    }
+
+    /// Rebuilds an existing record from the edited draft (C101b).
+    ///
+    /// Identity, owner and creation stamp survive; everything the form
+    /// can touch is taken from the draft. `photoURLs` is carried over
+    /// unchanged because the submit path rewrites it after uploading
+    /// whatever the user added — but carrying it means a caller who
+    /// builds and saves without going through that path still gets a
+    /// record with its photos attached rather than one that silently
+    /// dropped them.
+    public func build(
+        updating existing: Record,
+        now: Date = .now,
+        registeredAt: Date? = nil
+    ) -> Record? {
+        build(
+            userID: existing.userID,
+            id: existing.id,
+            createdAt: existing.createdAt,
+            photoURLs: existing.photoURLs,
+            now: now,
+            registeredAt: registeredAt
+        )
+    }
+
+    private func build(
+        userID: String,
+        id: UUID,
+        createdAt: Date,
+        photoURLs: [String],
+        now: Date,
+        registeredAt: Date?
+    ) -> Record? {
         guard isValid(now: now, registeredAt: registeredAt) else { return nil }
         guard let drinkTypeID,
               let drinkSizeID,
@@ -304,6 +346,7 @@ extension AddRecordDraft {
         let normalizedNotes: String? = trimmedNotes.isEmpty ? nil : String(trimmedNotes.prefix(Self.maxNotesLength))
 
         return Record(
+            id: id,
             userID: userID,
             drinkTypeID: drinkTypeID,
             drinkSizeID: drinkSizeID,
@@ -312,8 +355,58 @@ extension AddRecordDraft {
             place: stampedPlace,
             rating: rating,
             notes: normalizedNotes,
-            createdAt: now,
-            updatedAt: now
+            createdAt: createdAt,
+            updatedAt: now,
+            photoURLs: photoURLs
         )
+    }
+}
+
+// MARK: - Seeding from an existing record
+
+extension AddRecordDraft {
+
+    /// Fills a draft from a record the user is about to edit (C101b).
+    ///
+    /// The one field that needs care is the price. `priceAmountText`
+    /// holds what the numpad emitted, which is always POSIX-dotted and
+    /// ungrouped regardless of locale (see
+    /// `AddRecordNumpadEngine.canonicalSeparator`), so the seed has to
+    /// be written the same way — handing the numpad a locale-formatted
+    /// `"1 234,50"` would leave the user backspacing through separators
+    /// they never typed.
+    public init(editing record: Record) {
+        self.init(
+            drinkTypeID: record.drinkTypeID,
+            drinkSizeID: record.drinkSizeID,
+            priceAmountText: Self.priceText(record.price),
+            currencyCode: record.price.currencyCode,
+            date: record.date,
+            placeTypeID: record.place.placeTypeID,
+            place: record.place,
+            rating: record.rating,
+            notes: record.notes ?? ""
+        )
+    }
+
+    /// Renders an amount in the numpad's own notation: a dot
+    /// separator and no grouping.
+    ///
+    /// Fraction digits follow the currency exactly — padded, so a
+    /// price reads as a price (`4.20`, not `4.2`), and capped, so a
+    /// JPY record does not open as `250.00`.
+    static func priceText(_ money: Money) -> String {
+        let digits = AddRecordNumpadEngine.fractionDigits(
+            forCurrencyCode: money.currencyCode
+        )
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.minimumFractionDigits = digits
+        formatter.maximumFractionDigits = digits
+        formatter.roundingMode = .halfUp
+        let number = NSDecimalNumber(decimal: money.amount)
+        return formatter.string(from: number) ?? "\(money.amount)"
     }
 }

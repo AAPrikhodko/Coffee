@@ -40,6 +40,11 @@ struct CalendarTabView: View {
     /// else.
     let makeAddRecordViewModel: @MainActor (Date) -> AddRecordViewModel
 
+    /// C101b: opens the AddRecord form in edit mode for a record the
+    /// user is looking at. Optional so previews can render without an
+    /// AddRecord dependency graph.
+    let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
+
     /// Pending deletion candidate. Set when the user swipes a row
     /// and taps Delete; opens the confirm alert. Cleared on
     /// confirm or cancel. Same pattern as `RecordsSheet` (C49).
@@ -110,7 +115,8 @@ struct CalendarTabView: View {
                     record: record,
                     catalogs: appCatalogs,
                     customDrinkTypes: viewModel.customDrinkTypes,
-                    customDrinkSizes: viewModel.customDrinkSizes
+                    customDrinkSizes: viewModel.customDrinkSizes,
+                    makeEditViewModel: makeEditRecord
                 )
             }
         }

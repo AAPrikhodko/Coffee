@@ -23,18 +23,30 @@ import MapKit
 /// detail: the visual anchor first, then the amount, then the
 /// supporting facts.
 ///
-/// Editing arrives in C101b — this checkpoint deliberately ships the
-/// view surface alone so the invisible-data gap closes immediately,
-/// without waiting on the photo round-trip that edit mode needs
-/// (`DraftPhoto` currently models local JPEG bytes only, so an edit
-/// flow has to learn about already-uploaded blobs first).
+/// Editing (C101b) hangs off this screen rather than off the rows
+/// that lead here: the rows show four fields, so a swipe-to-edit from
+/// one of them would drop the user into a form full of values they
+/// were never shown. Coming through the detail means they have seen
+/// the record before changing it. `makeEditViewModel` is optional so
+/// a host that cannot build the form — previews, mostly — simply
+/// renders without the button instead of failing to compile.
 struct RecordDetailSheet: View {
 
-    let record: Record
     let catalogs: AppCatalogs
     let customDrinkTypes: [UserDrinkType]
     let customDrinkSizes: [UserDrinkSize]
     let locale: Locale
+    let makeEditViewModel: ((Record) -> AddRecordViewModel)?
+
+    /// The record as it currently stands.
+    ///
+    /// Held in state rather than read from the caller because an edit
+    /// finished on top of this screen has to be visible when the form
+    /// closes. The lists behind are stream-backed and refresh
+    /// themselves; this sheet is the one surface holding a snapshot.
+    @State private var record: Record
+
+    @State private var editViewModel: AddRecordViewModel?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -52,13 +64,15 @@ struct RecordDetailSheet: View {
         catalogs: AppCatalogs,
         customDrinkTypes: [UserDrinkType],
         customDrinkSizes: [UserDrinkSize] = [],
-        locale: Locale = .current
+        locale: Locale = .current,
+        makeEditViewModel: ((Record) -> AddRecordViewModel)? = nil
     ) {
-        self.record = record
+        _record = State(initialValue: record)
         self.catalogs = catalogs
         self.customDrinkTypes = customDrinkTypes
         self.customDrinkSizes = customDrinkSizes
         self.locale = locale
+        self.makeEditViewModel = makeEditViewModel
     }
 
     private var presentation: RecordDetailPresentation {
@@ -88,6 +102,14 @@ struct RecordDetailSheet: View {
             .background(Color.app.backgroundSecondary)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let makeEditViewModel {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("record.detail.edit") {
+                            editViewModel = makeEditViewModel(record)
+                        }
+                        .accessibilityIdentifier("record.detail.edit")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
@@ -100,6 +122,15 @@ struct RecordDetailSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .sheet(item: $editViewModel) { model in
+            AddRecordView(viewModel: model)
+        }
+        .onChange(of: editViewModel?.savedRecord) { _, saved in
+            // The form dismisses itself on save; picking the update up
+            // here keeps this screen from showing the pre-edit values
+            // underneath it.
+            if let saved { record = saved }
+        }
         .fullScreenCover(isPresented: $isViewerPresented) {
             RecordPhotoViewer(
                 photoURLs: presentation.photoURLs,

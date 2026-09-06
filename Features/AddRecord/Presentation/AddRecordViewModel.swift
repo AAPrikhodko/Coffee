@@ -143,9 +143,11 @@ public final class AddRecordViewModel {
     /// the one that owns the sheet binding.
     public var paywallBlock: BlockReason?
 
-    /// Photos the user has picked but not yet uploaded. Already-
-    /// resized JPEG bytes — the view layer runs `PhotoProcessor` on
-    /// the picked image before calling `addDraftPhoto(jpegData:)`.
+    /// Photos attached to the record being composed, in display
+    /// order. Newly picked ones carry already-resized JPEG bytes (the
+    /// view layer runs `PhotoProcessor` before calling
+    /// `addDraftPhoto(jpegData:)`); when editing, the record's
+    /// existing photos are seeded here as remote URLs.
     public private(set) var draftPhotos: [DraftPhoto] = []
 
     /// `0`-based index of the photo currently being uploaded inside
@@ -179,6 +181,11 @@ public final class AddRecordViewModel {
     ///     Model leaves the rest of the draft untouched.
     ///   - initialDraft: Pre-filled state — used by Calendar's "Add
     ///     for this date" entry point in C28+, and by previews.
+    ///     Ignored when `editingRecord` is supplied: an edit opens on
+    ///     the record's own values, and a half-applied mix of the two
+    ///     would be indistinguishable from data loss.
+    ///   - editingRecord: When non-nil the form edits this record in
+    ///     place instead of creating a new one (C101b).
     ///   - onSubmitted: Invoked once `recordRepository.create(_:)`
     ///     succeeds. The host (NavigationStack root) usually reacts
     ///     by popping the form.
@@ -202,6 +209,7 @@ public final class AddRecordViewModel {
         recentPlacesRepository: Location.RecentPlacesRepository = Location.InMemoryRecentPlacesRepository(),
         fallbackCoordinates: Location.Coordinates = Location.Coordinates(latitude: 51.5125, longitude: -0.1240),
         initialDraft: AddRecordDraft = .init(),
+        editingRecord: Record? = nil,
         prefill: AddRecordPrefill? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil,
         clock: @escaping @Sendable () -> Date = Date.init
@@ -233,11 +241,17 @@ public final class AddRecordViewModel {
         self.profileBaseCurrencyCode = normalisedProfileCurrency
         self.onSubmitted = onSubmitted
         self.clock = clock
+        self.editingRecord = editingRecord
         self.draft = Self.seeded(
-            initialDraft,
+            editingRecord.map(AddRecordDraft.init(editing:)) ?? initialDraft,
             defaultCurrencyCode: prefill?.currencyCode ?? defaultCurrencyCode,
             now: clock()
         )
+        // Existing photos come in as remote slots so the carousel, the
+        // per-tier photo cap and the final ordering all see one list.
+        self.draftPhotos = (editingRecord?.photoURLs ?? [])
+            .compactMap(URL.init(string:))
+            .map { DraftPhoto(source: .remote(url: $0)) }
     }
 
     /// Captured prefill (C100a). The VM uses two signals from it:
@@ -253,6 +267,18 @@ public final class AddRecordViewModel {
     ///    the country-centroid camera with whatever cafe they're
     ///    currently sitting in.
     private let prefill: AddRecordPrefill?
+
+    /// The record being edited, or `nil` when composing a new one
+    /// (C101b).
+    ///
+    /// Held rather than folded into the draft on init because submit
+    /// needs three things the draft cannot carry: the identity to
+    /// update instead of create, the original `createdAt`, and the
+    /// original `photoURLs` — the last one so removing a photo can
+    /// delete the blob it left behind.
+    private let editingRecord: Record?
+
+    public var isEditing: Bool { editingRecord != nil }
 
     /// Fills empty defaults so the form opens in a usable state:
     /// today's date, the user's profile currency. Anything the
@@ -1134,7 +1160,10 @@ public final class AddRecordViewModel {
             topLevelError = .invalidDraft
             return
         }
-        guard let baseRecord = draft.build(userID: userID, now: now, registeredAt: registeredAt) else {
+        let built = editingRecord.map {
+            draft.build(updating: $0, now: now, registeredAt: registeredAt)
+        } ?? draft.build(userID: userID, now: now, registeredAt: registeredAt)
+        guard let baseRecord = built else {
             topLevelError = .invalidDraft
             return
         }
@@ -1163,11 +1192,20 @@ public final class AddRecordViewModel {
             return
         }
 
-        let finalRecord = uploadedURLs.isEmpty ? baseRecord : baseRecord.replacingPhotos(uploadedURLs)
+        // Always replace, never "replace if non-empty": on an edit the
+        // user may have removed every photo, and the shortcut would
+        // read that as "nothing to say about photos" and keep them.
+        let finalRecord = baseRecord.replacingPhotos(uploadedURLs)
 
         do {
-            let saved = try await recordRepository.create(finalRecord)
+            let saved = editingRecord == nil
+                ? try await recordRepository.create(finalRecord)
+                : try await recordRepository.update(finalRecord)
             savedRecord = saved
+            // Only once the write is durable. Deleting first would
+            // leave a record pointing at blobs that no longer exist if
+            // Firestore then failed.
+            await deleteDetachedPhotos(keeping: uploadedURLs)
             // Best-effort upsert into recent places. Runs after the
             // record write succeeds so a transient Firestore hiccup
             // here can never lose the user's coffee log; the worst
@@ -1186,36 +1224,68 @@ public final class AddRecordViewModel {
         }
     }
 
-    /// Uploads all `draftPhotos` for the given record id. Returns the
-    /// list of public download URLs in the same order as the source
-    /// array. On any single failure rolls back already-uploaded
-    /// blobs and re-throws so `submit()` aborts cleanly.
+    /// Resolves every slot in `draftPhotos` to a Storage URL, in
+    /// display order. Photos that are already uploaded pass straight
+    /// through; the rest are uploaded now.
+    ///
+    /// On any single failure the blobs uploaded during *this* call are
+    /// rolled back and the error re-thrown so `submit()` aborts
+    /// cleanly. Photos that were already in Storage before the edit
+    /// are deliberately left alone — the record still points at them,
+    /// and deleting them here would destroy data on a failed save.
     private func uploadDraftPhotos(forRecordID recordID: UUID) async throws -> [String] {
         guard !draftPhotos.isEmpty else { return [] }
 
-        var uploaded: [URL] = []
+        var resolved: [URL] = []
+        var uploadedNow: [URL] = []
         for (index, photo) in draftPhotos.enumerated() {
+            if let existing = photo.uploadedURL {
+                resolved.append(existing)
+                continue
+            }
+            guard let jpegData = photo.pendingJPEGData else { continue }
             uploadingPhotoIndex = index
             do {
                 let url = try await photoUploadService.upload(
-                    jpegData: photo.jpegData,
+                    jpegData: jpegData,
                     userID: userID,
                     recordID: recordID,
-                    index: index
+                    photoID: photo.id
                 )
-                uploaded.append(url)
+                resolved.append(url)
+                uploadedNow.append(url)
             } catch {
                 // Best-effort rollback — failures here are silent
                 // because the user is already seeing an upload
                 // error and the leftovers (if any) become orphans
                 // that the C37 cleanup function reaps.
-                for url in uploaded {
+                for url in uploadedNow {
                     try? await photoUploadService.delete(url: url)
                 }
                 throw error
             }
         }
-        return uploaded.map(\.absoluteString)
+        return resolved.map(\.absoluteString)
+    }
+
+    /// Removes the blobs of photos the user detached while editing.
+    ///
+    /// Nothing else would ever collect them. `recordDeleted` only
+    /// fires when the whole record goes, and the nightly orphan reaper
+    /// deliberately spares any blob whose parent record still exists —
+    /// which this one's does. Left undone, every removed photo would
+    /// stay in the bucket forever, invisible and billable.
+    ///
+    /// Best-effort by design: the save has already succeeded, and a
+    /// failed cleanup is a storage cost, not a correctness problem
+    /// worth showing the user an error over.
+    private func deleteDetachedPhotos(keeping keptURLs: [String]) async {
+        guard let editingRecord else { return }
+        let kept = Set(keptURLs)
+        for urlString in editingRecord.photoURLs where !kept.contains(urlString) {
+            guard let url = URL(string: urlString) else { continue }
+            try? await photoUploadService.delete(url: url)
+        }
     }
 }
 

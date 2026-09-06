@@ -74,6 +74,11 @@ struct CountryDetailSheet: View {
     /// brief delay rationale.
     let onAddCoffee: () -> Void
 
+    /// C101b: opens the AddRecord form in edit mode for a record the
+    /// user is looking at. Optional so previews can render without an
+    /// AddRecord dependency graph.
+    let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
+
     // MARK: - Init (with sensible defaults)
 
     init(
@@ -85,7 +90,8 @@ struct CountryDetailSheet: View {
         customDrinkSizes: [UserDrinkSize] = [],
         locale: Locale = .current,
         onDelete: @escaping (Record) async -> Void,
-        onAddCoffee: @escaping () -> Void
+        onAddCoffee: @escaping () -> Void,
+        makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)? = nil
     ) {
         self.iso = iso
         self.aggregate = aggregate
@@ -96,6 +102,7 @@ struct CountryDetailSheet: View {
         self.locale = locale
         self.onDelete = onDelete
         self.onAddCoffee = onAddCoffee
+        self.makeEditRecord = makeEditRecord
     }
 
     // MARK: - Local state
@@ -152,7 +159,8 @@ struct CountryDetailSheet: View {
                 catalogs: catalogs,
                 customDrinkTypes: customDrinkTypes,
                 customDrinkSizes: customDrinkSizes,
-                locale: locale
+                locale: locale,
+                makeEditViewModel: makeEditRecord
             )
         }
         // Auto-dismiss when the user deletes the last record in

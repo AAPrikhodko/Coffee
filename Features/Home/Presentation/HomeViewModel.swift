@@ -773,6 +773,7 @@ public final class HomeViewModel {
         initialDraft: AddRecordDraft = .init(),
         fallbackCoordinatesOverride: Location.Coordinates? = nil,
         prefill: AddRecordPrefill? = nil,
+        editingRecord: Record? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil
     ) -> AddRecordViewModel {
         // C95: seed the form with last-used drink / size / placeType so
@@ -781,11 +782,16 @@ public final class HomeViewModel {
         // `first` is the most-recent record. Caller-provided fields on
         // `initialDraft` win over the memory — Calendar's per-day flow
         // and GeoMap prefills set specific values that must stick.
-        let seededDraft = AddRecordSmartDefaults.seeded(
-            base: initialDraft,
-            lastRecord: records.first,
-            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
-        )
+        // Smart defaults are for a blank form. An edit already has
+        // every field the memory would fill, so seeding it would only
+        // risk overwriting the user's own choices with their habits.
+        let seededDraft = editingRecord == nil
+            ? AddRecordSmartDefaults.seeded(
+                base: initialDraft,
+                lastRecord: records.first,
+                fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
+            )
+            : initialDraft
         return AddRecordViewModel(
             userID: userID,
             registeredAt: registeredAt,
@@ -804,6 +810,7 @@ public final class HomeViewModel {
             recentPlacesRepository: services.recentPlacesRepository,
             fallbackCoordinates: fallbackCoordinatesOverride ?? services.fallbackCoordinates,
             initialDraft: seededDraft,
+            editingRecord: editingRecord,
             prefill: prefill,
             onSubmitted: onSubmitted,
             clock: clock

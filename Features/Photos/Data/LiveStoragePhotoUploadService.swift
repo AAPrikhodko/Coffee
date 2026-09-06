@@ -7,7 +7,7 @@ import os
 /// Storage layout
 /// --------------
 ///
-/// `/users/{uid}/records/{recordID}/photo_{index}.jpg`
+/// `/users/{uid}/records/{recordID}/photo_{photoID}.jpg`
 ///
 /// Owner-only read/write enforced by `storage.rules`. The bucket is
 /// the project's default Storage bucket — same one configured via
@@ -47,8 +47,8 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
     /// Returns the canonical Storage reference for a single photo.
     /// Exposed `static` so tests in this module can assert on it
     /// without round-tripping through the SDK.
-    public static func path(userID: String, recordID: UUID, index: Int) -> String {
-        "users/\(userID)/records/\(recordID.uuidString)/photo_\(index).jpg"
+    public static func path(userID: String, recordID: UUID, photoID: UUID) -> String {
+        "users/\(userID)/records/\(recordID.uuidString)/photo_\(photoID.uuidString).jpg"
     }
 
     // MARK: - Upload
@@ -57,9 +57,9 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
         jpegData: Data,
         userID: String,
         recordID: UUID,
-        index: Int
+        photoID: UUID
     ) async throws -> URL {
-        let path = Self.path(userID: userID, recordID: recordID, index: index)
+        let path = Self.path(userID: userID, recordID: recordID, photoID: photoID)
         let ref = storage.reference(withPath: path)
 
         // Tell Firebase the content type explicitly — without this

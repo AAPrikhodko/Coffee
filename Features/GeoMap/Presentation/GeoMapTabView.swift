@@ -159,6 +159,11 @@ public struct GeoMapTabView: View {
     /// via the existing map flow.
     private let makeAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
 
+    /// C101b: opens the AddRecord form in edit mode for a record the
+    /// user is looking at. Optional so previews can render without an
+    /// AddRecord dependency graph.
+    private let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
+
     /// Map style binding lives here (not in the VM) because it's
     /// pure UI state — VM-tests have no stake in it, and the
     /// representable owns its own coordinator copy via the
@@ -232,12 +237,14 @@ public struct GeoMapTabView: View {
         viewModel: GeoMapTabViewModel,
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
-        makeAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel
+        makeAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
+        makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)? = nil
     ) {
         self._viewModel = State(initialValue: viewModel)
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
         self.makeAddRecord = makeAddRecord
+        self.makeEditRecord = makeEditRecord
     }
 
     public var body: some View {
@@ -370,7 +377,8 @@ public struct GeoMapTabView: View {
                 customDrinkSizes: viewModel.customDrinkSizes,
                 onDelete: { record in
                     await viewModel.deleteRecord(record)
-                }
+                },
+                makeEditRecord: makeEditRecord
             )
         }
         // C62: country detail sheet. Open from a polygon tap
@@ -391,7 +399,8 @@ public struct GeoMapTabView: View {
                 },
                 onAddCoffee: {
                     presentAddRecordForSelectedCountry()
-                }
+                },
+                makeEditRecord: makeEditRecord
             )
         }
         // AddRecord sheet driven by the country sheet's CTA.

@@ -61,6 +61,12 @@ struct MainTabView: View {
     /// camera anchor: tapped country centroid, long-pressed
     /// coordinate, or `nil` for the profile-country fallback.
     let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
+    /// C101b: factory for the AddRecord form opened in edit mode from
+    /// a record's detail sheet. Threaded to all three tabs that can
+    /// open that sheet — Charts, Calendar and GeoMap — so editing is
+    /// available wherever a record is readable, rather than only where
+    /// an add-factory happened to already exist.
+    let makeEditRecord: @MainActor (Record) -> AddRecordViewModel
     /// C74: sign-out moved from `AccountHeader` to Settings → Account.
     /// **C92** re-threads it through `HomeView` as well: the merged
     /// `AccountView` (push from Home avatar tap; same destination
@@ -100,6 +106,7 @@ struct MainTabView: View {
         guestUpgradeServices: GuestUpgradeServices,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
+        makeEditRecord: @escaping @MainActor (Record) -> AddRecordViewModel,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void,
         userDrinkTypeRepository: any UserDrinkTypeRepository,
@@ -121,6 +128,7 @@ struct MainTabView: View {
         self.guestUpgradeServices = guestUpgradeServices
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
+        self.makeEditRecord = makeEditRecord
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
         self.userDrinkTypeRepository = userDrinkTypeRepository
@@ -150,7 +158,8 @@ struct MainTabView: View {
             ChartsView(
                 viewModel: chartsViewModel,
                 entitlementsService: entitlementsService,
-                baseCurrencyCode: profile.baseCurrencyCode
+                baseCurrencyCode: profile.baseCurrencyCode,
+                makeEditRecord: makeEditRecord
             )
                 .tabItem {
                     Label("tab.charts.title", app: .tabCharts)
@@ -160,7 +169,8 @@ struct MainTabView: View {
             CalendarTabView(
                 viewModel: calendarViewModel,
                 appCatalogs: appCatalogs,
-                makeAddRecordViewModel: makeCalendarAddRecord
+                makeAddRecordViewModel: makeCalendarAddRecord,
+                makeEditRecord: makeEditRecord
             )
             .tabItem {
                 Label("tab.calendar.title", app: .tabCalendar)
@@ -171,7 +181,8 @@ struct MainTabView: View {
                 viewModel: geoMapViewModel,
                 appCatalogs: appCatalogs,
                 countryGeometryRepository: countryGeometryRepository,
-                makeAddRecord: makeGeoMapAddRecord
+                makeAddRecord: makeGeoMapAddRecord,
+                makeEditRecord: makeEditRecord
             )
                 .tabItem {
                     Label("tab.geoMap.title", app: .tabGeoMap)

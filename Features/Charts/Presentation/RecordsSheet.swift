@@ -52,6 +52,11 @@ struct RecordsSheet: View {
     /// `PaywallSheet` instead of running the export.
     let entitlementsService: any EntitlementsService
 
+    /// C101b: opens the AddRecord form in edit mode for a record the
+    /// user is looking at. Optional so previews can render without an
+    /// AddRecord dependency graph.
+    let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
+
     @Environment(\.dismiss) private var dismiss
 
     /// Pending deletion candidate. Set when the user swipes a row
@@ -95,12 +100,14 @@ struct RecordsSheet: View {
         viewModel: ChartsViewModel,
         selectedItemID: String?,
         entitlementsService: any EntitlementsService,
-        locale: Locale = .current
+        locale: Locale = .current,
+        makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)? = nil
     ) {
         self.viewModel = viewModel
         self.selectedItemID = selectedItemID
         self.entitlementsService = entitlementsService
         self.locale = locale
+        self.makeEditRecord = makeEditRecord
     }
 
     var body: some View {
@@ -159,7 +166,8 @@ struct RecordsSheet: View {
                 catalogs: viewModel.appCatalogs,
                 customDrinkTypes: viewModel.customDrinkTypes,
                 customDrinkSizes: viewModel.customDrinkSizes,
-                locale: locale
+                locale: locale,
+                makeEditViewModel: makeEditRecord
             )
         }
         .alert(

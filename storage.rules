@@ -20,9 +20,12 @@ rules_version = '2';
 // 2. Owner-only. Any read/write under `/users/{uid}` requires
 //    `request.auth.uid == uid`.
 // 3. Per-record photo space. Photos live at
-//    `/users/{uid}/records/{recordID}/photo_{n}.jpg`. The
-//    `recordID` mirrors the Firestore document id; the index
-//    encodes the position in `Record.photoURLs`.
+//    `/users/{uid}/records/{recordID}/photo_{photoID}.jpg`. The
+//    `recordID` mirrors the Firestore document id; `photoID` is the
+//    photo's own identity. Display order lives in
+//    `Record.photoURLs`, not in the filename — C101b moved off
+//    index-named blobs because editing a record has no safe way to
+//    pick a free index.
 // 4. Schema-level guards. Each photo upload must:
 //    - be JPEG (Content-Type `image/jpeg`),
 //    - weigh ≤ 5 MB (matches `PhotoProcessor.maxJPEGBytes`).
@@ -54,11 +57,16 @@ function isOwner(uid) {
     && request.auth.uid == uid;
 }
 
-// File names must match the canonical pattern `photo_{n}.jpg` so a
+// File names must match the canonical pattern `photo_{id}.jpg` so a
 // compromised client can't sneak unrelated assets (or executable
 // payloads) into the records folder.
+//
+// The character class covers both shapes: a bare integer, which is
+// what every blob written before C101b is called, and a UUID, which
+// is what new uploads use. Widening it this far and no further keeps
+// the `photo_*.jpg` guarantee intact.
 function isPhotoFileName(fileName) {
-  return fileName.matches('photo_[0-9]+\\.jpg');
+  return fileName.matches('photo_[0-9A-Za-z-]+\\.jpg');
 }
 
 // JPEG-only, ≤ 5 MB. Matches the client-side processor's invariants

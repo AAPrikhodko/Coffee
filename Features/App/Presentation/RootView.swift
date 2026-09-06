@@ -291,6 +291,7 @@ private struct MainAuthenticatedShell: View {
             guestUpgradeServices: guestUpgradeServices,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,
             makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
+            makeEditRecord: vms.makeEditRecord,
             onSignOut: onSignOut,
             onDeleteAccount: onDeleteAccount,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
@@ -419,6 +420,9 @@ private struct MainTabViewModels {
     let addRecordServices: HomeAddRecordServices
     let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel
     let makeGeoMapAddRecord: @MainActor (AddRecordPrefill?) -> AddRecordViewModel
+    /// C101b: opens the AddRecord form on an existing record. Shared by
+    /// every tab whose rows can reach a record detail sheet.
+    let makeEditRecord: @MainActor (Record) -> AddRecordViewModel
     /// C98: shared coordinator that decides whether each save earns
     /// a silent toast or a milestone overlay. Captured by every
     /// `makeAddRecord…` factory so the AddRecord submit callback
@@ -610,6 +614,16 @@ private struct MainTabViewModels {
                 onSubmitted: onSubmittedHook
             )
         }
+        // C101b: edit mode. Deliberately does *not* pass
+        // `onSubmittedHook` — that hook fires the save celebration,
+        // and a milestone toast ("your 50th coffee!") on an edit would
+        // be a lie: no new coffee was logged.
+        let makeEditRecord: @MainActor (Record) -> AddRecordViewModel = { record in
+            homeVM.makeAddRecordViewModel(
+                services: services,
+                editingRecord: record
+            )
+        }
         return MainTabViewModels(
             homeVM: homeVM,
             chartsVM: chartsVM,
@@ -618,6 +632,7 @@ private struct MainTabViewModels {
             addRecordServices: services,
             makeCalendarAddRecord: makeCalendarAddRecord,
             makeGeoMapAddRecord: makeGeoMapAddRecord,
+            makeEditRecord: makeEditRecord,
             saveCelebrationCoordinator: saveCelebrationCoordinator,
             guestPromptCoordinator: guestPromptCoordinator,
             promptLinkVM: LinkAccountViewModel(services: guestUpgradeServices)

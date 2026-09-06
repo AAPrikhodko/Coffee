@@ -61,6 +61,11 @@ struct GeoMapRecordsSheet: View {
     /// empty).
     let onDelete: (Record) async -> Void
 
+    /// C101b: opens the AddRecord form in edit mode for a record the
+    /// user is looking at. Optional so previews can render without an
+    /// AddRecord dependency graph.
+    let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
+
     @Environment(\.dismiss) private var dismiss
 
     /// Pending deletion candidate (set on swipe, cleared on
@@ -77,7 +82,8 @@ struct GeoMapRecordsSheet: View {
         customDrinkTypes: [UserDrinkType],
         customDrinkSizes: [UserDrinkSize] = [],
         locale: Locale = .current,
-        onDelete: @escaping (Record) async -> Void
+        onDelete: @escaping (Record) async -> Void,
+        makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)? = nil
     ) {
         self.records = records
         self.catalogs = catalogs
@@ -85,6 +91,7 @@ struct GeoMapRecordsSheet: View {
         self.customDrinkSizes = customDrinkSizes
         self.locale = locale
         self.onDelete = onDelete
+        self.makeEditRecord = makeEditRecord
     }
 
     var body: some View {
@@ -127,7 +134,8 @@ struct GeoMapRecordsSheet: View {
                 catalogs: catalogs,
                 customDrinkTypes: customDrinkTypes,
                 customDrinkSizes: customDrinkSizes,
-                locale: locale
+                locale: locale,
+                makeEditViewModel: makeEditRecord
             )
         }
         // Auto-dismiss when the bound records have all been

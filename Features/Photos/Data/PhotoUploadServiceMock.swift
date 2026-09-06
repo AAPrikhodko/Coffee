@@ -10,12 +10,12 @@ import Foundation
 public final class PhotoUploadServiceMock: PhotoUploadService, @unchecked Sendable {
 
     private let lock = NSLock()
-    private var _uploadCalls: [(userID: String, recordID: UUID, index: Int, bytes: Int)] = []
+    private var _uploadCalls: [(userID: String, recordID: UUID, photoID: UUID, bytes: Int)] = []
     private var _deleteCalls: [URL] = []
 
     public init() {}
 
-    public var uploadCalls: [(userID: String, recordID: UUID, index: Int, bytes: Int)] {
+    public var uploadCalls: [(userID: String, recordID: UUID, photoID: UUID, bytes: Int)] {
         lock.lock(); defer { lock.unlock() }
         return _uploadCalls
     }
@@ -29,14 +29,14 @@ public final class PhotoUploadServiceMock: PhotoUploadService, @unchecked Sendab
         jpegData: Data,
         userID: String,
         recordID: UUID,
-        index: Int
+        photoID: UUID
     ) async throws -> URL {
         lock.lock()
-        _uploadCalls.append((userID, recordID, index, jpegData.count))
+        _uploadCalls.append((userID, recordID, photoID, jpegData.count))
         lock.unlock()
         // Mirror the live service's path layout so tests can assert
         // shape, not just "some URL came back".
-        let path = "users/\(userID)/records/\(recordID.uuidString)/photo_\(index).jpg"
+        let path = "users/\(userID)/records/\(recordID.uuidString)/photo_\(photoID.uuidString).jpg"
         guard let url = URL(string: "https://mock.coffee.app/\(path)") else {
             throw PhotoUploadError.underlying("Mock failed to build URL for \(path)")
         }

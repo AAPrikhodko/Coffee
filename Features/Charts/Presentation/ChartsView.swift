@@ -34,6 +34,11 @@ struct ChartsView: View {
     /// struct would widen the surface for zero gain.
     let baseCurrencyCode: String
 
+    /// C101b: opens the AddRecord form in edit mode for a record the
+    /// user is looking at. Optional so previews can render without an
+    /// AddRecord dependency graph.
+    let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
+
     /// Period sheet (C44) presentation flag. Lives on the view because
     /// it's a pure UI affordance — the view-model has no business
     /// knowing whether a modal is on screen, only what `period` value
@@ -168,7 +173,8 @@ struct ChartsView: View {
                 RecordsSheet(
                     viewModel: viewModel,
                     selectedItemID: selectedItemID,
-                    entitlementsService: entitlementsService
+                    entitlementsService: entitlementsService,
+                    makeEditRecord: makeEditRecord
                 )
             }
         }

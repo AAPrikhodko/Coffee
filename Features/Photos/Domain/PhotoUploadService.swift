@@ -56,13 +56,22 @@ public enum PhotoUploadError: Error, Equatable, Sendable {
 public protocol PhotoUploadService: Sendable {
 
     /// Uploads a JPEG payload to the canonical record path
-    /// `/users/{userID}/records/{recordID}/photo_{index}.jpg` and
+    /// `/users/{userID}/records/{recordID}/photo_{photoID}.jpg` and
     /// returns the public download URL.
     ///
-    /// `index` is the position of the photo in `Record.photoURLs`.
-    /// Encoding it into the path keeps the storage layout
-    /// deterministic and lets a future delete-by-index call hit the
-    /// right blob without needing to round-trip the URL.
+    /// Named after the photo, not its position
+    /// ---------------------------------------
+    ///
+    /// The path used to encode the index in `Record.photoURLs`, which
+    /// worked for as long as records were only ever created. Editing
+    /// breaks it: remove the first of three photos and add one, and
+    /// there is no way to pick a free index without parsing it back
+    /// out of a percent-encoded Firebase download URL — and picking
+    /// the obvious one overwrites a blob that is still in use.
+    ///
+    /// A per-photo id has no such failure mode: names never collide,
+    /// removing one photo cannot disturb another, and display order
+    /// already lives in `Record.photoURLs` rather than in filenames.
     ///
     /// - Parameters:
     ///   - jpegData: Already-resized JPEG bytes (q≈0.8, ≤1080px).
@@ -71,13 +80,15 @@ public protocol PhotoUploadService: Sendable {
     ///     parent — passed explicitly so the service can build the
     ///     path without inspecting the record document.
     ///   - recordID: Owning record id; matches the parent doc id.
-    ///   - index: Position of this photo in the record's photo
-    ///     array.
+    ///   - photoID: Identity of the photo being uploaded, normally
+    ///     `DraftPhoto.id`. Passed in rather than minted here so the
+    ///     path is a pure function of its inputs and a retry of the
+    ///     same photo overwrites itself instead of leaving a twin.
     func upload(
         jpegData: Data,
         userID: String,
         recordID: UUID,
-        index: Int
+        photoID: UUID
     ) async throws -> URL
 
     /// Best-effort delete of a previously uploaded blob by URL. Used
