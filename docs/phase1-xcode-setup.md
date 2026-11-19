@@ -121,6 +121,21 @@ Crashlytics требует отдельную build phase, которая авт
 
 > **Важно:** не коммить никакие provisioning-профили. В репо должен попасть только файл `.entitlements`.
 
+### 2.4 Артефакты Apple Developer Program
+
+Аккаунт оформлен 2026-11-13 как Individual на грузинский Apple ID `appprand@icloud.com`. Personal Team `SWG2DG249T` (российский `prand85@icloud.com`) больше не используется — приложение, подписанное ей, нужно удалить с устройства перед установкой новой сборки, иначе установка падает с `MismatchedApplicationIdentifierEntitlement`.
+
+| Что | Значение |
+|---|---|
+| Team ID | `V6X44Q6S77` (прописан в `project.pbxproj`) |
+| App ID | `com.andreidev.Coffee`, capability Sign In with Apple |
+| Services ID (для Firebase) | `com.andreidev.Coffee.firebase`, return URL `https://geolocoffee.firebaseapp.com/__/auth/handler` |
+| Ключ SIWA | Key ID `FS4XVFYGFS`, файл `AuthKey_FS4XVFYGFS.p8` лежит в `~/Devprojects/` вне любого репозитория. Скачивается один раз — при потере отзывать и создавать новый |
+| Firebase → Authentication → Apple | Services ID + Team ID + Key ID + содержимое `.p8` |
+| App Store Connect | приложение **GeoLoCoffee**, SKU `geolocoffee-ios-v1` |
+
+> Содержимое `.p8` никогда не коммитить и не вставлять в чаты.
+
 ---
 
 ## 3. GoogleService-Info.plist и URL scheme
