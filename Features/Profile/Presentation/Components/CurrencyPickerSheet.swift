@@ -13,9 +13,14 @@ struct CurrencyPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let selectedCode: String
+    /// Base-currency changes re-price the whole app, so that caller asks
+    /// before `onSelect` fires. Shown over the list itself: an alert
+    /// raised by the parent while this sheet is dismissing never appears.
+    var confirmsChange: Bool = false
     let onSelect: (CatalogCurrency) -> Void
 
     @State private var query: String = ""
+    @State private var pendingCurrency: CatalogCurrency?
 
     var body: some View {
         NavigationStack {
@@ -53,6 +58,22 @@ struct CurrencyPickerSheet: View {
                     Button("common.dismiss") { dismiss() }
                 }
             }
+            .alert(
+                Text("account.currency.confirm.title \(pendingCurrency?.code ?? "")"),
+                isPresented: Binding(
+                    get: { pendingCurrency != nil },
+                    set: { if !$0 { pendingCurrency = nil } }
+                ),
+                presenting: pendingCurrency
+            ) { currency in
+                Button("account.currency.confirm.cta") {
+                    onSelect(currency)
+                    dismiss()
+                }
+                Button("common.cancel", role: .cancel) {}
+            } message: { _ in
+                Text("account.currency.confirm.message")
+            }
         }
     }
 
@@ -60,8 +81,12 @@ struct CurrencyPickerSheet: View {
 
     private func row(for currency: CatalogCurrency) -> some View {
         Button {
-            onSelect(currency)
-            dismiss()
+            if confirmsChange && currency.code != selectedCode {
+                pendingCurrency = currency
+            } else {
+                onSelect(currency)
+                dismiss()
+            }
         } label: {
             HStack(spacing: AppSpacing.md) {
                 Text(currency.symbol)

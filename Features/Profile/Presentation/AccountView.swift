@@ -101,10 +101,6 @@ public struct AccountView: View {
 
     @State private var draft: UserProfileDraft
     @State private var isSaving: Bool = false
-    @State private var isConfirmingCurrencyChange: Bool = false
-    /// Picked in the currency sheet, waiting for the confirmation alert,
-    /// which can only appear once the sheet has finished dismissing.
-    @State private var pendingCurrencyCode: String?
     @State private var saveError: SaveErrorAlert?
     @State private var isPresentingCountryPicker: Bool = false
     @State private var isPresentingCurrencyPicker: Bool = false
@@ -204,15 +200,15 @@ public struct AccountView: View {
                 onSelect: { country in draft.countryCode = country.code }
             )
         }
-        .sheet(isPresented: $isPresentingCurrencyPicker, onDismiss: {
-            if pendingCurrencyCode != nil { isConfirmingCurrencyChange = true }
-        }) {
+        // Changing the base currency re-prices every total in the app
+        // at today's rate: the picker confirms it, and it is saved on
+        // its own right away rather than waiting for ✓.
+        .sheet(isPresented: $isPresentingCurrencyPicker) {
             CurrencyPickerSheet(
-                selectedCode: draft.currencyCode,
+                selectedCode: profile.baseCurrencyCode,
+                confirmsChange: true,
                 onSelect: { currency in
-                    if currency.code != profile.baseCurrencyCode {
-                        pendingCurrencyCode = currency.code
-                    }
+                    Task { await saveCurrency(currency.code) }
                 }
             )
         }
@@ -236,22 +232,6 @@ public struct AccountView: View {
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("account.guest.signOut.confirm.message")
-        }
-        // Changing the base currency re-prices every total in the app
-        // at today's rate, so it is confirmed and saved on its own,
-        // without waiting for ✓ (leaving via Back used to drop it).
-        .alert(
-            Text("account.currency.confirm.title \(pendingCurrencyCode ?? "")"),
-            isPresented: $isConfirmingCurrencyChange,
-            presenting: pendingCurrencyCode
-        ) { code in
-            Button("account.currency.confirm.cta") {
-                pendingCurrencyCode = nil
-                Task { await saveCurrency(code) }
-            }
-            Button("common.cancel", role: .cancel) { pendingCurrencyCode = nil }
-        } message: { _ in
-            Text("account.currency.confirm.message")
         }
         .alert(
             "account.save.errorTitle",
