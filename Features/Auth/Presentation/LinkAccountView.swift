@@ -27,7 +27,10 @@ struct LinkAccountView: View {
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header
+                // C111: nothing in the form stays editable while the
+                // request is in flight.
                 formFields
+                    .disabled(viewModel.isSubmitting)
                 if let messageKey = viewModel.failureMessageKey {
                     InfoBanner(
                         tone: .error,
@@ -150,7 +153,10 @@ struct LinkAccountView: View {
                 error: viewModel.confirmationError?.messageKey,
                 leadingIcon: .password,
                 submitLabel: .go,
-                onSubmit: { Task { await viewModel.linkWithEmail() } }
+                onSubmit: {
+                    focusedField = nil
+                    Task { await viewModel.linkWithEmail() }
+                }
             )
             .focused($focusedField, equals: .confirmation)
             .accessibilityIdentifier("account.link.confirmation")

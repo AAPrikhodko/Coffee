@@ -27,12 +27,16 @@ struct EmailSignInView: View {
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header
+                // C111: nothing in the form stays editable while the
+                // request is in flight.
                 formFields
+                    .disabled(viewModel.isSubmitting)
                 // C87.6: error banner sits BELOW the form + forgot-password
                 // link so the fields never jump when a banner appears /
                 // disappears. (Earlier the banner lived above formFields
                 // and pushed everything down on each error toggle.)
                 forgotPassword
+                    .disabled(viewModel.isSubmitting)
                 if let error = viewModel.topLevelError {
                     InfoBanner(
                         tone: .error,
@@ -118,7 +122,10 @@ struct EmailSignInView: View {
                 error: viewModel.passwordError?.messageKey,
                 leadingIcon: .password,
                 submitLabel: .go,
-                onSubmit: { Task { await viewModel.submit() } }
+                onSubmit: {
+                    focusedField = nil
+                    Task { await viewModel.submit() }
+                }
             )
             .focused($focusedField, equals: .password)
             .accessibilityIdentifier("auth.signIn.password")

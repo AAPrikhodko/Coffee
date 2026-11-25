@@ -89,6 +89,8 @@ public enum AppIcon: String {
     case apple     = "applelogo"
     case email     = "envelope"
     case password  = "lock"
+    case reveal    = "eye"
+    case conceal   = "eye.slash"
     case anonymous = "person.fill.questionmark"
 
     // MARK: Premium / gamification

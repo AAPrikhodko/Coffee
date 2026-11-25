@@ -79,6 +79,7 @@ public struct AppTextField: View {
     private let onSubmit: (() -> Void)?
 
     @FocusState private var isFocused: Bool
+    @State private var isRevealed: Bool = false
 
     public init(
         label: LocalizedStringKey? = nil,
@@ -124,7 +125,7 @@ public struct AppTextField: View {
                 }
 
                 Group {
-                    if kind.isSecure {
+                    if kind.isSecure && !isRevealed {
                         SecureField(placeholderKey, text: $text)
                     } else {
                         TextField(placeholderKey, text: $text)
@@ -140,7 +141,9 @@ public struct AppTextField: View {
                 .focused($isFocused)
                 .onSubmit { onSubmit?() }
 
-                if let trailingIcon {
+                if kind.isSecure {
+                    revealButton
+                } else if let trailingIcon {
                     Button {
                         onTrailingTap?()
                     } label: {
@@ -174,6 +177,26 @@ public struct AppTextField: View {
                     .foregroundStyle(Color.app.textTertiary)
             }
         }
+    }
+
+    /// Swapping SecureField ↔ TextField replaces the focused view, so
+    /// focus is handed back explicitly or the keyboard would drop.
+    private var revealButton: some View {
+        Button {
+            let wasFocused = isFocused
+            isRevealed.toggle()
+            if wasFocused { isFocused = true }
+        } label: {
+            Image(app: isRevealed ? .conceal : .reveal)
+                .foregroundStyle(Color.app.textTertiary)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -AppSpacing.md)
+        .padding(.trailing, -AppSpacing.sm)
+        .accessibilityLabel(isRevealed ? "textField.password.hide" : "textField.password.show")
     }
 
     private var borderColor: Color {

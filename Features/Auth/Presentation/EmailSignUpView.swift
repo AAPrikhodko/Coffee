@@ -17,7 +17,10 @@ struct EmailSignUpView: View {
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header
+                // C111: nothing in the form stays editable while the
+                // request is in flight.
                 formFields
+                    .disabled(viewModel.isSubmitting)
                 // C87.6: error banner moved BELOW the fields so it
                 // never reflows the form layout when toggled. Same
                 // rationale as the EmailSignInView fix.
@@ -136,7 +139,10 @@ struct EmailSignUpView: View {
                 error: viewModel.confirmationError?.messageKey,
                 leadingIcon: .password,
                 submitLabel: .go,
-                onSubmit: { Task { await viewModel.submit() } }
+                onSubmit: {
+                    focusedField = nil
+                    Task { await viewModel.submit() }
+                }
             )
             .focused($focusedField, equals: .confirmation)
             .accessibilityIdentifier("auth.signUp.confirmation")
