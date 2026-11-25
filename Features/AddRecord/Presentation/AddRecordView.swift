@@ -83,6 +83,10 @@ public struct AddRecordView: View {
     /// the bottom indicator. Reset to `false` on submit success
     /// (the form dismisses anyway, but defensive).
     @State private var didAttemptSubmit: Bool = false
+    /// A vertical `TextField` turns Return into a newline, so the notes
+    /// keyboard has no built-in way out — hence the Done button,
+    /// interactive scroll-dismiss, and clearing focus on every step change.
+    @FocusState private var isNotesFocused: Bool
 
     /// Identifies which inline wheel is currently expanded. Used
     /// rather than parallel `Bool` flags so the "single open at a
@@ -148,13 +152,21 @@ public struct AddRecordView: View {
                     .tag(WizardStep.make)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollDismissesKeyboard(.interactively)
+            // Saving freezes the whole form, paging included: a swipe to
+            // another step mid-upload used to leave the user editing a
+            // draft that was already on its way to Firestore.
+            .disabled(viewModel.isSubmitting)
+            .allowsHitTesting(!viewModel.isSubmitting)
             .background(Color.app.background.ignoresSafeArea())
             .navigationTitle(viewModel.isEditing ? "addRecord.title.edit" : "addRecord.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { wizardToolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 bottomBar
+                    .disabled(viewModel.isSubmitting)
             }
+            .interactiveDismissDisabled(viewModel.isSubmitting)
             .sheet(isPresented: $isPriceSheetPresented) {
                 AddRecordPriceInputSheet(viewModel: viewModel)
             }
@@ -183,6 +195,7 @@ public struct AddRecordView: View {
             set: { newValue in
                 guard newValue != step else { return }
                 expandedInlinePicker = nil
+                isNotesFocused = false
                 step = newValue
             }
         )
@@ -212,9 +225,11 @@ public struct AddRecordView: View {
             switch step {
             case .what:
                 Button("addRecord.action.cancel") { dismiss() }
+                    .disabled(viewModel.isSubmitting)
                     .accessibilityIdentifier("addRecord.cancel")
             case .pin, .make:
                 Button("addRecord.action.back") { goBack() }
+                    .disabled(viewModel.isSubmitting)
                     .accessibilityIdentifier("addRecord.back")
             }
         }
@@ -225,20 +240,30 @@ public struct AddRecordView: View {
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("addRecord.next")
             case .make:
-                Button(
-                    viewModel.isEditing
-                        ? "addRecord.action.save"
-                        : "addRecord.action.add"
-                ) { attemptSubmit() }
-                    .fontWeight(.semibold)
-                    .disabled(viewModel.isSubmitting)
-                    .accessibilityIdentifier("addRecord.submit")
+                if viewModel.isSubmitting {
+                    ProgressView()
+                        .accessibilityLabel("addRecord.submitting.a11y")
+                } else {
+                    Button(
+                        viewModel.isEditing
+                            ? "addRecord.action.save"
+                            : "addRecord.action.add"
+                    ) { attemptSubmit() }
+                        .fontWeight(.semibold)
+                        .accessibilityIdentifier("addRecord.submit")
+                }
             }
+        }
+        ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("common.done") { isNotesFocused = false }
+                .fontWeight(.semibold)
         }
     }
 
     private func goBack() {
         guard let prev = WizardStep(rawValue: step.rawValue - 1) else { return }
+        isNotesFocused = false
         withAnimation(.snappy(duration: 0.22)) {
             step = prev
             expandedInlinePicker = nil
@@ -247,6 +272,7 @@ public struct AddRecordView: View {
 
     private func goNext() {
         guard let next = WizardStep(rawValue: step.rawValue + 1) else { return }
+        isNotesFocused = false
         withAnimation(.snappy(duration: 0.22)) {
             step = next
             expandedInlinePicker = nil
@@ -254,6 +280,7 @@ public struct AddRecordView: View {
     }
 
     private func attemptSubmit() {
+        isNotesFocused = false
         guard viewModel.canSubmit else {
             didAttemptSubmit = true
             // Send the user back to the first incomplete step so
@@ -461,7 +488,7 @@ public struct AddRecordView: View {
                 "addRecord.field.date",
                 selection: $viewModel.draft.date,
                 in: viewModel.minAllowedDate...viewModel.maxAllowedDate,
-                displayedComponents: .date
+                displayedComponents: [.date, .hourAndMinute]
             )
             .accessibilityIdentifier("addRecord.date")
         } header: {
@@ -590,6 +617,7 @@ public struct AddRecordView: View {
                 )
                 .lineLimit(3...6)
                 .textInputAutocapitalization(.sentences)
+                .focused($isNotesFocused)
                 .accessibilityIdentifier("addRecord.notes")
 
                 HStack {

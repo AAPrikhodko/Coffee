@@ -255,4 +255,36 @@ final class AddRecordDraftTests: XCTestCase {
         let record = draft.build(userID: "u1", now: Self.now, registeredAt: registeredAt)
         XCTAssertNotNil(record)
     }
+
+    // MARK: - prefillDate (C106)
+
+    private static var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private static func utcDate(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Date {
+        utc.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    func test_prefillDate_pastDay_takesCurrentTimeOfDay() {
+        let result = AddRecordDraft.prefillDate(
+            day: Self.utcDate(2026, 11, 20),
+            now: Self.utcDate(2026, 11, 25, 14, 37),
+            calendar: Self.utc
+        )
+        XCTAssertEqual(result, Self.utcDate(2026, 11, 20, 14, 37))
+    }
+
+    func test_prefillDate_today_neverLandsInTheFuture() {
+        let now = Self.utcDate(2026, 11, 25, 14, 37).addingTimeInterval(20)
+        let result = AddRecordDraft.prefillDate(
+            day: Self.utcDate(2026, 11, 25),
+            now: now,
+            calendar: Self.utc
+        )
+        XCTAssertLessThanOrEqual(result, now)
+        XCTAssertEqual(result, Self.utcDate(2026, 11, 25, 14, 37))
+    }
 }

@@ -50,6 +50,20 @@ public struct AddRecordDraft: Equatable, Sendable {
     /// the spec disallows logging future drinks.
     public var date: Date
 
+    /// Date for a record started from a calendar day: that day at the
+    /// current wall-clock time, never later than `now`. Starting from
+    /// midnight made every such record read "00:00".
+    public static func prefillDate(day: Date, now: Date, calendar: Calendar = .current) -> Date {
+        let time = calendar.dateComponents([.hour, .minute], from: now)
+        let combined = calendar.date(
+            bySettingHour: time.hour ?? 0,
+            minute: time.minute ?? 0,
+            second: 0,
+            of: day
+        ) ?? calendar.startOfDay(for: day)
+        return min(combined, now)
+    }
+
     public var placeTypeID: String?
 
     /// Pin / address selected on the map. C26 always leaves this `nil`

@@ -747,11 +747,11 @@ public final class AddRecordViewModel {
     /// touching `Date.now`.
     public var maxAllowedDate: Date { clock() }
 
-    /// Wall-clock lower bound for the date picker — the user's
-    /// registration timestamp. Records can't be backdated before
-    /// sign-up because Charts / Calendar floor every period query
-    /// to `registeredAt` and would silently drop earlier records.
-    public var minAllowedDate: Date { registeredAt }
+    /// Lower bound for the date picker — the start of the registration
+    /// day, matching `AddRecordDraft`'s day-level validation. With the
+    /// time component visible, the exact sign-up moment would otherwise
+    /// forbid "this morning" on the day the user joined.
+    public var minAllowedDate: Date { Calendar.current.startOfDay(for: registeredAt) }
 
     // MARK: - Intents — field setters
 

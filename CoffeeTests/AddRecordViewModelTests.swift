@@ -113,10 +113,10 @@ final class AddRecordViewModelTests: XCTestCase {
 
     func test_minAllowedDate_defaultsToDistantPast() {
         let (vm, _) = makeContainer()
-        XCTAssertEqual(vm.minAllowedDate, .distantPast)
+        XCTAssertEqual(vm.minAllowedDate, Calendar.current.startOfDay(for: .distantPast))
     }
 
-    func test_minAllowedDate_tracksRegisteredAt() {
+    func test_minAllowedDate_isStartOfRegistrationDay() {
         let registeredAt = Self.now.addingTimeInterval(-3600 * 24 * 7) // 7 days ago
         let vm = AddRecordViewModel(
             userID: "u1",
@@ -126,7 +126,7 @@ final class AddRecordViewModelTests: XCTestCase {
             defaultCurrencyCode: "USD",
             clock: { Self.now }
         )
-        XCTAssertEqual(vm.minAllowedDate, registeredAt)
+        XCTAssertEqual(vm.minAllowedDate, Calendar.current.startOfDay(for: registeredAt))
     }
 
     func test_canSubmit_falseWhenDateBeforeRegisteredAt() {

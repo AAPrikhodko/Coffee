@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import AVFoundation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -41,11 +42,17 @@ struct AddRecordPhotosSection: View {
     /// Source-picker confirmation dialog. Driven from the `+` button.
     @State private var isSourceDialogPresented: Bool = false
 
-    /// Set when the user chooses the library; we only present
-    /// `PhotosPicker` after `confirmationDialog` has fully
-    /// dismissed — `async` inside the button action still races the
-    /// dialog teardown on some iOS versions.
-    @State private var pendingLibraryPickerAfterSourceDialog: Bool = false
+    private enum Source { case camera, library }
+
+    /// Set when the user picks a source; the picker only opens after
+    /// `confirmationDialog` has fully dismissed. Presenting from the
+    /// button action itself races the dialog teardown and iOS drops
+    /// the new modal — the camera "didn't open on the first tap".
+    @State private var pendingSource: Source?
+
+    /// Camera access was denied earlier; offer a way to Settings
+    /// instead of opening a black viewfinder.
+    @State private var isCameraDeniedAlertPresented: Bool = false
 
     /// Camera fullScreenCover trigger. Camera picker is full-screen
     /// (matches iOS conventions) so the user has the whole viewport
@@ -91,24 +98,39 @@ struct AddRecordPhotosSection: View {
             #if canImport(UIKit)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button("addRecord.photos.source.camera") {
-                    isCameraPresented = true
+                    pendingSource = .camera
                 }
             }
             #endif
             Button("addRecord.photos.source.library") {
-                pendingLibraryPickerAfterSourceDialog = true
+                pendingSource = .library
             }
             Button("addRecord.photos.source.cancel", role: .cancel) {}
         }
         .onChange(of: isSourceDialogPresented) { _, isPresented in
-            guard !isPresented, pendingLibraryPickerAfterSourceDialog else { return }
-            pendingLibraryPickerAfterSourceDialog = false
+            guard !isPresented, let source = pendingSource else { return }
+            pendingSource = nil
             Task { @MainActor in
                 // One run loop isn't always enough for the action-sheet
                 // dismissal animation to finish before another modal.
                 try? await Task.sleep(for: .milliseconds(200))
-                isPhotosPickerPresented = true
+                switch source {
+                case .library:
+                    isPhotosPickerPresented = true
+                case .camera:
+                    await presentCamera()
+                }
             }
+        }
+        .alert("addRecord.photos.cameraDenied.title", isPresented: $isCameraDeniedAlertPresented) {
+            Button("addRecord.photos.cameraDenied.openSettings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("addRecord.photos.cameraDenied.message")
         }
         .photosPicker(
             isPresented: $isPhotosPickerPresented,
@@ -132,6 +154,24 @@ struct AddRecordPhotosSection: View {
         .onChange(of: pickerSelection) { _, newItems in
             guard !newItems.isEmpty else { return }
             Task { await loadPickerSelection(newItems) }
+        }
+    }
+
+    /// Asks for access before presenting, so the system prompt doesn't
+    /// land on top of a viewfinder that has already opened.
+    @MainActor
+    private func presentCamera() async {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            isCameraPresented = true
+        case .notDetermined:
+            if await AVCaptureDevice.requestAccess(for: .video) {
+                isCameraPresented = true
+            }
+        case .denied, .restricted:
+            isCameraDeniedAlertPresented = true
+        @unknown default:
+            isCameraPresented = true
         }
     }
 

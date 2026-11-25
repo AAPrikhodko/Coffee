@@ -584,7 +584,7 @@ private struct MainTabViewModels {
         // dependencies.
         let makeCalendarAddRecord: @MainActor (Date) -> AddRecordViewModel = { date in
             var draft = AddRecordDraft()
-            draft.date = date
+            draft.date = AddRecordDraft.prefillDate(day: date, now: Date())
             return homeVM.makeAddRecordViewModel(
                 services: services,
                 initialDraft: draft,
