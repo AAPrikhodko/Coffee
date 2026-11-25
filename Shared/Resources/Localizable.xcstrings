@@ -3525,23 +3525,6 @@
         }
       }
     },
-    "addRecord.photos.source.cancel": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancel"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отмена"
-          }
-        }
-      }
-    },
     "addRecord.photos.source.library": {
       "extractionState": "manual",
       "localizations": {
@@ -3555,23 +3538,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбрать из галереи"
-          }
-        }
-      }
-    },
-    "addRecord.photos.sourceTitle": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a photo"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить фото"
           }
         }
       }

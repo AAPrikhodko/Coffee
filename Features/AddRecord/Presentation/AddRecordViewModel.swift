@@ -596,6 +596,15 @@ public final class AddRecordViewModel {
     /// this to render the "n/N" counter in the photos section.
     public var photoLimit: Int { entitlementsService.photoLimit() }
 
+    /// Read-only twin of `requestAddPhoto()` for choosing which control
+    /// to render; doesn't touch `paywallBlock`.
+    public var canAddPhoto: Bool {
+        if case .allowed = entitlementsService.canAddPhoto(currentCount: draftPhotos.count) {
+            return true
+        }
+        return false
+    }
+
     /// Picker `+` hook for the photos section. Symmetric with
     /// `requestPresentAddCustomSheet(_:)` — at the cap, populates
     /// `paywallBlock` and returns `false` so the picker can route

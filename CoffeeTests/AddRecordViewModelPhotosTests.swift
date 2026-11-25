@@ -35,6 +35,16 @@ final class AddRecordViewModelPhotosTests: XCTestCase {
         XCTAssertEqual(vm.paywallBlock, .photoLimitReached(limit: 1, current: 1))
     }
 
+    func test_canAddPhoto_flipsAtLimitWithoutRaisingPaywall() {
+        let vm = makeFreeVM()
+        XCTAssertTrue(vm.canAddPhoto)
+
+        XCTAssertTrue(vm.addDraftPhoto(jpegData: Data([0x01])))
+
+        XCTAssertFalse(vm.canAddPhoto)
+        XCTAssertNil(vm.paywallBlock)
+    }
+
     func test_addDraftPhoto_blocksAtLimit() {
         let vm = makeFreeVM()
         XCTAssertTrue(vm.addDraftPhoto(jpegData: Data([0x01])))

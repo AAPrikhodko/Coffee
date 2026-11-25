@@ -87,6 +87,7 @@ public struct AddRecordView: View {
     /// keyboard has no built-in way out — hence the Done button,
     /// interactive scroll-dismiss, and clearing focus on every step change.
     @FocusState private var isNotesFocused: Bool
+    @State private var isCameraPresented: Bool = false
 
     /// Identifies which inline wheel is currently expanded. Used
     /// rather than parallel `Bool` flags so the "single open at a
@@ -174,6 +175,18 @@ public struct AddRecordView: View {
                 PaywallSheet(block: viewModel.paywallBlock) {
                     viewModel.dismissPaywall()
                 }
+            }
+            .fullScreenCover(isPresented: $isCameraPresented) {
+                CameraPicker(
+                    onPick: { image in
+                        isCameraPresented = false
+                        if let jpeg = AddRecordPhotosSection.encodeJPEG(image) {
+                            viewModel.addDraftPhoto(jpegData: jpeg)
+                        }
+                    },
+                    onCancel: { isCameraPresented = false }
+                )
+                .ignoresSafeArea()
             }
             .onChange(of: viewModel.savedRecord) { _, saved in
                 if saved != nil { dismiss() }
@@ -556,7 +569,7 @@ public struct AddRecordView: View {
     /// occlude anything else).
     private var stepMakeForm: some View {
         Form {
-            AddRecordPhotosSection(viewModel: viewModel)
+            AddRecordPhotosSection(viewModel: viewModel, isCameraPresented: $isCameraPresented)
             ratingSection
             placeTypeSection
             notesSection

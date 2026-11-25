@@ -22,11 +22,13 @@ import UIKit
 /// Tap on `+`
 /// ----------
 ///
-/// We always go through `viewModel.requestAddPhoto()` first. At the
-/// limit, that populates `paywallBlock` and the parent view's
-/// shared paywall sheet binding takes over. Below the limit, we
-/// pop a small "source" confirmation dialog: camera vs library.
-/// The two paths then converge through `addProcessedPhoto(_:)`.
+/// Below the limit `+` is a `Menu` (camera / library). At the limit it
+/// is a plain button that calls `viewModel.requestAddPhoto()`, which
+/// populates `paywallBlock` for the parent's paywall sheet. A menu
+/// rather than a `confirmationDialog`: the dialog is itself a modal,
+/// and presenting the camera while it was still dismissing got dropped
+/// by iOS — the camera only opened on the second tap. The two paths
+/// converge through `encodeJPEG(_:)`.
 ///
 /// Why not a single PhotosPicker?
 ///
@@ -39,25 +41,14 @@ struct AddRecordPhotosSection: View {
 
     @Bindable var viewModel: AddRecordViewModel
 
-    /// Source-picker confirmation dialog. Driven from the `+` button.
-    @State private var isSourceDialogPresented: Bool = false
-
-    private enum Source { case camera, library }
-
-    /// Set when the user picks a source; the picker only opens after
-    /// `confirmationDialog` has fully dismissed. Presenting from the
-    /// button action itself races the dialog teardown and iOS drops
-    /// the new modal — the camera "didn't open on the first tap".
-    @State private var pendingSource: Source?
+    /// Drives the camera cover, which the parent hosts at the root of
+    /// the wizard: a full-screen cover attached to a `Form` row is not
+    /// reliably presented.
+    @Binding var isCameraPresented: Bool
 
     /// Camera access was denied earlier; offer a way to Settings
     /// instead of opening a black viewfinder.
     @State private var isCameraDeniedAlertPresented: Bool = false
-
-    /// Camera fullScreenCover trigger. Camera picker is full-screen
-    /// (matches iOS conventions) so the user has the whole viewport
-    /// to compose the shot.
-    @State private var isCameraPresented: Bool = false
 
     /// `PhotosPicker` selection state. SwiftUI hands us the items
     /// async; we load each one's bytes, run them through the
@@ -88,40 +79,6 @@ struct AddRecordPhotosSection: View {
                 photoSectionCounter
             }
         }
-        .confirmationDialog(
-            "addRecord.photos.sourceTitle",
-            isPresented: $isSourceDialogPresented,
-            titleVisibility: .visible
-        ) {
-            // Camera is hidden on simulators (no `.camera` source type),
-            // so we guard it explicitly to avoid a dead-action button.
-            #if canImport(UIKit)
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("addRecord.photos.source.camera") {
-                    pendingSource = .camera
-                }
-            }
-            #endif
-            Button("addRecord.photos.source.library") {
-                pendingSource = .library
-            }
-            Button("addRecord.photos.source.cancel", role: .cancel) {}
-        }
-        .onChange(of: isSourceDialogPresented) { _, isPresented in
-            guard !isPresented, let source = pendingSource else { return }
-            pendingSource = nil
-            Task { @MainActor in
-                // One run loop isn't always enough for the action-sheet
-                // dismissal animation to finish before another modal.
-                try? await Task.sleep(for: .milliseconds(200))
-                switch source {
-                case .library:
-                    isPhotosPickerPresented = true
-                case .camera:
-                    await presentCamera()
-                }
-            }
-        }
         .alert("addRecord.photos.cameraDenied.title", isPresented: $isCameraDeniedAlertPresented) {
             Button("addRecord.photos.cameraDenied.openSettings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -139,18 +96,6 @@ struct AddRecordPhotosSection: View {
             matching: .images,
             preferredItemEncoding: .compatible
         )
-        #if canImport(UIKit)
-        .fullScreenCover(isPresented: $isCameraPresented) {
-            CameraPicker(
-                onPick: { uiImage in
-                    isCameraPresented = false
-                    addProcessedPhoto(uiImage)
-                },
-                onCancel: { isCameraPresented = false }
-            )
-            .ignoresSafeArea()
-        }
-        #endif
         .onChange(of: pickerSelection) { _, newItems in
             guard !newItems.isEmpty else { return }
             Task { await loadPickerSelection(newItems) }
@@ -210,17 +155,39 @@ struct AddRecordPhotosSection: View {
 
     // MARK: - Add tile
 
+    @ViewBuilder
     private var addTile: some View {
-        Button {
-            // Gate first — at the cap, the VM populates
-            // `paywallBlock` and the source dialog never opens.
-            // The parent view binds its own paywall sheet to the
-            // same field.
-            if viewModel.requestAddPhoto() {
-                isSourceDialogPresented = true
+        Group {
+            if viewModel.canAddPhoto {
+                Menu {
+                    // Hidden on simulators (no `.camera` source type).
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("addRecord.photos.source.camera", systemImage: "camera") {
+                            Task { await presentCamera() }
+                        }
+                    }
+                    Button("addRecord.photos.source.library", systemImage: "photo.on.rectangle") {
+                        isPhotosPickerPresented = true
+                    }
+                } label: {
+                    addTileLabel
+                }
+            } else {
+                Button {
+                    _ = viewModel.requestAddPhoto()
+                } label: {
+                    addTileLabel
+                }
             }
-        } label: {
-            ZStack {
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("addRecord.photos.add")
+        .accessibilityIdentifier("addRecord.photos.add")
+        .disabled(viewModel.isSubmitting)
+    }
+
+    private var addTileLabel: some View {
+        ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.app.surfaceRaised)
                     .overlay(
@@ -235,11 +202,6 @@ struct AddRecordPhotosSection: View {
                     .foregroundStyle(Color.app.brandPrimary)
             }
             .frame(width: 80, height: 80)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("addRecord.photos.add")
-        .accessibilityIdentifier("addRecord.photos.add")
-        .disabled(viewModel.isSubmitting)
     }
 
     // MARK: - Thumbnail
@@ -324,26 +286,24 @@ struct AddRecordPhotosSection: View {
         for item in items {
             guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
             #if canImport(UIKit)
-            guard let image = UIImage(data: data) else { continue }
-            addProcessedPhoto(image)
+            guard let image = UIImage(data: data),
+                  let jpeg = Self.encodeJPEG(image) else { continue }
+            viewModel.addDraftPhoto(jpegData: jpeg)
             #endif
         }
     }
 
     // MARK: - Processor pipeline
 
-    /// Resize → JPEG → hand to the view model. Used by both camera
-    /// and library paths.
-    private func addProcessedPhoto(_ uiImageInstance: Any) {
-        #if canImport(UIKit)
-        guard let uiImage = uiImageInstance as? UIImage else { return }
-        guard let jpegData = PhotoProcessor().encodeJPEG(uiImage: uiImage) else { return }
+    /// Resize → JPEG. Used by both camera and library paths; `nil`
+    /// drops the photo.
+    static func encodeJPEG(_ uiImage: UIImage) -> Data? {
+        guard let jpegData = PhotoProcessor().encodeJPEG(uiImage: uiImage) else { return nil }
         // Defense-in-depth: client cap mirrors the Storage rule. A
         // Live impl with a misbehaving processor still won't drown
         // the user's network with multi-MB blobs.
-        guard jpegData.count <= PhotoProcessor.maxJPEGBytes else { return }
-        viewModel.addDraftPhoto(jpegData: jpegData)
-        #endif
+        guard jpegData.count <= PhotoProcessor.maxJPEGBytes else { return nil }
+        return jpegData
     }
 
     /// Renders draft thumbnails. We avoid `Image(data:)` (no such
