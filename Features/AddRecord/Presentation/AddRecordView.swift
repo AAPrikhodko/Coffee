@@ -164,8 +164,13 @@ public struct AddRecordView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { wizardToolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                bottomBar
-                    .disabled(viewModel.isSubmitting)
+                // While typing a note the badges would ride on top of the
+                // keyboard and eat the little room left for the text.
+                if !isNotesFocused {
+                    bottomBar
+                        .disabled(viewModel.isSubmitting)
+                        .transition(.opacity)
+                }
             }
             .interactiveDismissDisabled(viewModel.isSubmitting)
             .sheet(isPresented: $isPriceSheetPresented) {
@@ -332,11 +337,17 @@ public struct AddRecordView: View {
         }
     }
 
+    /// The hero steps aside while a note is being typed: with the
+    /// keyboard up it would leave the note a sliver of screen.
     private var stepMakePage: some View {
         VStack(spacing: 0) {
-            stepHero(for: .make)
+            if !isNotesFocused {
+                stepHero(for: .make)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             stepMakeForm
         }
+        .animation(.snappy(duration: 0.22), value: isNotesFocused)
     }
 
     // MARK: - Hero
@@ -582,18 +593,39 @@ public struct AddRecordView: View {
     /// typing — keep it at the bottom so the keyboard doesn't
     /// occlude anything else).
     private var stepMakeForm: some View {
-        Form {
-            AddRecordPhotosSection(viewModel: viewModel, isCameraPresented: $isCameraPresented)
-            ratingSection
-            placeTypeSection
-            notesSection
-            if let topLevelError = viewModel.topLevelError {
-                errorSection(topLevelError)
+        ScrollViewReader { proxy in
+            Form {
+                AddRecordPhotosSection(viewModel: viewModel, isCameraPresented: $isCameraPresented)
+                    .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
+                ratingSection
+                placeTypeSection
+                notesSection
+                if let topLevelError = viewModel.topLevelError {
+                    errorSection(topLevelError)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .listSectionSpacing(.compact)
+            // The TabView's modifier doesn't reach the Form's own scroll
+            // view, so the swipe-down dismissal has to be set here.
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: isNotesFocused) { _, isFocused in
+                guard isFocused else { return }
+                withAnimation(.snappy(duration: 0.22)) { expandedInlinePicker = nil }
+                Task { @MainActor in
+                    // Wait out the keyboard and hero animations, or the
+                    // scroll targets a layout that is about to change.
+                    try? await Task.sleep(for: .milliseconds(350))
+                    withAnimation(.snappy(duration: 0.25)) {
+                        proxy.scrollTo(Self.notesBottomID, anchor: .bottom)
+                    }
+                }
             }
         }
-        .scrollContentBackground(.hidden)
-        .listSectionSpacing(.compact)
     }
+
+    private static let notesBottomID = "addRecord.notes.row"
+
 
     private var ratingSection: some View {
         Section {
@@ -604,6 +636,7 @@ public struct AddRecordView: View {
                 AddRecordRatingPicker(rating: $viewModel.draft.rating)
                     .accessibilityIdentifier("addRecord.rating")
             }
+            .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
         } header: {
             sectionHeader("addRecord.section.rating", systemImage: "star.fill")
         }
@@ -656,6 +689,7 @@ public struct AddRecordView: View {
                         .accessibilityHidden(true)
                 }
             }
+            .id(Self.notesBottomID)
         } header: {
             sectionHeader("addRecord.section.notes", systemImage: "text.bubble.fill")
         }
@@ -864,6 +898,7 @@ public struct AddRecordView: View {
         identifier: String
     ) -> some View {
         Button {
+            isNotesFocused = false
             withAnimation(.snappy(duration: 0.22)) {
                 if expandedInlinePicker == kind {
                     expandedInlinePicker = nil

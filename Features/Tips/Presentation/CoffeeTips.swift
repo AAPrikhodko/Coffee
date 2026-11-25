@@ -83,6 +83,18 @@ extension CoffeeTip {
 enum CoffeeTipAction {
     static let gotIt = "gotIt"
     static let hideAll = "hideAll"
+
+    /// Idempotent, so it is safe when both the style's button and the
+    /// popover's action closure deliver the same tap.
+    @MainActor
+    static func perform(_ actionID: String, on tip: (any Tip)?) {
+        switch actionID {
+        case hideAll:
+            TipsCenter.shared.hideAll()
+        default:
+            tip?.invalidate(reason: .actionPerformed)
+        }
+    }
 }
 
 extension View {
@@ -90,12 +102,86 @@ extension View {
     /// which is how screens hold a tip back (e.g. during a celebration).
     func coffeeTip(_ tip: (any Tip)?, arrowEdge: Edge = .top) -> some View {
         popoverTip(tip, arrowEdge: arrowEdge) { action in
-            switch action.id {
-            case CoffeeTipAction.hideAll:
-                TipsCenter.shared.hideAll()
-            default:
-                tip?.invalidate(reason: .actionPerformed)
+            CoffeeTipAction.perform(action.id, on: tip)
+        }
+        .tipViewStyle(CoffeeTipViewStyle())
+    }
+}
+
+// MARK: - Style
+
+/// Compact tip: the system style spans the whole screen width on a
+/// phone and stacks its actions vertically, which reads as an alert
+/// rather than a hint.
+struct CoffeeTipViewStyle: TipViewStyle {
+
+    static let width: CGFloat = 280
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            HStack(alignment: .top, spacing: AppSpacing.sm) {
+                configuration.image?
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.app.brandPrimary)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    configuration.title?
+                        .font(.app.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.app.textPrimary)
+                    configuration.message?
+                        .font(.app.footnote)
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    configuration.tip.invalidate(reason: .tipClosed)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.app.textTertiary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("common.close"))
             }
+
+            if !configuration.actions.isEmpty {
+                HStack(spacing: AppSpacing.sm) {
+                    ForEach(Array(configuration.actions.enumerated()), id: \.offset) { index, action in
+                        actionButton(action, isPrimary: index == 0, tip: configuration.tip)
+                    }
+                }
+                .padding(.leading, 22 + AppSpacing.sm)
+            }
+        }
+        .padding(AppSpacing.md)
+        .frame(width: Self.width, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: Tips.Action, isPrimary: Bool, tip: any Tip) -> some View {
+        let button = Button {
+            action.handler()
+            CoffeeTipAction.perform(action.id, on: tip)
+        } label: {
+            action.label()
+                .font(.app.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .controlSize(.small)
+        .tint(Color.app.brandPrimary)
+
+        if isPrimary {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
         }
     }
 }

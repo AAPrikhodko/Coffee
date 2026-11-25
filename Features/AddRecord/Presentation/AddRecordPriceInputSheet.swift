@@ -3,9 +3,11 @@ import SwiftUI
 /// Apple Wallet-style numpad sheet for entering the record's price.
 ///
 /// Layout, top to bottom:
-/// 1. Currency chip — opens `AddRecordCurrencyPicker` via push.
-/// 2. Big amount display — locale-formatted text driven by
+/// 1. Big amount display — locale-formatted text driven by
 ///    `AddRecordNumpadEngine.displayString`.
+/// 2. Two capsules under it: currency (pushes `AddRecordCurrencyPicker`)
+///    and the "Free" toggle. They sit with the amount they modify, away
+///    from the toolbar's "Done", which they used to share a line with.
 /// 3. Numpad grid — 1–9, then `.` / `0` / ⌫ on the bottom row.
 ///
 /// The sheet binds to `viewModel.draft.priceAmountText` directly,
@@ -25,13 +27,12 @@ struct AddRecordPriceInputSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: AppSpacing.md) {
-                HStack(spacing: AppSpacing.md) {
+                Spacer(minLength: 0)
+                amountDisplay
+                HStack(spacing: AppSpacing.sm) {
                     currencyChip
-                    Spacer(minLength: AppSpacing.sm)
                     freeToggle
                 }
-                Spacer(minLength: AppSpacing.sm)
-                amountDisplay
                 Spacer(minLength: AppSpacing.sm)
                 numpad
             }
@@ -94,24 +95,31 @@ struct AddRecordPriceInputSheet: View {
 
     // MARK: - Free toggle (C108)
 
-    /// Shares the currency chip's line rather than taking a row of its
-    /// own: the sheet sits at the medium detent and the numpad needs
-    /// every point. The numpad and currency stay on screen (disabled)
-    /// when free, so the layout doesn't jump and switching back finds
-    /// the typed amount where it was.
+    /// A capsule that fills when on, matching the currency chip next to
+    /// it. The numpad and currency stay on screen (disabled) when free,
+    /// so the layout doesn't jump and switching back finds the typed
+    /// amount where it was.
     private var freeToggle: some View {
-        Toggle(isOn: Binding(
-            get: { viewModel.draft.isFree },
-            set: { isOn in
-                withAnimation(.snappy(duration: 0.2)) { viewModel.setFree(isOn) }
+        let isFree = viewModel.draft.isFree
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) { viewModel.setFree(!isFree) }
+        } label: {
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: "cup.and.saucer.fill")
+                    .imageScale(.small)
+                Text("addRecord.price.free")
+                    .font(.app.subheadline.weight(.semibold))
             }
-        )) {
-            Text("addRecord.price.free")
-                .font(.app.subheadline.weight(.semibold))
-                .foregroundStyle(Color.app.textPrimary)
+            .foregroundStyle(isFree ? Color.app.textOnBrand : Color.app.brandPrimary)
+            .padding(.vertical, AppSpacing.sm)
+            .padding(.horizontal, AppSpacing.md)
+            .background(AppShape.pill.fill(isFree ? Color.app.brandPrimary : Color.app.surfaceRaised))
+            .overlay(AppShape.pill.stroke(isFree ? Color.clear : Color.app.borderSubtle, lineWidth: 1))
+            .contentShape(AppShape.pill)
         }
-        .tint(Color.app.brandPrimary)
-        .fixedSize()
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isFree)
+        .accessibilityAddTraits(isFree ? [.isSelected] : [])
         .accessibilityIdentifier("addRecord.priceInput.free")
     }
 
