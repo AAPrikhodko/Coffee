@@ -102,6 +102,9 @@ public struct AccountView: View {
     @State private var draft: UserProfileDraft
     @State private var isSaving: Bool = false
     @State private var isConfirmingCurrencyChange: Bool = false
+    /// Picked in the currency sheet, waiting for the confirmation alert,
+    /// which can only appear once the sheet has finished dismissing.
+    @State private var pendingCurrencyCode: String?
     @State private var saveError: SaveErrorAlert?
     @State private var isPresentingCountryPicker: Bool = false
     @State private var isPresentingCurrencyPicker: Bool = false
@@ -201,10 +204,16 @@ public struct AccountView: View {
                 onSelect: { country in draft.countryCode = country.code }
             )
         }
-        .sheet(isPresented: $isPresentingCurrencyPicker) {
+        .sheet(isPresented: $isPresentingCurrencyPicker, onDismiss: {
+            if pendingCurrencyCode != nil { isConfirmingCurrencyChange = true }
+        }) {
             CurrencyPickerSheet(
                 selectedCode: draft.currencyCode,
-                onSelect: { currency in draft.currencyCode = currency.code }
+                onSelect: { currency in
+                    if currency.code != profile.baseCurrencyCode {
+                        pendingCurrencyCode = currency.code
+                    }
+                }
             )
         }
         .navigationDestination(isPresented: $isPresentingLinkForm) {
@@ -229,24 +238,32 @@ public struct AccountView: View {
             Text("account.guest.signOut.confirm.message")
         }
         // Changing the base currency re-prices every total in the app
-        // at today's rate, so it gets a deliberate second tap.
+        // at today's rate, so it is confirmed and saved on its own,
+        // without waiting for ✓ (leaving via Back used to drop it).
         .alert(
-            Text("account.currency.confirm.title \(draft.currencyCode)"),
-            isPresented: $isConfirmingCurrencyChange
-        ) {
+            Text("account.currency.confirm.title \(pendingCurrencyCode ?? "")"),
+            isPresented: $isConfirmingCurrencyChange,
+            presenting: pendingCurrencyCode
+        ) { code in
             Button("account.currency.confirm.cta") {
-                Task { await save() }
+                pendingCurrencyCode = nil
+                Task { await saveCurrency(code) }
             }
-            Button("common.cancel", role: .cancel) {}
-        } message: {
+            Button("common.cancel", role: .cancel) { pendingCurrencyCode = nil }
+        } message: { _ in
             Text("account.currency.confirm.message")
         }
-        .alert(item: $saveError) { alert in
-            Alert(
-                title: Text("account.save.errorTitle"),
-                message: Text(alert.message),
-                dismissButton: .default(Text("common.ok"))
-            )
+        .alert(
+            "account.save.errorTitle",
+            isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            ),
+            presenting: saveError
+        ) { _ in
+            Button("common.ok", role: .cancel) { saveError = nil }
+        } message: { alert in
+            Text(alert.message)
         }
         // Two-step delete: tap row → confirm dialog → call closure
         // → success or error alert. `confirmationDialog` is preferred
@@ -655,11 +672,7 @@ public struct AccountView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .confirmationAction) {
             Button {
-                if draft.currencyCode != profile.baseCurrencyCode {
-                    isConfirmingCurrencyChange = true
-                } else {
-                    Task { await save() }
-                }
+                Task { await save() }
             } label: {
                 Image(systemName: "checkmark")
                     .fontWeight(.semibold)
@@ -730,6 +743,21 @@ public struct AccountView: View {
             // tree via `AppRouter.profileStream` so the parent
             // re-renders with the new values.
             dismiss()
+        } catch {
+            saveError = SaveErrorAlert(error: error)
+        }
+    }
+
+    @MainActor
+    private func saveCurrency(_ code: String) async {
+        isSaving = true
+        defer { isSaving = false }
+        let updated = profile
+            .withBaseCurrencyCode(code)
+            .withAvatarURL(avatarURL, updatedAt: Date())
+        do {
+            _ = try await userProfileService.saveProfile(updated)
+            draft.currencyCode = code
         } catch {
             saveError = SaveErrorAlert(error: error)
         }
