@@ -129,12 +129,12 @@ extension GeoMapTopLists {
     ///   qualifying records both lists are empty (matches
     ///   `GeoMapTopLists.empty`).
     ///
-    /// **Tie-breaking.** Equal cup counts sort alphabetically
-    /// ascending — by city name + country code for cities, by ISO
-    /// for countries — so the same input always renders in the
-    /// same order across SwiftUI body re-runs (avoids leaderboard
-    /// rows shimmying around when an unrelated repository emit
-    /// happens).
+    /// **Tie-breaking.** Equal cup counts put the most recently
+    /// visited place first (C110 — alphabetical ISO order ranked
+    /// Madagascar above Russia for no reason the user could see),
+    /// then alphabetically — by city name + country code for
+    /// cities, by ISO for countries — so the same input always
+    /// renders in the same order across SwiftUI body re-runs.
     public static func compute(
         records: [Record],
         now: Date,
@@ -148,19 +148,23 @@ extension GeoMapTopLists {
         // City buckets keyed by (cityName, countryCode) so cities
         // with the same name in different countries don't collide.
         var cityCounts: [CityKey: Int] = [:]
+        var cityLastVisit: [CityKey: Date] = [:]
 
         // Country buckets keyed by uppercased ISO.
         var countryCounts: [String: Int] = [:]
+        var countryLastVisit: [String: Date] = [:]
 
         for record in valid {
             if let city = normalizedString(record.place.cityName) {
                 let country = normalizedCountryCode(record.place.countryCode)
-                cityCounts[CityKey(cityName: city, countryCode: country),
-                           default: 0] += 1
+                let key = CityKey(cityName: city, countryCode: country)
+                cityCounts[key, default: 0] += 1
+                cityLastVisit[key] = max(cityLastVisit[key] ?? .distantPast, record.date)
             }
 
             if let country = normalizedCountryCode(record.place.countryCode) {
                 countryCounts[country, default: 0] += 1
+                countryLastVisit[country] = max(countryLastVisit[country] ?? .distantPast, record.date)
             }
         }
 
@@ -170,6 +174,9 @@ extension GeoMapTopLists {
                                 cups: $0.value) }
             .sorted { lhs, rhs in
                 if lhs.cups != rhs.cups { return lhs.cups > rhs.cups }
+                let lhsLast = cityLastVisit[CityKey(cityName: lhs.cityName, countryCode: lhs.countryCode)] ?? .distantPast
+                let rhsLast = cityLastVisit[CityKey(cityName: rhs.cityName, countryCode: rhs.countryCode)] ?? .distantPast
+                if lhsLast != rhsLast { return lhsLast > rhsLast }
                 if lhs.cityName != rhs.cityName { return lhs.cityName < rhs.cityName }
                 // Same city name in two countries with the same
                 // count — break by country (nil last so named
@@ -186,6 +193,9 @@ extension GeoMapTopLists {
             .map { TopCountryEntry(iso: $0.key, cups: $0.value) }
             .sorted { lhs, rhs in
                 if lhs.cups != rhs.cups { return lhs.cups > rhs.cups }
+                let lhsLast = countryLastVisit[lhs.iso] ?? .distantPast
+                let rhsLast = countryLastVisit[rhs.iso] ?? .distantPast
+                if lhsLast != rhsLast { return lhsLast > rhsLast }
                 return lhs.iso < rhs.iso
             }
 

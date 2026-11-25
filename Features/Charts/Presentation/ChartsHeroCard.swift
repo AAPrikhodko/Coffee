@@ -128,12 +128,6 @@ struct ChartsHeroCard: View {
     /// as instantaneous.
     @State private var scrollID: ChartsPeriod?
 
-    /// **C48 polish v1:** latch protecting against the very first
-    /// `period`-emit being read as an "external" change and
-    /// firing the cross-fade on cold start, when `scrollID` is
-    /// nil and we just want to seed it.
-    @State private var didInitialiseScrollID = false
-
     init(
         stats: ChartsStats,
         previousStats: ChartsStats?,
@@ -391,7 +385,6 @@ struct ChartsHeroCard: View {
             .modifier(ChartCarouselScrollSync(
                 period: period,
                 scrollID: $scrollID,
-                didInitialiseScrollID: $didInitialiseScrollID,
                 lastPeriodChangeSource: $lastPeriodChangeSource,
                 onCommitPeriod: onCommitPeriod
             ))
@@ -401,28 +394,33 @@ struct ChartsHeroCard: View {
         }
     }
 
+    /// **C110:** pages get an explicit width *and* height. With
+    /// `containerRelativeFrame(.horizontal)` alone the bar chart got no
+    /// height proposal inside the horizontal scroll and collapsed to an
+    /// empty strip — the same trap the donut carousel already avoids.
     @ViewBuilder
     private var barCarousel: some View {
         VStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 0) {
-                    ForEach(carouselPages) { page in
-                        chartView(for: page)
-                            .containerRelativeFrame(.horizontal)
-                            .id(page.period)
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(carouselPages) { page in
+                            chartView(for: page)
+                                .frame(width: geo.size.width, height: max(geo.size.height, 1))
+                                .id(page.period)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $scrollID)
+                .modifier(ChartCarouselScrollSync(
+                    period: period,
+                    scrollID: $scrollID,
+                        lastPeriodChangeSource: $lastPeriodChangeSource,
+                    onCommitPeriod: onCommitPeriod
+                ))
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrollID)
-            .modifier(ChartCarouselScrollSync(
-                period: period,
-                scrollID: $scrollID,
-                didInitialiseScrollID: $didInitialiseScrollID,
-                lastPeriodChangeSource: $lastPeriodChangeSource,
-                onCommitPeriod: onCommitPeriod
-            ))
 
             // Page indicator dots — bar mode only, when more than
             // one page exists. Donut's edge-peek is its own
@@ -526,7 +524,7 @@ struct ChartsHeroCard: View {
         let display = ChartsTotalDisplay.format(stats: stats, locale: locale)
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
-                valueText(value: display.value)
+                valueText(display)
                 deltaTag
             }
             Group {
@@ -554,7 +552,7 @@ struct ChartsHeroCard: View {
         let title = displayTitle(for: item)
         let percent = Int(item.percent.rounded())
         return VStack(alignment: .leading, spacing: 2) {
-            valueText(value: valueDisplay.value)
+            valueText(valueDisplay)
             Text("charts.donut.selected.subtitle \(title) \(percent)")
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
@@ -575,8 +573,8 @@ struct ChartsHeroCard: View {
     /// subtitle ("Litres" / "Литров") right below carries the
     /// unit, and the bare number reads cleaner against the donut.
     @ViewBuilder
-    private func valueText(value: String) -> some View {
-        let split = splitCurrency(from: value)
+    private func valueText(_ display: ChartsTotalDisplay.Output) -> some View {
+        let split = splitCurrency(from: display.value)
         // D1.2 (polish v2.4): drive `.numericText()` content
         // transition with a `Double` proxy of `stats.totalValue`
         // so SwiftUI ticks digits up/down on measure / period
@@ -600,8 +598,13 @@ struct ChartsHeroCard: View {
             // D7: liters' "L" / "Л" is omitted from the hero. Cups
             // already arrives with no suffix. The measure subtitle
             // below the value carries the unit semantics ("Litres"
-            // / "Литров"), so we never render a unit token next to
-            // the bare number here.
+            // / "Литров") — except below a litre, where the number is
+            // in millilitres and needs its own unit (C110).
+            if display.isMillilitres, let unit = display.unitSuffix {
+                Text(unit)
+                    .font(.app.subheadline)
+                    .foregroundStyle(Color.app.textTertiary)
+            }
         }
     }
 
@@ -861,27 +864,27 @@ public struct ChartsCarouselNeighbour: Equatable, Identifiable, Sendable {
 
 /// Bidirectional `scrollPosition` ↔ `period` glue, factored out as
 /// a `ViewModifier` so both donut and bar carousels share the same
-/// commit/recentre logic. The view caller wires three states
-/// (`scrollID`, `didInitialiseScrollID`, `lastPeriodChangeSource`)
+/// commit/recentre logic. The view caller wires two states
+/// (`scrollID`, `lastPeriodChangeSource`)
 /// and an `onCommitPeriod` closure; everything else lives here.
 private struct ChartCarouselScrollSync: ViewModifier {
 
     let period: ChartsPeriod
     @Binding var scrollID: ChartsPeriod?
-    @Binding var didInitialiseScrollID: Bool
     @Binding var lastPeriodChangeSource: ChartsPeriodChangeSource
     let onCommitPeriod: (ChartsPeriod) -> Void
 
     func body(content: Content) -> some View {
         content
             .onAppear {
-                // First emission — seed scrollID without firing
-                // `lastPeriodChangeSource = .swipe` (we haven't
-                // swiped, the user just opened the screen).
-                if !didInitialiseScrollID {
-                    scrollID = period
-                    didInitialiseScrollID = true
-                }
+                // Seed scrollID without firing `lastPeriodChangeSource
+                // = .swipe` (nothing was swiped). Re-seeded on every
+                // appearance, not just the first: while an empty
+                // period shows the placeholder the carousel is out of
+                // the hierarchy and misses period changes, and coming
+                // back with a stale scrollID scrolled it to a
+                // neighbour page, leaving the chart blank (C110).
+                scrollID = period
             }
             .onChange(of: period) { _, newPeriod in
                 // VM-driven period change (period sheet apply,

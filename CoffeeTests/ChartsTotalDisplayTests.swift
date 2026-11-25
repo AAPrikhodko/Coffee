@@ -115,6 +115,28 @@ final class ChartsTotalDisplayTests: XCTestCase {
         XCTAssertNotNil(out.unitSuffix)
     }
 
+    func test_format_liters_belowOneLitre_switchesToMillilitres() {
+        let s = stats(measure: .liters, total: Decimal(string: "0.05")!, baseCurrency: "USD")
+        let out = ChartsTotalDisplay.format(stats: s, locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(out.value, "50")
+        XCTAssertEqual(out.unitSuffix, "mL")
+        XCTAssertTrue(out.isMillilitres)
+    }
+
+    func test_format_liters_belowOneLitre_ru_RU() {
+        let s = stats(measure: .liters, total: Decimal(string: "0.35")!, baseCurrency: "USD")
+        let out = ChartsTotalDisplay.format(stats: s, locale: Locale(identifier: "ru_RU"))
+        XCTAssertEqual(out.value, "350")
+        XCTAssertEqual(out.unitSuffix, "мл")
+    }
+
+    func test_format_liters_oneLitreAndAbove_staysInLitres() {
+        let s = stats(measure: .liters, total: 1, baseCurrency: "USD")
+        let out = ChartsTotalDisplay.format(stats: s, locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(out.value, "1.0")
+        XCTAssertFalse(out.isMillilitres)
+    }
+
     func test_format_liters_zero() {
         let s = stats(measure: .liters, total: 0, baseCurrency: "USD")
         let out = ChartsTotalDisplay.format(stats: s, locale: Locale(identifier: "en_US"))

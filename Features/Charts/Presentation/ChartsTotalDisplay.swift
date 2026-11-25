@@ -27,6 +27,22 @@ public enum ChartsTotalDisplay {
         public let value: String
         public let unitSuffix: String?
         public let valueAccessibility: String
+        /// Volume below a litre is shown in millilitres, so the unit
+        /// differs from the measure's own ("Litres") and must stay
+        /// next to the number wherever the unit is otherwise implied.
+        public let isMillilitres: Bool
+
+        public init(
+            value: String,
+            unitSuffix: String?,
+            valueAccessibility: String,
+            isMillilitres: Bool = false
+        ) {
+            self.value = value
+            self.unitSuffix = unitSuffix
+            self.valueAccessibility = valueAccessibility
+            self.isMillilitres = isMillilitres
+        }
     }
 
     /// Formats `stats.totalValue` for the active measure and locale.
@@ -105,6 +121,11 @@ public enum ChartsTotalDisplay {
         value: Decimal,
         locale: Locale
     ) -> Output {
+        // One fraction digit of a litre turns a 50 ml cup into "0.0 L";
+        // below a litre, whole millilitres say what was actually drunk.
+        if value > 0 && value < 1 {
+            return formatMillilitres(litres: value, locale: locale)
+        }
         // `MeasurementFormatter` is the locale-correct path for
         // unit rendering. It also handles plurals where relevant
         // ("1 litre" vs "1.5 litres" in en_GB) and switches to
@@ -145,6 +166,35 @@ public enum ChartsTotalDisplay {
             value: numericPart,
             unitSuffix: unitSuffix.isEmpty ? nil : unitSuffix,
             valueAccessibility: full
+        )
+    }
+
+    private static func formatMillilitres(
+        litres: Decimal,
+        locale: Locale
+    ) -> Output {
+        let millilitres = (NSDecimalNumber(decimal: litres).doubleValue * 1000).rounded()
+        let formatter = MeasurementFormatter()
+        formatter.locale = locale
+        formatter.unitOptions = .providedUnit
+        formatter.unitStyle = .medium
+        formatter.numberFormatter.locale = locale
+        formatter.numberFormatter.maximumFractionDigits = 0
+        let full = formatter.string(from: Measurement(value: millilitres, unit: UnitVolume.milliliters))
+
+        let numericFormatter = NumberFormatter()
+        numericFormatter.locale = locale
+        numericFormatter.maximumFractionDigits = 0
+        let numericPart = numericFormatter.string(from: NSNumber(value: millilitres)) ?? "0"
+        let unitSuffix = full
+            .replacingOccurrences(of: numericPart, with: "")
+            .trimmingCharacters(in: .whitespaces)
+
+        return Output(
+            value: numericPart,
+            unitSuffix: unitSuffix.isEmpty ? nil : unitSuffix,
+            valueAccessibility: full,
+            isMillilitres: true
         )
     }
 }

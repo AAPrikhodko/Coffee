@@ -16,7 +16,7 @@ import XCTest
 ///   `topCountries` but still counted toward `topCities` (with
 ///   `countryCode == nil`).
 /// - Future-dated records are defensively ignored.
-/// - Tie-breaking is alphabetic ascending (deterministic order).
+/// - Ties go to the most recent visit, then alphabetic ascending.
 /// - Limit caps both leaderboards independently.
 /// - Country code is normalised to uppercase canonical form.
 final class GeoMapTopListsTests: XCTestCase {
@@ -182,6 +182,35 @@ final class GeoMapTopListsTests: XCTestCase {
             now: Self.now
         )
         XCTAssertEqual(lists.topCountries.map(\.iso), ["DE", "JP"])
+    }
+
+    func test_compute_tieBreak_mostRecentVisitFirst_forCountries() {
+        // Madagascar sorts first alphabetically, but Russia was
+        // visited more recently.
+        let lists = GeoMapTopLists.compute(
+            records: [
+                record(place: place(cityName: "Antananarivo", countryCode: "MG"),
+                       date: Self.now.addingTimeInterval(-86_400)),
+                record(place: place(cityName: "Moscow", countryCode: "RU"))
+            ],
+            now: Self.now
+        )
+        XCTAssertEqual(lists.topCountries.map(\.iso), ["RU", "MG"])
+        XCTAssertEqual(lists.topCities.map(\.cityName), ["Moscow", "Antananarivo"])
+    }
+
+    func test_compute_moreCups_beatsMoreRecent() {
+        let lists = GeoMapTopLists.compute(
+            records: [
+                record(place: place(cityName: "Antananarivo", countryCode: "MG"),
+                       date: Self.now.addingTimeInterval(-86_400)),
+                record(place: place(cityName: "Antananarivo", countryCode: "MG"),
+                       date: Self.now.addingTimeInterval(-86_400)),
+                record(place: place(cityName: "Moscow", countryCode: "RU"))
+            ],
+            now: Self.now
+        )
+        XCTAssertEqual(lists.topCountries.map(\.iso), ["MG", "RU"])
     }
 
     // MARK: - Future-date defence
