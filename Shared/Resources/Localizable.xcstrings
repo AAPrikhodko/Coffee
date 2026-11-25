@@ -276,6 +276,57 @@
         }
       }
     },
+    "account.currency.confirm.cta": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить"
+          }
+        }
+      }
+    },
+    "account.currency.confirm.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Totals and stats will be recalculated at today's rate. Each record keeps the currency you paid in."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Итоги и статистика пересчитаются по текущему курсу. Цены в записях останутся в той валюте, в которой вы платили."
+          }
+        }
+      }
+    },
+    "account.currency.confirm.title %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch base currency to %@?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить базовую валюту на %@?"
+          }
+        }
+      }
+    },
     "account.guest.pitch": {
       "extractionState": "manual",
       "localizations": {
@@ -582,6 +633,40 @@
         }
       }
     },
+    "achievement.hint.bigSpender.amount %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %@ more on coffee."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё около %@ на кофе."
+          }
+        }
+      }
+    },
+    "achievements.bigSpender.description.amount %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awarded for spending %@ or more on coffee."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Награда за траты на кофе на сумму от %@."
+          }
+        }
+      }
+    },
     "addRecord.action.save": {
       "extractionState": "manual",
       "localizations": {
@@ -697,6 +782,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Изменить запись"
+          }
+        }
+      }
+    },
+    "charts.hero.atCurrentRate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at today's rate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по текущему курсу"
           }
         }
       }
@@ -1547,24 +1649,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открывает подробности достижения."
-          }
-        }
-      }
-    },
-    "achievement.hint.bigSpender %lld": {
-      "comment": "Locked-state hint copy for the Big Spender achievement (C82). %lld = remaining USD-equivalent to spend.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "About $%lld more on coffee."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ещё около $%lld на кофе."
           }
         }
       }

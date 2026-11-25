@@ -95,6 +95,35 @@ final class ChartsStatsTests: XCTestCase {
         )
     }
 
+    // MARK: - hasConvertedAmounts (C109)
+
+    func test_hasConvertedAmounts_trueWhenSpentIncludesForeignCurrency() {
+        let stats = compute(
+            records: [record(currency: "EUR", date: date(2026, 4, 20))],
+            measure: .spent,
+            snapshot: snapshot()
+        )
+        XCTAssertTrue(stats.hasConvertedAmounts)
+    }
+
+    func test_hasConvertedAmounts_falseWhenEverythingIsInBase() {
+        let stats = compute(
+            records: [record(currency: "USD", date: date(2026, 4, 20))],
+            measure: .spent,
+            snapshot: snapshot()
+        )
+        XCTAssertFalse(stats.hasConvertedAmounts)
+    }
+
+    func test_hasConvertedAmounts_ignoresFreeCups() {
+        let stats = compute(
+            records: [record(amount: 0, currency: "EUR", date: date(2026, 4, 20))],
+            measure: .spent,
+            snapshot: snapshot()
+        )
+        XCTAssertFalse(stats.hasConvertedAmounts)
+    }
+
     // MARK: - Empty / no-records
 
     func test_compute_emptyRecords_returnsZeros() {

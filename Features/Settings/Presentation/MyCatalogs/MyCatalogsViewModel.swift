@@ -18,7 +18,7 @@ import Observation
 ///   across both surfaces.
 /// - `error: MyCatalogsError?` — single error slot used by all three
 ///   list views; rendered via `.alert(item:)`. Mirrors the
-///   `EditProfileSheet` / `BaseCurrencyDetailView` pattern (C76).
+///   `EditProfileSheet` pattern (C76).
 /// - `isMutating: Bool` — coarse-grained busy flag flipped during
 ///   any in-flight `delete` / `update` / `add`. Drives a `ProgressView`
 ///   overlay on the active list view + disables further taps.

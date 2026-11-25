@@ -78,6 +78,8 @@ import SwiftUI
 /// quirk that bites `ProgressView` at extreme widths.
 struct AchievementGridTile: View {
 
+    @Environment(\.bigSpenderDisplay) private var bigSpenderDisplay
+
     let progress: AchievementProgress
     let entry: AchievementCatalogEntry
     /// Whether this id was ever celebrated for the active user
@@ -132,6 +134,18 @@ struct AchievementGridTile: View {
     }
 
     @ViewBuilder
+    /// Big Spender's threshold is spelled out in the user's currency;
+    /// every other description is static copy.
+    private var descriptionText: Text {
+        if entry.id == .bigSpender {
+            let threshold = bigSpenderDisplay.formatted(
+                anchorAmount: AchievementEvaluator.bigSpenderUSDThreshold
+            )
+            return Text("achievements.bigSpender.description.amount \(threshold)")
+        }
+        return Text(LocalizedStringKey(entry.descriptionKey))
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
             iconRow
@@ -141,7 +155,7 @@ struct AchievementGridTile: View {
                     .foregroundStyle(titleColor)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text(LocalizedStringKey(entry.descriptionKey))
+                descriptionText
                     .font(.app.caption1)
                     .foregroundStyle(descriptionColor)
                     .lineLimit(3)

@@ -529,10 +529,17 @@ struct ChartsHeroCard: View {
                 valueText(value: display.value)
                 deltaTag
             }
-            Text(stats.measure.heroSubtitleKey)
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-                .lineLimit(1)
+            Group {
+                if stats.measure == .spent && stats.hasConvertedAmounts {
+                    Text("\(Text(stats.measure.heroSubtitleKey)) · \(Text("charts.hero.atCurrentRate"))")
+                } else {
+                    Text(stats.measure.heroSubtitleKey)
+                }
+            }
+            .font(.app.footnote)
+            .foregroundStyle(Color.app.textSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
         }
         .accessibilityElement(children: .combine)
     }

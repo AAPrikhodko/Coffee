@@ -233,16 +233,22 @@ struct SettingsTabView: View {
 
     private var preferencesSection: some View {
         section(headerKey: "settings.section.preferences") {
-            // C76: real destination — drills into `BaseCurrencyDetailView`
-            // (currency picker). Trailing value shows the current code
+            // C109: drills into the same `AccountView` as the Account row,
+            // so a currency change always goes through its confirmation.
+            // Trailing value shows the current code
             // (Apple Settings.app row pattern). Units toggle (ml/fl oz)
             // intentionally **not** shipped — see `docs/phase-status.md`
             // → "Открытые решения" → "Units toggle". `MeasurementFormatter`
             // already locale-resolves the symbol; honest YAGNI for v1.
             NavigationLink {
-                BaseCurrencyDetailView(
+                AccountView(
                     profile: profile,
-                    userProfileService: userProfileService
+                    authUser: authUser,
+                    guestUpgradeServices: guestUpgradeServices,
+                    userProfileService: userProfileService,
+                    avatarUploadService: avatarUploadService,
+                    onSignOut: onSignOut,
+                    onDeleteAccount: onDeleteAccount
                 )
             } label: {
                 cardRow(

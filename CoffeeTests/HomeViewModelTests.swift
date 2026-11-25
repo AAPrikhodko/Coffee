@@ -170,6 +170,22 @@ final class HomeViewModelTests: XCTestCase {
         XCTAssertEqual(vm.stats.unconvertedRecordsCount, 0)
     }
 
+    func test_updateBaseCurrency_movesInsightsToTheNewCurrency() async {
+        let r = record(amount: 4, currency: "EUR", date: Self.now)
+        let (vm, _, _) = makeViewModel(records: [r], baseCurrencyCode: "EUR")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false && vm.fxSnapshot != nil }
+
+        vm.updateBaseCurrency("USD")
+
+        let lifetimeCurrency = vm.insights.compactMap { insight -> String? in
+            if case .lifetime(_, let spent, _, _) = insight { return spent.currencyCode }
+            return nil
+        }.first
+        XCTAssertEqual(lifetimeCurrency, "USD", "insights used to keep the profile's old currency")
+    }
+
     func test_updateBaseCurrency_sameCode_isNoOpAndKeepsStats() async {
         let r = record(amount: 4, currency: "EUR", date: Self.now)
         let (vm, _, _) = makeViewModel(records: [r], baseCurrencyCode: "EUR")

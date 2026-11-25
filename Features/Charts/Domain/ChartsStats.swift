@@ -58,6 +58,11 @@ public struct ChartsStats: Equatable, Sendable {
     /// note. Always `0` for `.cups`.
     public let unconvertedRecordsCount: Int
 
+    /// `true` when part of a `.spent` total came from another currency
+    /// through today's FX rate (C109) — the hero then says so. Zero
+    /// amounts don't count: a free cup needs no rate.
+    public let hasConvertedAmounts: Bool
+
     public init(
         totalValue: Decimal,
         baseCurrencyCode: String,
@@ -65,7 +70,8 @@ public struct ChartsStats: Equatable, Sendable {
         groupBy: ChartsGroupBy,
         items: [ChartsGroupItem],
         recordsInPeriod: Int,
-        unconvertedRecordsCount: Int
+        unconvertedRecordsCount: Int,
+        hasConvertedAmounts: Bool = false
     ) {
         self.totalValue = totalValue
         self.baseCurrencyCode = baseCurrencyCode
@@ -74,6 +80,7 @@ public struct ChartsStats: Equatable, Sendable {
         self.items = items
         self.recordsInPeriod = recordsInPeriod
         self.unconvertedRecordsCount = unconvertedRecordsCount
+        self.hasConvertedAmounts = hasConvertedAmounts
     }
 
     /// Empty-state seed used by `ChartsViewModel` before its first
@@ -172,6 +179,7 @@ extension ChartsStats {
         var groups: [String: GroupAccumulator] = [:]
         var recordsInPeriod = 0
         var unconverted = 0
+        var hasConverted = false
 
         for record in records {
             // Period membership.
@@ -210,6 +218,7 @@ extension ChartsStats {
                     }
                     if let fxSnapshot,
                        let converted = fxSnapshot.convert(record.price, to: base) {
+                        if record.price.amount != 0 { hasConverted = true }
                         return converted.amount
                     }
                     return nil
@@ -275,7 +284,8 @@ extension ChartsStats {
             groupBy: groupBy,
             items: sorted,
             recordsInPeriod: recordsInPeriod,
-            unconvertedRecordsCount: unconverted
+            unconvertedRecordsCount: unconverted,
+            hasConvertedAmounts: hasConverted
         )
     }
 

@@ -77,6 +77,8 @@ import SwiftUI
 /// a CTA here.
 struct AchievementDetailSheet: View {
 
+    @Environment(\.bigSpenderDisplay) private var bigSpenderDisplay
+
     let entry: AchievementCatalogEntry
 
     /// Pre-computed by the caller (`HomeView`) so the sheet stays
@@ -536,7 +538,7 @@ struct AchievementDetailSheet: View {
         case .streakKeeper:
             Text("achievement.hint.streakKeeper \(progress.remaining)")
         case .bigSpender:
-            Text("achievement.hint.bigSpender \(progress.remaining)")
+            Text("achievement.hint.bigSpender.amount \(bigSpenderDisplay.formatted(anchorAmount: Decimal(progress.remaining)))")
         case .explorer:
             Text("achievement.hint.explorer \(progress.remaining)")
         case .traveller:

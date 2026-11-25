@@ -42,14 +42,14 @@ public final class HomeViewModel {
     ///
     /// Stored as a stored property (not just used in init) so C69's
     /// achievement re-evaluation in `recompute()` has access without
-    /// re-threading it through every call site. Reactivity on profile
-    /// edits follows the same path as `baseCurrencyCode` (C68 polish
-    /// v1): for now the VM is rebuilt on profile-stream change, so a
-    /// new VM instance comes with the new profile and re-evaluates
-    /// from scratch. If/when the VM becomes long-lived across profile
-    /// edits, add an `updateProfile(_:)` method mirroring
-    /// `updateBaseCurrency(_:)`.
-    private let profile: UserProfile
+    /// re-threading it through every call site. The VM outlives profile
+    /// edits, so `updateBaseCurrency(_:)` patches the currency in here
+    /// too (C109).
+    private var profile: UserProfile
+
+    var bigSpenderDisplay: BigSpenderDisplay {
+        BigSpenderDisplay(baseCurrencyCode: baseCurrencyCode, fxSnapshot: fxSnapshot)
+    }
     /// Forwarded to `AddRecordViewModel` as the lower bound on
     /// `draft.date` (`UserProfile.createdAt`). Records before this
     /// timestamp would silently disappear from Charts / Calendar
@@ -472,6 +472,10 @@ public final class HomeViewModel {
         guard normalised.count == 3,
               normalised != baseCurrencyCode else { return }
         baseCurrencyCode = normalised
+        // Achievements and insights read the currency off the profile,
+        // not `baseCurrencyCode`; leaving it stale kept them in the old
+        // currency until the next launch.
+        profile = profile.withBaseCurrencyCode(normalised)
         recompute()
     }
 

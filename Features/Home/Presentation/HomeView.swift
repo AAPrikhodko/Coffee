@@ -295,6 +295,7 @@ public struct HomeView: View {
                 )
             }
         }
+        .environment(\.bigSpenderDisplay, viewModel.bigSpenderDisplay)
     }
 
     // MARK: - Sections

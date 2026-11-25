@@ -77,6 +77,20 @@ public struct ProfileAvatarUpdater: Sendable {
 }
 
 extension UserProfile {
+    func withBaseCurrencyCode(_ code: String) -> UserProfile {
+        UserProfile(
+            userID: userID,
+            firstName: firstName,
+            lastName: lastName,
+            countryCode: countryCode,
+            baseCurrencyCode: code,
+            avatarURL: avatarURL,
+            privacyAcceptedAt: privacyAcceptedAt,
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+    }
+
     func withAvatarURL(_ url: URL?, updatedAt: Date) -> UserProfile {
         UserProfile(
             userID: userID,

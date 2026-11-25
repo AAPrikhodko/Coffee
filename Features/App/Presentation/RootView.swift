@@ -364,6 +364,7 @@ private struct MainAuthenticatedShell: View {
                     achievement: head,
                     onDismiss: { vms.homeVM.dismissCurrentCelebration() }
                 )
+                .environment(\.bigSpenderDisplay, vms.homeVM.bigSpenderDisplay)
                 .id(head.id)
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }

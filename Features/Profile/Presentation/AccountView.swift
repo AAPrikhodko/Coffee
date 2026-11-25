@@ -101,6 +101,7 @@ public struct AccountView: View {
 
     @State private var draft: UserProfileDraft
     @State private var isSaving: Bool = false
+    @State private var isConfirmingCurrencyChange: Bool = false
     @State private var saveError: SaveErrorAlert?
     @State private var isPresentingCountryPicker: Bool = false
     @State private var isPresentingCurrencyPicker: Bool = false
@@ -226,6 +227,19 @@ public struct AccountView: View {
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("account.guest.signOut.confirm.message")
+        }
+        // Changing the base currency re-prices every total in the app
+        // at today's rate, so it gets a deliberate second tap.
+        .alert(
+            Text("account.currency.confirm.title \(draft.currencyCode)"),
+            isPresented: $isConfirmingCurrencyChange
+        ) {
+            Button("account.currency.confirm.cta") {
+                Task { await save() }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("account.currency.confirm.message")
         }
         .alert(item: $saveError) { alert in
             Alert(
@@ -641,7 +655,11 @@ public struct AccountView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .confirmationAction) {
             Button {
-                Task { await save() }
+                if draft.currencyCode != profile.baseCurrencyCode {
+                    isConfirmingCurrencyChange = true
+                } else {
+                    Task { await save() }
+                }
             } label: {
                 Image(systemName: "checkmark")
                     .fontWeight(.semibold)
@@ -843,10 +861,7 @@ public struct AccountView: View {
 
 /// Identifiable wrapper around save errors so they drive a
 /// `.alert(item:)` cleanly. Mirrors the previous
-/// `EditProfileSheet.SaveErrorAlert` structure byte-for-byte —
-/// extracted here as a top-level type so future call-sites
-/// (e.g. Settings → BaseCurrencyDetailView already has its own
-/// copy) can DRY in a follow-up polish C if a third caller appears.
+/// `EditProfileSheet.SaveErrorAlert` structure byte-for-byte.
 private struct SaveErrorAlert: Identifiable {
     let id = UUID()
     let message: String
