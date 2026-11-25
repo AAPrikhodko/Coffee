@@ -25,8 +25,9 @@ struct AddRecordPriceInputSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: AppSpacing.md) {
-                HStack(spacing: AppSpacing.sm) {
+                HStack(spacing: AppSpacing.md) {
                     currencyChip
+                    Spacer(minLength: AppSpacing.sm)
                     freeToggle
                 }
                 Spacer(minLength: AppSpacing.sm)
@@ -86,15 +87,18 @@ struct AddRecordPriceInputSheet: View {
             .overlay(AppShape.pill.stroke(Color.app.borderSubtle, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .disabled(viewModel.draft.isFree)
+        .opacity(viewModel.draft.isFree ? 0.4 : 1)
         .accessibilityIdentifier("addRecord.priceInput.currency")
     }
 
     // MARK: - Free toggle (C108)
 
-    /// Chip beside the currency rather than a row of its own: the sheet
-    /// sits at the medium detent and the numpad needs every point. The
-    /// numpad stays on screen (dimmed) when free, so the layout doesn't
-    /// jump and switching back finds the typed amount where it was.
+    /// Shares the currency chip's line rather than taking a row of its
+    /// own: the sheet sits at the medium detent and the numpad needs
+    /// every point. The numpad and currency stay on screen (disabled)
+    /// when free, so the layout doesn't jump and switching back finds
+    /// the typed amount where it was.
     private var freeToggle: some View {
         Toggle(isOn: Binding(
             get: { viewModel.draft.isFree },
@@ -102,13 +106,12 @@ struct AddRecordPriceInputSheet: View {
                 withAnimation(.snappy(duration: 0.2)) { viewModel.setFree(isOn) }
             }
         )) {
-            Label("addRecord.price.free", systemImage: "gift")
+            Text("addRecord.price.free")
                 .font(.app.subheadline.weight(.semibold))
+                .foregroundStyle(Color.app.textPrimary)
         }
-        .toggleStyle(.button)
-        .buttonBorderShape(.capsule)
         .tint(Color.app.brandPrimary)
-        .sensoryFeedback(.selection, trigger: viewModel.draft.isFree)
+        .fixedSize()
         .accessibilityIdentifier("addRecord.priceInput.free")
     }
 
