@@ -329,16 +329,14 @@ public struct HomeView: View {
             let nonLatest = viewModel.insights.filter { $0.kind != .latestSip }
             let latest = viewModel.insights.first(where: { $0.kind == .latestSip })
 
-            VStack(spacing: AppSpacing.md) {
-                ForEach(nonLatest) { insight in
-                    HomeInsightTile(
-                        content: HomeInsightContentBuilder.tile(
-                            for: insight,
-                            drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
-                            placeTypeName: { viewModel.placeTypeName(forID: $0) }
-                        ),
-                        onTap: { selectedInsight = insight }
-                    )
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
+                if !nonLatest.isEmpty {
+                    Text("home.insights.sectionTitle")
+                        .font(.app.title2)
+                        .foregroundStyle(Color.app.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+
+                    insightGrid(nonLatest)
                 }
 
                 if case .latestSip(let record) = latest {
@@ -350,6 +348,37 @@ public struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// **C113:** two columns of achievement-style tiles. `Grid` rather
+    /// than `LazyVGrid` so both tiles of a row share the taller height;
+    /// an odd last tile spans the full width instead of leaving a hole.
+    private func insightGrid(_ insights: [HomeInsight]) -> some View {
+        let rows = stride(from: 0, to: insights.count, by: 2).map {
+            Array(insights[$0..<min($0 + 2, insights.count)])
+        }
+        return Grid(horizontalSpacing: AppSpacing.md, verticalSpacing: AppSpacing.md) {
+            ForEach(rows, id: \.first?.id) { row in
+                GridRow {
+                    ForEach(row) { insight in
+                        insightTile(insight)
+                            .gridCellColumns(row.count == 1 ? 2 : 1)
+                    }
+                }
+            }
+        }
+    }
+
+    private func insightTile(_ insight: HomeInsight) -> some View {
+        HomeInsightTile(
+            content: HomeInsightContentBuilder.tile(
+                for: insight,
+                drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
+                placeTypeName: { viewModel.placeTypeName(forID: $0) },
+                spentAtCurrentRate: viewModel.includesConvertedSpend
+            ),
+            onTap: { selectedInsight = insight }
+        )
     }
 
     /// Add Coffee CTA. Lives inside `safeAreaInset(.bottom)` (set up

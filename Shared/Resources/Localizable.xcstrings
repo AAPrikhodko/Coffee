@@ -803,6 +803,40 @@
         }
       }
     },
+    "home.insights.lifetime.atCurrentRate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at today's rate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по текущему курсу"
+          }
+        }
+      }
+    },
+    "home.insights.sectionTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You & your coffee"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ты и твой кофе"
+          }
+        }
+      }
+    },
     "record.detail.edit": {
       "extractionState": "manual",
       "localizations": {

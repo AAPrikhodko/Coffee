@@ -30,6 +30,22 @@ final class HomeStatsTests: XCTestCase {
         )
     }
 
+    // MARK: - includesConvertedSpend (C113)
+
+    func test_includesConvertedSpend_foreignPaidRecord() {
+        XCTAssertTrue(HomeStats.includesConvertedSpend(
+            records: [record(amount: 4, currency: "EUR"), record(amount: 3, currency: "USD")],
+            baseCurrencyCode: "eur"
+        ))
+    }
+
+    func test_includesConvertedSpend_ignoresBaseAndFreeRecords() {
+        XCTAssertFalse(HomeStats.includesConvertedSpend(
+            records: [record(amount: 4, currency: "EUR"), record(amount: 0, currency: "USD")],
+            baseCurrencyCode: "EUR"
+        ))
+    }
+
     private func snapshot(rates: [String: Decimal] = [
         "USD": Decimal(string: "1.10")!,
         "JPY": Decimal(string: "165.00")!,

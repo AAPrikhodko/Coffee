@@ -207,10 +207,13 @@ public enum HomeInsightContentBuilder {
 
     // MARK: - Public API
 
+    /// - Parameter spentAtCurrentRate: the lifetime total was converted
+    ///   from other currencies at today's rate; the tile says so.
     public static func tile(
         for insight: HomeInsight,
         drinkTypeName: (String) -> String?,
-        placeTypeName: (String) -> String?
+        placeTypeName: (String) -> String?,
+        spentAtCurrentRate: Bool = false
     ) -> TileContent {
         let entry = HomeInsightCatalog.entry(for: insight.kind)
         let symbol = entry?.symbolName ?? "sparkles"
@@ -352,7 +355,7 @@ public enum HomeInsightContentBuilder {
                 symbolName: symbol,
                 title: title,
                 primary: Text("home.insights.cups \(totalCups)"),
-                secondary: nil,
+                secondary: spentAtCurrentRate ? Text("home.insights.lifetime.atCurrentRate") : nil,
                 primaryIsNumeric: true,
                 trailing: TileContent.Trailing(
                     text: Text(verbatim: totalSpent.formatted()),

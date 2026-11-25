@@ -141,6 +141,19 @@ public struct HomeStats: Equatable, Sendable {
     ///   - calendar: Calendar used to anchor the 10-day and 365-day
     ///     rolling windows. Defaults to `.current`; tests pin it to a
     ///     Gregorian/UTC pair for repeatability.
+    /// True when a lifetime total includes a non-free record paid in
+    /// another currency, i.e. the total depends on today's FX rate and
+    /// should say so (C113).
+    public static func includesConvertedSpend(
+        records: [Record],
+        baseCurrencyCode: String
+    ) -> Bool {
+        let base = baseCurrencyCode.uppercased()
+        return records.contains {
+            $0.price.amount != 0 && $0.price.currencyCode.uppercased() != base
+        }
+    }
+
     public static func compute(
         records: [Record],
         baseCurrencyCode: String,

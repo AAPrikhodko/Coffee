@@ -83,6 +83,21 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
         XCTAssertTrue(content.primaryIsNumeric, "primary cup count is numeric")
     }
 
+    func test_lifetime_convertedSpend_addsAtCurrentRateLine() {
+        let content = HomeInsightContentBuilder.tile(
+            for: .lifetime(
+                totalCups: 2,
+                totalSpent: Money(amount: 10, currencyCode: "USD"),
+                unconvertedCount: 0,
+                sparklineWindow: .daily(cupsPerDay: Array(repeating: 0, count: 30))
+            ),
+            drinkTypeName: drinkLookup,
+            placeTypeName: placeLookup,
+            spentAtCurrentRate: true
+        )
+        XCTAssertNotNil(content.secondary)
+    }
+
     /// `biggestSpend` puts the converted price in the trailing slot
     /// (the actual "how much" — most glance-worthy stat for the
     /// kind). Secondary carries city + relative date when the city

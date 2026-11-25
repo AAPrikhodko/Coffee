@@ -47,6 +47,10 @@ public final class HomeViewModel {
     /// too (C109).
     private var profile: UserProfile
 
+    var includesConvertedSpend: Bool {
+        HomeStats.includesConvertedSpend(records: records, baseCurrencyCode: baseCurrencyCode)
+    }
+
     var bigSpenderDisplay: BigSpenderDisplay {
         BigSpenderDisplay(baseCurrencyCode: baseCurrencyCode, fxSnapshot: fxSnapshot)
     }
