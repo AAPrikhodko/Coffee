@@ -888,6 +888,32 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertFalse(vm.canGoToPreviousPeriod)
     }
 
+    func test_recordEarlierOnRegistrationDay_isCounted() async {
+        // Signed up at 11:00; a cup logged at 09:00 the same day (guest
+        // session, Calendar prefill) used to be cut by the exact-moment floor.
+        let registeredAt = date(2026, 4, 30, hour: 11)
+        let morning = record(date: date(2026, 4, 30, hour: 9))
+        let prefs = InMemoryChartsPreferences(initial: ChartsPreferenceState(period: .thisMonth))
+        let vm = ChartsViewModel(
+            userID: "u1",
+            registeredAt: registeredAt,
+            recordRepository: RecordRepositoryMock(seed: [morning], clock: { Self.now }),
+            userDrinkSizeRepository: InMemoryUserDrinkSizeRepository(),
+            fxService: FXServiceMock(snapshots: ["2026-04-30": .fixture()]),
+            appCatalogs: .preview,
+            preferences: prefs,
+            baseCurrencyCode: "EUR",
+            clock: { Self.now },
+            calendar: Self.calendar
+        )
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        XCTAssertEqual(vm.registeredAt, date(2026, 4, 30, hour: 0))
+        XCTAssertEqual(vm.records.map(\.id), [morning.id])
+    }
+
     func test_canGoNext_disabledForThisMonth() async {
         let (vm, _, _, _, _, _) = makeVM()
         let task = Task { await vm.start() }

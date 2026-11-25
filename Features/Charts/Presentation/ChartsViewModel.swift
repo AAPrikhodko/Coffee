@@ -185,7 +185,10 @@ public final class ChartsViewModel {
         onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
-        self.registeredAt = registeredAt
+        // Day-level floor, like AddRecord validation and the Calendar:
+        // a record logged earlier on the sign-up day (a guest's first
+        // cup, a Calendar entry) is legal there, so it must count here.
+        self.registeredAt = calendar.startOfDay(for: registeredAt)
         self.recordRepository = recordRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.userDrinkTypeRepository = userDrinkTypeRepository
