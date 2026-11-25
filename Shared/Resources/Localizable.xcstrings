@@ -786,19 +786,19 @@
         }
       }
     },
-    "charts.hero.atCurrentRate": {
+    "charts.hero.subtitle.spentAtCurrentRate": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "at today's rate"
+            "value": "Spent · at today's rate"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "по текущему курсу"
+            "value": "Потрачено · по текущему курсу"
           }
         }
       }

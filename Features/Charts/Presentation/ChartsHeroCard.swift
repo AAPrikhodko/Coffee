@@ -529,7 +529,7 @@ struct ChartsHeroCard: View {
             }
             Group {
                 if stats.measure == .spent && stats.hasConvertedAmounts {
-                    Text("\(Text(stats.measure.heroSubtitleKey)) · \(Text("charts.hero.atCurrentRate"))")
+                    Text("charts.hero.subtitle.spentAtCurrentRate")
                 } else {
                     Text(stats.measure.heroSubtitleKey)
                 }
