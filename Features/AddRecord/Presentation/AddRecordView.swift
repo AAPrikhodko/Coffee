@@ -711,6 +711,9 @@ public struct AddRecordView: View {
     private func badge(for s: WizardStep) -> some View {
         let isCurrent = s == step
         let isComplete = isStepMandatoryComplete(s)
+        // Auto-detect fills the place on its own; until it lands the
+        // step reads as "being filled", not as something to fix.
+        let isFilling = s == .pin && !isComplete && viewModel.isAutoDetectingPlace
         let fillColor: Color = isComplete ? Color.app.brandPrimary : Color.clear
         let strokeColor: Color = isComplete
             ? Color.app.brandPrimary
@@ -718,7 +721,7 @@ public struct AddRecordView: View {
         let numberColor: Color = isComplete
             ? Color.app.textOnBrand
             : Color.app.brandPrimary
-        let shouldPulse = isCurrent && !isComplete && !reduceMotion
+        let shouldPulse = isCurrent && !isComplete && !isFilling && !reduceMotion
 
         return Button {
             withAnimation(.snappy(duration: 0.22)) {
@@ -733,9 +736,15 @@ public struct AddRecordView: View {
                 Circle()
                     .stroke(strokeColor, lineWidth: 1.5)
                     .frame(width: 28, height: 28)
-                Text("\(s.rawValue + 1)")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(numberColor)
+                if isFilling {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(Color.app.brandPrimary)
+                } else {
+                    Text("\(s.rawValue + 1)")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(numberColor)
+                }
                 if isCurrent {
                     currentRing(pulsing: shouldPulse)
                 }
