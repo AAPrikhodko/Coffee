@@ -4,18 +4,9 @@ import SwiftUI
 ///
 /// Layout, top-down (inside the sticky `AccountHeader`):
 ///
-/// 1. **Insight deck** — VStack of full-width `HomeInsightTile`s,
-///    one per pattern insight, in priority order. Pre-C93 the deck
-///    was split across three different shapes (hero / 2-col grid /
-///    footer); **C93** collapsed all of them onto the
-///    `HomeLatestSipFooter`-shaped strip so the eye doesn't have
-///    to relearn the layout per tile.
-/// 2. **Latest sip** (`HomeLatestSipFooter`) — record-shaped
-///    sibling at the bottom of the deck. Drink-specific avatar
-///    (emoji / asset / SF Symbol) is record semantics, not chrome,
-///    so the dedicated component stays — visually it matches the
-///    unified tile chrome 1:1.
-/// 3. **Add coffee CTA** — sticky pill that presents `AddRecordView`.
+/// 1. **Insight grid** — two columns of `HomeInsightTile`s in priority
+///    order: lifetime first, latest sip last (C113).
+/// 2. **Add coffee CTA** — sticky pill that presents `AddRecordView`.
 ///
 /// Zero-record state shows a single friendly prompt (`HomeEmptyHomeCard`)
 /// instead of any insights — there's nothing meaningful to aggregate
@@ -231,7 +222,7 @@ public struct HomeView: View {
                         for: insight,
                         drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
                         placeTypeName: { viewModel.placeTypeName(forID: $0) },
-                        drinkChoice: { viewModel.drinkTypeChoice(for: $0) }
+                        spentAtCurrentRate: viewModel.includesConvertedSpend
                     ),
                     drinkTypeName: { viewModel.drinkTypeName(forID: $0) }
                 )
@@ -300,25 +291,8 @@ public struct HomeView: View {
 
     // MARK: - Sections
 
-    /// **C93** insight zone — single VStack of unified full-width
-    /// `HomeInsightTile`s with `HomeLatestSipFooter` as the trailing
-    /// record-shaped sibling. Pre-C93 the zone had three different
-    /// shapes (hero / 2-col grid / footer); now the deck reads as
-    /// one consistent rhythm and the eye doesn't have to relearn
-    /// the layout per tile. See `HomeInsightTile` doc comment for
-    /// the rationale.
-    ///
-    /// Routing rules (unchanged from C71):
-    ///
-    /// - `latestSip` is **always** rendered as a full-width footer
-    ///   when present. Its drink-specific avatar (emoji / asset /
-    ///   SF Symbol per drink type) is record-shaped semantics, not
-    ///   chrome, so the dedicated component stays — visually it
-    ///   already matches `HomeInsightTile`'s 44pt brand-tinted
-    ///   chip 1:1.
-    /// - All other insights render in priority order in the
-    ///   VStack above, every tile carrying the same chrome and
-    ///   tap behaviour.
+    /// Insight zone: section title plus the tile grid. Every kind,
+    /// latest sip included, uses the same `HomeInsightTile` chrome.
     @ViewBuilder
     private var insightZone: some View {
         if viewModel.isLoading {
@@ -326,33 +300,20 @@ public struct HomeView: View {
         } else if viewModel.records.isEmpty {
             HomeEmptyHomeCard { presentAddRecord() }
         } else {
-            let nonLatest = viewModel.insights.filter { $0.kind != .latestSip }
-            let latest = viewModel.insights.first(where: { $0.kind == .latestSip })
-
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                if !nonLatest.isEmpty {
-                    Text("home.insights.sectionTitle")
-                        .font(.app.title2)
-                        .foregroundStyle(Color.app.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
+                Text("home.insights.sectionTitle")
+                    .font(.app.title3.weight(.semibold))
+                    .foregroundStyle(Color.app.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
 
-                    insightGrid(nonLatest)
-                }
-
-                if case .latestSip(let record) = latest {
-                    HomeLatestSipFooter(
-                        record: record,
-                        drinkChoice: viewModel.drinkTypeChoice(for: record),
-                        onTap: { selectedInsight = latest }
-                    )
-                }
+                insightGrid(viewModel.insights)
             }
         }
     }
 
     /// **C113:** two columns of achievement-style tiles. `Grid` rather
     /// than `LazyVGrid` so both tiles of a row share the taller height;
-    /// an odd last tile spans the full width instead of leaving a hole.
+    /// an odd last tile stays half-width.
     private func insightGrid(_ insights: [HomeInsight]) -> some View {
         let rows = stride(from: 0, to: insights.count, by: 2).map {
             Array(insights[$0..<min($0 + 2, insights.count)])
@@ -362,7 +323,9 @@ public struct HomeView: View {
                 GridRow {
                     ForEach(row) { insight in
                         insightTile(insight)
-                            .gridCellColumns(row.count == 1 ? 2 : 1)
+                    }
+                    if row.count == 1 {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                     }
                 }
             }
@@ -374,8 +337,7 @@ public struct HomeView: View {
             content: HomeInsightContentBuilder.tile(
                 for: insight,
                 drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
-                placeTypeName: { viewModel.placeTypeName(forID: $0) },
-                spentAtCurrentRate: viewModel.includesConvertedSpend
+                placeTypeName: { viewModel.placeTypeName(forID: $0) }
             ),
             onTap: { selectedInsight = insight }
         )

@@ -11,20 +11,17 @@ import SwiftUI
 /// ```
 /// ┌──────────────────────┐
 /// │ [chip]             › │
-/// │                      │
+/// │                      │   fixed gap, same on every tile
 /// │ EYEBROW              │
-/// │ Primary (title3)     │   up to 2 lines
-/// │ Trailing value       │   lifetime spent, price, rating
-/// │ Secondary (caption)  │   up to 2 lines
+/// │ Primary (title3)     │   one line
+/// │ Secondary (caption)  │   one line
 /// └──────────────────────┘
 /// ```
 ///
-/// Height is a floor, not a size: the parent `Grid` stretches both
-/// tiles of a row to the taller one, so large Dynamic Type grows the
-/// row instead of truncating.
+/// Every kind fills the same three lines, so tiles share one height;
+/// the parent `Grid` still stretches a row to its taller tile when
+/// Dynamic Type differs between them.
 public struct HomeInsightTile: View {
-
-    static let minHeight: CGFloat = 148
 
     public let content: HomeInsightContentBuilder.TileContent
     public let onTap: () -> Void
@@ -39,9 +36,8 @@ public struct HomeInsightTile: View {
 
     public var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 iconRow
-                Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(content.title)
                         .font(.app.caption1.weight(.semibold))
@@ -53,34 +49,22 @@ public struct HomeInsightTile: View {
                     styledNumeric(content.primary, isNumeric: content.primaryIsNumeric)
                         .font(.system(.title3, design: .rounded).weight(.bold))
                         .foregroundStyle(Color.app.textOnBrand)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .minimumScaleFactor(0.75)
 
-                    if let trailing = content.trailing {
-                        styledNumeric(trailing.text, isNumeric: trailing.isNumeric)
-                            .font(.app.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.app.textOnBrand)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-
-                    if let secondary = content.secondary {
-                        secondary
-                            .font(.app.caption1)
-                            .foregroundStyle(Color.app.textOnBrand.opacity(0.78))
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    // A broken streak has no fact to add; the empty line
+                    // keeps its tile the same height as its neighbours.
+                    (content.secondary ?? Text(verbatim: " "))
+                        .font(.app.caption1)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.app.textOnBrand.opacity(0.78))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             .multilineTextAlignment(.leading)
             .padding(AppSpacing.md)
-            .frame(
-                maxWidth: .infinity,
-                minHeight: Self.minHeight,
-                maxHeight: .infinity,
-                alignment: .topLeading
-            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
                 LinearGradient(
                     colors: [Color.app.brandPrimary, Color.app.brandSecondary],

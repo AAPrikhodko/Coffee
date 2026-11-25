@@ -2,35 +2,12 @@ import SwiftUI
 import XCTest
 @testable import Coffee
 
-/// **C93** — locks the unified `HomeInsightTile` mapping per kind.
+/// Locks the three-line `HomeInsightTile` mapping (C113 polish):
+/// eyebrow, bold primary answer, one short secondary fact.
 ///
-/// What this protects
-/// ------------------
-///
-/// The pre-C93 `HomeInsightContentBuilder.tile(...)` produced a
-/// shape with no trailing slot — every `TileContent` carried only
-/// `(symbolName, title, primary, secondary, primaryIsNumeric)`. C93
-/// added `trailing: TileContent.Trailing?` so kinds with a clear
-/// "secondary number that belongs to the primary headline"
-/// (lifetime → spent, biggestSpend → price, bestRatedDrink →
-/// `★ X.X`, latestSip → record price) can right-align it with
-/// monospaced digits.
-///
-/// These tests pin **which** kinds carry a trailing value and which
-/// don't. Regressions show up if a future change drops the trailing
-/// for `lifetime` (would lose the "spent" headline) or accidentally
-/// adds one for `favouriteDrink` / `favouriteCity` /
-/// `favouritePlaceType` / `currentStreak` / `timeOfDayPattern`
-/// (would break the "share-only" rhythm where the percent already
-/// sits in the secondary line).
-///
-/// Tests deliberately avoid resolving `Text` to a `String` (no
-/// `Text._unsafeStringValue` shenanigans) — we only assert on the
-/// **shape** of the output (presence/absence of trailing,
-/// `isNumeric` flags, which symbol the catalog picks). The actual
-/// localised copy is the responsibility of the xcstrings catalog
-/// and the per-kind hero/sub keys, which already have coverage in
-/// `HomeInsightEvaluatorTests` via the evaluator-shape contract.
+/// Tests avoid resolving `Text` to a `String` — they assert on shape
+/// (secondary presence, `primaryIsNumeric`). Plain-string helpers
+/// (`relativeDayString`, `biggestSpendHeroString`) are checked by value.
 final class HomeInsightContentBuilderTileTests: XCTestCase {
 
     // MARK: - Helpers
@@ -59,17 +36,14 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
         HomeInsightContentBuilder.tile(
             for: insight,
             drinkTypeName: drinkLookup,
-            placeTypeName: placeLookup
+            placeTypeName: placeLookup,
+            now: Self.now
         )
     }
 
-    // MARK: - Trailing presence per kind
+    // MARK: - Tile shape per kind
 
-    /// `lifetime` exposes `totalSpent` as a numeric trailing value.
-    /// Two-line collapse (no secondary) is intentional — the tile
-    /// reads as "X cups · {spent}" and a third line would just be
-    /// noise.
-    func test_lifetime_trailingIsTotalSpent_secondaryNil() {
+    func test_lifetime_primaryIsCups_secondaryIsSpent() {
         let content = tile(for: .lifetime(
             totalCups: 47,
             totalSpent: Money(amount: 142, currencyCode: "USD"),
@@ -77,32 +51,11 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
             sparklineWindow: .daily(cupsPerDay: Array(repeating: 0, count: 30))
         ))
 
-        XCTAssertNil(content.secondary, "lifetime tile should not carry a secondary line")
-        XCTAssertNotNil(content.trailing, "lifetime tile must surface totalSpent in the trailing slot")
-        XCTAssertTrue(content.trailing?.isNumeric == true, "trailing spent must be numeric for monospaced digits")
-        XCTAssertTrue(content.primaryIsNumeric, "primary cup count is numeric")
+        XCTAssertTrue(content.primaryIsNumeric)
+        XCTAssertNotNil(content.secondary, "lifetime secondary carries the total spent")
     }
 
-    func test_lifetime_convertedSpend_addsAtCurrentRateLine() {
-        let content = HomeInsightContentBuilder.tile(
-            for: .lifetime(
-                totalCups: 2,
-                totalSpent: Money(amount: 10, currencyCode: "USD"),
-                unconvertedCount: 0,
-                sparklineWindow: .daily(cupsPerDay: Array(repeating: 0, count: 30))
-            ),
-            drinkTypeName: drinkLookup,
-            placeTypeName: placeLookup,
-            spentAtCurrentRate: true
-        )
-        XCTAssertNotNil(content.secondary)
-    }
-
-    /// `biggestSpend` puts the converted price in the trailing slot
-    /// (the actual "how much" — most glance-worthy stat for the
-    /// kind). Secondary carries city + relative date when the city
-    /// is known.
-    func test_biggestSpend_trailingIsConvertedPrice() {
+    func test_biggestSpend_primaryIsPrice() {
         let content = tile(for: .biggestSpend(
             originalPrice: Money(amount: 7, currencyCode: "EUR"),
             convertedPrice: Money(amount: 7.50, currencyCode: "USD"),
@@ -112,15 +65,11 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
             topSpends: []
         ))
 
-        XCTAssertNotNil(content.secondary, "biggestSpend with city must show city + date in secondary")
-        XCTAssertNotNil(content.trailing)
-        XCTAssertTrue(content.trailing?.isNumeric == true)
-        XCTAssertFalse(content.primaryIsNumeric, "primary is the drink name, not the price")
+        XCTAssertTrue(content.primaryIsNumeric, "primary is the price, not the drink")
+        XCTAssertNotNil(content.secondary)
     }
 
-    /// `biggestSpend` with no city falls back to date-only
-    /// secondary — never empty (relative time is always available).
-    func test_biggestSpend_secondaryFallsBackToDate_whenCityMissing() {
+    func test_biggestSpend_withoutCity_keepsDrinkInSecondary() {
         let content = tile(for: .biggestSpend(
             originalPrice: Money(amount: 7, currencyCode: "EUR"),
             convertedPrice: Money(amount: 7.50, currencyCode: "USD"),
@@ -130,34 +79,10 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
             topSpends: []
         ))
 
-        XCTAssertNotNil(content.secondary, "secondary line must remain populated even without city")
-        XCTAssertNotNil(content.trailing)
-    }
-
-    /// `bestRatedDrink` puts the average rating ("★ 4.5") in the
-    /// trailing slot. Primary is the drink name; secondary is the
-    /// "%@★ across %lld ratings" fact.
-    func test_bestRatedDrink_trailingCarriesAverage() {
-        let content = tile(for: .bestRatedDrink(
-            drinkTypeID: "latte",
-            averageRating: 4.5,
-            ratedCount: 12,
-            ratingCounts: [0, 0, 1, 4, 7]
-        ))
-
-        XCTAssertNotNil(content.trailing)
-        XCTAssertTrue(content.trailing?.isNumeric == true)
         XCTAssertNotNil(content.secondary)
-        XCTAssertFalse(content.primaryIsNumeric)
     }
 
-    /// `latestSip` is rendered by `HomeLatestSipFooter` in the
-    /// real UI but the tile builder still produces a defensive
-    /// fallback shape. The fallback must surface the record price
-    /// in the trailing slot so a future caller routing latestSip
-    /// through the unified tile doesn't lose the most useful
-    /// number.
-    func test_latestSip_defensive_trailingIsRecordPrice() {
+    func test_latestSip_primaryIsWhen_secondaryIsWhatAndPrice() {
         let record = Record.fixture(
             drinkTypeID: "americano",
             price: Money(amount: 4.50, currencyCode: "USD"),
@@ -165,15 +90,11 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
         )
         let content = tile(for: .latestSip(record: record))
 
-        XCTAssertNotNil(content.trailing)
-        XCTAssertTrue(content.trailing?.isNumeric == true)
+        XCTAssertFalse(content.primaryIsNumeric)
+        XCTAssertNotNil(content.secondary)
     }
 
-    /// Aggregate "share-style" kinds (drink / city / placeType /
-    /// timeOfDay) keep the percentage in the secondary line and
-    /// don't carry a trailing — adding one would put two
-    /// percentages on the same row and break the rhythm.
-    func test_shareKinds_haveNoTrailing() {
+    func test_nameKinds_carrySecondaryFact() {
         let cases: [HomeInsight] = [
             .favouriteDrink(
                 drinkTypeID: "americano",
@@ -205,52 +126,101 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
                 share: 0.6,
                 bucketCounts: [.morning: 30, .afternoon: 10, .evening: 7],
                 totalCount: 47
+            ),
+            .bestRatedDrink(
+                drinkTypeID: "latte",
+                averageRating: 4.5,
+                ratedCount: 12,
+                ratingCounts: [0, 0, 1, 4, 7]
             )
         ]
 
         for insight in cases {
             let content = tile(for: insight)
-            XCTAssertNil(
-                content.trailing,
-                "\(insight.kind) must not carry a trailing value — share already lives in secondary"
-            )
-            XCTAssertNotNil(
-                content.secondary,
-                "\(insight.kind) must surface the share line in secondary"
-            )
+            XCTAssertFalse(content.primaryIsNumeric, "\(insight.kind) primary is a name")
+            XCTAssertNotNil(content.secondary, "\(insight.kind) must carry its secondary fact")
         }
     }
 
-    /// `currentStreak` keeps the day-count headline + "longest
-    /// ever" or "personal best" secondary, and never carries a
-    /// trailing — the "X days in a row" line is already the only
-    /// number that matters.
-    func test_currentStreak_neverHasTrailing_secondaryReflectsRun() {
-        // Active < longest → "longest ever" secondary.
+    func test_currentStreak_secondaryReflectsRun() {
         let active = tile(for: .currentStreak(
             activeDays: 5,
             longestEverDays: 12,
             cupsByDayLast14: Array(repeating: 0, count: 14)
         ))
-        XCTAssertNil(active.trailing)
-        XCTAssertNotNil(active.secondary, "secondary should carry the 'longest ever' contrast")
+        XCTAssertNotNil(active.secondary, "secondary should carry the record to beat")
 
-        // Active == longest → "personal best" secondary.
-        let pb = tile(for: .currentStreak(
+        let personalBest = tile(for: .currentStreak(
             activeDays: 12,
             longestEverDays: 12,
             cupsByDayLast14: Array(repeating: 1, count: 14)
         ))
-        XCTAssertNil(pb.trailing)
-        XCTAssertNotNil(pb.secondary, "personal-best run must still carry a secondary motivator")
+        XCTAssertNotNil(personalBest.secondary)
 
-        // Zero-day broken streak → secondary collapses.
         let broken = tile(for: .currentStreak(
             activeDays: 0,
             longestEverDays: 0,
             cupsByDayLast14: Array(repeating: 0, count: 14)
         ))
-        XCTAssertNil(broken.trailing)
-        XCTAssertNil(broken.secondary, "broken / zero streak collapses to single-line tile")
+        XCTAssertNil(broken.secondary)
+    }
+
+    // MARK: - relativeDayString
+
+    private static var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func relativeDay(_ date: Date, now: Date) -> String {
+        HomeInsightContentBuilder.relativeDayString(
+            from: date,
+            now: now,
+            calendar: Self.utc,
+            locale: Locale(identifier: "en_US")
+        )
+    }
+
+    private func utcDate(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12, _ min: Int = 0) -> Date {
+        Self.utc.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+
+    func test_relativeDay_sameDay_isToday_evenHoursApart() {
+        XCTAssertEqual(relativeDay(utcDate(2026, 11, 25, 0, 5), now: utcDate(2026, 11, 25, 23, 0)), "Today")
+    }
+
+    func test_relativeDay_acrossMidnight_isYesterday() {
+        XCTAssertEqual(relativeDay(utcDate(2026, 11, 24, 23, 50), now: utcDate(2026, 11, 25, 0, 10)), "Yesterday")
+    }
+
+    func test_relativeDay_daysMonthsYears() {
+        let now = utcDate(2026, 11, 25)
+        XCTAssertEqual(relativeDay(utcDate(2026, 11, 22), now: now), "3 days ago")
+        XCTAssertEqual(relativeDay(utcDate(2026, 9, 20), now: now), "2 months ago")
+        XCTAssertEqual(relativeDay(utcDate(2024, 10, 1), now: now), "2 years ago")
+    }
+
+    func test_relativeDay_futureDate_clampsToToday() {
+        XCTAssertEqual(relativeDay(utcDate(2026, 11, 27), now: utcDate(2026, 11, 25)), "Today")
+    }
+
+    // MARK: - biggestSpendHeroString
+
+    func test_biggestSpendHero_sameCurrency_showsSinglePrice() {
+        let price = Money(amount: 5, currencyCode: "USD")
+        XCTAssertEqual(
+            HomeInsightContentBuilder.biggestSpendHeroString(original: price, converted: price),
+            price.formatted()
+        )
+    }
+
+    func test_biggestSpendHero_foreignCurrency_appendsOriginal() {
+        let original = Money(amount: 7, currencyCode: "EUR")
+        let converted = Money(amount: 7.50, currencyCode: "USD")
+        XCTAssertEqual(
+            HomeInsightContentBuilder.biggestSpendHeroString(original: original, converted: converted),
+            "\(converted.formatted()) · \(original.formatted())"
+        )
     }
 }

@@ -87,9 +87,7 @@ public enum HomeInsightEvaluator {
 
     /// Returns every insight the data currently supports, sorted by
     /// priority desc → kind.rawValue asc (stable tiebreak). UI
-    /// (`HomeView.insightZone` since C93 — VStack of unified
-    /// `HomeInsightTile`s + `HomeLatestSipFooter`) renders them in
-    /// this order.
+    /// (`HomeView.insightGrid`) renders them in this order.
     ///
     /// Returns `[]` when `records` is empty AND no insight has a
     /// `minRecordsThreshold` of 0 (currently true for every kind).
@@ -156,6 +154,9 @@ public enum HomeInsightEvaluator {
     /// boosts (payload-dependent) don't need a giant enum extension.
     public static func priority(for kind: HomeInsightKind) -> Int {
         switch kind {
+        // Lifetime is the headline number and is always present, so it
+        // opens the grid (C113 polish).
+        case .lifetime: return 110
         // Streaks are the most "alive" — motion + identity in one.
         case .currentStreak: return 100
         // Drink is identity-defining. Every coffee drinker has a "go-to".
@@ -172,13 +173,7 @@ public enum HomeInsightEvaluator {
         case .timeOfDayPattern: return 65
         // Place type is a context check — light, gridworthy.
         case .favouritePlaceType: return 60
-        // Lifetime is the reliable fallback — always shown, never hero
-        // (unless nothing else qualifies).
-        case .lifetime: return 30
-        // latestSip is rendered in its own slot (HomeView footer) and
-        // never competes with the hero / grid. Lowest priority is
-        // belt-and-suspenders: if a caller skips the per-kind routing
-        // it still sorts to the bottom of the deck.
+        // latestSip always closes the grid.
         case .latestSip: return 0
         }
     }

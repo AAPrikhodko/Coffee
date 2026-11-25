@@ -85,7 +85,6 @@ public struct HomeInsightDetailSheet: View {
 
     private var hasBodyContent: Bool {
         content.chart != nil
-            || content.recordPreview != nil
             || !(content.topSpendEntries?.isEmpty ?? true)
             || !content.stats.isEmpty
     }
@@ -106,14 +105,15 @@ public struct HomeInsightDetailSheet: View {
     private var bodyZone: some View {
         VStack(alignment: .leading, spacing: AppSpacing.lg) {
             if let chart = content.chart {
-                HomeInsightChartView(chart: chart)
-            }
+                VStack(alignment: .leading, spacing: 1) {
+                    HomeInsightChartView(chart: chart)
 
-            if let preview = content.recordPreview {
-                HomeInsightRecordDetailCard(
-                    record: preview.record,
-                    drinkChoice: preview.drinkChoice
-                )
+                    if let footnote = content.chartFootnote {
+                        Text(footnote)
+                            .font(.app.caption2)
+                            .foregroundStyle(Color.app.textTertiary)
+                    }
+                }
             }
 
             if let entries = content.topSpendEntries, !entries.isEmpty {

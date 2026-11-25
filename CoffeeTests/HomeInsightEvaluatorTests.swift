@@ -715,8 +715,9 @@ final class HomeInsightEvaluatorTests: XCTestCase {
                 "insight at \(index) (\(result[index].kind))"
             )
         }
-        // currentStreak should be hero (priority 100, highest).
-        XCTAssertEqual(result.first?.kind, .currentStreak)
+        // Lifetime opens the grid, latestSip closes it.
+        XCTAssertEqual(result.first?.kind, .lifetime)
+        XCTAssertEqual(result.last?.kind, .latestSip)
     }
 
     // MARK: - Catalog

@@ -803,19 +803,19 @@
         }
       }
     },
-    "home.insights.lifetime.atCurrentRate": {
+    "home.insights.lifetime.detail.atCurrentRate": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "at today's rate"
+            "value": "At today's rate"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "по текущему курсу"
+            "value": "По текущему курсу"
           }
         }
       }
@@ -833,6 +833,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ты и твой кофе"
+          }
+        }
+      }
+    },
+    "home.insights.stat.card.value.rating %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/5"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/5"
           }
         }
       }
@@ -10082,13 +10099,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personal best — keep it going"
+            "value": "Personal best!"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Личный рекорд — не сдавайтесь"
+            "value": "Личный рекорд!"
           }
         }
       }
