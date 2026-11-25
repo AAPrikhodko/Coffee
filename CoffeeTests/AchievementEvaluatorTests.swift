@@ -99,27 +99,38 @@ final class AchievementEvaluatorTests: XCTestCase {
         XCTAssertEqual(result.map(\.id), [.newcomer])
     }
 
-    func test_newcomer_atExactWindowBoundary_stillUnlocked() {
-        // Exactly 30 days old → inside the inclusive window.
-        let createdAt = date(daysAgo: AchievementEvaluator.newcomerWindowDays)
+    func test_newcomer_oldProfile_staysUnlocked() {
+        // C112: no 30-day window any more — long-time users keep it.
         let result = AchievementEvaluator.evaluate(
             records: [],
-            profile: profile(createdAt: createdAt),
+            profile: profile(createdAt: date(daysAgo: 400)),
             now: Self.now,
             calendar: Self.calendar
         )
-        XCTAssertTrue(result.contains(where: { $0.id == .newcomer }))
+        XCTAssertEqual(result.map(\.id), [.newcomer])
     }
 
-    func test_newcomer_oldProfile_notUnlocked() {
-        let createdAt = date(daysAgo: AchievementEvaluator.newcomerWindowDays + 1)
+    func test_newcomer_profileCreatedSlightlyInTheFuture_stillUnlocked() {
+        // Server clock ahead of the device must not lock it at sign-up.
         let result = AchievementEvaluator.evaluate(
             records: [],
-            profile: profile(createdAt: createdAt),
+            profile: profile(createdAt: Self.now.addingTimeInterval(60)),
             now: Self.now,
             calendar: Self.calendar
         )
-        XCTAssertTrue(result.isEmpty)
+        XCTAssertEqual(result.map(\.id), [.newcomer])
+    }
+
+    func test_shouldCelebrate_newcomerOnlyOnTheFirstDay() {
+        XCTAssertTrue(AchievementEvaluator.shouldCelebrate(
+            .newcomer, profileCreatedAt: Self.now.addingTimeInterval(-3600), now: Self.now
+        ))
+        XCTAssertFalse(AchievementEvaluator.shouldCelebrate(
+            .newcomer, profileCreatedAt: date(daysAgo: 60), now: Self.now
+        ))
+        XCTAssertTrue(AchievementEvaluator.shouldCelebrate(
+            .traveller, profileCreatedAt: date(daysAgo: 60), now: Self.now
+        ))
     }
 
     // MARK: - Drink lover

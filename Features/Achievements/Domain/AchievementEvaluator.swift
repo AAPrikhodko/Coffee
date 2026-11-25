@@ -9,9 +9,8 @@ import Foundation
 /// layer first-unlock detection + persistence on top by diffing the
 /// output of two successive evaluations.
 ///
-/// `now` is injected so tests can pin time deterministically — the
-/// only non-`records`/`profile` input that touches the result is the
-/// Newcomer 30-day window. `calendar` controls day-bucketing (Streak
+/// `profile` and `now` are not read by any current rule; they stay in
+/// the signature for rules that need them. `calendar` controls day-bucketing (Streak
 /// Keeper) and hour-bucketing (Morning Person); defaulting to
 /// `.current` matches the rest of `HomeStats`.
 ///
@@ -30,12 +29,6 @@ import Foundation
 public enum AchievementEvaluator {
 
     // MARK: - Tunables (documented numbers, not magic literals)
-
-    /// Newcomer drops off the strip after this many days from
-    /// `profile.createdAt`. 30 matches typical "getting-started"
-    /// windows in apps like Apple Fitness — long enough to make the
-    /// badge meaningful, short enough to make graduation an event.
-    public static let newcomerWindowDays: Int = 30
 
     /// Drink-lover needs at least this many records to qualify, of
     /// which one drinkType must own ≥ `drinkLoverDominanceRatio`.
@@ -81,15 +74,14 @@ public enum AchievementEvaluator {
     /// - Parameters:
     ///   - records: All user records (any order; evaluator sorts internally
     ///     where needed).
-    ///   - profile: The user profile. Only `createdAt` is read in C66
-    ///     (Newcomer window); profile is taken in full so future
+    ///   - profile: Not read by current rules; taken so future
     ///     achievements (region-specific, etc.) can extend without
     ///     changing the signature.
     ///   - fxSnapshot: Optional FX data for Big-Spender USD-conversion.
     ///     When `nil`, Big Spender is computed in a degraded mode
     ///     (records already in USD count; foreign-currency records are
     ///     skipped). Passing a valid snapshot is the happy path.
-    ///   - now: Current wall-clock. Used only by Newcomer.
+    ///   - now: Current wall-clock. Not read by current rules.
     ///   - calendar: Calendar for day / hour bucketing. Defaults to
     ///     `.current` to match `HomeStats`.
     public static func evaluate(
@@ -107,9 +99,7 @@ public enum AchievementEvaluator {
         // overhead is negligible at the ≤ low-thousands record counts
         // we expect (Home v2 evaluates once per record-snapshot), and
         // it keeps each rule self-contained and easy to delete/replace.
-        if let achievement = newcomer(profile: profile, now: now) {
-            unlocked.append(achievement)
-        }
+        unlocked.append(newcomer)
         let sortedByDate = records.sorted { $0.date < $1.date }
 
         if let achievement = drinkLover(sortedRecords: sortedByDate) {
@@ -167,11 +157,24 @@ public enum AchievementEvaluator {
 
     // MARK: - Individual rules
 
-    static func newcomer(profile: UserProfile, now: Date) -> Achievement? {
-        let secondsInWindow = TimeInterval(newcomerWindowDays * 24 * 60 * 60)
-        let elapsed = now.timeIntervalSince(profile.createdAt)
-        guard elapsed >= 0, elapsed <= secondsInWindow else { return nil }
-        return Achievement(id: .newcomer)
+    /// Earned by having a profile at all, and kept for good (C112).
+    /// It used to lapse after a 30-day window, which left long-time
+    /// users staring at a locked "your welcome window has passed" badge
+    /// — a penalty for staying.
+    static let newcomer = Achievement(id: .newcomer)
+
+    /// Newcomer is a welcome, not a milestone: it is celebrated only
+    /// right after sign-up. Without this, users whose badge had lapsed
+    /// under the old 30-day rule would get a "Welcome!" overlay months in.
+    public static let newcomerCelebrationWindow: TimeInterval = 24 * 60 * 60
+
+    public static func shouldCelebrate(
+        _ id: AchievementID,
+        profileCreatedAt: Date,
+        now: Date
+    ) -> Bool {
+        guard id == .newcomer else { return true }
+        return now.timeIntervalSince(profileCreatedAt) < newcomerCelebrationWindow
     }
 
     static func drinkLover(sortedRecords: [Record]) -> Achievement? {

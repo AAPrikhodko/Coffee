@@ -528,7 +528,8 @@ struct AchievementDetailSheet: View {
     private var hintText: some View {
         switch progress.id {
         case .newcomer:
-            Text("achievement.hint.newcomer")
+            // Never locked since C112.
+            EmptyView()
         case .experimenter:
             Text("achievement.hint.experimenter \(progress.remaining)")
         case .morningPerson:

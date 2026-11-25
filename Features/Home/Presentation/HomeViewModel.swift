@@ -342,6 +342,10 @@ public final class HomeViewModel {
     /// to be Firestore-synced history from a previous device.
     private static let bootstrapSilentThreshold: Int = 2
 
+    private func shouldCelebrate(_ achievement: Achievement, now: Date) -> Bool {
+        AchievementEvaluator.shouldCelebrate(achievement.id, profileCreatedAt: profile.createdAt, now: now)
+    }
+
     /// Removes the head element of `celebrationQueue`. Called by the
     /// view from the CTA tap, the auto-dismiss timer, and
     /// VoiceOver's escape gesture handler. Idempotent on an empty
@@ -621,7 +625,7 @@ public final class HomeViewModel {
                 } else if !toBootstrap.isEmpty {
                     // Real session-start unlock: queue it.
                     let queueAdditions = achievements.filter {
-                        toBootstrap.contains($0.id.rawValue)
+                        toBootstrap.contains($0.id.rawValue) && shouldCelebrate($0, now: nowDate)
                     }
                     celebrationQueue.append(contentsOf: queueAdditions)
                     celebratedIDs.formUnion(toBootstrap)
@@ -635,7 +639,7 @@ public final class HomeViewModel {
                     // N thresholds at once) celebrates newcomer first,
                     // traveller last.
                     let queueAdditions = achievements.filter {
-                        newlyUnlocked.contains($0.id.rawValue)
+                        newlyUnlocked.contains($0.id.rawValue) && shouldCelebrate($0, now: nowDate)
                     }
                     celebrationQueue.append(contentsOf: queueAdditions)
                     celebratedIDs.formUnion(newlyUnlocked)

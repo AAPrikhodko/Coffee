@@ -503,12 +503,12 @@ final class HomeViewModelTests: XCTestCase {
 
     // MARK: - Achievements (C69)
 
-    func test_achievements_emptyOnEmptyRecords() async {
+    func test_achievements_onlyNewcomerOnEmptyRecords() async {
         let (vm, _, _) = makeViewModel(records: [])
         let task = Task { await vm.start() }
         defer { task.cancel() }
         await waitUntil { vm.isLoading == false }
-        XCTAssertEqual(vm.achievements, [])
+        XCTAssertEqual(vm.achievements.map(\.id), [.newcomer])
     }
 
     func test_achievements_populatesOnFirstRecordsTick_newcomerProfile() async {
@@ -760,8 +760,9 @@ final class HomeViewModelTests: XCTestCase {
     /// drinkLover → streakKeeper → bigSpender → explorer → traveller,
     /// so {experimenter, traveller} → [experimenter, traveller].
     func test_celebrationQueue_multiUnlockBurstFollowsCatalogOrder() async {
-        // Profile 60 days old → newcomer rule expired → not in the
-        // unlock set, can't pollute the queue.
+        // Profile 60 days old → newcomer is unlocked but past its
+        // celebration window, so it is marked silently and can't
+        // pollute the queue.
         let veteranProfile = UserProfile(
             userID: "u1",
             firstName: "Test", lastName: nil,
@@ -827,9 +828,9 @@ final class HomeViewModelTests: XCTestCase {
         // Sanity: bootstrap arm closed with zero unlocks → empty queue,
         // empty store. If anything was unlocked at this point the test
         // setup is wrong (a threshold accidentally crossed by the seed).
-        XCTAssertTrue(vm.celebrationQueue.isEmpty, "Bootstrap leaked a celebration")
-        XCTAssertTrue(store.loadCelebratedIDs(for: "u1").isEmpty, "Bootstrap leaked store IDs")
-        XCTAssertTrue(vm.achievements.isEmpty, "Seed crossed an unlock threshold")
+        XCTAssertTrue(vm.celebrationQueue.isEmpty, "Veteran got a Newcomer celebration")
+        XCTAssertEqual(store.loadCelebratedIDs(for: "u1"), [AchievementID.newcomer.rawValue])
+        XCTAssertEqual(vm.achievements.map(\.id), [.newcomer], "Seed crossed an unlock threshold")
 
         // One record that pushes past BOTH thresholds at once:
         // 5th distinct drink (mocha) + 3rd distinct country (FR).
@@ -850,7 +851,7 @@ final class HomeViewModelTests: XCTestCase {
         )
         XCTAssertEqual(
             store.loadCelebratedIDs(for: "u1"),
-            [AchievementID.experimenter.rawValue, AchievementID.traveller.rawValue],
+            Set([AchievementID.experimenter, .newcomer, .traveller].map(\.rawValue)),
             "Both burst IDs must persist in the store on the same recompute"
         )
     }

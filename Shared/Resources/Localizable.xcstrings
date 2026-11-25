@@ -1496,15 +1496,63 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Joined %lld days ago"
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Joined today"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Joined %lld day ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Joined %lld days ago"
+                }
+              }
+            }
           }
         },
         "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "С нами уже %lld дней"
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С нами с сегодняшнего дня"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С нами уже %lld день"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С нами уже %lld дня"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С нами уже %lld дней"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "С нами уже %lld дня"
+                }
+              }
+            }
           }
         }
       }
@@ -1769,24 +1817,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "60% кофе до 11:00 — и минимум 20 записей."
-          }
-        }
-      }
-    },
-    "achievement.hint.newcomer": {
-      "comment": "Locked-state hint copy for the Newcomer achievement (C82). Shown only after the 30-day window has elapsed.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your 30-day welcome window has passed."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30-дневное окно новичка истекло."
           }
         }
       }
@@ -2183,13 +2213,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for joining the coffee log within the last 30 days."
+            "value": "Awarded for starting your coffee log."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за присоединение к кофейному дневнику в последние 30 дней."
+            "value": "Награда за начало кофейного дневника."
           }
         }
       }

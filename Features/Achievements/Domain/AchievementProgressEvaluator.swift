@@ -37,13 +37,12 @@ public enum AchievementProgressEvaluator {
     ///     are handled — exhaustively, by Swift's switch.
     ///   - records: All user records (any order; sorted internally
     ///     where the per-id helper needs it).
-    ///   - profile: User profile. Only `createdAt` matters today
-    ///     (Newcomer window).
+    ///   - profile: User profile. Not read by current rules.
     ///   - fxSnapshot: Optional FX data for Big-Spender USD
     ///     conversion. Same degraded-mode semantics as
     ///     `AchievementEvaluator` — `nil` means foreign-currency
     ///     records skip.
-    ///   - now: Current wall-clock; used by Newcomer.
+    ///   - now: Current wall-clock. Not read by current rules.
     ///   - calendar: Calendar for day / hour bucketing.
     public static func progress(
         for id: AchievementID,
@@ -56,7 +55,7 @@ public enum AchievementProgressEvaluator {
         let sorted = records.sorted { $0.date < $1.date }
         switch id {
         case .newcomer:
-            return newcomer(profile: profile, now: now)
+            return newcomer
         case .experimenter:
             return experimenter(records: sorted)
         case .morningPerson:
@@ -82,20 +81,8 @@ public enum AchievementProgressEvaluator {
     // picks the gate that's currently **further from completion** so
     // the progress bar tracks the active blocker, not the easy one.
 
-    /// 30-day welcome window. `current = 1` while window is open,
-    /// `0` once it has elapsed (or before profile creation, which
-    /// shouldn't happen in practice but is treated as "not yet
-    /// in window").
-    static func newcomer(profile: UserProfile, now: Date) -> AchievementProgress {
-        let secondsInWindow = TimeInterval(AchievementEvaluator.newcomerWindowDays * 24 * 60 * 60)
-        let elapsed = now.timeIntervalSince(profile.createdAt)
-        let inWindow = elapsed >= 0 && elapsed <= secondsInWindow
-        return AchievementProgress(
-            id: .newcomer,
-            current: inWindow ? 1 : 0,
-            target: 1
-        )
-    }
+    /// Always complete — see `AchievementEvaluator.newcomer`.
+    static let newcomer = AchievementProgress(id: .newcomer, current: 1, target: 1)
 
     /// Distinct drink-types ever logged. Caps at the unlock threshold
     /// so the `current` field doesn't grow unboundedly past the

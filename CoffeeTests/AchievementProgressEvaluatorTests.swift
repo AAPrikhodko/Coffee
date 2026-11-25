@@ -121,14 +121,12 @@ final class AchievementProgressEvaluatorTests: XCTestCase {
         XCTAssertTrue(result.isUnlocked)
     }
 
-    func test_newcomerProgress_expiredWindow_locked() {
+    func test_newcomerProgress_oldProfile_staysUnlocked() {
         let result = progress(
             for: .newcomer,
             profile: profile(createdAt: date(daysAgo: 90))
         )
-        XCTAssertEqual(result.current, 0)
-        XCTAssertEqual(result.target, 1)
-        XCTAssertFalse(result.isUnlocked)
+        XCTAssertTrue(result.isUnlocked)
     }
 
     // MARK: - Experimenter
