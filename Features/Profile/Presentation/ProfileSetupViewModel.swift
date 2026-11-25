@@ -43,6 +43,7 @@ public final class ProfileSetupViewModel {
 
     private let userID: String
     private let profileService: UserProfileService
+    private let avatarUploadService: any AvatarUploadService
     private let onCompleted: (@MainActor (UserProfile) -> Void)?
 
     // MARK: - Public observable state
@@ -63,11 +64,13 @@ public final class ProfileSetupViewModel {
     public init(
         userID: String,
         profileService: UserProfileService,
+        avatarUploadService: any AvatarUploadService = PhotoUploadServiceMock(),
         initialDraft: UserProfileDraft = .init(),
         onCompleted: (@MainActor (UserProfile) -> Void)? = nil
     ) {
         self.userID = userID
         self.profileService = profileService
+        self.avatarUploadService = avatarUploadService
         self.draft = Self.seeded(initialDraft)
         self.onCompleted = onCompleted
     }
@@ -166,13 +169,27 @@ public final class ProfileSetupViewModel {
         isSubmitting = true
         defer { isSubmitting = false }
 
+        let uploadedAvatar = await uploadPickedAvatar()
+        let toSave = uploadedAvatar.map { profile.withAvatarURL($0, updatedAt: profile.updatedAt) } ?? profile
+
         do {
-            let saved = try await profileService.saveProfile(profile)
+            let saved = try await profileService.saveProfile(toSave)
             onCompleted?(saved)
-        } catch let error as UserProfileError {
-            topLevelError = error
         } catch {
-            topLevelError = .unknown(String(describing: error))
+            if let uploadedAvatar { try? await avatarUploadService.delete(url: uploadedAvatar) }
+            topLevelError = (error as? UserProfileError) ?? .unknown(String(describing: error))
         }
+    }
+
+    /// Best-effort: a photo that fails to upload must not hold up
+    /// registration. The profile then keeps the provider photo (if any)
+    /// and the user can set one later from Account.
+    private func uploadPickedAvatar() async -> URL? {
+        guard let data = draft.avatarImageData else { return nil }
+        return try? await avatarUploadService.uploadAvatar(
+            jpegData: data,
+            userID: userID,
+            avatarID: UUID()
+        )
     }
 }

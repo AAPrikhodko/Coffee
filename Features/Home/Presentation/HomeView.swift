@@ -42,6 +42,8 @@ public struct HomeView: View {
     /// (same destination as Settings → Account drill-down — single
     /// merged surface for identity edit + Sign Out + Delete).
     let userProfileService: any UserProfileService
+    /// C105: avatar edit inside `AccountView`.
+    let avatarUploadService: any AvatarUploadService
     /// C102a: collaborators for the guest upgrade, passed straight through
     /// to `AccountView` (the avatar-tap destination).
     let guestUpgradeServices: GuestUpgradeServices
@@ -87,6 +89,7 @@ public struct HomeView: View {
         profile: UserProfile,
         addRecordServices: HomeAddRecordServices,
         userProfileService: any UserProfileService,
+        avatarUploadService: any AvatarUploadService,
         guestUpgradeServices: GuestUpgradeServices,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void,
@@ -97,6 +100,7 @@ public struct HomeView: View {
         self.profile = profile
         self.addRecordServices = addRecordServices
         self.userProfileService = userProfileService
+        self.avatarUploadService = avatarUploadService
         self.guestUpgradeServices = guestUpgradeServices
         self.onSignOut = onSignOut
         self.saveCelebrationCoordinator = saveCelebrationCoordinator
@@ -205,6 +209,7 @@ public struct HomeView: View {
                     authUser: user,
                     guestUpgradeServices: guestUpgradeServices,
                     userProfileService: userProfileService,
+                    avatarUploadService: avatarUploadService,
                     onSignOut: onSignOut,
                     onDeleteAccount: onDeleteAccount
                 )
@@ -620,6 +625,7 @@ private enum HomePreviewFixtures {
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
         userProfileService: container.userProfileService,
+        avatarUploadService: container.avatarUploadService,
         guestUpgradeServices: HomePreviewFixtures.upgradeServices(container),
         onSignOut: {},
         onDeleteAccount: {},
@@ -651,6 +657,7 @@ private enum HomePreviewFixtures {
         profile: profile,
         addRecordServices: HomePreviewFixtures.services(container),
         userProfileService: container.userProfileService,
+        avatarUploadService: container.avatarUploadService,
         guestUpgradeServices: HomePreviewFixtures.upgradeServices(container),
         onSignOut: {},
         onDeleteAccount: {},

@@ -44,6 +44,9 @@ struct MainTabView: View {
     /// (avatar tap → push) and Settings (Account row → drill-down)
     /// — same instance everywhere.
     let userProfileService: any UserProfileService
+    /// C105: photo storage for the avatar edit in `AccountView`, threaded
+    /// alongside `userProfileService` to the same two surfaces.
+    let avatarUploadService: any AvatarUploadService
     /// C102a: auth service + provider credential closures for the guest
     /// upgrade, threaded to both surfaces that push `AccountView` (Home
     /// avatar tap and Settings → Account).
@@ -106,6 +109,7 @@ struct MainTabView: View {
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
         userProfileService: any UserProfileService,
+        avatarUploadService: any AvatarUploadService,
         guestUpgradeServices: GuestUpgradeServices,
         analyticsConsent: AnalyticsConsentCoordinator,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
@@ -129,6 +133,7 @@ struct MainTabView: View {
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
         self.userProfileService = userProfileService
+        self.avatarUploadService = avatarUploadService
         self.guestUpgradeServices = guestUpgradeServices
         self.analyticsConsent = analyticsConsent
         self.makeCalendarAddRecord = makeCalendarAddRecord
@@ -150,6 +155,7 @@ struct MainTabView: View {
                 profile: profile,
                 addRecordServices: addRecordServices,
                 userProfileService: userProfileService,
+                avatarUploadService: avatarUploadService,
                 guestUpgradeServices: guestUpgradeServices,
                 onSignOut: onSignOut,
                 onDeleteAccount: onDeleteAccount,
@@ -199,6 +205,7 @@ struct MainTabView: View {
                 authUser: user,
                 guestUpgradeServices: guestUpgradeServices,
                 userProfileService: userProfileService,
+                avatarUploadService: avatarUploadService,
                 entitlementsService: entitlementsService,
                 onSignOut: onSignOut,
                 onDeleteAccount: onDeleteAccount,

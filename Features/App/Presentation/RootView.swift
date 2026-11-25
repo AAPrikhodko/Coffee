@@ -71,6 +71,7 @@ public struct RootView: View {
                 viewModel: ProfileSetupViewModel(
                     userID: user.id,
                     profileService: container.userProfileService,
+                    avatarUploadService: container.avatarUploadService,
                     initialDraft: seededDraft(for: user),
                     onCompleted: { profile in
                         router.markProfileCompleted(profile)
@@ -306,6 +307,7 @@ private struct MainAuthenticatedShell: View {
             appCatalogs: container.appCatalogs,
             countryGeometryRepository: container.countryGeometryRepository,
             userProfileService: container.userProfileService,
+            avatarUploadService: container.avatarUploadService,
             guestUpgradeServices: guestUpgradeServices,
             analyticsConsent: container.analyticsConsent,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,

@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// Single push-view that consolidates **profile editing** (formerly
 /// `EditProfileSheet`, modal) and **account/session actions** —
@@ -68,12 +69,11 @@ import SwiftUI
 /// email sign-up has no provider photo either. Both fall back to
 /// initials.
 ///
-/// User-initiated avatar editing remains gated behind the Firebase
-/// Storage Blaze upgrade (`firebase-storage-blaze-blocked` debt) —
-/// this view shows the photo but does not yet let the user replace
-/// it. When Storage unblocks, we'll re-add the edit affordance to
-/// the hero (camera badge overlay, like the wizard's
-/// `AvatarPicker`).
+/// C105: the hero avatar is also the edit control — tap with no photo
+/// opens the library picker, tap with a photo offers Choose / Remove.
+/// Unlike the text fields it applies immediately (Contacts pattern)
+/// rather than waiting for ✓: an upload is a committed side effect,
+/// not a draft value.
 public struct AccountView: View {
 
     // MARK: - Inputs
@@ -87,6 +87,7 @@ public struct AccountView: View {
     /// upgrade. See `GuestUpgradeServices` for why they travel as a bundle.
     let guestUpgradeServices: GuestUpgradeServices
     let userProfileService: any UserProfileService
+    let avatarUploadService: any AvatarUploadService
     let onSignOut: () -> Void
     /// Throws `AuthError`. The caller (`AppRouter.deleteAccount()`)
     /// has already done provider-agnostic mapping, so we only branch
@@ -116,12 +117,22 @@ public struct AccountView: View {
     /// inert until something calls one of its `link…` methods anyway.
     @State private var linkViewModel: LinkAccountViewModel
     @State private var isPresentingLinkForm: Bool = false
+    /// Tracks the avatar locally so a name save right after a photo
+    /// change can't write back the stale URL before the profile stream
+    /// catches up.
+    @State private var avatarURL: URL?
+    /// The just-picked photo, shown instead of re-downloading it.
+    @State private var localAvatar: UIImage?
+    @State private var isUpdatingAvatar: Bool = false
+    @State private var isPresentingAvatarPicker: Bool = false
+    @State private var avatarPickerItem: PhotosPickerItem?
 
     public init(
         profile: UserProfile,
         authUser: AuthUser,
         guestUpgradeServices: GuestUpgradeServices,
         userProfileService: any UserProfileService,
+        avatarUploadService: any AvatarUploadService,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void
     ) {
@@ -129,6 +140,8 @@ public struct AccountView: View {
         self.authUser = authUser
         self.guestUpgradeServices = guestUpgradeServices
         self.userProfileService = userProfileService
+        self.avatarUploadService = avatarUploadService
+        _avatarURL = State(initialValue: profile.avatarURL)
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
         _linkViewModel = State(
@@ -137,12 +150,9 @@ public struct AccountView: View {
         // Seed the draft from the persisted profile.
         // `hasAcceptedPrivacy = true` unconditionally — the user
         // already agreed at onboarding; editing later doesn't
-        // re-prompt. `avatarImageData` stays nil because we don't
-        // load the persisted URL into memory (would need a Storage
-        // round-trip we can't afford during the Spark gate anyway —
-        // and `AsyncImage` does its own URL fetching for display).
-        // `avatarURL` carries through the persisted value so a
-        // no-op save doesn't clobber the Google passthrough.
+        // re-prompt. The avatar is not part of the draft: it saves on
+        // its own (see `updateAvatar`), and `save()` writes back the
+        // `avatarURL` state rather than the draft's copy.
         _draft = State(initialValue: UserProfileDraft(
             firstName: profile.firstName,
             lastName: profile.lastName ?? "",
@@ -268,7 +278,7 @@ public struct AccountView: View {
     private var heroSection: some View {
         Section {
             VStack(spacing: AppSpacing.sm) {
-                avatarView
+                avatarControl
                     .padding(.bottom, AppSpacing.xs)
 
                 Text(profile.displayName)
@@ -312,7 +322,14 @@ public struct AccountView: View {
     /// initials disc so there's no visual jump.
     @ViewBuilder
     private var avatarView: some View {
-        if let url = profile.avatarURL {
+        if let localAvatar {
+            Image(uiImage: localAvatar)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 88, height: 88)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
+        } else if let url = avatarURL {
             AsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
@@ -332,6 +349,75 @@ public struct AccountView: View {
             initialsDisc
                 .frame(width: 88, height: 88)
         }
+    }
+
+    /// Button when there's nothing to remove, menu when there is — a
+    /// one-item menu would be a wasted tap.
+    @ViewBuilder
+    private var avatarControl: some View {
+        Group {
+            if avatarURL == nil {
+                Button {
+                    isPresentingAvatarPicker = true
+                } label: {
+                    avatarWithBadge
+                }
+            } else {
+                Menu {
+                    Button("account.avatar.choose", systemImage: "photo.on.rectangle") {
+                        isPresentingAvatarPicker = true
+                    }
+                    Button("account.avatar.remove", systemImage: "trash", role: .destructive) {
+                        Task { await updateAvatar(nil) }
+                    }
+                } label: {
+                    avatarWithBadge
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(isUpdatingAvatar)
+        .accessibilityLabel("account.avatar.a11y")
+        .photosPicker(
+            isPresented: $isPresentingAvatarPicker,
+            selection: $avatarPickerItem,
+            matching: .images,
+            photoLibrary: .shared()
+        )
+        .onChange(of: avatarPickerItem) { _, item in
+            guard let item else { return }
+            avatarPickerItem = nil
+            Task { await pickAvatar(item) }
+        }
+        .onChange(of: profile.avatarURL) { _, url in
+            guard !isUpdatingAvatar else { return }
+            avatarURL = url
+        }
+    }
+
+    private var avatarWithBadge: some View {
+        ZStack(alignment: .bottomTrailing) {
+            avatarView
+                .overlay {
+                    if isUpdatingAvatar {
+                        Circle()
+                            .fill(.ultraThinMaterial)
+                            .overlay { ProgressView() }
+                    }
+                }
+            Circle()
+                .fill(Color.app.brandPrimary)
+                .frame(width: 28, height: 28)
+                .overlay(
+                    Image(app: .camera)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.app.textOnBrand)
+                )
+                .overlay(Circle().stroke(Color.app.background, lineWidth: 2))
+                .offset(x: 2, y: 2)
+        }
+        .frame(width: 88, height: 88)
+        .contentShape(Circle())
     }
 
     private var initialsDisc: some View {
@@ -610,10 +696,7 @@ public struct AccountView: View {
             lastName: trimmedLast.isEmpty ? nil : trimmedLast,
             countryCode: draft.countryCode,
             baseCurrencyCode: draft.currencyCode,
-            // Preserve avatarURL — Storage editing isn't wired yet,
-            // and we never want to drop the Google passthrough on a
-            // name-only edit.
-            avatarURL: profile.avatarURL,
+            avatarURL: avatarURL,
             privacyAcceptedAt: profile.privacyAcceptedAt,
             // Service preserves the persisted `createdAt` server-
             // side; passing the value here is belt-and-braces.
@@ -629,6 +712,43 @@ public struct AccountView: View {
             // tree via `AppRouter.profileStream` so the parent
             // re-renders with the new values.
             dismiss()
+        } catch {
+            saveError = SaveErrorAlert(error: error)
+        }
+    }
+
+    // MARK: - Avatar (C105)
+
+    @MainActor
+    private func pickAvatar(_ item: PhotosPickerItem) async {
+        isUpdatingAvatar = true
+        let data = try? await item.loadTransferable(type: Data.self)
+        let jpeg = await Task.detached(priority: .userInitiated) {
+            data.flatMap(AvatarImageEncoder.jpeg(from:))
+        }.value
+        guard let jpeg else {
+            isUpdatingAvatar = false
+            return
+        }
+        await updateAvatar(jpeg)
+    }
+
+    /// `nil` removes the photo.
+    @MainActor
+    private func updateAvatar(_ jpeg: Data?) async {
+        isUpdatingAvatar = true
+        defer { isUpdatingAvatar = false }
+        let updater = ProfileAvatarUpdater(
+            uploader: avatarUploadService,
+            profileService: userProfileService
+        )
+        do {
+            let saved = try await updater.setAvatar(
+                jpeg,
+                for: profile.withAvatarURL(avatarURL, updatedAt: profile.updatedAt)
+            )
+            avatarURL = saved.avatarURL
+            localAvatar = jpeg.flatMap(UIImage.init(data:))
         } catch {
             saveError = SaveErrorAlert(error: error)
         }
@@ -749,6 +869,10 @@ private struct SaveErrorAlert: Identifiable {
             case .unknown(let detail):
                 self.message = detail
             }
+        } else if case PhotoUploadError.offline = error {
+            self.message = NSLocalizedString("account.save.error.network", comment: "")
+        } else if error is PhotoUploadError {
+            self.message = NSLocalizedString("account.avatar.error.generic", comment: "")
         } else {
             self.message = error.localizedDescription
         }
@@ -788,6 +912,7 @@ private func previewUpgradeServices(
             authUser: .previewStub,
             guestUpgradeServices: previewUpgradeServices(),
             userProfileService: UserProfileServiceMock(),
+            avatarUploadService: PhotoUploadServiceMock(),
             onSignOut: {},
             onDeleteAccount: {}
         )
@@ -811,6 +936,7 @@ private func previewUpgradeServices(
             authUser: .previewStub,
             guestUpgradeServices: previewUpgradeServices(),
             userProfileService: UserProfileServiceMock(),
+            avatarUploadService: PhotoUploadServiceMock(),
             onSignOut: {},
             onDeleteAccount: {}
         )
@@ -824,6 +950,7 @@ private func previewUpgradeServices(
             authUser: .previewAnonymous,
             guestUpgradeServices: previewUpgradeServices(initialUser: .previewAnonymous),
             userProfileService: UserProfileServiceMock(),
+            avatarUploadService: PhotoUploadServiceMock(),
             onSignOut: {},
             onDeleteAccount: {}
         )

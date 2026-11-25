@@ -70,6 +70,9 @@ public final class ServiceContainer {
     /// preview/test bindings use the in-memory mock so previews show
     /// thumbnails without touching the network.
     public let photoUploadService: PhotoUploadService
+    /// Profile photo uploads (C105). Same Storage service as record
+    /// photos, under `/users/{uid}/avatar/`.
+    public let avatarUploadService: any AvatarUploadService
     /// Charts UI preferences blob (Phase 4 / C42). Persists the
     /// user's last period / measure / groupBy / chartType /
     /// activeFilters across launches. Live binding reads/writes a
@@ -131,7 +134,7 @@ public final class ServiceContainer {
         userDrinkSizeRepository: UserDrinkSizeRepository,
         userPlaceTypeRepository: UserPlaceTypeRepository,
         entitlementsService: EntitlementsService,
-        photoUploadService: PhotoUploadService,
+        photoUploadService: any PhotoUploadService & AvatarUploadService,
         chartsPreferences: ChartsPreferences,
         countryGeometryRepository: CountryGeometryRepository,
         unlockEventStore: UnlockEventStore,
@@ -159,6 +162,7 @@ public final class ServiceContainer {
         self.userPlaceTypeRepository = userPlaceTypeRepository
         self.entitlementsService = entitlementsService
         self.photoUploadService = photoUploadService
+        self.avatarUploadService = photoUploadService
         self.chartsPreferences = chartsPreferences
         self.countryGeometryRepository = countryGeometryRepository
         self.unlockEventStore = unlockEventStore

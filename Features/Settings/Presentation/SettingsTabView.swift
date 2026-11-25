@@ -107,6 +107,8 @@ struct SettingsTabView: View {
     /// to `AccountView`.
     let guestUpgradeServices: GuestUpgradeServices
     let userProfileService: any UserProfileService
+    /// C105: avatar edit inside `AccountView`.
+    let avatarUploadService: any AvatarUploadService
     let entitlementsService: any EntitlementsService
     let onSignOut: () -> Void
     /// C74 → C92: delete-account closure threaded down to the
@@ -196,6 +198,7 @@ struct SettingsTabView: View {
                 authUser: authUser,
                 guestUpgradeServices: guestUpgradeServices,
                 userProfileService: userProfileService,
+                avatarUploadService: avatarUploadService,
                 onSignOut: onSignOut,
                 onDeleteAccount: onDeleteAccount
             )
@@ -953,6 +956,7 @@ private struct SettingsFooterView: View {
             }
         ),
         userProfileService: UserProfileServiceMock(),
+        avatarUploadService: PhotoUploadServiceMock(),
         entitlementsService: FreeEntitlementsService(),
         onSignOut: {},
         onDeleteAccount: {},

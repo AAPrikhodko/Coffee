@@ -22,7 +22,7 @@ import os
 /// Firebase. The service is `@unchecked Sendable` for the same
 /// reason as `FirestoreFXService` — the SDK isn't formally annotated
 /// `Sendable` but is safe to share across actor boundaries.
-public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked Sendable {
+public final class LiveStoragePhotoUploadService: PhotoUploadService, AvatarUploadService, @unchecked Sendable {
 
     /// Firebase REST layer reports missing default bucket / disabled
     /// Storage product as HTTP 404 with this NSError domain (not
@@ -59,7 +59,10 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
         recordID: UUID,
         photoID: UUID
     ) async throws -> URL {
-        let path = Self.path(userID: userID, recordID: recordID, photoID: photoID)
+        try await put(jpegData, at: Self.path(userID: userID, recordID: recordID, photoID: photoID))
+    }
+
+    private func put(_ jpegData: Data, at path: String) async throws -> URL {
         let ref = storage.reference(withPath: path)
 
         // Tell Firebase the content type explicitly — without this
@@ -83,6 +86,16 @@ public final class LiveStoragePhotoUploadService: PhotoUploadService, @unchecked
             Self.logFailure(error, path: path, phase: "downloadURL")
             throw Self.translate(error)
         }
+    }
+
+    // MARK: - Avatar
+
+    public static func avatarPath(userID: String, avatarID: UUID) -> String {
+        "users/\(userID)/avatar/avatar_\(avatarID.uuidString).jpg"
+    }
+
+    public func uploadAvatar(jpegData: Data, userID: String, avatarID: UUID) async throws -> URL {
+        try await put(jpegData, at: Self.avatarPath(userID: userID, avatarID: avatarID))
     }
 
     // MARK: - Delete

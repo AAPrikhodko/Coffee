@@ -7,7 +7,7 @@ import Foundation
 /// no-op. Tests that need to assert error paths can swap this for a
 /// `ThrowingPhotoUploadService` (defined per-test, not here, so test
 /// fakes never leak into the production binary).
-public final class PhotoUploadServiceMock: PhotoUploadService, @unchecked Sendable {
+public final class PhotoUploadServiceMock: PhotoUploadService, AvatarUploadService, @unchecked Sendable {
 
     private let lock = NSLock()
     private var _uploadCalls: [(userID: String, recordID: UUID, photoID: UUID, bytes: Int)] = []
@@ -37,6 +37,14 @@ public final class PhotoUploadServiceMock: PhotoUploadService, @unchecked Sendab
         // Mirror the live service's path layout so tests can assert
         // shape, not just "some URL came back".
         let path = "users/\(userID)/records/\(recordID.uuidString)/photo_\(photoID.uuidString).jpg"
+        guard let url = URL(string: "https://mock.coffee.app/\(path)") else {
+            throw PhotoUploadError.underlying("Mock failed to build URL for \(path)")
+        }
+        return url
+    }
+
+    public func uploadAvatar(jpegData: Data, userID: String, avatarID: UUID) async throws -> URL {
+        let path = "users/\(userID)/avatar/avatar_\(avatarID.uuidString).jpg"
         guard let url = URL(string: "https://mock.coffee.app/\(path)") else {
             throw PhotoUploadError.underlying("Mock failed to build URL for \(path)")
         }

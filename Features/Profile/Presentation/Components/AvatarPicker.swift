@@ -78,40 +78,15 @@ struct AvatarPicker: View {
 
     private func loadImageData(from item: PhotosPickerItem) async {
         do {
-            if let data = try await item.loadTransferable(type: Data.self) {
-                // Downscale on the main thread is fine for a single avatar;
-                // anything larger than ~600px on the longest side gets
-                // resized to keep memory and future upload cost reasonable.
-                if let downsized = Self.downsized(data, maxDimension: 600) {
-                    imageData = downsized
-                } else {
-                    imageData = data
-                }
+            if let data = try await item.loadTransferable(type: Data.self),
+               let jpeg = AvatarImageEncoder.jpeg(from: data) {
+                imageData = jpeg
             }
         } catch {
             // Picker failures are rare and non-actionable; silently reset
             // the selection so the user can re-try without a stale state.
             selectedItem = nil
         }
-    }
-
-    // MARK: - Helpers
-
-    private static func downsized(_ data: Data, maxDimension: CGFloat) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
-        let longest = max(image.size.width, image.size.height)
-        guard longest > maxDimension else { return data }
-        let scale = maxDimension / longest
-        let newSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
-        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
-        let resized = renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: newSize))
-        }
-        return resized.jpegData(compressionQuality: 0.85)
     }
 }
 

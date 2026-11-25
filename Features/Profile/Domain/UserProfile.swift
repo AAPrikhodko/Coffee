@@ -15,7 +15,7 @@ public struct UserProfile: Equatable, Sendable, Identifiable, Codable {
     public let lastName: String?
     public let countryCode: String           // ISO 3166-1 alpha-2
     public let baseCurrencyCode: String       // ISO 4217
-    public let avatarURL: URL?                // nil until upload lands (Phase 2)
+    public let avatarURL: URL?                // Storage download URL or provider photo
     public let privacyAcceptedAt: Date
     public let createdAt: Date
     public let updatedAt: Date
@@ -125,11 +125,9 @@ public struct UserProfileDraft: Equatable, Sendable {
     ///
     /// Threaded into `build()` so the persisted `UserProfile.avatarURL`
     /// inherits the provider photo on first save — closes Phase 8.5
-    /// issue #4 (Google avatar passthrough). Pre-existing user-picked
-    /// photo bytes (`avatarImageData`) take precedence on subsequent
-    /// saves once user-initiated avatar editing unblocks (waiting on
-    /// Firebase Storage Blaze unblock — see
-    /// `firebase-storage-blaze-blocked` debt).
+    /// issue #4 (Google avatar passthrough). A picked photo
+    /// (`avatarImageData`) replaces it once uploaded — see
+    /// `ProfileSetupViewModel.submit()`.
     public var avatarURL: URL?
     public var hasAcceptedPrivacy: Bool
 

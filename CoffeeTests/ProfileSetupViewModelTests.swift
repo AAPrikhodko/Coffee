@@ -176,6 +176,71 @@ final class ProfileSetupViewModelTests: XCTestCase {
         await vm.submit()
         XCTAssertEqual(vm.topLevelError, .networkUnavailable)
     }
+
+    // MARK: - Submit with a picked photo (C105)
+
+    func test_submit_withPickedPhoto_uploadsAndPersistsStorageURL() async throws {
+        let uploads = AvatarUploadFake()
+        let captured = CapturedProfile()
+        let googleURL = try XCTUnwrap(URL(string: "https://lh3.googleusercontent.com/a/example.jpg"))
+        let vm = ProfileSetupViewModel(
+            userID: "u1",
+            profileService: UserProfileServiceMock(),
+            avatarUploadService: uploads,
+            initialDraft: validDraft(avatarImageData: Data([1, 2, 3]), avatarURL: googleURL),
+            onCompleted: { profile in captured.value = profile }
+        )
+        await vm.submit()
+
+        let url = try XCTUnwrap(captured.value?.avatarURL)
+        XCTAssertTrue(url.path.contains("/u1/avatar/avatar_"), "picked photo wins over the provider one")
+        let uploadCount = await uploads.uploadCount
+        XCTAssertEqual(uploadCount, 1)
+    }
+
+    func test_submit_photoUploadFails_stillCompletesWithFallbackAvatar() async throws {
+        let captured = CapturedProfile()
+        let googleURL = try XCTUnwrap(URL(string: "https://lh3.googleusercontent.com/a/example.jpg"))
+        let vm = ProfileSetupViewModel(
+            userID: "u1",
+            profileService: UserProfileServiceMock(),
+            avatarUploadService: AvatarUploadFake(failUploads: true),
+            initialDraft: validDraft(avatarImageData: Data([1, 2, 3]), avatarURL: googleURL),
+            onCompleted: { profile in captured.value = profile }
+        )
+        await vm.submit()
+
+        XCTAssertNil(vm.topLevelError)
+        XCTAssertEqual(captured.value?.avatarURL, googleURL)
+    }
+
+    func test_submit_saveFails_deletesUploadedPhoto() async throws {
+        let uploads = AvatarUploadFake()
+        let service = UserProfileServiceMock()
+        await service.register(scenario: .failure(.networkUnavailable), for: .save)
+        let vm = ProfileSetupViewModel(
+            userID: "u1",
+            profileService: service,
+            avatarUploadService: uploads,
+            initialDraft: validDraft(avatarImageData: Data([1, 2, 3]))
+        )
+        await vm.submit()
+
+        XCTAssertEqual(vm.topLevelError, .networkUnavailable)
+        let deleted = await uploads.deleted
+        XCTAssertEqual(deleted.count, 1)
+    }
+
+    private func validDraft(avatarImageData: Data?, avatarURL: URL? = nil) -> UserProfileDraft {
+        UserProfileDraft(
+            firstName: "Andrei",
+            countryCode: "GE",
+            currencyCode: "GEL",
+            avatarImageData: avatarImageData,
+            avatarURL: avatarURL,
+            hasAcceptedPrivacy: true
+        )
+    }
 }
 
 /// Tiny main-actor box used to capture a value from an `onCompleted` closure.
