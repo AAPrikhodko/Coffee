@@ -633,6 +633,74 @@
         }
       }
     },
+    "account.signOut.confirm.cta": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign Out"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выйти"
+          }
+        }
+      }
+    },
+    "account.signOut.confirm.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your records stay in your account and will be waiting for you. Maybe one more cup?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Твои записи останутся в аккаунте и будут ждать тебя. Может, ещё по чашечке?"
+          }
+        }
+      }
+    },
+    "account.signOut.confirm.stay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stay for coffee"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остаться на кофе"
+          }
+        }
+      }
+    },
+    "account.signOut.confirm.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leaving already?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже уходишь?"
+          }
+        }
+      }
+    },
     "achievement.hint.bigSpender.amount %@": {
       "extractionState": "manual",
       "localizations": {
@@ -15886,6 +15954,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Предпочтения"
+          }
+        }
+      }
+    },
+    "settings.section.privacy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфиденциальность"
           }
         }
       }

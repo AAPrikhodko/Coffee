@@ -167,6 +167,7 @@ struct SettingsTabView: View {
                     accountSection
                     appearanceSection
                     preferencesSection
+                    privacySection
                     aboutSection
 
                     #if DEBUG
@@ -209,7 +210,8 @@ struct SettingsTabView: View {
                 cardRow(
                     titleKey: "settings.account.row",
                     systemImage: "person.crop.circle",
-                    value: profile.displayName
+                    value: profile.displayName,
+                    avatar: profile
                 )
             }
             .buttonStyle(.plain)
@@ -314,10 +316,6 @@ struct SettingsTabView: View {
 
             rowDivider
 
-            analyticsToggleRow
-
-            rowDivider
-
             Button {
                 TipsCenter.shared.showAgain()
                 showsTipsResetDone = true
@@ -335,6 +333,44 @@ struct SettingsTabView: View {
             } message: {
                 Text("settings.preferences.tips.done.message")
             }
+        }
+    }
+
+    /// The analytics switch sits next to the documents that explain it,
+    /// so "what is collected" is one tap away from "turn it off".
+    private var privacySection: some View {
+        section(headerKey: "settings.section.privacy") {
+            analyticsToggleRow
+
+            rowDivider
+
+            Button {
+                openURL(AppLinks.privacyPolicy)
+            } label: {
+                cardRow(
+                    titleKey: "settings.about.privacy.row",
+                    systemImage: "hand.raised.fill",
+                    value: nil,
+                    trailingGlyph: "arrow.up.right"
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
+
+            rowDivider
+
+            Button {
+                openURL(AppLinks.termsOfService)
+            } label: {
+                cardRow(
+                    titleKey: "settings.about.terms.row",
+                    systemImage: "doc.text",
+                    value: nil,
+                    trailingGlyph: "arrow.up.right"
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
         }
     }
 
@@ -765,15 +801,20 @@ struct SettingsTabView: View {
         titleKey: LocalizedStringKey,
         systemImage: String,
         value: String?,
-        trailingGlyph: String? = "chevron.right"
+        trailingGlyph: String? = "chevron.right",
+        avatar: UserProfile? = nil
     ) -> some View {
         HStack(spacing: AppSpacing.md) {
-            Image(systemName: systemImage)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .symbolRenderingMode(.hierarchical)
-                .frame(width: 24, alignment: .leading)
-                .accessibilityHidden(true)
+            if let avatar {
+                ProfileAvatarView(url: avatar.avatarURL, initials: avatar.initials, size: 28)
+            } else {
+                Image(systemName: systemImage)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.app.brandPrimary)
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: 24, alignment: .leading)
+                    .accessibilityHidden(true)
+            }
 
             Text(titleKey)
                 .font(.app.body)
@@ -865,40 +906,23 @@ private struct SettingsCardChrome: ViewModifier {
 
 // MARK: - Settings footer (C80)
 
-/// Quiet end-of-Settings footer: hero glyph (placeholder for the
-/// future AppIcon asset) + inline Terms / Privacy links + copyright
-/// line. Apple-ID-screen pattern: legal links live as tertiary footer
-/// text rather than competing with primary navigation rows.
+/// Quiet end-of-Settings footer: brand glyph + copyright. Terms and
+/// Privacy live as rows in the Privacy section; Version lives in About.
 ///
 /// **Image is an SF Symbol placeholder** (`cup.and.saucer.fill`). When
 /// a real launcher icon ships (Phase 10), swap to `Image("AppIcon")` /
 /// a duplicated 1024×1024 asset under `AppIconLarge` — same dimensions,
-/// rounded mask via `AppShape.lg`. Tracked under
-/// `phase10-legal-content-and-hosting` debt as "footer image (visual)".
-///
-/// **Polish v1 (post-C80 user feedback):** dropped the "Coffee" word
-/// mark + tappable version pill. Version belongs in About → Version
-/// row (where users intuitively look); the footer is now purely the
-/// brand-glyph mark + legal/copyright tail. Tightened the gap between
-/// the legal links row and the copyright line — the previous
-/// `spacing: AppSpacing.md` (16pt) read as two unrelated lines, the
-/// new `AppSpacing.xs` (4pt) reads as one paragraph block.
+/// rounded mask via `AppShape.lg`.
 private struct SettingsFooterView: View {
-
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(spacing: AppSpacing.md) {
             heroGlyph
 
-            VStack(spacing: AppSpacing.xs) {
-                legalLinks
-
-                Text("settings.footer.copyright")
-                    .font(.app.caption2)
-                    .foregroundStyle(Color.app.textTertiary)
-                    .multilineTextAlignment(.center)
-            }
+            Text("settings.footer.copyright")
+                .font(.app.caption2)
+                .foregroundStyle(Color.app.textTertiary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.lg)
@@ -921,42 +945,6 @@ private struct SettingsFooterView: View {
                     .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
             )
             .accessibilityHidden(true)
-    }
-
-    // MARK: - Inline legal links
-
-    /// "Terms of Use · Privacy Policy" — two `Button`s flanking a thin
-    /// dot separator. Tertiary-text colour so the row reads as a
-    /// footer, not as competing with the rows above. Tapping each opens
-    /// the corresponding URL in Safari (`AppLinks.swift` constants —
-    /// placeholders until Phase 10).
-    @ViewBuilder
-    private var legalLinks: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Button {
-                openURL(AppLinks.termsOfService)
-            } label: {
-                Text("settings.about.terms.row")
-                    .font(.app.footnote.weight(.medium))
-                    .foregroundStyle(Color.app.textSecondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
-
-            Text(verbatim: "·")
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textTertiary)
-
-            Button {
-                openURL(AppLinks.privacyPolicy)
-            } label: {
-                Text("settings.about.privacy.row")
-                    .font(.app.footnote.weight(.medium))
-                    .foregroundStyle(Color.app.textSecondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
-        }
     }
 }
 

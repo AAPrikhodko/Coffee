@@ -185,11 +185,13 @@ public final class ProfileSetupViewModel {
     /// registration. The profile then keeps the provider photo (if any)
     /// and the user can set one later from Account.
     private func uploadPickedAvatar() async -> URL? {
-        guard let data = draft.avatarImageData else { return nil }
-        return try? await avatarUploadService.uploadAvatar(
-            jpegData: data,
-            userID: userID,
-            avatarID: UUID()
-        )
+        guard let data = draft.avatarImageData,
+              let url = try? await avatarUploadService.uploadAvatar(
+                  jpegData: data,
+                  userID: userID,
+                  avatarID: UUID()
+              ) else { return nil }
+        AvatarImageCache.shared.store(data, for: url)
+        return url
     }
 }

@@ -109,9 +109,10 @@ public struct AccountView: View {
     @State private var isDeleting: Bool = false
     /// C102a: signing out of a guest session is unrecoverable — there is no
     /// credential to sign back in with, so the uid and every record under it
-    /// become unreachable. A named account can always come back, which is
-    /// why only the guest path gets a confirmation.
+    /// become unreachable. A named account can always come back, so its
+    /// confirmation is a light alert rather than a warning.
     @State private var isPresentingGuestSignOutConfirm: Bool = false
+    @State private var isPresentingSignOutConfirm: Bool = false
     /// Built in `init` rather than lazily on first tap: creating it inside
     /// `body` would mutate `@State` during a view update, and the object is
     /// inert until something calls one of its `link…` methods anyway.
@@ -121,8 +122,6 @@ public struct AccountView: View {
     /// change can't write back the stale URL before the profile stream
     /// catches up.
     @State private var avatarURL: URL?
-    /// The just-picked photo, shown instead of re-downloading it.
-    @State private var localAvatar: UIImage?
     @State private var isUpdatingAvatar: Bool = false
     @State private var isPresentingAvatarPicker: Bool = false
     @State private var avatarPickerItem: PhotosPickerItem?
@@ -219,8 +218,16 @@ public struct AccountView: View {
             guard let user else { return }
             Task { await applyLinkedIdentity(user) }
         }
-        // Guest sign-out is a one-way door — spell that out before it
-        // closes. Named accounts keep the existing immediate behaviour.
+        // Named accounts lose nothing by signing out, so the prompt can
+        // be light. Guest sign-out is a one-way door and says so.
+        .alert("account.signOut.confirm.title", isPresented: $isPresentingSignOutConfirm) {
+            Button("account.signOut.confirm.stay", role: .cancel) {}
+            Button("account.signOut.confirm.cta", role: .destructive) {
+                onSignOut()
+            }
+        } message: {
+            Text("account.signOut.confirm.message")
+        }
         .confirmationDialog(
             "account.guest.signOut.confirm.title",
             isPresented: $isPresentingGuestSignOutConfirm,
@@ -326,40 +333,14 @@ public struct AccountView: View {
         .listRowInsets(EdgeInsets())
     }
 
-    /// 88pt avatar disc. Uses `AsyncImage(url:)` when the persisted
-    /// profile carries a provider photo URL (typically Google),
-    /// otherwise renders the initials disc that has been the C68+
-    /// fallback. The placeholder during async load is the same
-    /// initials disc so there's no visual jump.
-    @ViewBuilder
+    /// 88pt avatar disc: cached photo, or the initials disc.
     private var avatarView: some View {
-        if let localAvatar {
-            Image(uiImage: localAvatar)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 88, height: 88)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
-        } else if let url = avatarURL {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFill()
-                case .failure, .empty:
-                    initialsDisc
-                @unknown default:
-                    initialsDisc
+        ProfileAvatarView(url: avatarURL, initials: profile.initials, size: 88)
+            .overlay {
+                if avatarURL != nil {
+                    Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5)
                 }
             }
-            .frame(width: 88, height: 88)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
-        } else {
-            initialsDisc
-                .frame(width: 88, height: 88)
-        }
     }
 
     /// Button when there's nothing to remove, menu when there is — a
@@ -431,17 +412,6 @@ public struct AccountView: View {
         .contentShape(Circle())
     }
 
-    private var initialsDisc: some View {
-        ZStack {
-            Circle()
-                .fill(Color.app.brandPrimary.opacity(0.12))
-            Text(profile.initials.isEmpty ? "☕" : profile.initials)
-                .font(.system(size: 36, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.app.brandPrimary)
-                .accessibilityHidden(true)
-        }
-    }
-
     // MARK: - Guest upgrade section (C102a)
 
     /// Sits directly under the hero, above identity and region, because it
@@ -456,6 +426,9 @@ public struct AccountView: View {
                     .font(.app.footnote)
                     .foregroundStyle(Color.app.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    // The row is inset by only `xs` so the buttons run wide;
+                    // the prose lines up with the section header instead.
+                    .padding(.horizontal, AppSpacing.md)
 
                 GuestUpgradeOptions(
                     viewModel: linkViewModel,
@@ -596,7 +569,7 @@ public struct AccountView: View {
                 if authUser.isAnonymous {
                     isPresentingGuestSignOutConfirm = true
                 } else {
-                    onSignOut()
+                    isPresentingSignOutConfirm = true
                 }
             } label: {
                 rowLabel(
@@ -773,8 +746,10 @@ public struct AccountView: View {
                 jpeg,
                 for: profile.withAvatarURL(avatarURL, updatedAt: profile.updatedAt)
             )
+            if let jpeg, let url = saved.avatarURL {
+                AvatarImageCache.shared.store(jpeg, for: url)
+            }
             avatarURL = saved.avatarURL
-            localAvatar = jpeg.flatMap(UIImage.init(data:))
         } catch {
             saveError = SaveErrorAlert(error: error)
         }

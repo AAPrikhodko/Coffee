@@ -197,15 +197,7 @@ struct AccountHeader: View {
     }
 
     private var avatarView: some View {
-        ZStack {
-            Circle()
-                .fill(Color.app.brandPrimary.opacity(0.12))
-            Text(profile.initials.isEmpty ? "☕" : profile.initials)
-                .font(.system(size: avatarSize * 0.42, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.app.brandPrimary)
-                .accessibilityHidden(true)
-        }
-        .frame(width: avatarSize, height: avatarSize)
+        ProfileAvatarView(url: profile.avatarURL, initials: profile.initials, size: avatarSize)
     }
 
     private var identityText: some View {
