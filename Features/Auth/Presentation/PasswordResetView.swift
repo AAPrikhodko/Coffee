@@ -111,6 +111,7 @@ struct PasswordResetView: View {
             }
         )
         .focused($emailFocused)
+        .disabled(viewModel.passwordResetState == .sending)
         .accessibilityIdentifier("auth.passwordReset.email")
     }
 

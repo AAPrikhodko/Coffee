@@ -34,6 +34,7 @@ public struct ProfileSetupView: View {
             .indexViewStyle(.page(backgroundDisplayMode: .never))
             .gesture(DragGesture())
             // Eats horizontal swipes so paging happens only via the CTA.
+            .disabled(viewModel.isSubmitting)
 
             bottomBar
         }
@@ -64,6 +65,7 @@ public struct ProfileSetupView: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
+                .disabled(viewModel.isSubmitting)
                 .accessibilityLabel("profile.action.back")
             }
 
