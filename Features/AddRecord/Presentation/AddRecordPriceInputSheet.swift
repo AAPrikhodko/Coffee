@@ -25,7 +25,10 @@ struct AddRecordPriceInputSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: AppSpacing.md) {
-                currencyChip
+                HStack(spacing: AppSpacing.sm) {
+                    currencyChip
+                    freeToggle
+                }
                 Spacer(minLength: AppSpacing.sm)
                 amountDisplay
                 Spacer(minLength: AppSpacing.sm)
@@ -86,9 +89,47 @@ struct AddRecordPriceInputSheet: View {
         .accessibilityIdentifier("addRecord.priceInput.currency")
     }
 
+    // MARK: - Free toggle (C108)
+
+    /// Chip beside the currency rather than a row of its own: the sheet
+    /// sits at the medium detent and the numpad needs every point. The
+    /// numpad stays on screen (dimmed) when free, so the layout doesn't
+    /// jump and switching back finds the typed amount where it was.
+    private var freeToggle: some View {
+        Toggle(isOn: Binding(
+            get: { viewModel.draft.isFree },
+            set: { isOn in
+                withAnimation(.snappy(duration: 0.2)) { viewModel.setFree(isOn) }
+            }
+        )) {
+            Label("addRecord.price.free", systemImage: "gift")
+                .font(.app.subheadline.weight(.semibold))
+        }
+        .toggleStyle(.button)
+        .buttonBorderShape(.capsule)
+        .tint(Color.app.brandPrimary)
+        .sensoryFeedback(.selection, trigger: viewModel.draft.isFree)
+        .accessibilityIdentifier("addRecord.priceInput.free")
+    }
+
     // MARK: - Amount display
 
+    @ViewBuilder
     private var amountDisplay: some View {
+        if viewModel.draft.isFree {
+            Text("addRecord.price.free")
+                .font(.system(size: 52, weight: .light, design: .rounded))
+                .foregroundStyle(Color.app.brandPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .transition(.opacity)
+                .accessibilityIdentifier("addRecord.priceInput.amount")
+        } else {
+            paidAmountDisplay
+        }
+    }
+
+    private var paidAmountDisplay: some View {
         let isPlaceholder = viewModel.draft.priceAmountText.isEmpty
         let displayed = AddRecordNumpadEngine.displayString(
             text: viewModel.draft.priceAmountText,
@@ -138,7 +179,7 @@ struct AddRecordPriceInputSheet: View {
     private func digitKey(_ digit: Int) -> some View {
         NumpadKey(
             label: .digit(digit),
-            isEnabled: true,
+            isEnabled: !viewModel.draft.isFree,
             action: { append(digit: digit) }
         )
         .accessibilityIdentifier("addRecord.priceInput.digit.\(digit)")
@@ -149,7 +190,7 @@ struct AddRecordPriceInputSheet: View {
         let separator = Locale.current.decimalSeparator ?? "."
         return NumpadKey(
             label: .text(separator),
-            isEnabled: allowed,
+            isEnabled: allowed && !viewModel.draft.isFree,
             action: appendSeparator
         )
         .accessibilityIdentifier("addRecord.priceInput.separator")
@@ -158,7 +199,7 @@ struct AddRecordPriceInputSheet: View {
     private var backspaceKey: some View {
         NumpadKey(
             label: .icon("delete.backward"),
-            isEnabled: !viewModel.draft.priceAmountText.isEmpty,
+            isEnabled: !viewModel.draft.priceAmountText.isEmpty && !viewModel.draft.isFree,
             action: backspace
         )
         .accessibilityLabel(Text("addRecord.numpad.backspace"))
@@ -168,24 +209,24 @@ struct AddRecordPriceInputSheet: View {
     // MARK: - Mutations
 
     private func append(digit: Int) {
-        viewModel.draft.priceAmountText = AddRecordNumpadEngine.appending(
+        viewModel.setPriceText(AddRecordNumpadEngine.appending(
             digit: digit,
             to: viewModel.draft.priceAmountText,
             currencyCode: viewModel.draft.currencyCode
-        )
+        ))
     }
 
     private func appendSeparator() {
-        viewModel.draft.priceAmountText = AddRecordNumpadEngine.appendingDecimalSeparator(
+        viewModel.setPriceText(AddRecordNumpadEngine.appendingDecimalSeparator(
             to: viewModel.draft.priceAmountText,
             currencyCode: viewModel.draft.currencyCode
-        )
+        ))
     }
 
     private func backspace() {
-        viewModel.draft.priceAmountText = AddRecordNumpadEngine.backspaced(
+        viewModel.setPriceText(AddRecordNumpadEngine.backspaced(
             text: viewModel.draft.priceAmountText
-        )
+        ))
     }
 }
 

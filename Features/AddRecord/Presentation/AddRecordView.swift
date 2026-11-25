@@ -188,6 +188,9 @@ public struct AddRecordView: View {
                 )
                 .ignoresSafeArea()
             }
+            .onChange(of: viewModel.draft.placeTypeID) {
+                viewModel.placeTypeDidChange()
+            }
             .onChange(of: viewModel.savedRecord) { _, saved in
                 if saved != nil { dismiss() }
             }
@@ -460,6 +463,17 @@ public struct AddRecordView: View {
 
     @ViewBuilder
     private var priceSummary: some View {
+        if viewModel.draft.isFree {
+            Text("addRecord.price.free")
+                .font(.app.body)
+                .foregroundStyle(Color.app.textPrimary)
+        } else {
+            paidPriceSummary
+        }
+    }
+
+    @ViewBuilder
+    private var paidPriceSummary: some View {
         let isEmpty = viewModel.draft.priceAmountText.isEmpty
         let amount = AddRecordNumpadEngine.displayString(
             text: viewModel.draft.priceAmountText,

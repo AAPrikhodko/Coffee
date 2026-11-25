@@ -252,6 +252,8 @@ public final class AddRecordViewModel {
         self.draftPhotos = (editingRecord?.photoURLs ?? [])
             .compactMap(URL.init(string:))
             .map { DraftPhoto(source: .remote(url: $0)) }
+        self.hasUserChosenPrice = editingRecord != nil || !self.draft.priceAmountText.isEmpty
+        draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
     }
 
     /// Captured prefill (C100a). The VM uses two signals from it:
@@ -763,6 +765,31 @@ public final class AddRecordViewModel {
     public var minAllowedDate: Date { Calendar.current.startOfDay(for: registeredAt) }
 
     // MARK: - Intents — field setters
+
+    /// Set once the user types a price or flips "Free" themselves; from
+    /// then on the "home" default leaves the price alone. Editing a
+    /// saved record starts out `true` — its price is already a choice.
+    private var hasUserChosenPrice: Bool = false
+
+    /// Numpad output. Goes through here rather than straight into the
+    /// draft so typing counts as choosing a price.
+    public func setPriceText(_ text: String) {
+        draft.priceAmountText = text
+        hasUserChosenPrice = true
+    }
+
+    public func setFree(_ isFree: Bool) {
+        draft.isFree = isFree
+        draft.isFreeSetAutomatically = false
+        hasUserChosenPrice = true
+    }
+
+    /// Re-applies the "home is free" default. The place type has
+    /// half a dozen writers (wheel, pickers, auto-detect, map), so
+    /// the view calls this on every change instead of each writer.
+    public func placeTypeDidChange() {
+        draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
+    }
 
     public func setDrinkType(id: String) {
         draft.drinkTypeID = id

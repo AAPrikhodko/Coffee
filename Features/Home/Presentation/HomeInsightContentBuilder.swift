@@ -375,7 +375,7 @@ public enum HomeInsightContentBuilder {
                 secondary: Text(verbatim: relativeDateString(from: record.date)),
                 primaryIsNumeric: false,
                 trailing: TileContent.Trailing(
-                    text: Text(verbatim: record.price.formatted()),
+                    text: Text(verbatim: record.price.formattedPrice()),
                     isNumeric: true
                 )
             )
@@ -670,7 +670,7 @@ public enum HomeInsightContentBuilder {
                 description: description,
                 stats: detailStats([
                     DetailStatItem(
-                        value: Text(verbatim: record.price.formatted()),
+                        value: Text(verbatim: record.price.formattedPrice()),
                         label: "home.insights.stat.card.label.pricePaid",
                         valueIsNumeric: true
                     ),

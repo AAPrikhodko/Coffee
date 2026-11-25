@@ -120,6 +120,11 @@ extension FXSnapshot {
     /// can pass `"usd"` without surprise. Money's own currency code
     /// is already uppercased by its initialiser.
     public func convert(_ money: Money, to targetCurrency: String) -> Money? {
+        // Zero is zero in any currency: a free cup in a currency the
+        // snapshot lacks must not land in the "no rate" bucket.
+        if money.amount == 0 {
+            return Money(amount: 0, currencyCode: targetCurrency)
+        }
         guard let sourceRate = rate(for: money.currencyCode),
               let targetRate = rate(for: targetCurrency),
               sourceRate != 0 else {

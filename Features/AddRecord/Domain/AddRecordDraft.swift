@@ -42,6 +42,15 @@ public struct AddRecordDraft: Equatable, Sendable {
     /// formatters on every keystroke.
     public var priceAmountText: String
 
+    /// A free cup (C108) — a treat, a coffee at home, a work machine.
+    /// Saved as a zero amount. `priceAmountText` is left alone while
+    /// this is on, so switching it back off restores what was typed.
+    public var isFree: Bool
+
+    /// `true` when `isFree` was switched on by the "home" default
+    /// rather than by the user, so leaving "home" can undo it.
+    public var isFreeSetAutomatically: Bool
+
     /// ISO 4217 currency code. Defaults are seeded by the View Model
     /// from the user's profile.
     public var currencyCode: String
@@ -84,6 +93,7 @@ public struct AddRecordDraft: Equatable, Sendable {
         drinkTypeID: String? = nil,
         drinkSizeID: String? = nil,
         priceAmountText: String = "",
+        isFree: Bool = false,
         currencyCode: String = "",
         date: Date = .now,
         placeTypeID: String? = nil,
@@ -94,6 +104,8 @@ public struct AddRecordDraft: Equatable, Sendable {
         self.drinkTypeID = drinkTypeID
         self.drinkSizeID = drinkSizeID
         self.priceAmountText = priceAmountText
+        self.isFree = isFree
+        self.isFreeSetAutomatically = false
         self.currencyCode = currencyCode.uppercased()
         self.date = date
         self.placeTypeID = placeTypeID
@@ -226,12 +238,14 @@ extension AddRecordDraft {
             invalid.insert(.currency)
         }
 
-        if let amount = parsedPriceAmount {
-            if amount <= 0 {
+        if !isFree {
+            if let amount = parsedPriceAmount {
+                if amount <= 0 {
+                    invalid.insert(.priceAmount)
+                }
+            } else {
                 invalid.insert(.priceAmount)
             }
-        } else {
-            invalid.insert(.priceAmount)
         }
 
         if date > now {
@@ -337,7 +351,7 @@ extension AddRecordDraft {
         guard let drinkTypeID,
               let drinkSizeID,
               let placeTypeID,
-              let amount = parsedPriceAmount,
+              let amount = isFree ? 0 : parsedPriceAmount,
               let basePlace = place else {
             return nil
         }
@@ -376,6 +390,30 @@ extension AddRecordDraft {
     }
 }
 
+// MARK: - Free default (C108)
+
+extension AddRecordDraft {
+
+    /// Bundled place type that defaults the price to free.
+    public static let homePlaceTypeID = "home"
+
+    /// Coffee at home is usually free: picking "home" switches `isFree`
+    /// on, and leaving "home" switches it back off — but only while the
+    /// user hasn't expressed a price themselves (typed digits, flipped
+    /// the toggle, or is editing a saved record).
+    public mutating func applyFreeDefault(userChosePrice: Bool) {
+        guard !userChosePrice else { return }
+        if placeTypeID == Self.homePlaceTypeID {
+            guard !isFree else { return }
+            isFree = true
+            isFreeSetAutomatically = true
+        } else if isFree, isFreeSetAutomatically {
+            isFree = false
+            isFreeSetAutomatically = false
+        }
+    }
+}
+
 // MARK: - Seeding from an existing record
 
 extension AddRecordDraft {
@@ -393,7 +431,8 @@ extension AddRecordDraft {
         self.init(
             drinkTypeID: record.drinkTypeID,
             drinkSizeID: record.drinkSizeID,
-            priceAmountText: Self.priceText(record.price),
+            priceAmountText: record.price.amount == 0 ? "" : Self.priceText(record.price),
+            isFree: record.price.amount == 0,
             currencyCode: record.price.currencyCode,
             date: record.date,
             placeTypeID: record.place.placeTypeID,

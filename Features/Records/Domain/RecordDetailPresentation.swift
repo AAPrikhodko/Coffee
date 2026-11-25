@@ -132,7 +132,7 @@ extension RecordDetailPresentation {
             drinkName: drinkChoice?.displayName
                 ?? String(localized: "charts.records.row.unknownDrink", locale: locale),
             sizeName: sizeChoice?.displayName,
-            priceText: record.price.formatted(locale: locale),
+            priceText: record.price.formattedPrice(locale: locale),
             dateText: dateFormatter(locale: locale, timeZone: timeZone)
                 .string(from: record.date),
             rating: record.rating,

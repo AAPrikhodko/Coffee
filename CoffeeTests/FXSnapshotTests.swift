@@ -110,4 +110,11 @@ final class FXSnapshotTests: XCTestCase {
         let b = snapshot(rates: ["USD": Decimal(string: "1.09")!])
         XCTAssertNotEqual(a, b)
     }
+
+    // MARK: - Zero amounts (C108)
+
+    func test_convert_zeroInUnknownCurrency_isZeroInTarget() {
+        let converted = snapshot().convert(Money(amount: 0, currencyCode: "XYZ"), to: "USD")
+        XCTAssertEqual(converted, Money(amount: 0, currencyCode: "USD"))
+    }
 }

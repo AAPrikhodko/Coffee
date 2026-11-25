@@ -120,6 +120,12 @@ extension Money {
         amount.formatted(.currency(code: currencyCode).locale(locale))
     }
 
+    /// Price of a single record: "Free" for a zero amount (C108),
+    /// otherwise `formatted(locale:)`.
+    public func formattedPrice(locale: Locale = .current) -> String {
+        amount == 0 ? String(localized: "record.price.free") : formatted(locale: locale)
+    }
+
     /// Same as `formatted(locale:)` but with explicit fractional digits
     /// — used in places like the AddRecord summary where we always want
     /// two decimals regardless of currency conventions.

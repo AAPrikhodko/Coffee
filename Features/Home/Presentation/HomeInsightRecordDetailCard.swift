@@ -49,7 +49,7 @@ public struct HomeInsightRecordDetailCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(verbatim: record.price.formatted())
+            Text(verbatim: record.price.formattedPrice())
                 .font(.app.title3.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(Color.app.textPrimary)

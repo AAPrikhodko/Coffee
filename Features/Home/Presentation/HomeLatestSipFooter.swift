@@ -82,7 +82,7 @@ public struct HomeLatestSipFooter: View {
 
                 Spacer(minLength: AppSpacing.sm)
 
-                Text(verbatim: record.price.formatted())
+                Text(verbatim: record.price.formattedPrice())
                     .font(.app.body.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(Color.app.textPrimary)

@@ -71,7 +71,7 @@ struct ChartsRecordRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(record.price.formatted(locale: locale))
+            Text(record.price.formattedPrice(locale: locale))
                 .font(.app.subheadline.weight(.semibold))
                 .foregroundStyle(Color.app.textPrimary)
                 .monospacedDigit()
@@ -193,7 +193,7 @@ struct ChartsRecordRow: View {
     }
 
     private var accessibilityLabel: String {
-        let priceText = record.price.formatted(locale: locale)
+        let priceText = record.price.formattedPrice(locale: locale)
         let subtitle = subtitleText ?? ""
         return "\(titleText). \(subtitle). \(priceText)"
     }

@@ -650,6 +650,23 @@
         }
       }
     },
+    "addRecord.price.free": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бесплатно"
+          }
+        }
+      }
+    },
     "addRecord.submitting.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -13356,6 +13373,23 @@
       }
     },
     "profileSetup ← .signedIn + profile=nil": {},
+    "record.price.free": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бесплатно"
+          }
+        }
+      }
+    },
     "save.milestone.a11yHint": {
       "comment": "C98 — VoiceOver hint for the save-milestone overlay. Tap-to-dismiss is the only gesture so the hint is short.",
       "extractionState": "manual",

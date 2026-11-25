@@ -370,6 +370,41 @@ final class AddRecordViewModelTests: XCTestCase {
 
         XCTAssertNil(vm.savedRecord?.rating)
     }
+
+    // MARK: - Free coffee (C108)
+
+    func test_homePlaceType_defaultsToFreeUntilUserTypesPrice() {
+        let (vm, _) = makeContainer()
+        vm.setPlaceType(id: AddRecordDraft.homePlaceTypeID)
+        vm.placeTypeDidChange()
+        XCTAssertTrue(vm.draft.isFree)
+
+        vm.setPlaceType(id: "cafe")
+        vm.placeTypeDidChange()
+        XCTAssertFalse(vm.draft.isFree)
+
+        vm.setPriceText("2")
+        vm.setPlaceType(id: AddRecordDraft.homePlaceTypeID)
+        vm.placeTypeDidChange()
+        XCTAssertFalse(vm.draft.isFree, "a typed price is a choice the default must not override")
+    }
+
+    func test_manualFree_survivesLeavingHome() {
+        let (vm, _) = makeContainer()
+        vm.setFree(true)
+        vm.setPlaceType(id: "cafe")
+        vm.placeTypeDidChange()
+        XCTAssertTrue(vm.draft.isFree)
+    }
+
+    func test_freeDraft_isSubmittable() {
+        let (vm, _) = makeContainer()
+        fillValidDraft(vm)
+        vm.draft.priceAmountText = ""
+        XCTAssertFalse(vm.canSubmit)
+        vm.setFree(true)
+        XCTAssertTrue(vm.canSubmit)
+    }
 }
 
 // MARK: - ThrowingRecordRepository

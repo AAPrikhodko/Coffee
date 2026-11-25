@@ -287,4 +287,67 @@ final class AddRecordDraftTests: XCTestCase {
         XCTAssertLessThanOrEqual(result, now)
         XCTAssertEqual(result, Self.utcDate(2026, 11, 25, 14, 37))
     }
+
+    // MARK: - Free coffee (C108)
+
+    func test_free_isValidWithoutAnAmount() {
+        var draft = validDraft()
+        draft.priceAmountText = ""
+        draft.isFree = true
+        XCTAssertFalse(draft.invalidFields(now: Self.now).contains(.priceAmount))
+    }
+
+    func test_free_buildsZeroAmountAndIgnoresTypedText() throws {
+        var draft = validDraft()
+        draft.isFree = true
+        let record = try XCTUnwrap(draft.build(userID: "u1", now: Self.now))
+        XCTAssertEqual(record.price.amount, 0)
+        XCTAssertEqual(draft.priceAmountText, "3.50", "typed amount survives for when free is switched off")
+    }
+
+    func test_emptyAndNotFree_isInvalid() {
+        var draft = validDraft()
+        draft.priceAmountText = ""
+        XCTAssertTrue(draft.invalidFields(now: Self.now).contains(.priceAmount))
+    }
+
+    func test_editingFreeRecord_opensAsFree() {
+        let record = Record.fixture(price: Money(amount: 0, currencyCode: "EUR"))
+        let draft = AddRecordDraft(editing: record)
+        XCTAssertTrue(draft.isFree)
+        XCTAssertEqual(draft.priceAmountText, "")
+    }
+
+    func test_editingPaidRecord_opensAsPaid() {
+        let draft = AddRecordDraft(editing: Record.fixture())
+        XCTAssertFalse(draft.isFree)
+    }
+
+    func test_freeDefault_homeSwitchesOnAndLeavingUndoesIt() {
+        var draft = validDraft()
+        draft.priceAmountText = ""
+        draft.placeTypeID = AddRecordDraft.homePlaceTypeID
+        draft.applyFreeDefault(userChosePrice: false)
+        XCTAssertTrue(draft.isFree)
+        XCTAssertTrue(draft.isFreeSetAutomatically)
+
+        draft.placeTypeID = "cafe"
+        draft.applyFreeDefault(userChosePrice: false)
+        XCTAssertFalse(draft.isFree)
+    }
+
+    func test_freeDefault_respectsUserChoice() {
+        var draft = validDraft()
+        draft.placeTypeID = AddRecordDraft.homePlaceTypeID
+        draft.applyFreeDefault(userChosePrice: true)
+        XCTAssertFalse(draft.isFree)
+    }
+
+    func test_freeDefault_doesNotUndoManualFree() {
+        var draft = validDraft()
+        draft.isFree = true
+        draft.placeTypeID = "cafe"
+        draft.applyFreeDefault(userChosePrice: false)
+        XCTAssertTrue(draft.isFree, "only an automatic free is undone")
+    }
 }
