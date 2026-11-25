@@ -25,22 +25,10 @@ extension Location {
 
         // MARK: - Configuration
 
-        /// Maximum staleness allowed for a cached fix before we ask
-        /// CoreLocation for a fresh one. A minute is still the same
-        /// café, and skipping the radio makes the AddRecord place
-        /// appear instantly on a quick reopen.
+        /// Maximum staleness allowed for a cached fix before we treat
+        /// `requestLocation` as "must produce a fresh value". 30s is
+        /// the same window MapKit uses internally for `userLocation`.
         public let cacheMaxAge: TimeInterval
-
-        /// First fix at or below this accuracy wins. `requestLocation()`
-        /// instead waits for the best fix it can get, which took several
-        /// seconds on device and left AddRecord step 2 looking unfilled.
-        /// 100 m is plenty for reverse geocoding plus a 30 m POI snap
-        /// that only applies when the fix is that good anyway.
-        public let acceptableAccuracy: CLLocationAccuracy = 100
-
-        /// Best fix seen during the current request — used instead of a
-        /// timeout error when nothing reaches `acceptableAccuracy`.
-        private var bestFixSoFar: CLLocation?
 
         /// Deadline for the whole request (request → first fix /
         /// failure). Stays small so the AddRecord UI can show a
@@ -99,7 +87,7 @@ extension Location {
 
         public init(
             permissionService: LocationPermissionService,
-            cacheMaxAge: TimeInterval = 60,
+            cacheMaxAge: TimeInterval = 30,
             requestTimeout: TimeInterval = 10
         ) {
             self.permissionService = permissionService
@@ -184,18 +172,13 @@ extension Location {
             // already pending, reuse it.
             guard pendingContinuations.count == 1 else { return }
 
-            bestFixSoFar = nil
-            manager.startUpdatingLocation()
+            manager.requestLocation()
 
             requestTimeoutTask?.cancel()
             requestTimeoutTask = Task { @MainActor [weak self, requestTimeout] in
                 try? await Task.sleep(nanoseconds: UInt64(requestTimeout * 1_000_000_000))
                 guard let self, !Task.isCancelled else { return }
-                if let best = self.bestFixSoFar {
-                    self.resolvePending(with: Coordinates(best))
-                } else {
-                    self.failPending(with: .timedOut)
-                }
+                self.failPending(with: .timedOut)
             }
         }
 
@@ -218,7 +201,10 @@ extension Location {
             if pendingContinuations.isEmpty {
                 requestTimeoutTask?.cancel()
                 requestTimeoutTask = nil
-                stopUpdating()
+                // We can't cancel CL's in-flight request, but if a
+                // fix arrives later `resolvePending` will see an
+                // empty queue and no-op. The next caller starts a
+                // fresh `requestLocation` cycle with its own timeout.
             }
         }
 
@@ -228,27 +214,9 @@ extension Location {
 
         // MARK: - Continuation plumbing
 
-        /// Called for every fix while a request is open.
-        fileprivate func consider(_ location: CLLocation) {
-            guard !pendingContinuations.isEmpty, isFreshEnough(location) else { return }
-            if location.horizontalAccuracy <= acceptableAccuracy {
-                resolvePending(with: Coordinates(location))
-                return
-            }
-            if bestFixSoFar.map({ location.horizontalAccuracy < $0.horizontalAccuracy }) ?? true {
-                bestFixSoFar = location
-            }
-        }
-
-        private func stopUpdating() {
-            manager.stopUpdatingLocation()
-            bestFixSoFar = nil
-        }
-
         fileprivate func resolvePending(with coordinate: Coordinates) {
             requestTimeoutTask?.cancel()
             requestTimeoutTask = nil
-            stopUpdating()
             let pending = pendingContinuations
             pendingContinuations = []
             for entry in pending {
@@ -259,7 +227,6 @@ extension Location {
         fileprivate func failPending(with error: CurrentLocationError) {
             requestTimeoutTask?.cancel()
             requestTimeoutTask = nil
-            stopUpdating()
             let pending = pendingContinuations
             pendingContinuations = []
             for entry in pending {
@@ -280,10 +247,13 @@ extension Location.LiveCurrentLocationProvider: CLLocationManagerDelegate {
         // Filter out the bogus first fix some devices deliver before
         // the real GPS lock — negative `horizontalAccuracy` signals
         // an invalid sample.
-        let valid = locations.filter { $0.horizontalAccuracy >= 0 }
-        guard !valid.isEmpty else { return }
+        let valid = locations
+            .filter { $0.horizontalAccuracy >= 0 }
+            .last
+        guard let location = valid else { return }
+        let coordinate = Location.Coordinates(location)
         Task { @MainActor [weak self] in
-            for location in valid { self?.consider(location) }
+            self?.resolvePending(with: coordinate)
         }
     }
 
@@ -291,12 +261,6 @@ extension Location.LiveCurrentLocationProvider: CLLocationManagerDelegate {
         _ manager: CLLocationManager,
         didFailWithError error: Error
     ) {
-        // While updating, `locationUnknown` only means "no fix yet,
-        // still trying" — the timeout decides when to give up.
-        let nsError = error as NSError
-        if nsError.domain == kCLErrorDomain, nsError.code == CLError.Code.locationUnknown.rawValue {
-            return
-        }
         let mapped = Self.mapError(error)
         Task { @MainActor [weak self] in
             self?.failPending(with: mapped)

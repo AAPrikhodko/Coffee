@@ -366,28 +366,6 @@ public final class AddRecordViewModel {
     /// Runs in parallel with `start()` from the View's `.task` so
     /// the user can already start filling drink/size/price while
     /// the radio fires up its first GPS fix.
-    /// POI snap is best-effort — failure here just means we keep the
-    /// reverse-geocoded address and default the category to the
-    /// catch-all. No reason to retry, no reason to surface.
-    private static func snapPOI(
-        near coords: Location.Coordinates,
-        using service: any Location.NearbyPOIService
-    ) async -> Location.NearbyPOI? {
-        do {
-            let pois = try await service.search(
-                in: Location.BoundingBox(
-                    center: coords,
-                    spanMeters: AddRecordPOIPlaceTypeMapper.snapRadiusMeters
-                ),
-                locale: .current,
-                limit: 5
-            )
-            return AddRecordPOIPlaceTypeMapper.snappedPOI(from: pois, pin: coords)
-        } catch {
-            return nil
-        }
-    }
-
     public func autoDetectInitialPlaceIfNeeded() async {
         guard draft.place == nil, !hasAutoDetectAttempted else { return }
         // C100a: when the user explicitly chose a country (Country
@@ -426,10 +404,6 @@ public final class AddRecordViewModel {
             }
         }
 
-        // Address and POI lookups are independent — run them side by side
-        // so step 2 fills in after the slower one, not after both.
-        async let poiLookup = Self.snapPOI(near: coords, using: nearbyPOIService)
-
         let address: Location.GeocodedAddress
         do {
             address = try await geocodingService.reverseGeocode(
@@ -440,7 +414,24 @@ public final class AddRecordViewModel {
             return
         }
 
-        let snappedPOI = await poiLookup
+        // POI snap is best-effort — failure here just means we keep
+        // the reverse-geocoded address and default the category to
+        // the catch-all. No reason to retry, no reason to surface.
+        let snappedPOI: Location.NearbyPOI? = await {
+            do {
+                let pois = try await nearbyPOIService.search(
+                    in: Location.BoundingBox(
+                        center: coords,
+                        spanMeters: AddRecordPOIPlaceTypeMapper.snapRadiusMeters
+                    ),
+                    locale: .current,
+                    limit: 5
+                )
+                return AddRecordPOIPlaceTypeMapper.snappedPOI(from: pois, pin: coords)
+            } catch {
+                return nil
+            }
+        }()
 
         let derivedPlaceTypeID: String = snappedPOI
             .map { AddRecordPOIPlaceTypeMapper.placeTypeID(for: $0.category) }
