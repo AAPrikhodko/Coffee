@@ -22,8 +22,13 @@ public final class SignInWithAppleCoordinator: NSObject {
 
     // MARK: - State
 
-    private var pendingContinuation: CheckedContinuation<ExternalCredential, Error>?
+    private var pendingContinuation: CheckedContinuation<Authorization, Error>?
     private var pendingRawNonce: String?
+
+    private struct Authorization {
+        let credential: ExternalCredential
+        let authorizationCode: String?
+    }
 
     // MARK: - API
 
@@ -38,6 +43,24 @@ public final class SignInWithAppleCoordinator: NSObject {
     ///   (e.g. missing identity token — should never happen under normal use).
     /// - `AuthError.unknown(_)` for any other `ASAuthorizationError`.
     public func requestCredential() async throws -> ExternalCredential {
+        try await authorize().credential
+    }
+
+    /// Same prompt as `requestCredential()`, for account deletion: also
+    /// returns the one-shot authorization code Firebase needs to revoke
+    /// the Apple token.
+    public func requestRevocation() async throws -> AppleAccountRevocation {
+        let authorization = try await authorize()
+        guard let code = authorization.authorizationCode else {
+            throw AuthError.missingCredential
+        }
+        return AppleAccountRevocation(
+            credential: authorization.credential,
+            authorizationCode: code
+        )
+    }
+
+    private func authorize() async throws -> Authorization {
         if pendingContinuation != nil {
             // Concurrent call guard — the UI should not allow two presentations,
             // but defensive cancellation is cheaper than a crash.
@@ -63,11 +86,11 @@ public final class SignInWithAppleCoordinator: NSObject {
 
     // MARK: - Helpers
 
-    private func resolve(_ credential: ExternalCredential) {
+    private func resolve(_ authorization: Authorization) {
         let continuation = pendingContinuation
         pendingContinuation = nil
         pendingRawNonce = nil
-        continuation?.resume(returning: credential)
+        continuation?.resume(returning: authorization)
     }
 
     private func fail(_ error: Error) {
@@ -118,7 +141,9 @@ extension SignInWithAppleCoordinator: ASAuthorizationControllerDelegate {
                 rawNonce: rawNonce,
                 fullName: appleCredential.fullName
             )
-            self.resolve(external)
+            let code = appleCredential.authorizationCode
+                .flatMap { String(data: $0, encoding: .utf8) }
+            self.resolve(Authorization(credential: external, authorizationCode: code))
         }
     }
 

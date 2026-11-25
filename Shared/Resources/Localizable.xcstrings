@@ -15963,19 +15963,19 @@
       }
     },
     "welcome.artwork.donut.centre": {
-      "comment": "C99 — single-word label below the percentage in the donut-chart artwork on Welcome page 3 (Discover your taste). Stays short so it fits inside the donut hole at every Dynamic Type size.",
+      "comment": "C99 — single-word label below the cup counter (fixed final value 128, so ru uses the genitive plural) in the donut-chart artwork on Welcome page 3 (Discover your taste). Stays short so it fits inside the donut hole at every Dynamic Type size.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cups"
+            "value": "cups"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чашки"
+            "value": "чашек"
           }
         }
       }
@@ -16131,13 +16131,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your records belong to you. Encrypted in your iCloud account, never sold, never shared."
+            "value": "Your records belong to you. Stored securely, never sold and never used for ads."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Твои записи — только твои. Зашифрованы в твоём iCloud, никогда не продаются и не передаются."
+            "value": "Твои записи — только твои. Хранятся под защитой, никогда не продаются и не используются для рекламы."
           }
         }
       }

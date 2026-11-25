@@ -10,9 +10,9 @@ import SwiftUI
 /// sequentially. Each arc is a `trim(from:to:)` over a `Circle`
 /// stroke; the `.task`-driven phase animator advances the visible
 /// `to` value so arcs look like they're "drawing themselves" in.
-/// The hole at the centre houses a percentage that ticks 0 → 100
-/// over the same window, mirroring the way the Charts tab's donut
-/// shows total cups in the centre of its breakdown ring.
+/// The hole at the centre houses a cup count that ticks up to
+/// `Self.cupCount` over the same window — the same "total cups"
+/// readout the Charts tab's donut shows in its centre.
 ///
 /// Why arcs, not bars
 /// ------------------
@@ -27,8 +27,8 @@ import SwiftUI
 /// Reduce Motion
 /// -------------
 ///
-/// All five arcs render at full extent immediately, percentage
-/// snaps to 100. No sweep, no ticking counter.
+/// All five arcs render at full extent immediately, the count
+/// snaps to its final value. No sweep, no ticking counter.
 struct WelcomeDonutChartArtwork: View {
 
     let tint: Color
@@ -127,17 +127,22 @@ struct WelcomeDonutChartArtwork: View {
 
     // MARK: - Centre label
 
-    /// Rounded percentage that ticks 0 → 100 over the same window
-    /// as the arcs. `monospacedDigit` keeps the width stable so the
-    /// number doesn't reflow as it ticks (Apple Wallet / Health
-    /// idiom for live counters).
+    /// Final value of the centre counter. Ends in 8 so the Russian
+    /// caption "чашек" stays grammatical without a plural lookup
+    /// against a number that changes every frame.
+    private static let cupCount: Double = 128
+
+    /// Cup count that ticks up over the same window as the arcs.
+    /// `monospacedDigit` keeps the width stable so the number
+    /// doesn't reflow as it ticks (Apple Wallet / Health idiom for
+    /// live counters).
     private var centreLabel: some View {
-        let percent = Int((animationProgress * 100).rounded())
+        let cups = Int((animationProgress * Self.cupCount).rounded())
         return VStack(spacing: 2) {
-            Text("\(percent)%")
+            Text(cups, format: .number)
                 .font(.system(.title, design: .rounded, weight: .bold))
                 .monospacedDigit()
-                .contentTransition(.numericText(value: Double(percent)))
+                .contentTransition(.numericText(value: Double(cups)))
                 .foregroundStyle(Color.app.textPrimary)
             Text("welcome.artwork.donut.centre")
                 .font(.app.caption2)

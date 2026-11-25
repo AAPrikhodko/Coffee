@@ -157,14 +157,19 @@ public final class AppRouter {
     ///   retries delete — Apple-compliant since the flow stays inside the
     ///   app.
     /// - Other `AuthError` cases (network, unknown) — generic error alert.
+    /// - `AuthError.userCancelled` — the user dismissed the Apple prompt;
+    ///   nothing was deleted.
     ///
-    /// **Firestore data cleanup** is *not* performed here in v1. Auth
-    /// deletion is enough for Apple compliance (user can no longer access
-    /// their data). GDPR-style data wipe (records, custom catalogs,
-    /// Storage assets) is deferred to a Cloud Function call in a later
-    /// Phase 9 / 10 polish — see `docs/phase-status.md` ("Известные долги").
-    public func deleteAccount() async throws {
-        try await authService.deleteAccount()
+    /// Apple-linked accounts go through one more Sign in with Apple prompt
+    /// (`obtainAppleRevocation`) so the Apple token can be revoked — an App
+    /// Review requirement. Firestore and Storage data are erased server-side
+    /// by the `userDeleted` Cloud Function once the Auth record is gone.
+    public func deleteAccount(
+        obtainAppleRevocation: () async throws -> AppleAccountRevocation
+    ) async throws {
+        let providers = await authService.currentUser?.providers ?? []
+        let revocation = providers.contains(.apple) ? try await obtainAppleRevocation() : nil
+        try await authService.deleteAccount(appleRevocation: revocation)
         // The auth state stream emits `.signedOut` automatically once the
         // Firebase user object is invalidated; the router re-resolves to
         // `.authentication`. Nothing else to do here.

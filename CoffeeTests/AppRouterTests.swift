@@ -215,6 +215,62 @@ final class AppRouterTests: XCTestCase {
         XCTAssertNil(router.currentProfile)
     }
 
+    // MARK: - Account deletion
+
+    private let sampleRevocation = AppleAccountRevocation(
+        credential: .apple(idToken: "id", rawNonce: "nonce", fullName: nil),
+        authorizationCode: "code"
+    )
+
+    func test_deleteAccount_appleLinked_revokesWithFreshAppleAuthorization() async throws {
+        let user = AuthUser(id: "u1", providers: [.apple])
+        let (router, auth, _, _, _) = makeRouter(initialUser: user)
+        var prompts = 0
+
+        try await router.deleteAccount(obtainAppleRevocation: {
+            prompts += 1
+            return self.sampleRevocation
+        })
+
+        XCTAssertEqual(prompts, 1)
+        let received = await auth.lastAppleRevocation
+        XCTAssertEqual(received, sampleRevocation)
+        let remaining = await auth.currentUser
+        XCTAssertNil(remaining)
+    }
+
+    func test_deleteAccount_withoutApple_neverPromptsApple() async throws {
+        let user = AuthUser(id: "u1", providers: [.email, .google])
+        let (router, auth, _, _, _) = makeRouter(initialUser: user)
+
+        try await router.deleteAccount(obtainAppleRevocation: {
+            XCTFail("Apple prompt must not appear for non-Apple accounts")
+            return self.sampleRevocation
+        })
+
+        let received = await auth.lastAppleRevocation
+        XCTAssertNil(received)
+        let remaining = await auth.currentUser
+        XCTAssertNil(remaining)
+    }
+
+    func test_deleteAccount_applePromptCancelled_keepsAccount() async {
+        let user = AuthUser(id: "u1", providers: [.apple])
+        let (router, auth, _, _, _) = makeRouter(initialUser: user)
+
+        do {
+            try await router.deleteAccount(obtainAppleRevocation: {
+                throw AuthError.userCancelled
+            })
+            XCTFail("Expected cancellation to propagate")
+        } catch {
+            XCTAssertEqual(error as? AuthError, .userCancelled)
+        }
+
+        let remaining = await auth.currentUser
+        XCTAssertEqual(remaining, user)
+    }
+
     // MARK: - Utility
 
     /// Polls the router's destination until the predicate matches or the

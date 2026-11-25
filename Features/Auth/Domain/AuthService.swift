@@ -52,6 +52,9 @@ public protocol AuthService: AnyObject, Sendable {
     // MARK: - Session management
 
     func signOut() async throws
-    func deleteAccount() async throws
+    /// Pass `appleRevocation` whenever the account has the Apple provider:
+    /// the implementation re-authenticates with it and revokes the Apple
+    /// token before deleting.
+    func deleteAccount(appleRevocation: AppleAccountRevocation?) async throws
     func reloadCurrentUser() async throws -> AuthUser?
 }

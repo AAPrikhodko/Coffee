@@ -91,8 +91,8 @@ public enum WelcomePageArtwork: Equatable, Hashable, Sendable {
     /// dimension of the product (GeoMap tab).
     case globe
     /// Page 3 — donut chart with five brand-tinted arcs sweeping
-    /// in sequentially, plus a centred percentage that ticks 0 →
-    /// 100. Hints at the Charts tab without copying its layout.
+    /// in sequentially, plus a centred cup count that ticks up.
+    /// Hints at the Charts tab without copying its layout.
     case donutChart
     /// Page 4 — three medal discs (gold / silver / bronze) with
     /// staggered entrance + sparkle drift recycled from

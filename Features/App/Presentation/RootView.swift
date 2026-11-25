@@ -124,7 +124,21 @@ public struct RootView: View {
                 container: container,
                 guestUpgradeServices: guestUpgradeServices,
                 onSignOut: { Task { await router.signOut() } },
-                onDeleteAccount: { try await router.deleteAccount() }
+                onDeleteAccount: { [appleCoordinator] in
+                    try await router.deleteAccount(obtainAppleRevocation: {
+                        if let appleCoordinator {
+                            return try await appleCoordinator.requestRevocation()
+                        }
+                        return AppleAccountRevocation(
+                            credential: .apple(
+                                idToken: "mock.apple.idToken",
+                                rawNonce: "mock.apple.nonce",
+                                fullName: nil
+                            ),
+                            authorizationCode: "mock.apple.code"
+                        )
+                    })
+                }
             )
             .id(user.id)
             .transition(.opacity)

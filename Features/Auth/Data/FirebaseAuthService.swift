@@ -191,11 +191,17 @@ public final class FirebaseAuthService: AuthService {
         }
     }
 
-    public func deleteAccount() async throws {
+    public func deleteAccount(appleRevocation: AppleAccountRevocation?) async throws {
         guard let current = auth.currentUser else {
             throw AuthError.missingCredential
         }
         do {
+            if let appleRevocation {
+                try await current.reauthenticate(
+                    with: Self.firebaseCredential(from: appleRevocation.credential)
+                )
+                try await auth.revokeToken(withAuthorizationCode: appleRevocation.authorizationCode)
+            }
             try await current.delete()
         } catch {
             throw Self.map(error)

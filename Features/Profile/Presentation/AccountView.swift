@@ -673,6 +673,8 @@ public struct AccountView: View {
             // automatically.
         } catch let error as AuthError where error == .requiresRecentLogin {
             deleteError = .requiresRecentLogin
+        } catch let error as AuthError where error == .userCancelled {
+            return
         } catch {
             deleteError = .generic
         }

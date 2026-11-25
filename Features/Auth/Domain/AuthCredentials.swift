@@ -17,3 +17,18 @@ public enum ExternalCredential: Sendable, Equatable {
         }
     }
 }
+
+/// What deleting an Apple-linked account needs from a fresh Sign in with
+/// Apple prompt. App Review requires revoking the Apple token when the
+/// account goes away, and Firebase can only revoke with a one-shot
+/// `authorizationCode`; the credential re-authenticates the user so the
+/// delete never trips `requiresRecentLogin`.
+public struct AppleAccountRevocation: Sendable, Equatable {
+    public let credential: ExternalCredential
+    public let authorizationCode: String
+
+    public init(credential: ExternalCredential, authorizationCode: String) {
+        self.credential = credential
+        self.authorizationCode = authorizationCode
+    }
+}

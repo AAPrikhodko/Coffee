@@ -179,11 +179,17 @@ public actor AuthServiceMock: AuthService {
         setUser(nil)
     }
 
-    public func deleteAccount() async throws {
+    public func deleteAccount(appleRevocation: AppleAccountRevocation?) async throws {
         let scenario = overrides[.deleteAccount] ?? defaultScenario
         try await apply(scenario)
+        lastAppleRevocation = appleRevocation
         setUser(nil)
     }
+
+    /// Revocation payload received by the most recent successful
+    /// `deleteAccount(appleRevocation:)`; lets tests assert the router
+    /// asked Apple only for Apple-linked accounts.
+    public private(set) var lastAppleRevocation: AppleAccountRevocation?
 
     public func reloadCurrentUser() async throws -> AuthUser? {
         _ = try await run(.reload) {
