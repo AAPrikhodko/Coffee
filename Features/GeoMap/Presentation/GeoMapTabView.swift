@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 /// Root view of the GeoMap tab (C59 → C60 → C60 polish v1 → C61 → C62 → C63 → C64 → C64 polish v1 → v2 → v3 → v3.1 → v3.2 → C65a → C65b).
 ///
@@ -233,6 +234,9 @@ public struct GeoMapTabView: View {
     /// presentation rather than reusing a stale binding.
     @State private var longPressPreview: LongPressPreview?
 
+    /// C114: stats → modes → add here, one popover at a time.
+    @State private var tipGroup = TipGroup.map(generation: TipsCenter.shared.generation)
+
     public init(
         viewModel: GeoMapTabViewModel,
         appCatalogs: AppCatalogs,
@@ -273,12 +277,14 @@ public struct GeoMapTabView: View {
                         StatsOverlayPill(stats: viewModel.stats) {
                             viewModel.presentStatsSheet()
                         }
+                        .coffeeTip(tipGroup.currentTip as? MapStatsTip, arrowEdge: .top)
                         Spacer(minLength: 0)
                     }
                     if viewModel.selectedMode == .locations {
                         HStack {
                             Spacer(minLength: 0)
                             floatingAddCoffeeButton
+                                .coffeeTip(tipGroup.currentTip as? MapAddHereTip, arrowEdge: .top)
                         }
                         .padding(.trailing, AppSpacing.md)
                         .transition(
@@ -333,6 +339,9 @@ public struct GeoMapTabView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task {
             await viewModel.start()
+        }
+        .onChange(of: TipsCenter.shared.generation) { _, generation in
+            tipGroup = .map(generation: generation)
         }
         // Pins-mode mounting flicker mitigation (C64 polish v3 — Q1).
         // Re-arm on every entry into Pins mode (cold tab open and
@@ -667,6 +676,7 @@ public struct GeoMapTabView: View {
                 selectedMode: viewModel.selectedMode,
                 onChange: { viewModel.setMode($0) }
             )
+            .coffeeTip(tipGroup.currentTip as? MapModesTip, arrowEdge: .bottom)
             Spacer(minLength: 0)
         }
     }

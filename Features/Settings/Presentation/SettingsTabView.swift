@@ -143,6 +143,9 @@ struct SettingsTabView: View {
     /// view rebuilds" container for an `@Observable` VM.
     @State private var myCatalogsViewModel: MyCatalogsViewModel?
 
+    /// C114: confirmation after "Show tips again".
+    @State private var showsTipsResetDone: Bool = false
+
     /// C75 — read here only to render the trailing value on the Theme
     /// row (Apple Settings.app pattern: row label · current value ›).
     /// `RootView` is the writer-and-applier; `AppearanceDetailView`
@@ -312,6 +315,26 @@ struct SettingsTabView: View {
             rowDivider
 
             analyticsToggleRow
+
+            rowDivider
+
+            Button {
+                TipsCenter.shared.showAgain()
+                showsTipsResetDone = true
+            } label: {
+                cardRow(
+                    titleKey: "settings.preferences.tips.row",
+                    systemImage: "lightbulb",
+                    value: nil,
+                    trailingGlyph: nil
+                )
+            }
+            .buttonStyle(.plain)
+            .alert("settings.preferences.tips.done.title", isPresented: $showsTipsResetDone) {
+                Button("common.ok", role: .cancel) {}
+            } message: {
+                Text("settings.preferences.tips.done.message")
+            }
         }
     }
 

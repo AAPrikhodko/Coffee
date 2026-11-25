@@ -28,6 +28,7 @@ struct CoffeeApp: App {
         // opted out. Runs before any screen so no event can precede the
         // decision.
         container.analyticsConsent.applyStoredDecision()
+        TipsCenter.configure()
 
         let router = AppRouter(
             authService: container.authService,

@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 /// Home screen — Home v2 layout (C71, **C93** unified template).
 ///
@@ -73,6 +74,8 @@ public struct HomeView: View {
     /// `.navigationDestination(isPresented:)` to push
     /// `AllAchievementsView`.
     @State private var isPresentingAllAchievements: Bool = false
+    /// C114: achievements → insights → profile, one popover at a time.
+    @State private var tipGroup = TipGroup.home(generation: TipsCenter.shared.generation)
 
     public init(
         viewModel: HomeViewModel,
@@ -151,7 +154,9 @@ public struct HomeView: View {
                     celebratedIDs: viewModel.celebratedIDs,
                     onIdentityTap: { isPresentingAccount = true },
                     onAchievementTap: { selectedAchievementID = $0 },
-                    onViewAllAchievementsTap: { isPresentingAllAchievements = true }
+                    onViewAllAchievementsTap: { isPresentingAllAchievements = true },
+                    achievementsTip: currentTip as? HomeAchievementsTip,
+                    profileTip: currentTip as? HomeProfileTip
                 )
             }
             // C72 polish v1 (Доп 11): Add Coffee CTA via
@@ -175,6 +180,14 @@ public struct HomeView: View {
             // was needed instead of letting SwiftUI recreate the VM.
             .onChange(of: profile.baseCurrencyCode) { _, newCode in
                 viewModel.updateBaseCurrency(newCode)
+            }
+            // Home is the first tab and stays mounted, so it owns the
+            // app-wide "has records" tip rule.
+            .onChange(of: viewModel.records.isEmpty, initial: true) { _, isEmpty in
+                CoffeeTipRules.hasRecords = !isEmpty
+            }
+            .onChange(of: TipsCenter.shared.generation) { _, generation in
+                tipGroup = .home(generation: generation)
             }
             // `.sheet(item:)` instead of `.sheet(isPresented:)` so the
             // sheet only ever presents with a non-nil view model. The
@@ -323,6 +336,10 @@ public struct HomeView: View {
                 GridRow {
                     ForEach(row) { insight in
                         insightTile(insight)
+                            .coffeeTip(
+                                insight.id == insights.first?.id ? currentTip as? HomeInsightsTip : nil,
+                                arrowEdge: .top
+                            )
                     }
                     if row.count == 1 {
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
@@ -330,6 +347,11 @@ public struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// Held back while an achievement celebration is on screen.
+    private var currentTip: (any Tip)? {
+        viewModel.celebrationQueue.isEmpty ? tipGroup.currentTip : nil
     }
 
     private func insightTile(_ insight: HomeInsight) -> some View {

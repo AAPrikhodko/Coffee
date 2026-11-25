@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 /// Sticky account header for the Home tab — full-mode only
 /// (C72 polish v3.3 — collapse-on-scroll removed after a real-device
@@ -79,13 +80,19 @@ struct AccountHeader: View {
     /// `AllAchievementsView` (C84).
     let onViewAllAchievementsTap: @MainActor () -> Void
 
+    /// C114 popovers anchored to the strip and the identity row.
+    let achievementsTip: (any Tip)?
+    let profileTip: (any Tip)?
+
     init(
         profile: UserProfile,
         progresses: [AchievementProgress],
         celebratedIDs: Set<String> = [],
         onIdentityTap: @escaping () -> Void,
         onAchievementTap: @escaping @MainActor (AchievementID) -> Void,
-        onViewAllAchievementsTap: @escaping @MainActor () -> Void
+        onViewAllAchievementsTap: @escaping @MainActor () -> Void,
+        achievementsTip: (any Tip)? = nil,
+        profileTip: (any Tip)? = nil
     ) {
         self.profile = profile
         self.progresses = progresses
@@ -93,6 +100,8 @@ struct AccountHeader: View {
         self.onIdentityTap = onIdentityTap
         self.onAchievementTap = onAchievementTap
         self.onViewAllAchievementsTap = onViewAllAchievementsTap
+        self.achievementsTip = achievementsTip
+        self.profileTip = profileTip
     }
 
     // MARK: - Geometry
@@ -142,6 +151,7 @@ struct AccountHeader: View {
                 onTap: onAchievementTap,
                 onViewAllTap: onViewAllAchievementsTap
             )
+            .coffeeTip(achievementsTip, arrowEdge: .top)
             .padding(.horizontal, -AppSpacing.lg)
             .padding(.top, AppSpacing.md)
         }
@@ -162,6 +172,7 @@ struct AccountHeader: View {
     private var identityRow: some View {
         HStack(alignment: .center, spacing: AppSpacing.md) {
             identityButton
+                .coffeeTip(profileTip, arrowEdge: .top)
             Spacer(minLength: AppSpacing.sm)
         }
     }

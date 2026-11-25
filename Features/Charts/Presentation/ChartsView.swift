@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 /// Top-level Charts tab.
 ///
@@ -83,6 +84,9 @@ struct ChartsView: View {
     /// changing it from inside the sheet would be confusing.
     @State private var isRecordsSheetPresented: Bool = false
 
+    /// C114: period → switchers → group-by, one popover at a time.
+    @State private var tipGroup = TipGroup.charts(generation: TipsCenter.shared.generation)
+
     var body: some View {
         NavigationStack {
             // Charts polish v2: scroll-lock pattern matching the
@@ -148,6 +152,9 @@ struct ChartsView: View {
             // why this is needed in addition to the init parameter.
             .onChange(of: baseCurrencyCode) { _, newCode in
                 viewModel.updateBaseCurrency(newCode)
+            }
+            .onChange(of: TipsCenter.shared.generation) { _, generation in
+                tipGroup = .charts(generation: generation)
             }
             .alert(
                 "charts.error.fxOffline.title",
@@ -222,7 +229,8 @@ struct ChartsView: View {
             filters: viewModel.activeFilters,
             resolver: viewModel.filterDisplayResolver,
             onTapPeriod: { isPeriodSheetPresented = true },
-            onRemove: viewModel.removeFilter
+            onRemove: viewModel.removeFilter,
+            periodTip: tipGroup.currentTip as? ChartsPeriodTip
         )
     }
 
@@ -249,6 +257,7 @@ struct ChartsView: View {
             )
             .frame(maxWidth: 96)
         }
+        .coffeeTip(tipGroup.currentTip as? ChartsSwitchersTip, arrowEdge: .top)
         .padding(.horizontal, AppSpacing.lg)
     }
 
@@ -263,6 +272,7 @@ struct ChartsView: View {
                 availableGroupBys: viewModel.availableGroupBys,
                 onSelect: { _ = viewModel.setGroupBy($0) }
             )
+            .coffeeTip(tipGroup.currentTip as? ChartsGroupByTip, arrowEdge: .top)
             Spacer(minLength: AppSpacing.xs)
             if !viewModel.stats.items.isEmpty {
                 Text(groupCounterKey(

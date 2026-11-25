@@ -1,4 +1,5 @@
 import SwiftUI
+import TipKit
 
 /// Strip of pills above the chart.
 ///
@@ -31,11 +32,13 @@ struct ChartsFilterChipsRow: View {
     let resolver: ChartsFilterDisplayResolver
     let onTapPeriod: () -> Void
     let onRemove: (ChartsFilter) -> Void
+    var periodTip: (any Tip)? = nil
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.sm) {
                 periodChip
+                    .coffeeTip(periodTip, arrowEdge: .top)
                 ForEach(filters) { filter in
                     chip(for: filter)
                 }
