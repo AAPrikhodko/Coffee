@@ -240,48 +240,28 @@ struct MyCountryCitiesSheet: View {
     }
 }
 
-/// Top pill of the "My country" mode: "Explored N cities · M cups".
+/// Top pill of the "My country" mode: same look as the Pins-mode pill,
+/// cities and cups instead of cities and countries.
 struct MyCountryPill: View {
 
     let summary: GeoMapCitySummary
     let onTap: () -> Void
 
     var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onTap()
-        } label: {
-            HStack(spacing: AppSpacing.xs) {
-                Image(systemName: "building.2")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.app.brandPrimary)
-                Text(verbatim: title)
-                    .font(.app.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.app.textSecondary)
-            }
-            .padding(.horizontal, AppSpacing.md)
-            .padding(.vertical, AppSpacing.sm)
-            .frame(minHeight: 44)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(Color.app.borderSubtle.opacity(0.6), lineWidth: 0.5)
-            )
-            .shadow(color: .black.opacity(0.10), radius: 4, x: 0, y: 2)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("geoMap.myCountry.pill.a11y.hint")
+        StatsOverlayPill(
+            tokens: [
+                .init(symbolName: "building.2", value: summary.cities.count),
+                .init(symbolName: "cup.and.saucer", value: summary.cupsCount)
+            ],
+            accessibilityLabel: Text(verbatim: accessibilityTitle),
+            accessibilityHint: "geoMap.myCountry.pill.a11y.hint",
+            onTap: onTap
+        )
     }
 
-    private var title: String {
+    private var accessibilityTitle: String {
         let cities = String(localized: "geoMap.myCountry.pill.cities \(summary.cities.count)")
         let cups = String(localized: "geoMap.country.cups \(summary.cupsCount)")
-        return "\(cities) · \(cups)"
+        return "\(cities), \(cups)"
     }
 }

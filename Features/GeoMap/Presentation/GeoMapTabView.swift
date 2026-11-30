@@ -289,9 +289,8 @@ public struct GeoMapTabView: View {
             VStack(spacing: 0) {
                 ZStack {
                     if viewModel.selectedMode == .myCountry {
-                        // Leading, not centred: the longer pill text would
-                        // run under the floating "+" on a 393pt screen.
                         HStack {
+                            Spacer(minLength: 0)
                             if !viewModel.citySummary.cities.isEmpty {
                                 MyCountryPill(summary: viewModel.citySummary) {
                                     viewModel.presentCityList()
@@ -299,8 +298,6 @@ public struct GeoMapTabView: View {
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(.leading, AppSpacing.md)
-                        .padding(.trailing, AppSpacing.md + 56 + AppSpacing.sm)
                     } else {
                         HStack {
                             Spacer(minLength: 0)

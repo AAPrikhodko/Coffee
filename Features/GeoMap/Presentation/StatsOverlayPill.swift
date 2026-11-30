@@ -47,21 +47,53 @@ import SwiftUI
 /// entirely — bad for first-time onboarding.
 struct StatsOverlayPill: View {
 
-    /// Pre-computed counters (read off `GeoMapTabViewModel.stats`).
+    /// One icon-number token of the pill.
+    struct Token {
+        let symbolName: String
+        let value: Int
+    }
+
     /// Pure-data input — the pill doesn't talk to the VM directly so
     /// it stays previewable in isolation.
-    let stats: GeoMapStats
+    let tokens: [Token]
+    let accessibilityLabel: Text
+    let accessibilityHint: LocalizedStringKey
 
-    /// Tap handler. Wired in `GeoMapTabView` to
-    /// `viewModel.presentStatsSheet()`.
+    /// Tap handler.
     let onTap: () -> Void
+
+    init(
+        tokens: [Token],
+        accessibilityLabel: Text,
+        accessibilityHint: LocalizedStringKey,
+        onTap: @escaping () -> Void
+    ) {
+        self.tokens = tokens
+        self.accessibilityLabel = accessibilityLabel
+        self.accessibilityHint = accessibilityHint
+        self.onTap = onTap
+    }
+
+    /// Pins mode: cities and countries (read off `GeoMapTabViewModel.stats`).
+    init(stats: GeoMapStats, onTap: @escaping () -> Void) {
+        self.init(
+            tokens: [
+                Token(symbolName: "building.2", value: stats.uniqueCities),
+                Token(symbolName: "globe", value: stats.uniqueCountries)
+            ],
+            accessibilityLabel: Text("geoMap.stats.overlay.a11y \(stats.uniqueCities) \(stats.uniqueCountries)"),
+            accessibilityHint: "geoMap.stats.overlay.a11y.hint",
+            onTap: onTap
+        )
+    }
 
     var body: some View {
         Button(action: handleTap) {
             HStack(spacing: AppSpacing.md) {
-                stat(symbolName: "building.2", value: stats.uniqueCities)
-                pillDivider
-                stat(symbolName: "globe", value: stats.uniqueCountries)
+                ForEach(Array(tokens.enumerated()), id: \.offset) { index, token in
+                    if index > 0 { pillDivider }
+                    stat(symbolName: token.symbolName, value: token.value)
+                }
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -80,7 +112,7 @@ struct StatsOverlayPill: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint("geoMap.stats.overlay.a11y.hint")
+        .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(.isButton)
     }
 
@@ -121,16 +153,5 @@ struct StatsOverlayPill: View {
     private func handleTap() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         onTap()
-    }
-
-    // MARK: - A11y
-
-    /// Single composed label so VoiceOver reads the whole pill in
-    /// one breath ("Geo stats: 5 cities, 3 countries") instead of
-    /// stepping through three separate icon labels.
-    private var accessibilityLabel: Text {
-        Text(
-            "geoMap.stats.overlay.a11y \(stats.uniqueCities) \(stats.uniqueCountries)"
-        )
     }
 }
