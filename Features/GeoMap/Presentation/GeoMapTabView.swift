@@ -577,7 +577,12 @@ public struct GeoMapTabView: View {
     /// fallback. The user can always pan the map manually, so
     /// "no prefill" is a valid degraded state, not an error.
     private func presentAddRecordForSelectedCountry() {
-        let iso = viewModel.selectedCountry?.iso
+        presentAddRecord(inCountry: viewModel.selectedCountry?.iso)
+    }
+
+    /// C118.2: also the floating "+" in My country mode, so the form opens
+    /// on the home country instead of wherever the GPS happens to be.
+    private func presentAddRecord(inCountry iso: String?) {
         Task { @MainActor in
             // C100a.1: capital lookup is the **primary** source for
             // the prefill camera anchor — bbox-centre lands in
@@ -912,7 +917,11 @@ public struct GeoMapTabView: View {
     private var floatingAddCoffeeButton: some View {
         Button {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            presentAddRecord()
+            if viewModel.selectedMode == .myCountry, let home = viewModel.homeCountryCode {
+                presentAddRecord(inCountry: home)
+            } else {
+                presentAddRecord()
+            }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: .semibold))
