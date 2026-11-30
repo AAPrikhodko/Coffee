@@ -70,6 +70,14 @@ public protocol EntitlementsService: Sendable {
     /// presence of the lock-icon glyph.
     var isPremium: Bool { get }
 
+    /// `true` when a blocked action may lead to a purchase, so the UI
+    /// shows lock glyphs and routes the tap to `PaywallSheet`. `false`
+    /// when there is nothing to buy (1.0 launch build, or already
+    /// Premium at the hard cap): the at-limit control is hidden
+    /// instead. A paywall with no working purchase is an App Review
+    /// rejection under guideline 2.1.
+    var offersUpgrade: Bool { get }
+
     /// Cap on the given custom entity kind. `nil` means unlimited
     /// (Premium). Free returns `3` for every kind today; the value
     /// is centralised on the implementation, not hard-coded into
@@ -124,6 +132,8 @@ public struct FreeEntitlementsService: EntitlementsService {
 
     public var isPremium: Bool { false }
 
+    public var offersUpgrade: Bool { true }
+
     public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
         Self.customEntityLimit
     }
@@ -177,6 +187,8 @@ public struct PremiumEntitlementsService: EntitlementsService {
 
     public var isPremium: Bool { true }
 
+    public var offersUpgrade: Bool { false }
+
     public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { nil }
 
     public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
@@ -191,6 +203,42 @@ public struct PremiumEntitlementsService: EntitlementsService {
 
     public func canAddPhoto(currentCount: Int) -> EntitlementCheck {
         let limit = Record.maxPhotoCount
+        if currentCount >= limit {
+            return .blocked(.photoLimitReached(limit: limit, current: currentCount))
+        }
+        return .allowed
+    }
+
+    public func canExportPDF() -> EntitlementCheck { .allowed }
+}
+
+// MARK: - Launch (1.0)
+
+/// Release implementation for 1.0, which ships without in-app
+/// purchases. Custom catalogs and PDF export are open; photos stay at
+/// the Free cap of one per record so Pro (1.1) can raise it to
+/// `Record.maxPhotoCount` without taking anything away. Nothing here
+/// ever offers an upgrade, so `PaywallSheet` is unreachable.
+public struct LaunchEntitlementsService: EntitlementsService {
+
+    public static let photoLimit: Int = FreeEntitlementsService.photoLimit
+
+    public init() {}
+
+    public var isPremium: Bool { false }
+
+    public var offersUpgrade: Bool { false }
+
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { nil }
+
+    public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
+        .allowed
+    }
+
+    public func photoLimit() -> Int { Self.photoLimit }
+
+    public func canAddPhoto(currentCount: Int) -> EntitlementCheck {
+        let limit = Self.photoLimit
         if currentCount >= limit {
             return .blocked(.photoLimitReached(limit: limit, current: currentCount))
         }
@@ -256,6 +304,8 @@ public final class DebugOverrideEntitlementsService: EntitlementsService {
     }
 
     public var isPremium: Bool { underlying.isPremium }
+
+    public var offersUpgrade: Bool { underlying.offersUpgrade }
 
     public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
         underlying.customEntityLimit(kind)

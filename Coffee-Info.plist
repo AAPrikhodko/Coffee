@@ -12,10 +12,14 @@
 	     consent gate and contradicts web/privacy.html. -->
 	<key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key>
 	<false/>
+	<key>CFBundleDisplayName</key>
+	<string>GeoLoCoffee</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Allow Coffee to use the camera so you can attach photos to your records.</string>
+	<string>Snap your cup and attach the photo to the record.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Coffee to access your photo library so you can attach photos to your records.</string>
+	<string>Pick a photo of your coffee to attach to the record.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

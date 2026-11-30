@@ -243,13 +243,14 @@ public final class ServiceContainer {
     /// `Settings → Developer → Force Premium` (defaults to `true`,
     /// matching the pre-polish-v2 "DEBUG = always Premium" behaviour
     /// so internal builds can still exercise unlocked features out
-    /// of the box). Release builds stay on `FreeEntitlementsService`
-    /// until the StoreKit-backed implementation lands in C35.x.
+    /// of the box). Release builds use `LaunchEntitlementsService`
+    /// (1.0 ships without purchases) until the StoreKit-backed
+    /// implementation lands with Pro in 1.1.
     private static func developmentEntitlementsService() -> any EntitlementsService {
         #if DEBUG
         return DebugOverrideEntitlementsService()
         #else
-        return FreeEntitlementsService()
+        return LaunchEntitlementsService()
         #endif
     }
 

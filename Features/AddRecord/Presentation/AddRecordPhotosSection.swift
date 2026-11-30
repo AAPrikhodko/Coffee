@@ -24,7 +24,8 @@ import UIKit
 ///
 /// Below the limit `+` is a `Menu` (camera / library). At the limit it
 /// is a plain button that calls `viewModel.requestAddPhoto()`, which
-/// populates `paywallBlock` for the parent's paywall sheet. A menu
+/// populates `paywallBlock` for the parent's paywall sheet — or, when
+/// there is nothing to buy (`offersUpgrade == false`), it is hidden. A menu
 /// rather than a `confirmationDialog`: the dialog is itself a modal,
 /// and presenting the camera while it was still dismissing got dropped
 /// by iOS — the camera only opened on the second tap. The two paths
@@ -59,7 +60,9 @@ struct AddRecordPhotosSection: View {
         Section {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: AppSpacing.sm) {
-                    addTile
+                    if viewModel.canAddPhoto || viewModel.offersUpgrade {
+                        addTile
+                    }
                     ForEach(viewModel.draftPhotos) { photo in
                         thumbnail(photo)
                     }
@@ -126,6 +129,7 @@ struct AddRecordPhotosSection: View {
     private var photoSectionCounter: some View {
         let count = viewModel.draftPhotos.count
         let limit = viewModel.photoLimit
+        let isLocked = count >= limit && viewModel.offersUpgrade
         // Mirrors `AddRecordPickers.customSectionCounter` (C35) —
         // hidden on count == 0, lock-icon at the limit, brand
         // colour when locked.
@@ -133,20 +137,20 @@ struct AddRecordPhotosSection: View {
             HStack(spacing: AppSpacing.xxs) {
                 Text(verbatim: "\(count)/\(limit)")
                     .monospacedDigit()
-                if count >= limit && !viewModel.isPremium {
+                if isLocked {
                     Image(systemName: "lock.fill")
                         .imageScale(.small)
                 }
             }
             .font(.app.caption2.weight(.medium))
             .foregroundStyle(
-                count >= limit && !viewModel.isPremium
+                isLocked
                     ? Color.app.brandPrimary
                     : Color.app.textTertiary
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
-                count >= limit && !viewModel.isPremium
+                isLocked
                     ? Text("addRecord.section.counter.locked \(count) \(limit)")
                     : Text("addRecord.section.counter \(count) \(limit)")
             )

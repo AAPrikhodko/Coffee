@@ -67,6 +67,28 @@ final class AddRecordViewModelPhotosTests: XCTestCase {
         XCTAssertTrue(vm.requestAddPhoto())
     }
 
+    func test_launch_blocksSecondPhotoWithoutRaisingPaywall() {
+        let vm = makeVM(entitlementsService: LaunchEntitlementsService())
+        XCTAssertTrue(vm.addDraftPhoto(jpegData: Data([0x01])))
+
+        XCTAssertFalse(vm.requestAddPhoto())
+        XCTAssertFalse(vm.addDraftPhoto(jpegData: Data([0x02])))
+
+        XCTAssertEqual(vm.draftPhotos.count, 1)
+        XCTAssertFalse(vm.offersUpgrade)
+        XCTAssertNil(vm.paywallBlock)
+    }
+
+    func test_premium_atHardCap_doesNotRaisePaywall() {
+        let vm = makeVM(entitlementsService: PremiumEntitlementsService())
+        for i in 0..<Record.maxPhotoCount {
+            _ = vm.addDraftPhoto(jpegData: Data([UInt8(i)]))
+        }
+
+        XCTAssertFalse(vm.requestAddPhoto())
+        XCTAssertNil(vm.paywallBlock)
+    }
+
     func test_premium_addsBeyondFreeLimit() {
         let vm = makeVM(entitlementsService: PremiumEntitlementsService())
         for i in 0..<5 {

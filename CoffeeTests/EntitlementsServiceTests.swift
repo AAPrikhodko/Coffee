@@ -150,4 +150,42 @@ final class EntitlementsServiceTests: XCTestCase {
     func test_premium_canExportPDF_isAllowed() {
         XCTAssertEqual(PremiumEntitlementsService().canExportPDF(), .allowed)
     }
+
+    // MARK: - Upgrade offer
+
+    func test_onlyFreeOffersUpgrade() {
+        XCTAssertTrue(FreeEntitlementsService().offersUpgrade)
+        XCTAssertFalse(PremiumEntitlementsService().offersUpgrade)
+        XCTAssertFalse(LaunchEntitlementsService().offersUpgrade)
+    }
+
+    // MARK: - Launch (1.0)
+
+    func test_launch_isNotPremium() {
+        XCTAssertFalse(LaunchEntitlementsService().isPremium)
+    }
+
+    func test_launch_customEntitiesAreUnlimited() {
+        let service = LaunchEntitlementsService()
+        for kind in CustomEntityKind.allCases {
+            XCTAssertNil(service.customEntityLimit(kind), "limit for \(kind)")
+            for count in [0, 3, 100] {
+                XCTAssertEqual(service.canAddCustomEntity(kind, currentCount: count), .allowed)
+            }
+        }
+    }
+
+    func test_launch_photoLimitMatchesFree() {
+        let service = LaunchEntitlementsService()
+        XCTAssertEqual(service.photoLimit(), FreeEntitlementsService.photoLimit)
+        XCTAssertEqual(service.canAddPhoto(currentCount: 0), .allowed)
+        XCTAssertEqual(
+            service.canAddPhoto(currentCount: 1),
+            .blocked(.photoLimitReached(limit: 1, current: 1))
+        )
+    }
+
+    func test_launch_canExportPDF_isAllowed() {
+        XCTAssertEqual(LaunchEntitlementsService().canExportPDF(), .allowed)
+    }
 }

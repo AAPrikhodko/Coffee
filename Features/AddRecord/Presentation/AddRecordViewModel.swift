@@ -550,6 +550,9 @@ public final class AddRecordViewModel {
     /// handle the entitlements service directly.
     public var isPremium: Bool { entitlementsService.isPremium }
 
+    /// See `EntitlementsService.offersUpgrade`.
+    public var offersUpgrade: Bool { entitlementsService.offersUpgrade }
+
     /// Cap for the given custom-entity kind. `nil` means unlimited
     /// (Premium). The picker reads this to render the `n/3` counter.
     public func customEntityLimit(_ kind: CustomEntityKind) -> Int? {
@@ -618,9 +621,14 @@ public final class AddRecordViewModel {
         case .allowed:
             return true
         case .blocked(let reason):
-            paywallBlock = reason
+            surfacePhotoBlock(reason)
             return false
         }
+    }
+
+    private func surfacePhotoBlock(_ reason: BlockReason) {
+        guard entitlementsService.offersUpgrade else { return }
+        paywallBlock = reason
     }
 
     /// Adds a resized JPEG to the draft. The view runs
@@ -641,7 +649,7 @@ public final class AddRecordViewModel {
             draftPhotos.append(DraftPhoto(jpegData: jpegData))
             return true
         case .blocked(let reason):
-            paywallBlock = reason
+            surfacePhotoBlock(reason)
             return false
         }
     }
