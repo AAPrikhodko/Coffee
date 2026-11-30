@@ -104,6 +104,7 @@ struct MyDrinkTypesListView: View {
                     .font(.system(size: 17, weight: .semibold))
             }
             .accessibilityLabel("settings.myCatalogs.drinks.add.a11y")
+            .disabled(!viewModel.offersUpgrade && !viewModel.canAddCustomEntity(.drinkType))
         }
     }
 
@@ -146,7 +147,8 @@ struct MyDrinkTypesListView: View {
             // See `MyCatalogsSectionCounter` for the full rationale.
             MyCatalogsSectionCounter(
                 count: viewModel.drinkTypes.count,
-                limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkType)
+                limit: viewModel.customEntityLimit(.drinkType),
+                offersUpgrade: viewModel.offersUpgrade
             )
         }
         .padding(.horizontal, AppSpacing.md)
@@ -240,6 +242,15 @@ struct MyDrinkTypesListView: View {
     @ViewBuilder
     private var footerHint: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            if CustomCatalogCounter.isAtProtectiveCap(
+                count: viewModel.drinkTypes.count,
+                limit: viewModel.customEntityLimit(.drinkType),
+                offersUpgrade: viewModel.offersUpgrade
+            ) {
+                Text(CustomCatalogCapCopy.key(for: .drinkType, limit: CustomEntityKind.drinkType.protectiveCap))
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
             Text("settings.myCatalogs.drinks.footer.value")
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)

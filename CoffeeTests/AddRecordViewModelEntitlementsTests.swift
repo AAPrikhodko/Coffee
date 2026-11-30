@@ -187,11 +187,37 @@ final class AddRecordViewModelEntitlementsTests: XCTestCase {
         XCTAssertTrue(vm.isPremium)
     }
 
-    func test_premium_limitIsNilOnVM() {
+    func test_premium_limitIsProtectiveCapOnVM() {
         let vm = makeVM(entitlementsService: PremiumEntitlementsService())
         for kind in CustomEntityKind.allCases {
-            XCTAssertNil(vm.customEntityLimit(kind))
+            XCTAssertEqual(vm.customEntityLimit(kind), kind.protectiveCap)
         }
+    }
+
+    // MARK: - Launch (1.0)
+
+    func test_launch_atProtectiveCap_blocksWithoutPaywall() async {
+        let vm = makeVM(entitlementsService: LaunchEntitlementsService())
+        let cap = CustomEntityKind.drinkSize.protectiveCap
+        for vol in (0..<cap).map({ 601 + $0 * 7 }) {
+            _ = await vm.addCustomDrinkSize(volumeML: vol)
+        }
+        XCTAssertEqual(vm.customDrinkSizes.count, cap)
+        XCTAssertFalse(vm.canAddCustomEntity(.drinkSize))
+
+        XCTAssertFalse(vm.requestPresentAddCustomSheet(.drinkSize))
+        let ok = await vm.addCustomDrinkSize(volumeML: 999)
+
+        XCTAssertFalse(ok)
+        XCTAssertEqual(vm.customDrinkSizes.count, cap)
+        XCTAssertNil(vm.paywallBlock)
+    }
+
+    func test_launch_belowCap_canAdd() {
+        let vm = makeVM(entitlementsService: LaunchEntitlementsService())
+        XCTAssertTrue(vm.canAddCustomEntity(.drinkType))
+        XCTAssertTrue(vm.requestPresentAddCustomSheet(.drinkType))
+        XCTAssertNil(vm.paywallBlock)
     }
 
     // MARK: - Counter accessors

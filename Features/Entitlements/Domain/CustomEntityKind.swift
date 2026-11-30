@@ -16,4 +16,15 @@ public enum CustomEntityKind: String, CaseIterable, Hashable, Sendable {
     case drinkType
     case drinkSize
     case placeType
+
+    /// Hard ceiling for every plan, including Premium. Not a
+    /// monetisation lever (custom catalogs are free since 1.0): it
+    /// keeps pickers usable and Firestore collections bounded.
+    public var protectiveCap: Int {
+        switch self {
+        case .drinkType: return 30
+        case .drinkSize: return 15
+        case .placeType: return 15
+        }
+    }
 }

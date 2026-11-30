@@ -6,15 +6,7 @@ import SwiftUI
 /// the same control — same visibility rules, same lock glyph, same
 /// brand-colour CTA cue, same a11y copy.
 ///
-/// Visibility rules (kept intentionally identical to AddRecord):
-/// - **Hidden when `limit == nil`** — Premium is unlimited; counter
-///   would be redundant noise.
-/// - **Hidden when `count == 0`** — `0/3` reads as "you've used 0
-///   out of 3", which is a quota message we'd rather not ship before
-///   the user has even tried the feature.
-/// - Visible from `1/3` upward; at `count >= limit` we add a small
-///   `lock.fill` glyph and switch to `brandPrimary` so the counter
-///   reads as a CTA rather than a passive metric.
+/// Visibility rules live in `CustomCatalogCounter` (shared with AddRecord).
 ///
 /// Localised a11y label reuses the AddRecord keys
 /// (`addRecord.section.counter` / `.locked`) — we deliberately don't
@@ -24,24 +16,26 @@ struct MyCatalogsSectionCounter: View {
 
     let count: Int
     let limit: Int?
+    let offersUpgrade: Bool
 
     var body: some View {
-        if let limit, count >= 1 {
+        if let limit, CustomCatalogCounter.isVisible(count: count, limit: limit, offersUpgrade: offersUpgrade) {
+            let isLocked = CustomCatalogCounter.isLocked(count: count, limit: limit, offersUpgrade: offersUpgrade)
             HStack(spacing: AppSpacing.xxs) {
                 Text(verbatim: "\(count)/\(limit)")
                     .monospacedDigit()
-                if count >= limit {
+                if isLocked {
                     Image(systemName: "lock.fill")
                         .imageScale(.small)
                 }
             }
             .font(.app.caption2.weight(.medium))
             .foregroundStyle(
-                count >= limit ? Color.app.brandPrimary : Color.app.textTertiary
+                isLocked ? Color.app.brandPrimary : Color.app.textTertiary
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(
-                count >= limit
+                isLocked
                     ? Text("addRecord.section.counter.locked \(count) \(limit)")
                     : Text("addRecord.section.counter \(count) \(limit)")
             )

@@ -78,10 +78,10 @@ public protocol EntitlementsService: Sendable {
     /// rejection under guideline 2.1.
     var offersUpgrade: Bool { get }
 
-    /// Cap on the given custom entity kind. `nil` means unlimited
-    /// (Premium). Free returns `3` for every kind today; the value
-    /// is centralised on the implementation, not hard-coded into
-    /// view models.
+    /// Cap on the given custom entity kind. `nil` means unlimited.
+    /// Free returns `3`; Launch and Premium return
+    /// `CustomEntityKind.protectiveCap`. The value is centralised on
+    /// the implementation, not hard-coded into view models.
     func customEntityLimit(_ kind: CustomEntityKind) -> Int?
 
     /// Single seam used by `AddRecordViewModel` before persisting
@@ -189,10 +189,18 @@ public struct PremiumEntitlementsService: EntitlementsService {
 
     public var offersUpgrade: Bool { false }
 
-    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { nil }
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { kind.protectiveCap }
 
     public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
-        .allowed
+        Self.checkProtectiveCap(kind, currentCount: currentCount)
+    }
+
+    static func checkProtectiveCap(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
+        let limit = kind.protectiveCap
+        if currentCount >= limit {
+            return .blocked(.customLimitReached(kind: kind, limit: limit, current: currentCount))
+        }
+        return .allowed
     }
 
     /// Premium photo cap. Pinned to `Record.maxPhotoCount` so the
@@ -215,8 +223,8 @@ public struct PremiumEntitlementsService: EntitlementsService {
 // MARK: - Launch (1.0)
 
 /// Release implementation for 1.0, which ships without in-app
-/// purchases. Custom catalogs and PDF export are open; photos stay at
-/// the Free cap of one per record so Pro (1.1) can raise it to
+/// purchases. Custom catalogs (up to `CustomEntityKind.protectiveCap`)
+/// and PDF export are open; photos stay at the Free cap of one per record so Pro (1.1) can raise it to
 /// `Record.maxPhotoCount` without taking anything away. Nothing here
 /// ever offers an upgrade, so `PaywallSheet` is unreachable.
 public struct LaunchEntitlementsService: EntitlementsService {
@@ -229,10 +237,10 @@ public struct LaunchEntitlementsService: EntitlementsService {
 
     public var offersUpgrade: Bool { false }
 
-    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { nil }
+    public func customEntityLimit(_ kind: CustomEntityKind) -> Int? { kind.protectiveCap }
 
     public func canAddCustomEntity(_ kind: CustomEntityKind, currentCount: Int) -> EntitlementCheck {
-        .allowed
+        PremiumEntitlementsService.checkProtectiveCap(kind, currentCount: currentCount)
     }
 
     public func photoLimit() -> Int { Self.photoLimit }

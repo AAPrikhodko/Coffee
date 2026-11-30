@@ -562,6 +562,12 @@ public final class AddRecordViewModel {
     /// Current count of user-authored entities of `kind`. Drives
     /// the numerator in the picker counter and the entitlement
     /// gate's `currentCount` argument.
+    /// `false` at the cap. Read-only: lets views disable `+` when
+    /// `offersUpgrade` is `false` instead of tapping into a paywall.
+    public func canAddCustomEntity(_ kind: CustomEntityKind) -> Bool {
+        entitlementsService.canAddCustomEntity(kind, currentCount: customEntityCount(kind)) == .allowed
+    }
+
     public func customEntityCount(_ kind: CustomEntityKind) -> Int {
         switch kind {
         case .drinkType: return customDrinkTypes.count
@@ -585,7 +591,7 @@ public final class AddRecordViewModel {
         case .allowed:
             return true
         case .blocked(let reason):
-            paywallBlock = reason
+            surfaceBlock(reason)
             return false
         }
     }
@@ -621,12 +627,14 @@ public final class AddRecordViewModel {
         case .allowed:
             return true
         case .blocked(let reason):
-            surfacePhotoBlock(reason)
+            surfaceBlock(reason)
             return false
         }
     }
 
-    private func surfacePhotoBlock(_ reason: BlockReason) {
+    /// Raises the paywall only when there is something to buy; otherwise
+    /// the view has already hidden or disabled the at-limit control.
+    private func surfaceBlock(_ reason: BlockReason) {
         guard entitlementsService.offersUpgrade else { return }
         paywallBlock = reason
     }
@@ -649,7 +657,7 @@ public final class AddRecordViewModel {
             draftPhotos.append(DraftPhoto(jpegData: jpegData))
             return true
         case .blocked(let reason):
-            surfacePhotoBlock(reason)
+            surfaceBlock(reason)
             return false
         }
     }
@@ -836,7 +844,7 @@ public final class AddRecordViewModel {
                 .drinkType, currentCount: customDrinkTypes.count
             )
             if case .blocked(let reason) = gate {
-                paywallBlock = reason
+                surfaceBlock(reason)
                 return false
             }
             let type = UserDrinkType(
@@ -962,7 +970,7 @@ public final class AddRecordViewModel {
                 .drinkSize, currentCount: customDrinkSizes.count
             )
             if case .blocked(let reason) = gate {
-                paywallBlock = reason
+                surfaceBlock(reason)
                 return false
             }
 
@@ -1054,7 +1062,7 @@ public final class AddRecordViewModel {
                 .placeType, currentCount: customPlaceTypes.count
             )
             if case .blocked(let reason) = gate {
-                paywallBlock = reason
+                surfaceBlock(reason)
                 return false
             }
             let type = UserPlaceType(

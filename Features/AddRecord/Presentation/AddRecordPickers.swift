@@ -6,37 +6,51 @@ import SwiftUI
 /// of every picker. Centralises the visibility rules so the three
 /// picker bodies stay short and identical.
 ///
-/// Visibility:
-/// - Hidden when `limit == nil` (Premium is unlimited — counter
-///   would be noise).
-/// - Hidden when `count == 0` (a `0/3` would imply "you've used 0
-///   out of 3", which reads as a quota message we'd rather not
-///   ship before the user has even tried the feature).
-/// - Visible from `1/3` upward; at `count >= limit` we add a small
-///   `lock.fill` glyph and switch to the brand colour so the user
-///   reads the counter as a CTA rather than a passive metric.
+/// Visibility rules live in `CustomCatalogCounter`; at the upsell cap
+/// we add a small `lock.fill` glyph and switch to the brand colour so
+/// the user reads the counter as a CTA rather than a passive metric.
 @ViewBuilder
-private func customSectionCounter(count: Int, limit: Int?) -> some View {
-    if let limit, count >= 1 {
+private func customSectionCounter(count: Int, limit: Int?, offersUpgrade: Bool) -> some View {
+    if let limit, CustomCatalogCounter.isVisible(count: count, limit: limit, offersUpgrade: offersUpgrade) {
+        let isLocked = CustomCatalogCounter.isLocked(count: count, limit: limit, offersUpgrade: offersUpgrade)
         HStack(spacing: AppSpacing.xxs) {
             Text(verbatim: "\(count)/\(limit)")
                 .monospacedDigit()
-            if count >= limit {
+            if isLocked {
                 Image(systemName: "lock.fill")
                     .imageScale(.small)
             }
         }
         .font(.app.caption2.weight(.medium))
         .foregroundStyle(
-            count >= limit ? Color.app.brandPrimary : Color.app.textTertiary
+            isLocked ? Color.app.brandPrimary : Color.app.textTertiary
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            count >= limit
+            isLocked
                 ? Text("addRecord.section.counter.locked \(count) \(limit)")
                 : Text("addRecord.section.counter \(count) \(limit)")
         )
     }
+}
+
+/// Footer under the "My …" section once the protective cap is hit.
+@MainActor @ViewBuilder
+private func protectiveCapFooter(_ viewModel: AddRecordViewModel, kind: CustomEntityKind) -> some View {
+    if CustomCatalogCounter.isAtProtectiveCap(
+        count: viewModel.customEntityCount(kind),
+        limit: viewModel.customEntityLimit(kind),
+        offersUpgrade: viewModel.offersUpgrade
+    ) {
+        Text(CustomCatalogCapCopy.key(for: kind, limit: kind.protectiveCap))
+    }
+}
+
+/// `+` is disabled at the protective cap; with an upgrade on offer it
+/// stays tappable and routes to the paywall.
+@MainActor
+private func isAddBlockedWithoutUpgrade(_ viewModel: AddRecordViewModel, kind: CustomEntityKind) -> Bool {
+    !viewModel.offersUpgrade && !viewModel.canAddCustomEntity(kind)
 }
 
 /// Binding that drives the paywall sheet from the view model's
@@ -79,9 +93,12 @@ struct AddRecordDrinkPicker: View {
                         Spacer()
                         customSectionCounter(
                             count: viewModel.customDrinkTypes.count,
-                            limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkType)
+                            limit: viewModel.customEntityLimit(.drinkType),
+                            offersUpgrade: viewModel.offersUpgrade
                         )
                     }
+                } footer: {
+                    protectiveCapFooter(viewModel, kind: .drinkType)
                 }
             }
             Section("addRecord.drinkType.section.standard") {
@@ -109,7 +126,7 @@ struct AddRecordDrinkPicker: View {
                 }
                 .accessibilityLabel("addRecord.drinkType.add")
                 .accessibilityIdentifier("addRecord.drinkType.add")
-                .disabled(viewModel.isMutatingCustomDrinkTypes)
+                .disabled(viewModel.isMutatingCustomDrinkTypes || isAddBlockedWithoutUpgrade(viewModel, kind: .drinkType))
             }
         }
         .sheet(isPresented: $isAddSheetPresented) {
@@ -257,9 +274,12 @@ struct AddRecordSizePicker: View {
                         Spacer()
                         customSectionCounter(
                             count: viewModel.customDrinkSizes.count,
-                            limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.drinkSize)
+                            limit: viewModel.customEntityLimit(.drinkSize),
+                            offersUpgrade: viewModel.offersUpgrade
                         )
                     }
+                } footer: {
+                    protectiveCapFooter(viewModel, kind: .drinkSize)
                 }
             }
             Section("addRecord.drinkSize.section.standard") {
@@ -284,7 +304,7 @@ struct AddRecordSizePicker: View {
                 }
                 .accessibilityLabel("addRecord.drinkSize.add")
                 .accessibilityIdentifier("addRecord.drinkSize.add")
-                .disabled(viewModel.isMutatingCustomDrinkSizes)
+                .disabled(viewModel.isMutatingCustomDrinkSizes || isAddBlockedWithoutUpgrade(viewModel, kind: .drinkSize))
             }
         }
         .sheet(isPresented: $isAddSheetPresented) {
@@ -429,9 +449,12 @@ struct AddRecordPlaceTypePicker: View {
                         Spacer()
                         customSectionCounter(
                             count: viewModel.customPlaceTypes.count,
-                            limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.placeType)
+                            limit: viewModel.customEntityLimit(.placeType),
+                            offersUpgrade: viewModel.offersUpgrade
                         )
                     }
+                } footer: {
+                    protectiveCapFooter(viewModel, kind: .placeType)
                 }
             }
             Section("addRecord.placeType.section.standard") {
@@ -456,7 +479,7 @@ struct AddRecordPlaceTypePicker: View {
                 }
                 .accessibilityLabel("addRecord.placeType.add")
                 .accessibilityIdentifier("addRecord.placeType.add")
-                .disabled(viewModel.isMutatingCustomPlaceTypes)
+                .disabled(viewModel.isMutatingCustomPlaceTypes || isAddBlockedWithoutUpgrade(viewModel, kind: .placeType))
             }
         }
         .sheet(isPresented: $isAddSheetPresented) {

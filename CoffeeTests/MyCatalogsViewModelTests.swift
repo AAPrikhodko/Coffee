@@ -100,6 +100,21 @@ final class MyCatalogsViewModelTests: XCTestCase {
         }
     }
 
+    func test_requestAdd_launchAtCap_doesNotRaisePaywall() async {
+        let (vm, _, _, _) = makeViewModel(entitlements: LaunchEntitlementsService())
+        let cap = CustomEntityKind.drinkType.protectiveCap
+        for i in 0 ..< cap {
+            _ = await vm.addDrinkType(name: "Drink \(i)", emoji: "☕")
+        }
+        XCTAssertFalse(vm.canAddCustomEntity(.drinkType))
+        XCTAssertFalse(vm.offersUpgrade)
+
+        XCTAssertFalse(vm.requestPresentAddCustomSheet(.drinkType))
+        let didCommit = await vm.addDrinkType(name: "One more", emoji: "☕")
+        XCTAssertFalse(didCommit)
+        XCTAssertNil(vm.paywallBlock)
+    }
+
     func test_addDrinkType_premiumUnlimited_neverBlocks() async {
         let entitlements = PremiumEntitlementsService()
         let (vm, _, _, _) = makeViewModel(entitlements: entitlements)

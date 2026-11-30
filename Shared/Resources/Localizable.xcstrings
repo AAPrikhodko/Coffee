@@ -5534,6 +5534,60 @@
         }
       }
     },
+    "catalog.cap.reached.drinkSize %lld": {
+      "comment": "Footer under a custom catalog once its protective cap is reached.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've reached the limit of custom sizes (%lld). Delete ones you don't need to add a new one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достигнут лимит своих размеров (%lld). Удали ненужные, чтобы добавить новый."
+          }
+        }
+      }
+    },
+    "catalog.cap.reached.drinkType %lld": {
+      "comment": "Footer under a custom catalog once its protective cap is reached.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've reached the limit of custom drinks (%lld). Delete ones you don't need to add a new one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достигнут лимит своих напитков (%lld). Удали ненужные, чтобы добавить новый."
+          }
+        }
+      }
+    },
+    "catalog.cap.reached.placeType %lld": {
+      "comment": "Footer under a custom catalog once its protective cap is reached.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've reached the limit of custom place types (%lld). Delete ones you don't need to add a new one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достигнут лимит своих типов мест (%lld). Удали ненужные, чтобы добавить новый."
+          }
+        }
+      }
+    },
     "catalog.drink.americano": {
       "extractionState": "manual",
       "localizations": {

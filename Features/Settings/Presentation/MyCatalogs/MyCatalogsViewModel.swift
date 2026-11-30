@@ -188,6 +188,14 @@ public final class MyCatalogsViewModel {
     /// counter "N/3" only for Free).
     public var isPremium: Bool { entitlementsService.isPremium }
 
+    /// See `EntitlementsService.offersUpgrade`.
+    public var offersUpgrade: Bool { entitlementsService.offersUpgrade }
+
+    /// `false` at the cap; mirrors `AddRecordViewModel.canAddCustomEntity(_:)`.
+    public func canAddCustomEntity(_ kind: CustomEntityKind) -> Bool {
+        entitlementsService.canAddCustomEntity(kind, currentCount: customEntityCount(kind)) == .allowed
+    }
+
     /// Cap on the given custom-entity kind. `nil` means unlimited
     /// (Premium). The list views read this to render the section
     /// header counter "n/3".
@@ -218,13 +226,20 @@ public final class MyCatalogsViewModel {
         case .allowed:
             return true
         case .blocked(let reason):
-            paywallBlock = reason
+            surfaceBlock(reason)
             return false
         }
     }
 
     public func dismissPaywall() {
         paywallBlock = nil
+    }
+
+    /// Raises the paywall only when there is something to buy; otherwise
+    /// the view has already disabled the at-limit `+`.
+    private func surfaceBlock(_ reason: BlockReason) {
+        guard entitlementsService.offersUpgrade else { return }
+        paywallBlock = reason
     }
 
     public func dismissSizeAddHint() {
@@ -314,7 +329,7 @@ public final class MyCatalogsViewModel {
                 .drinkType, currentCount: drinkTypes.count
             )
             if case .blocked(let reason) = gate {
-                paywallBlock = reason
+                surfaceBlock(reason)
                 return false
             }
             let new = UserDrinkType(
@@ -380,7 +395,7 @@ public final class MyCatalogsViewModel {
                 .drinkSize, currentCount: drinkSizes.count
             )
             if case .blocked(let reason) = gate {
-                paywallBlock = reason
+                surfaceBlock(reason)
                 return false
             }
             let new = UserDrinkSize(
@@ -450,7 +465,7 @@ public final class MyCatalogsViewModel {
                 .placeType, currentCount: placeTypes.count
             )
             if case .blocked(let reason) = gate {
-                paywallBlock = reason
+                surfaceBlock(reason)
                 return false
             }
             let new = UserPlaceType(

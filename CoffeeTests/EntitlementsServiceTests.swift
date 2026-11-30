@@ -71,27 +71,31 @@ final class EntitlementsServiceTests: XCTestCase {
         XCTAssertTrue(PremiumEntitlementsService().isPremium)
     }
 
-    func test_premium_limitIsNilForEveryKind() {
+    func test_premium_limitIsProtectiveCapForEveryKind() {
         let service = PremiumEntitlementsService()
         for kind in CustomEntityKind.allCases {
-            XCTAssertNil(service.customEntityLimit(kind), "Premium must be unlimited for \(kind)")
+            XCTAssertEqual(service.customEntityLimit(kind), kind.protectiveCap, "limit for \(kind)")
         }
     }
 
-    func test_premium_alwaysAllows() {
+    func test_premium_allowsBelowCapAndBlocksAtCap() {
         let service = PremiumEntitlementsService()
-        // Sample a few absurdly high counts so a future regression
-        // (e.g. accidental overflow / off-by-one) shows up regardless
-        // of the underlying limit constant.
-        for count in [0, 1, 3, 100, Int.max - 1] {
-            for kind in CustomEntityKind.allCases {
-                XCTAssertEqual(
-                    service.canAddCustomEntity(kind, currentCount: count),
-                    .allowed,
-                    "Premium must allow \(kind) at count \(count)"
-                )
+        for kind in CustomEntityKind.allCases {
+            let cap = kind.protectiveCap
+            for count in [0, 3, cap - 1] {
+                XCTAssertEqual(service.canAddCustomEntity(kind, currentCount: count), .allowed)
             }
+            XCTAssertEqual(
+                service.canAddCustomEntity(kind, currentCount: cap),
+                .blocked(.customLimitReached(kind: kind, limit: cap, current: cap))
+            )
         }
+    }
+
+    func test_protectiveCaps() {
+        XCTAssertEqual(CustomEntityKind.drinkType.protectiveCap, 30)
+        XCTAssertEqual(CustomEntityKind.drinkSize.protectiveCap, 15)
+        XCTAssertEqual(CustomEntityKind.placeType.protectiveCap, 15)
     }
 
     // MARK: - Photos (C36)
@@ -165,13 +169,17 @@ final class EntitlementsServiceTests: XCTestCase {
         XCTAssertFalse(LaunchEntitlementsService().isPremium)
     }
 
-    func test_launch_customEntitiesAreUnlimited() {
+    func test_launch_customEntitiesCappedByProtectiveCap() {
         let service = LaunchEntitlementsService()
         for kind in CustomEntityKind.allCases {
-            XCTAssertNil(service.customEntityLimit(kind), "limit for \(kind)")
-            for count in [0, 3, 100] {
-                XCTAssertEqual(service.canAddCustomEntity(kind, currentCount: count), .allowed)
-            }
+            let cap = kind.protectiveCap
+            XCTAssertEqual(service.customEntityLimit(kind), cap, "limit for \(kind)")
+            XCTAssertEqual(service.canAddCustomEntity(kind, currentCount: 3), .allowed)
+            XCTAssertEqual(service.canAddCustomEntity(kind, currentCount: cap - 1), .allowed)
+            XCTAssertEqual(
+                service.canAddCustomEntity(kind, currentCount: cap),
+                .blocked(.customLimitReached(kind: kind, limit: cap, current: cap))
+            )
         }
     }
 

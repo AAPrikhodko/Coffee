@@ -82,6 +82,7 @@ struct MyPlaceTypesListView: View {
                     .font(.system(size: 17, weight: .semibold))
             }
             .accessibilityLabel("settings.myCatalogs.places.add.a11y")
+            .disabled(!viewModel.offersUpgrade && !viewModel.canAddCustomEntity(.placeType))
         }
     }
 
@@ -119,7 +120,8 @@ struct MyPlaceTypesListView: View {
 
             MyCatalogsSectionCounter(
                 count: viewModel.placeTypes.count,
-                limit: viewModel.isPremium ? nil : viewModel.customEntityLimit(.placeType)
+                limit: viewModel.customEntityLimit(.placeType),
+                offersUpgrade: viewModel.offersUpgrade
             )
         }
         .padding(.horizontal, AppSpacing.md)
@@ -204,6 +206,15 @@ struct MyPlaceTypesListView: View {
     @ViewBuilder
     private var footerHint: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
+            if CustomCatalogCounter.isAtProtectiveCap(
+                count: viewModel.placeTypes.count,
+                limit: viewModel.customEntityLimit(.placeType),
+                offersUpgrade: viewModel.offersUpgrade
+            ) {
+                Text(CustomCatalogCapCopy.key(for: .placeType, limit: CustomEntityKind.placeType.protectiveCap))
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
             Text("settings.myCatalogs.places.footer.value")
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
