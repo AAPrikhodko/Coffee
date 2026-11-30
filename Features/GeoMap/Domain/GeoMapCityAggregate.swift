@@ -222,6 +222,16 @@ public enum GeoMapCityAggregate {
     }
 }
 
+extension GeoMapCityAggregate {
+
+    /// Distinct places among `records` for the city sheet header: the
+    /// place name folded like city names, the address when there is no
+    /// name. Records with neither don't count.
+    public static func distinctPlacesCount(in records: [Record]) -> Int {
+        Set(records.compactMap { normalizedName($0.place.name) ?? normalizedName($0.place.address) }).count
+    }
+}
+
 /// Which country the "My country" mode shows.
 public enum HomeCountryResolver {
 

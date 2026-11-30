@@ -23,9 +23,9 @@ final class GeoMapTabViewModelMyCountryTests: XCTestCase {
         )
     }
 
-    private func record(city: String, country: String, lat: Double, lon: Double) -> Record {
+    private func record(city: String, country: String, lat: Double, lon: Double, hoursAgo: Double = 1) -> Record {
         Record.fixture(
-            date: Self.now.addingTimeInterval(-3600),
+            date: Self.now.addingTimeInterval(-3600 * hoursAgo),
             place: Location.Place(
                 coordinates: Location.Coordinates(latitude: lat, longitude: lon),
                 address: city,
@@ -103,23 +103,78 @@ final class GeoMapTabViewModelMyCountryTests: XCTestCase {
         XCTAssertEqual(vm.citySummary.cities.map(\.name), ["Moscow"])
     }
 
-    func test_presentCity_opensRecordsSheetWithCityRecords() async {
-        let a = record(city: "Tbilisi", country: "GE", lat: 41.71, lon: 44.79)
-        let b = record(city: "Tbilisi", country: "GE", lat: 41.72, lon: 44.78)
-        let vm = makeVM(records: [a, b], profileCountryCode: "GE")
+    func test_presentCity_selectsCityAndListsItsRecordsNewestFirst() async {
+        let old = record(city: "Tbilisi", country: "GE", lat: 41.71, lon: 44.79, hoursAgo: 5)
+        let new = record(city: "Tbilisi", country: "GE", lat: 41.72, lon: 44.78, hoursAgo: 1)
+        let other = record(city: "Batumi", country: "GE", lat: 41.64, lon: 41.63, hoursAgo: 2)
+        let vm = makeVM(records: [old, new, other], profileCountryCode: "GE")
         let task = Task { await vm.start() }
         defer { task.cancel() }
         await waitUntil { !vm.isLoading }
 
-        let city = try? XCTUnwrap(vm.citySummary.cities.first)
-        vm.presentCity(id: city?.id ?? "")
-        XCTAssertEqual(Set(vm.recordsSheetSelection?.recordIDs ?? []), [a.id, b.id])
+        let tbilisi = vm.citySummary.cities.first { $0.name == "Tbilisi" }
+        vm.presentCity(id: tbilisi?.id ?? "")
+        XCTAssertEqual(vm.selectedCity?.id, tbilisi?.id)
+        XCTAssertEqual(vm.recordsForCity(id: tbilisi?.id ?? "").map(\.id), [new.id, old.id])
     }
 
     func test_presentCity_unknownIDIsNoOp() {
         let vm = makeVM(records: [], profileCountryCode: "GE")
         vm.presentCity(id: "GE:nowhere")
-        XCTAssertNil(vm.recordsSheetSelection)
+        XCTAssertNil(vm.selectedCity)
+        XCTAssertTrue(vm.recordsForCity(id: "GE:nowhere").isEmpty)
+    }
+
+    func test_deletingLastCupRemovesCity() async {
+        let only = record(city: "Tbilisi", country: "GE", lat: 41.71, lon: 44.79)
+        let vm = makeVM(records: [only], profileCountryCode: "GE")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { !vm.isLoading }
+        let id = vm.citySummary.cities.first?.id ?? ""
+
+        await vm.deleteRecord(only)
+        await waitUntil { vm.records.isEmpty }
+        XCTAssertNil(vm.city(id: id))
+        XCTAssertTrue(vm.recordsForCity(id: id).isEmpty)
+    }
+
+    func test_setMode_dropsCitySheets() async {
+        let vm = makeVM(records: [record(city: "Tbilisi", country: "GE", lat: 41.71, lon: 44.79)], profileCountryCode: "GE")
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { !vm.isLoading }
+        vm.setMode(.myCountry)
+        vm.presentCity(id: vm.citySummary.cities.first?.id ?? "")
+        vm.presentCityList()
+
+        vm.setMode(.locations)
+        XCTAssertNil(vm.selectedCity)
+        XCTAssertFalse(vm.isCityListPresented)
+    }
+
+    func test_distinctPlacesCount_foldsNamesAndFallsBackToAddress() {
+        func rec(name: String?, address: String) -> Record {
+            Record.fixture(
+                date: Self.now,
+                place: Location.Place(
+                    name: name,
+                    coordinates: Location.Coordinates(latitude: 41.7, longitude: 44.8),
+                    address: address,
+                    cityName: "Tbilisi",
+                    countryCode: "GE",
+                    placeTypeID: "cafe"
+                )
+            )
+        }
+        let records = [
+            rec(name: "Coffee Lab", address: "A"),
+            rec(name: "coffee lab ", address: "B"),
+            rec(name: nil, address: "Rustaveli 1"),
+            rec(name: "  ", address: "Rustaveli 1"),
+            rec(name: "Erti Kava", address: "C")
+        ]
+        XCTAssertEqual(GeoMapCityAggregate.distinctPlacesCount(in: records), 3)
     }
 
     func test_availableModes_hideCountries() {

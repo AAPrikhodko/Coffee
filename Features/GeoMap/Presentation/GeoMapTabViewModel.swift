@@ -185,6 +185,12 @@ public final class GeoMapTabViewModel {
     /// Driven from the StatsOverlay tap (C63).
     public var isStatsSheetPresented: Bool = false
 
+    /// City sheet driver for "My country" (C118).
+    public var selectedCity: CitySelection?
+
+    /// Cities list behind the "My country" pill (C118).
+    public var isCityListPresented: Bool = false
+
     // MARK: - Init
 
     /// - Parameters:
@@ -329,6 +335,8 @@ public final class GeoMapTabViewModel {
         // popping up.
         selectedCountry = nil
         recordsSheetSelection = nil
+        selectedCity = nil
+        isCityListPresented = false
     }
 
     /// Opens the records sheet with `recordIDs` rendered in
@@ -355,11 +363,25 @@ public final class GeoMapTabViewModel {
         recordsSheetSelection = GeoMapRecordsSelection(recordIDs: alive)
     }
 
-    /// City-circle tap in "My country". Opens the records sheet with the
-    /// city's cups until the dedicated city sheet lands (C118).
+    /// City-circle tap in "My country" (C118).
     public func presentCity(id: String) {
-        guard let city = citySummary.cities.first(where: { $0.id == id }) else { return }
-        presentRecords(byIDs: city.recordIDs)
+        guard city(id: id) != nil else { return }
+        selectedCity = CitySelection(id: id)
+    }
+
+    public func presentCityList() {
+        isCityListPresented = true
+    }
+
+    public func city(id: String) -> GeoMapCity? {
+        citySummary.cities.first { $0.id == id }
+    }
+
+    /// Newest-first records of a city; empty once the city is gone (its
+    /// last cup deleted), which the sheet treats as "dismiss".
+    public func recordsForCity(id: String) -> [Record] {
+        guard let city = city(id: id) else { return [] }
+        return city.recordIDs.compactMap { record(byID: $0) }.sorted { $0.date > $1.date }
     }
 
     public func dismissRecordsSheet() {
@@ -500,6 +522,13 @@ public struct CountrySelection: Identifiable, Equatable, Hashable, Sendable {
     public init(iso: String) {
         self.iso = iso.uppercased()
     }
+}
+
+// MARK: - CitySelection
+
+/// Identifiable wrapper around `GeoMapCity.id` for `.sheet(item:)`.
+public struct CitySelection: Identifiable, Equatable, Hashable, Sendable {
+    public let id: String
 }
 
 // MARK: - GeoMapError

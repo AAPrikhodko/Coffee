@@ -288,13 +288,28 @@ public struct GeoMapTabView: View {
             //   don't overlap. Pins mode only.
             VStack(spacing: 0) {
                 ZStack {
-                    HStack {
-                        Spacer(minLength: 0)
-                        StatsOverlayPill(stats: viewModel.stats) {
-                            viewModel.presentStatsSheet()
+                    if viewModel.selectedMode == .myCountry {
+                        // Leading, not centred: the longer pill text would
+                        // run under the floating "+" on a 393pt screen.
+                        HStack {
+                            if !viewModel.citySummary.cities.isEmpty {
+                                MyCountryPill(summary: viewModel.citySummary) {
+                                    viewModel.presentCityList()
+                                }
+                            }
+                            Spacer(minLength: 0)
                         }
-                        .coffeeTip(tipGroup.currentTip as? MapStatsTip, arrowEdge: .top)
-                        Spacer(minLength: 0)
+                        .padding(.leading, AppSpacing.md)
+                        .padding(.trailing, AppSpacing.md + 56 + AppSpacing.sm)
+                    } else {
+                        HStack {
+                            Spacer(minLength: 0)
+                            StatsOverlayPill(stats: viewModel.stats) {
+                                viewModel.presentStatsSheet()
+                            }
+                            .coffeeTip(tipGroup.currentTip as? MapStatsTip, arrowEdge: .top)
+                            Spacer(minLength: 0)
+                        }
                     }
                     if viewModel.selectedMode != .countries {
                         HStack {
@@ -433,6 +448,22 @@ public struct GeoMapTabView: View {
                 onAddCoffee: {
                     presentAddRecordForSelectedCountry()
                 },
+                makeEditRecord: makeEditRecord
+            )
+        }
+        // C118: city sheet (circle tap) and the cities list (pill tap).
+        .sheet(item: $viewModel.selectedCity) { selection in
+            CityDetailSheet(
+                cityID: selection.id,
+                viewModel: viewModel,
+                catalogs: appCatalogs,
+                makeEditRecord: makeEditRecord
+            )
+        }
+        .sheet(isPresented: $viewModel.isCityListPresented) {
+            MyCountryCitiesSheet(
+                viewModel: viewModel,
+                catalogs: appCatalogs,
                 makeEditRecord: makeEditRecord
             )
         }
