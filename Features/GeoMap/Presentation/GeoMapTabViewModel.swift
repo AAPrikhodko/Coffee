@@ -65,6 +65,7 @@ public final class GeoMapTabViewModel {
     private let clock: @Sendable () -> Date
     /// Last-resort home country for "My country" (C117).
     private let regionCode: String?
+    private let cityNameLocalizer: (any CityNameLocalizing)?
     /// C98.1 — see `HomeViewModel.onRecordDeleted` for rationale.
     private let onRecordDeleted: (@MainActor () -> Void)?
 
@@ -95,9 +96,15 @@ public final class GeoMapTabViewModel {
     /// profile, the records and the device region all fail to name one.
     public private(set) var homeCountryCode: String?
 
-    /// Cities of `homeCountryCode`. Stored for the same reason as the
-    /// projections above: the map diffs annotations against it.
+    /// Cities of `homeCountryCode`, names in the device language where
+    /// known (C119). Stored for the same reason as the projections above:
+    /// the map diffs annotations against it.
     public private(set) var citySummary: GeoMapCitySummary = .empty(countryCode: "")
+
+    /// `citySummary` before translation, names as saved in the records.
+    private var storedCitySummary: GeoMapCitySummary = .empty(countryCode: "")
+    private var localizedCityNames: [String: String] = [:]
+    private var cityNameTask: Task<Void, Never>?
 
     /// Profile country. Updated through `updateProfileCountryCode(_:)`
     /// so a change in Settings re-targets the map without rebuilding the VM.
@@ -213,6 +220,7 @@ public final class GeoMapTabViewModel {
         userDrinkSizeRepository: any UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         profileCountryCode: String = "",
         regionCode: String? = Locale.current.region?.identifier,
+        cityNameLocalizer: (any CityNameLocalizing)? = nil,
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
@@ -224,6 +232,7 @@ public final class GeoMapTabViewModel {
         self.userDrinkSizeRepository = userDrinkSizeRepository
         self.profileCountryCode = profileCountryCode
         self.regionCode = regionCode
+        self.cityNameLocalizer = cityNameLocalizer
         self.clock = clock
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
@@ -289,7 +298,38 @@ public final class GeoMapTabViewModel {
         let summary = code.map {
             GeoMapCityAggregate.compute(records: records, countryCode: $0, now: now)
         } ?? .empty(countryCode: "")
-        if citySummary != summary { citySummary = summary }
+        guard summary != storedCitySummary else { return }
+        storedCitySummary = summary
+        publishCitySummary()
+        localizeMissingCityNames()
+    }
+
+    private func publishCitySummary() {
+        let renamed = storedCitySummary.renamingCities(localizedCityNames)
+        if citySummary != renamed { citySummary = renamed }
+    }
+
+    /// One lookup per city the localizer hasn't named yet, newest record's
+    /// point (always inside the city, unlike the mean of merged groups).
+    /// A fresh snapshot restarts the pass; cached names come back instantly.
+    private func localizeMissingCityNames() {
+        guard let cityNameLocalizer else { return }
+        let pending = storedCitySummary.cities.compactMap { city -> (String, Location.Coordinates)? in
+            guard localizedCityNames[city.id] == nil,
+                  let newest = city.recordIDs.first.flatMap({ record(byID: $0) }) else { return nil }
+            return (city.id, newest.place.coordinates)
+        }
+        guard !pending.isEmpty else { return }
+        cityNameTask?.cancel()
+        cityNameTask = Task { [weak self] in
+            for (id, coordinates) in pending {
+                guard !Task.isCancelled else { return }
+                guard let name = await cityNameLocalizer.name(forCityID: id, at: coordinates) else { continue }
+                guard let self, !Task.isCancelled else { return }
+                self.localizedCityNames[id] = name
+                self.publishCitySummary()
+            }
+        }
     }
 
     /// Drops `recordsSheetSelection` when none of its member
