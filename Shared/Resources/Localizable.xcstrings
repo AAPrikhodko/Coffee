@@ -871,6 +871,125 @@
         }
       }
     },
+    "geoMap.actions.fitMyCountry.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show my country"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать мою страну"
+          }
+        }
+      }
+    },
+    "geoMap.mode.myCountry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My country"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Моя страна"
+          }
+        }
+      }
+    },
+    "geoMap.myCountry.city.a11y %@ %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, cups: %2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, чашек: %2$lld"
+          }
+        }
+      }
+    },
+    "geoMap.myCountry.cluster.a11y.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zooms in to show the cities"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приближает карту, чтобы показать города"
+          }
+        }
+      }
+    },
+    "geoMap.myCountry.cluster.caption %@ %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ +%2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ +%2$lld"
+          }
+        }
+      }
+    },
+    "geoMap.myCountry.empty.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log a cup in your country and its city will appear on the map."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметь чашку в своей стране, и её город появится на карте."
+          }
+        }
+      }
+    },
+    "geoMap.myCountry.empty.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cities yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока ни одного города"
+          }
+        }
+      }
+    },
     "home.insights.lifetime.detail.atCurrentRate": {
       "extractionState": "manual",
       "localizations": {
@@ -16594,13 +16713,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In countries mode, tap a country to see every cup you had there."
+            "value": "My country shows every city where you had coffee as a circle. Tap a city to see its cups."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В режиме стран нажми на страну, чтобы увидеть все чашки, выпитые там."
+            "value": "В режиме «Моя страна» города, где ты пил кофе, показаны кругами. Нажми на город, чтобы увидеть чашки."
           }
         }
       }
@@ -16611,13 +16730,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pins or countries"
+            "value": "Pins or my country"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Точки или страны"
+            "value": "Места или моя страна"
           }
         }
       }

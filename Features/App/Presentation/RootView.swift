@@ -516,6 +516,7 @@ private struct MainTabViewModels {
             recordRepository: container.recordRepository,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
+            profileCountryCode: profile.countryCode,
             onRecordDeleted: onRecordDeletedHook
         )
         let services = HomeAddRecordServices(

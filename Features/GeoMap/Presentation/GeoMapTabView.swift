@@ -192,6 +192,20 @@ public struct GeoMapTabView: View {
     /// been", not "where you are").
     @State private var recenterCountriesTrigger: Int = 0
 
+    /// "Back to my country" trigger for the My country mode (C117).
+    @State private var recenterMyCountryTrigger: Int = 0
+
+    /// Polygon of the home country for the My country mask. Keyed by
+    /// `loadedHomeCountryCode` so the map mounts only once the lookup for
+    /// the current country has finished (a country missing from Natural
+    /// Earth 110m resolves to `nil` and the map falls back to cities).
+    @State private var homeCountryGeometry: CountryGeometry?
+    @State private var loadedHomeCountryCode: String?
+
+    /// From `UserProfile.countryCode`; pushed into the VM, which owns the
+    /// fallback chain.
+    private let profileCountryCode: String
+
     /// Drives the AddRecord sheet presented from the country
     /// detail sheet's CTA. `nil` ⇒ no sheet. Same lazy-build
     /// pattern Calendar uses (`addRecordViewModel` lives on
@@ -241,12 +255,14 @@ public struct GeoMapTabView: View {
         viewModel: GeoMapTabViewModel,
         appCatalogs: AppCatalogs,
         countryGeometryRepository: any CountryGeometryRepository,
+        profileCountryCode: String = "",
         makeAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)? = nil
     ) {
         self._viewModel = State(initialValue: viewModel)
         self.appCatalogs = appCatalogs
         self.countryGeometryRepository = countryGeometryRepository
+        self.profileCountryCode = profileCountryCode
         self.makeAddRecord = makeAddRecord
         self.makeEditRecord = makeEditRecord
     }
@@ -280,7 +296,7 @@ public struct GeoMapTabView: View {
                         .coffeeTip(tipGroup.currentTip as? MapStatsTip, arrowEdge: .top)
                         Spacer(minLength: 0)
                     }
-                    if viewModel.selectedMode == .locations {
+                    if viewModel.selectedMode != .countries {
                         HStack {
                             Spacer(minLength: 0)
                             floatingAddCoffeeButton
@@ -322,6 +338,8 @@ public struct GeoMapTabView: View {
                     switch viewModel.selectedMode {
                     case .locations:
                         bottomActionBar
+                    case .myCountry:
+                        bottomActionBarMyCountry
                     case .countries:
                         bottomActionBarCountries
                     }
@@ -339,6 +357,12 @@ public struct GeoMapTabView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task {
             await viewModel.start()
+        }
+        .onChange(of: profileCountryCode, initial: true) { _, code in
+            viewModel.updateProfileCountryCode(code)
+        }
+        .task(id: viewModel.homeCountryCode) {
+            await loadHomeCountryGeometry()
         }
         .onChange(of: TipsCenter.shared.generation) { _, generation in
             tipGroup = .map(generation: generation)
@@ -630,6 +654,8 @@ public struct GeoMapTabView: View {
                     mapLoadingOverlay(messageKey: "geoMap.locations.loading")
                 }
             }
+        case .myCountry:
+            myCountryContent
         case .countries:
             CountriesMapView(
                 aggregates: viewModel.countryAggregates,
@@ -640,6 +666,68 @@ public struct GeoMapTabView: View {
                 }
             )
         }
+    }
+
+    // MARK: - My country (C117)
+
+    @ViewBuilder
+    private var myCountryContent: some View {
+        let code = viewModel.homeCountryCode
+        if !viewModel.isLoading, loadedHomeCountryCode == code {
+            MyCountryMapView(
+                geometry: homeCountryGeometry,
+                fallbackCenter: code.flatMap { CountryCapitalCoords.capital(for: $0)?.coordinates },
+                cities: viewModel.citySummary.cities,
+                recenterTrigger: recenterMyCountryTrigger,
+                onCityTap: { id in viewModel.presentCity(id: id) }
+            )
+            .id(code)
+            .overlay {
+                if viewModel.citySummary.cities.isEmpty {
+                    myCountryEmptyCard
+                }
+            }
+        } else {
+            Color.app.background
+                .overlay { mapLoadingOverlay(messageKey: "geoMap.countries.loading") }
+        }
+    }
+
+    /// Shown over the faded map until the first city appears; the
+    /// floating "+" right above it is the way forward.
+    private var myCountryEmptyCard: some View {
+        VStack(spacing: AppSpacing.xs) {
+            Image(systemName: "building.2")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .padding(.bottom, AppSpacing.xs)
+            Text("geoMap.myCountry.empty.title")
+                .font(.app.headline)
+                .foregroundStyle(Color.app.textPrimary)
+            Text("geoMap.myCountry.empty.message")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, AppSpacing.xl)
+        .padding(.vertical, AppSpacing.lg)
+        .frame(maxWidth: 300)
+        .background(.ultraThinMaterial, in: AppShape.lg)
+        .accessibilityElement(children: .combine)
+        .allowsHitTesting(false)
+    }
+
+    private func loadHomeCountryGeometry() async {
+        let code = viewModel.homeCountryCode
+        guard let code else {
+            homeCountryGeometry = nil
+            loadedHomeCountryCode = nil
+            return
+        }
+        let geometries = (try? await countryGeometryRepository.loadAll()) ?? []
+        guard !Task.isCancelled else { return }
+        homeCountryGeometry = geometries.first { $0.id == code }
+        loadedHomeCountryCode = code
     }
 
     /// Shared loading overlay for the Locations mode (Q7).
@@ -824,6 +912,20 @@ public struct GeoMapTabView: View {
         }
     }
 
+    private var bottomActionBarMyCountry: some View {
+        HStack(spacing: AppSpacing.md) {
+            Spacer()
+            roundButton(
+                symbolName: "scope",
+                accessibilityKey: "geoMap.actions.fitMyCountry.a11y",
+                isEnabled: true
+            ) {
+                recenterMyCountryTrigger &+= 1
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+    }
+
     private var fitVisitedCountriesButton: some View {
         roundButton(
             symbolName: "scope",
@@ -869,11 +971,10 @@ public struct GeoMapTabView: View {
 /// └──────────────────────┘      under the active chip
 /// ```
 ///
-/// - **Two icon-only chips**, no text labels. The icons (`mappin.and.ellipse`,
-///   `globe.europe.africa.fill`) are the same canonical symbols
-///   Apple Maps and Find My use for "pins on a map" vs
-///   "world view" — recognisable without copy and saves the
-///   horizontal space the segmented placeholder ate.
+/// - **Icon + label chips** for `GeoMapMode.available` (C117). The
+///   "My country" mode is new and has no canonical symbol, so the
+///   label carries the meaning; the icon-only version of C65a
+///   only worked for Pins vs Globe.
 /// - **Active highlight slides** between chips via
 ///   `matchedGeometryEffect`. Tap on the inactive chip kicks
 ///   `.snappy(duration: 0.22)` — same easing the GeoStats
@@ -914,7 +1015,7 @@ private struct GeoMapModeSwitcherPill: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(GeoMapMode.allCases) { mode in
+            ForEach(GeoMapMode.available) { mode in
                 chip(for: mode)
             }
         }
@@ -939,13 +1040,20 @@ private struct GeoMapModeSwitcherPill: View {
                 onChange(mode)
             }
         } label: {
-            Image(systemName: mode.symbolName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(
-                    isActive ? Color.app.brandPrimary : Color.app.textSecondary
-                )
-                .frame(width: 56, height: 36)
-                .contentShape(Capsule())
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: mode.symbolName)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(LocalizedStringKey(mode.localizationKey))
+                    .font(.app.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(
+                isActive ? Color.app.brandPrimary : Color.app.textSecondary
+            )
+            .padding(.horizontal, AppSpacing.md)
+            .frame(minHeight: 36)
+            .contentShape(Capsule())
                 .background {
                     if isActive {
                         Capsule(style: .continuous)
@@ -955,7 +1063,6 @@ private struct GeoMapModeSwitcherPill: View {
                 }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(LocalizedStringKey(mode.localizationKey))
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }

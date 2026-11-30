@@ -63,6 +63,8 @@ public final class GeoMapTabViewModel {
     public let registeredAt: Date
     public let calendar: Calendar
     private let clock: @Sendable () -> Date
+    /// Last-resort home country for "My country" (C117).
+    private let regionCode: String?
     /// C98.1 — see `HomeViewModel.onRecordDeleted` for rationale.
     private let onRecordDeleted: (@MainActor () -> Void)?
 
@@ -88,6 +90,18 @@ public final class GeoMapTabViewModel {
     /// Per-ISO aggregate dictionary used by the heatmap (C61) and
     /// the country-tap sheet (C62). Stored (not computed).
     public private(set) var countryAggregates: [String: GeoMapCountryAggregate] = [:]
+
+    /// Country the "My country" mode shows (C117). `nil` only when the
+    /// profile, the records and the device region all fail to name one.
+    public private(set) var homeCountryCode: String?
+
+    /// Cities of `homeCountryCode`. Stored for the same reason as the
+    /// projections above: the map diffs annotations against it.
+    public private(set) var citySummary: GeoMapCitySummary = .empty(countryCode: "")
+
+    /// Profile country. Updated through `updateProfileCountryCode(_:)`
+    /// so a change in Settings re-targets the map without rebuilding the VM.
+    public private(set) var profileCountryCode: String
 
     // Why these are STORED, not computed (C64 polish v3 — perf fix)
     // -------------------------------------------------------------
@@ -191,6 +205,8 @@ public final class GeoMapTabViewModel {
         recordRepository: any RecordRepository,
         userDrinkTypeRepository: any UserDrinkTypeRepository = InMemoryUserDrinkTypeRepository(),
         userDrinkSizeRepository: any UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
+        profileCountryCode: String = "",
+        regionCode: String? = Locale.current.region?.identifier,
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
@@ -200,9 +216,12 @@ public final class GeoMapTabViewModel {
         self.recordRepository = recordRepository
         self.userDrinkTypeRepository = userDrinkTypeRepository
         self.userDrinkSizeRepository = userDrinkSizeRepository
+        self.profileCountryCode = profileCountryCode
+        self.regionCode = regionCode
         self.clock = clock
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
+        recomputeCities(now: clock())
     }
 
     // MARK: - Lifecycle
@@ -236,6 +255,7 @@ public final class GeoMapTabViewModel {
             stats = GeoMapStats.compute(records: snapshot, now: now)
             topLists = GeoMapTopLists.compute(records: snapshot, now: now)
             countryAggregates = GeoMapCountryAggregate.compute(records: snapshot, now: now)
+            recomputeCities(now: now)
             // Flip `isLoading` only on the first emission. Live
             // refreshes after the initial load aren't "loading" and
             // shouldn't re-show the skeleton.
@@ -245,6 +265,25 @@ public final class GeoMapTabViewModel {
             // user sees an empty list with no rows to tap.
             cleanupRecordsSheetIfEmpty()
         }
+    }
+
+    public func updateProfileCountryCode(_ code: String) {
+        guard code != profileCountryCode else { return }
+        profileCountryCode = code
+        recomputeCities(now: clock())
+    }
+
+    private func recomputeCities(now: Date) {
+        let code = HomeCountryResolver.resolve(
+            profileCountryCode: profileCountryCode,
+            records: records,
+            regionCode: regionCode
+        )
+        if homeCountryCode != code { homeCountryCode = code }
+        let summary = code.map {
+            GeoMapCityAggregate.compute(records: records, countryCode: $0, now: now)
+        } ?? .empty(countryCode: "")
+        if citySummary != summary { citySummary = summary }
     }
 
     /// Drops `recordsSheetSelection` when none of its member
@@ -314,6 +353,13 @@ public final class GeoMapTabViewModel {
             return
         }
         recordsSheetSelection = GeoMapRecordsSelection(recordIDs: alive)
+    }
+
+    /// City-circle tap in "My country". Opens the records sheet with the
+    /// city's cups until the dedicated city sheet lands (C118).
+    public func presentCity(id: String) {
+        guard let city = citySummary.cities.first(where: { $0.id == id }) else { return }
+        presentRecords(byIDs: city.recordIDs)
     }
 
     public func dismissRecordsSheet() {

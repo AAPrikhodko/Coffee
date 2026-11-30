@@ -192,6 +192,7 @@ struct MainTabView: View {
                 viewModel: geoMapViewModel,
                 appCatalogs: appCatalogs,
                 countryGeometryRepository: countryGeometryRepository,
+                profileCountryCode: profile.countryCode,
                 makeAddRecord: makeGeoMapAddRecord,
                 makeEditRecord: makeEditRecord
             )
