@@ -5,7 +5,7 @@ import SwiftUI
 /// milliseconds on cold launch with a cached session, and indefinitely
 /// when Firebase is unreachable.
 ///
-/// Kept deliberately spartan: a brand-tinted icon, the app name, and a
+/// Kept deliberately spartan: the app icon, the app name, and a
 /// soft progress indicator. Avoid any animation that would feel wrong if
 /// the resolver lands within a single frame.
 struct LaunchingView: View {
@@ -27,14 +27,7 @@ struct LaunchingView: View {
 
     private var logo: some View {
         VStack(spacing: AppSpacing.md) {
-            ZStack {
-                Circle()
-                    .fill(Color.app.brandPrimary.opacity(0.12))
-                    .frame(width: 120, height: 120)
-                Image(app: .tabHome)
-                    .font(.system(size: 52, weight: .semibold))
-                    .foregroundStyle(Color.app.brandPrimary)
-            }
+            AppIconMark(size: 120)
 
             Text("app.name")
                 .font(.app.title2)

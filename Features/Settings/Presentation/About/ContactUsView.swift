@@ -28,9 +28,7 @@ import SwiftUI
 ///
 /// ## Visual recipe
 ///
-/// - Hero — large `cup.and.saucer.fill` SF Symbol in `brandPrimary`,
-///   `hierarchical` rendering, ~72pt. Placeholder until a real
-///   illustration ships.
+/// - Hero — the app icon (`AppIconMark`), 88pt.
 /// - Headline — `title2.semibold`, brand-warm copy.
 /// - Body — `subheadline`, secondary text, two-line max.
 /// - Three category cards — `coffee-pill` chrome with emoji glyph
@@ -73,11 +71,7 @@ struct ContactUsView: View {
     @ViewBuilder
     private var hero: some View {
         VStack(spacing: AppSpacing.md) {
-            Image(systemName: "cup.and.saucer.fill")
-                .font(.system(size: 64, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .symbolRenderingMode(.hierarchical)
-                .accessibilityHidden(true)
+            AppIconMark(size: 88)
 
             Text("settings.contact.headline")
                 .font(.app.title2.weight(.semibold))
