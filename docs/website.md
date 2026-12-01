@@ -116,5 +116,5 @@ off until it is clicked.
 - [ ] The operator paragraph in both documents names whoever ends up holding the
       App Store account. It is a single marked-up block in each file; see the
       `OPERATOR IDENTITY` comment.
-- [ ] `AppLinks.appStoreProductURL` has the real Apple ID instead of `0000000000`
+- [x] `AppLinks.appStoreProductURL` has the real Apple ID (`6834105874`)
       (only knowable after the first build reaches App Store Connect).

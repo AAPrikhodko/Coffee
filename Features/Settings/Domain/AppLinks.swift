@@ -71,15 +71,15 @@ public enum AppLinks {
     /// "Rate on App Store" (`SKStoreReviewController.requestReview`
     /// is the in-app prompt; for a deep-link out-of-app rate we
     /// also keep this URL with `?action=write-review` appended).
-    /// **Placeholder ID `0000000000`** — replaced post-submission
-    /// when Apple assigns the actual Apple ID.
+    /// Apple ID from App Store Connect. The page only resolves once
+    /// the app is live; before that the link opens "not available".
     public static let appStoreProductURL: URL =
-        URL(string: "https://apps.apple.com/app/id0000000000")!
+        URL(string: "https://apps.apple.com/app/id6834105874")!
 
     /// Same App Store URL, deep-linked to the write-review sheet.
     /// Used as the fallback when `requestReview` is throttled by
     /// Apple's quota (3 prompts/year per user — silently no-op
     /// after that).
     public static let appStoreWriteReviewURL: URL =
-        URL(string: "https://apps.apple.com/app/id0000000000?action=write-review")!
+        URL(string: "https://apps.apple.com/app/id6834105874?action=write-review")!
 }
