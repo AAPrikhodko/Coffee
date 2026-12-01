@@ -210,9 +210,9 @@ public enum AchievementProgressEvaluator {
         )
     }
 
-    /// Cumulative spend, FX-converted to USD via the same helper the
-    /// unlock evaluator uses. Truncated to integer dollars for the
-    /// progress bar / hint slot ("$48 of $60") — sub-dollar precision
+    /// Cumulative spend, FX-converted to the anchor currency via the
+    /// same helper the unlock evaluator uses. Truncated to whole units
+    /// for the progress bar / hint slot ("480 of 1000") — fractions
     /// would clutter the UI without adding signal.
     static func bigSpender(
         records: [Record],
@@ -226,7 +226,7 @@ public enum AchievementProgressEvaluator {
             ) else { continue }
             cumulative += usd.amount
         }
-        let targetDecimal = AchievementEvaluator.bigSpenderUSDThreshold
+        let targetDecimal = AchievementEvaluator.bigSpenderThreshold
         let truncated = (cumulative as NSDecimalNumber).intValue
         let target = (targetDecimal as NSDecimalNumber).intValue
         return AchievementProgress(

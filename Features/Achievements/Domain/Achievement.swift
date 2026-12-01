@@ -41,9 +41,8 @@ public enum AchievementID: String, Hashable, Sendable, Codable, CaseIterable, Id
     /// achieved, the badge stays.
     case streakKeeper
 
-    /// Lifetime spend ≥ USD 60 equivalent (FX-converted via
-    /// `FXSnapshot`). USD chosen as a stable cross-currency anchor;
-    /// see `AchievementEvaluator` doc-comments for rationale.
+    /// Lifetime spend ≥ €1000 equivalent (FX-converted via
+    /// `FXSnapshot`); see `AchievementEvaluator.bigSpenderThreshold`.
     case bigSpender
 
     /// Logged coffee at ≥ 10 distinct places. Identity by trimmed

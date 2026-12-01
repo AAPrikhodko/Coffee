@@ -12,29 +12,29 @@ final class BigSpenderDisplayTests: XCTestCase {
     )
 
     func test_anchorCurrency_isShownAsIs() {
-        let display = BigSpenderDisplay(baseCurrencyCode: "usd", fxSnapshot: snapshot)
-        XCTAssertEqual(display.amount(anchorAmount: 60), Money(amount: 60, currencyCode: "USD"))
+        let display = BigSpenderDisplay(baseCurrencyCode: "eur", fxSnapshot: snapshot)
+        XCTAssertEqual(display.amount(anchorAmount: 1000), Money(amount: 1000, currencyCode: "EUR"))
     }
 
     func test_smallAmounts_roundToWholeUnits() {
-        let display = BigSpenderDisplay(baseCurrencyCode: "EUR", fxSnapshot: snapshot)
-        // 60 / 1.10 = 54.54…
-        XCTAssertEqual(display.amount(anchorAmount: 60), Money(amount: 55, currencyCode: "EUR"))
+        let display = BigSpenderDisplay(baseCurrencyCode: "USD", fxSnapshot: snapshot)
+        // 45 × 1.10 = 49.5
+        XCTAssertEqual(display.amount(anchorAmount: 45), Money(amount: 50, currencyCode: "USD"))
     }
 
     func test_largeAmounts_roundToTwoSignificantDigits() {
         let display = BigSpenderDisplay(baseCurrencyCode: "RUB", fxSnapshot: snapshot)
-        // 60 / 1.10 × 100 = 5 454.5…
-        XCTAssertEqual(display.amount(anchorAmount: 60), Money(amount: 5500, currencyCode: "RUB"))
+        // 1234 × 100 = 123 400
+        XCTAssertEqual(display.amount(anchorAmount: 1234), Money(amount: 120_000, currencyCode: "RUB"))
     }
 
     func test_missingRate_fallsBackToAnchor() {
         let display = BigSpenderDisplay(baseCurrencyCode: "GEL", fxSnapshot: snapshot)
-        XCTAssertEqual(display.amount(anchorAmount: 60), Money(amount: 60, currencyCode: "USD"))
+        XCTAssertEqual(display.amount(anchorAmount: 1000), Money(amount: 1000, currencyCode: "EUR"))
     }
 
     func test_noSnapshot_fallsBackToAnchor() {
-        let display = BigSpenderDisplay(baseCurrencyCode: "EUR", fxSnapshot: nil)
-        XCTAssertEqual(display.amount(anchorAmount: 60), Money(amount: 60, currencyCode: "USD"))
+        let display = BigSpenderDisplay(baseCurrencyCode: "USD", fxSnapshot: nil)
+        XCTAssertEqual(display.amount(anchorAmount: 1000), Money(amount: 1000, currencyCode: "EUR"))
     }
 }

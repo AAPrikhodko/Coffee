@@ -2,11 +2,11 @@ import Foundation
 
 /// Shows Big Spender amounts in the user's base currency (C109).
 ///
-/// The rule itself stays anchored to USD (`AchievementEvaluator
-/// .bigSpenderUSDThreshold`) so the badge means the same thing for
+/// The rule itself stays anchored to EUR (`AchievementEvaluator
+/// .bigSpenderThreshold`) so the badge means the same thing for
 /// everyone; only the copy is translated into money the user thinks in.
 /// Converted amounts are rounded to two significant digits — "about
-/// 5 900 ₽", not "5 932 ₽" — because the copy promises an estimate.
+/// 99 000 ₽", not "99 321 ₽" — because the copy promises an estimate.
 public struct BigSpenderDisplay: Sendable {
 
     public let baseCurrencyCode: String

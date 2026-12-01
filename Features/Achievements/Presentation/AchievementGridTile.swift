@@ -133,17 +133,8 @@ struct AchievementGridTile: View {
         .accessibilityHint(Text("achievement.grid.tile.a11yHint"))
     }
 
-    @ViewBuilder
-    /// Big Spender's threshold is spelled out in the user's currency;
-    /// every other description is static copy.
     private var descriptionText: Text {
-        if entry.id == .bigSpender {
-            let threshold = bigSpenderDisplay.formatted(
-                anchorAmount: AchievementEvaluator.bigSpenderUSDThreshold
-            )
-            return Text("achievements.bigSpender.description.amount \(threshold)")
-        }
-        return Text(LocalizedStringKey(entry.descriptionKey))
+        entry.conditionText(bigSpender: bigSpenderDisplay)
     }
 
     private var content: some View {

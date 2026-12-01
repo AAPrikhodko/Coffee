@@ -724,13 +724,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for spending %@ or more on coffee."
+            "value": "Spend %@ on coffee in total."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за траты на кофе на сумму от %@."
+            "value": "Потрать на кофе в сумме от %@ за всё время."
           }
         }
       }
@@ -2239,13 +2239,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The city, one cup at a time."
+            "value": "New place, new cup."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Город — по одной чашке."
+            "value": "Новое место, новая чашка."
           }
         }
       }
@@ -2350,13 +2350,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more café to discover."
+                  "value": "%lld more place to discover."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more cafés to discover."
+                  "value": "%lld more places to discover."
                 }
               }
             }
@@ -2365,7 +2365,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ещё %lld кафе впереди."
+            "value": "Осталось мест: %lld."
           }
         }
       }
@@ -2610,13 +2610,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for spending the equivalent of $60 or more on coffee."
+            "value": "Spend €1,000 on coffee in total."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за траты на кофе на сумму $60 или больше."
+            "value": "Потрать на кофе в сумме от 1000 € за всё время."
           }
         }
       }
@@ -2644,13 +2644,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded when a single drink type accounted for at least 70% of your first 20 coffees."
+            "value": "Pick one drink for 14 of your first 20 cups."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за то, что один напиток занял не меньше 70% ваших первых 20 чашек."
+            "value": "Выбери один напиток в 14 из первых 20 чашек."
           }
         }
       }
@@ -2678,13 +2678,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for trying at least 5 different drink types."
+            "value": "Try 5 different drinks."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за то, что вы попробовали 5 разных напитков."
+            "value": "Попробуй 5 разных напитков."
           }
         }
       }
@@ -2712,13 +2712,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for logging coffee at 10 or more distinct places."
+            "value": "Have coffee at 10 different places."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за кофе в 10 или более разных местах."
+            "value": "Выпей кофе в 10 разных местах."
           }
         }
       }
@@ -2746,13 +2746,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded when at least 60% of your coffees are logged before 11:00."
+            "value": "Have 60% of your coffee before 11:00, with 20+ cups logged."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за то, что хотя бы 60% ваших чашек — до 11:00."
+            "value": "Выпивай 60% чашек до 11:00, минимум 20 записей."
           }
         }
       }
@@ -2780,13 +2780,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for starting your coffee log."
+            "value": "Start your coffee log."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за начало кофейного дневника."
+            "value": "Начни кофейный дневник."
           }
         }
       }
@@ -2814,13 +2814,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for logging coffee on 10 consecutive calendar days."
+            "value": "Log coffee 10 days in a row."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за 10 дней подряд с записями кофе."
+            "value": "Записывай кофе 10 дней подряд."
           }
         }
       }
@@ -2848,13 +2848,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awarded for logging coffee in 3 or more different countries."
+            "value": "Have coffee in 3 different countries."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Награда за кофе в 3 или более странах."
+            "value": "Выпей кофе в 3 разных странах."
           }
         }
       }

@@ -52,12 +52,11 @@ public enum AchievementEvaluator {
     /// with ≥ 1 record. Doesn't need to be currently active.
     public static let streakKeeperDays: Int = 10
 
-    /// Big Spender lifetime threshold, in USD. USD chosen as a stable
-    /// cross-currency anchor: ~₽5000 / ~€55 / ~$60 at typical rates
-    /// (coffee.md L17 cites "₽5000+ или эквивалент"; USD 60 is the
-    /// closest round number that survives normal FX swings).
-    public static let bigSpenderUSDThreshold: Decimal = 60
-    public static let bigSpenderAnchorCurrency: String = "USD"
+    /// Big Spender lifetime threshold, in `bigSpenderAnchorCurrency`.
+    /// A lifetime total, not a single purchase. Users in other
+    /// currencies see the converted amount (`BigSpenderDisplay`).
+    public static let bigSpenderThreshold: Decimal = 1000
+    public static let bigSpenderAnchorCurrency: String = "EUR"
 
     /// Explorer: ≥ 10 distinct places (by `placeKey`).
     public static let explorerMinDistinctPlaces: Int = 10
@@ -265,12 +264,11 @@ public enum AchievementEvaluator {
         sortedRecords: [Record],
         fxSnapshot: FXSnapshot?
     ) -> Achievement? {
-        var cumulativeUSD: Decimal = 0
+        var cumulative: Decimal = 0
         for record in sortedRecords {
-            let usd = convertToAnchor(record.price, fxSnapshot: fxSnapshot)
-            guard let usd else { continue }
-            cumulativeUSD += usd.amount
-            if cumulativeUSD >= bigSpenderUSDThreshold {
+            guard let anchored = convertToAnchor(record.price, fxSnapshot: fxSnapshot) else { continue }
+            cumulative += anchored.amount
+            if cumulative >= bigSpenderThreshold {
                 return Achievement(id: .bigSpender)
             }
         }

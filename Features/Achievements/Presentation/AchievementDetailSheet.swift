@@ -387,11 +387,16 @@ struct AchievementDetailSheet: View {
     @ViewBuilder
     private var bodyZone: some View {
         VStack(spacing: AppSpacing.lg) {
-            Text(LocalizedStringKey(brandVoiceKey))
-                .font(.app.body)
-                .foregroundStyle(Color.app.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: AppSpacing.xs) {
+                entry.conditionText(bigSpender: bigSpenderDisplay)
+                    .font(.app.body.weight(.semibold))
+                    .foregroundStyle(Color.app.textPrimary)
+                Text(LocalizedStringKey(brandVoiceKey))
+                    .font(.app.subheadline)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
 
             if isEarned {
                 if let stat {

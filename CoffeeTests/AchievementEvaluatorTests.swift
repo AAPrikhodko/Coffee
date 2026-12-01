@@ -377,12 +377,12 @@ final class AchievementEvaluatorTests: XCTestCase {
 
     // MARK: - Big spender
 
-    func test_bigSpender_inUSDPastThreshold_unlocked() {
-        // 60 records of $1 each = $60 — at threshold.
-        let records = (0..<60).map { index in
+    func test_bigSpender_inEURAtThreshold_unlocked() {
+        // 100 records of €10 each = €1000 — at threshold.
+        let records = (0..<100).map { index in
             record(
-                date: date(daysAgo: 60 - index),
-                price: Money(amount: 1, currencyCode: "USD")
+                date: date(daysAgo: 100 - index),
+                price: Money(amount: 10, currencyCode: "EUR")
             )
         }
         let result = AchievementEvaluator.evaluate(
@@ -395,10 +395,10 @@ final class AchievementEvaluatorTests: XCTestCase {
     }
 
     func test_bigSpender_underThreshold_notUnlocked() {
-        let records = (0..<59).map { index in
+        let records = (0..<99).map { index in
             record(
-                date: date(daysAgo: 59 - index),
-                price: Money(amount: 1, currencyCode: "USD")
+                date: date(daysAgo: 99 - index),
+                price: Money(amount: 10, currencyCode: "EUR")
             )
         }
         let result = AchievementEvaluator.evaluate(
@@ -410,14 +410,13 @@ final class AchievementEvaluatorTests: XCTestCase {
         XCTAssertFalse(result.contains(where: { $0.id == .bigSpender }))
     }
 
-    func test_bigSpender_FXConvertedFromEUR_unlocked() {
-        // 50 records of €1.10 (≈ $1.21 each, via base EUR rate USD=1.10)
-        // Wait — fx.convert(money€1.10 → USD): rateUSD/rateEUR = 1.10/1 = 1.10.
-        // €1.10 * 1.10 = $1.21. 50 records → $60.50 ≥ $60. Unlocked.
-        let records = (0..<50).map { index in
+    func test_bigSpender_FXConvertedFromUSD_unlocked() {
+        // 100 records of $11.10 = $1110; at USD 1.10 per EUR that is
+        // ≈ €1009 ≥ €1000. Unlocked.
+        let records = (0..<100).map { index in
             record(
-                date: date(daysAgo: 50 - index),
-                price: Money(amount: Decimal(string: "1.10")!, currencyCode: "EUR")
+                date: date(daysAgo: 100 - index),
+                price: Money(amount: Decimal(string: "11.10")!, currencyCode: "USD")
             )
         }
         let result = AchievementEvaluator.evaluate(
@@ -431,12 +430,12 @@ final class AchievementEvaluatorTests: XCTestCase {
     }
 
     func test_bigSpender_foreignCurrencyNoFX_skipped() {
-        // 100 records of €1 each → would be ≈ $110 with FX, but
-        // without snapshot these are non-USD and get skipped.
+        // 100 records of $20 each → ≈ €1818 with FX, but without a
+        // snapshot these are non-EUR and get skipped.
         let records = (0..<100).map { index in
             record(
                 date: date(daysAgo: 100 - index),
-                price: Money(amount: 1, currencyCode: "EUR")
+                price: Money(amount: 20, currencyCode: "USD")
             )
         }
         let result = AchievementEvaluator.evaluate(

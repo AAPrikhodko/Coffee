@@ -260,34 +260,34 @@ final class AchievementProgressEvaluatorTests: XCTestCase {
 
     func test_bigSpenderProgress_partial() {
         let records = [
-            record(date: date(daysAgo: 0), price: Money(amount: 30, currencyCode: "USD"))
+            record(date: date(daysAgo: 0), price: Money(amount: 300, currencyCode: "EUR"))
         ]
         let result = progress(
             for: .bigSpender,
             records: records,
             fxSnapshot: snapshotUSDBase()
         )
-        XCTAssertEqual(result.current, 30)
-        XCTAssertEqual(result.target, 60)
+        XCTAssertEqual(result.current, 300)
+        XCTAssertEqual(result.target, 1000)
         XCTAssertFalse(result.isUnlocked)
     }
 
     func test_bigSpenderProgress_unlocked() {
         let records = [
-            record(date: date(daysAgo: 0), price: Money(amount: 70, currencyCode: "USD"))
+            record(date: date(daysAgo: 0), price: Money(amount: 1200, currencyCode: "EUR"))
         ]
         let result = progress(
             for: .bigSpender,
             records: records,
             fxSnapshot: snapshotUSDBase()
         )
-        XCTAssertEqual(result.current, 60)
+        XCTAssertEqual(result.current, 1000)
         XCTAssertTrue(result.isUnlocked)
     }
 
     func test_bigSpenderProgress_foreignCurrency_skippedWithoutFX() {
         let records = [
-            record(date: date(daysAgo: 0), price: Money(amount: 100, currencyCode: "EUR"))
+            record(date: date(daysAgo: 0), price: Money(amount: 100, currencyCode: "USD"))
         ]
         let result = progress(for: .bigSpender, records: records, fxSnapshot: nil)
         XCTAssertEqual(result.current, 0)
@@ -377,11 +377,11 @@ final class AchievementProgressEvaluatorTests: XCTestCase {
                 place: place(address: "Cafe #\(index)", country: country)
             ))
         }
-        // Big Spender: one $80 splurge.
+        // Big Spender: one €1200 splurge.
         records.append(record(
             drink: "espresso",
             date: date(daysAgo: 0),
-            price: Money(amount: 80, currencyCode: "USD")
+            price: Money(amount: 1200, currencyCode: "EUR")
         ))
 
         let prof = profile(createdAt: date(daysAgo: 5))  // Newcomer.
