@@ -23,7 +23,7 @@ import SwiftUI
 ///   ▸ App Router debug
 ///   ▸ Force Premium toggle
 /// ─────────────────────────────────  ← end of sections, scroll continues
-///       [app icon]                         ← footer (C80 polish v1)
+///       [cup.and.saucer.fill]              ← footer (C80 polish v1)
 ///   Terms of Use · Privacy Policy
 ///   © 2026 GeoLoCoffee. All rights reserved.
 /// ```
@@ -906,13 +906,18 @@ private struct SettingsCardChrome: ViewModifier {
 
 // MARK: - Settings footer (C80)
 
-/// Quiet end-of-Settings footer: app icon + copyright. Terms and
+/// Quiet end-of-Settings footer: brand glyph + copyright. Terms and
 /// Privacy live as rows in the Privacy section; Version lives in About.
+///
+/// **Image is an SF Symbol placeholder** (`cup.and.saucer.fill`). When
+/// a real launcher icon ships (Phase 10), swap to `Image("AppIcon")` /
+/// a duplicated 1024×1024 asset under `AppIconLarge` — same dimensions,
+/// rounded mask via `AppShape.lg`.
 private struct SettingsFooterView: View {
 
     var body: some View {
         VStack(spacing: AppSpacing.md) {
-            AppIconMark(size: 72)
+            heroGlyph
 
             Text("settings.footer.copyright")
                 .font(.app.caption2)
@@ -921,6 +926,25 @@ private struct SettingsFooterView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.lg)
+    }
+
+    // MARK: - Hero glyph
+
+    /// SF Symbol placeholder. Sized + tinted to read like a soft brand
+    /// mark; Phase 10 will swap in the real `AppIcon` asset.
+    @ViewBuilder
+    private var heroGlyph: some View {
+        Image(systemName: "cup.and.saucer.fill")
+            .font(.system(size: 56, weight: .semibold))
+            .foregroundStyle(Color.app.brandPrimary)
+            .symbolRenderingMode(.hierarchical)
+            .frame(width: 88, height: 88)
+            .background(
+                Circle()
+                    .fill(Color.app.surfaceRaised)
+                    .overlay(Circle().stroke(Color.app.borderSubtle, lineWidth: 0.5))
+            )
+            .accessibilityHidden(true)
     }
 }
 
