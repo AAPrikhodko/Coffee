@@ -58,8 +58,21 @@ struct ChartsBarChart: View {
     /// match on display title is fragile across Unknown buckets
     /// and locale changes, so we keep the lookup explicit.
     private var resolvedRows: [(id: String, title: String, value: Decimal)] {
-        items.map { item in
-            (id: item.id, title: displayTitle(for: item), value: item.value)
+        let titles = Self.uniqueTitles(items.map(displayTitle(for:)))
+        return zip(items, titles).map { item, title in
+            (id: item.id, title: title, value: item.value)
+        }
+    }
+
+    /// The y-axis is keyed by title, so equal titles would merge into
+    /// one bar (two deleted custom drinks both read "Unknown drink").
+    /// Repeats get " 2", " 3", … in order of appearance.
+    static func uniqueTitles(_ titles: [String]) -> [String] {
+        var seen: [String: Int] = [:]
+        return titles.map { title in
+            let count = (seen[title] ?? 0) + 1
+            seen[title] = count
+            return count == 1 ? title : "\(title) \(count)"
         }
     }
 

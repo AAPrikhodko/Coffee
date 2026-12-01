@@ -169,11 +169,10 @@ struct ChartsHeroCard: View {
 
     // MARK: - Card
 
-    /// Renders the concrete chart iff there are items to draw and a
-    /// non-zero total. Same predicate for donut and bar — both rely
-    /// on positive values to produce a meaningful visualisation.
-    /// Otherwise we render a quiet "no data" placeholder.
-    private var hasChart: Bool {
+    /// A page draws its chart iff there are items and a non-zero
+    /// total — donut and bar both need positive values. Otherwise the
+    /// page shows a quiet "no data" placeholder.
+    static func hasChart(_ stats: ChartsStats) -> Bool {
         !stats.items.isEmpty && stats.totalValue > 0
     }
 
@@ -266,22 +265,17 @@ struct ChartsHeroCard: View {
     /// Branch order:
     ///
     /// 1. `isLoading` wins — skeleton over everything else.
-    /// 2. `!hasChart` — empty placeholder when the centre has
-    ///    nothing to draw. We don't peek neighbours in this case
-    ///    either; the message ("no records in this period") is
-    ///    already an offer to swipe via the period chip.
-    /// 3. Otherwise → `chartCarousel`: a horizontal scroll of
+    /// 2. Otherwise → `chartCarousel`: a horizontal scroll of
     ///    bare donut/bar visualisations covering 1–3 pages
     ///    (`prev / centre / next`). Layout config branches by
-    ///    `chartType` inside the carousel.
+    ///    `chartType` inside the carousel. An empty period is a
+    ///    placeholder *page*, not a replacement for the carousel —
+    ///    otherwise swiping onto it left nothing to swipe back with.
     @ViewBuilder
     private var chartRegion: some View {
         ZStack {
             if isLoading {
                 loadingPlaceholder
-                    .transition(.opacity)
-            } else if !hasChart {
-                emptyChartPlaceholder
                     .transition(.opacity)
             } else {
                 chartCarousel
@@ -290,14 +284,13 @@ struct ChartsHeroCard: View {
         }
         .animation(.easeInOut(duration: 0.3), value: chartType)
         .animation(.easeInOut(duration: 0.25), value: isLoading)
-        .animation(.easeInOut(duration: 0.25), value: hasChart)
     }
 
     // MARK: - Chart carousel (C48 polish v1)
 
     /// All carousel pages currently materialisable around the
     /// centre period. 1–3 entries — never empty (centre is always
-    /// present once `hasChart` is true).
+    /// present).
     private var carouselPages: [ChartsCarouselNeighbour] {
         var result: [ChartsCarouselNeighbour] = []
         if let prev = prevNeighbour { result.append(prev) }
@@ -448,35 +441,10 @@ struct ChartsHeroCard: View {
     private func chartView(for page: ChartsCarouselNeighbour) -> some View {
         let isCentre = page.period == period
         Group {
-            switch chartType {
-            case .donut:
-                ChartsDonutChart(
-                    items: page.stats.items,
-                    selectedItemID: isCentre ? selectedItemID : nil,
-                    onSelectionChange: isCentre ? { selectedItemID = $0 } : { _ in },
-                    // v2.5: glyph follows the active grouping
-                    // axis. Each page's groupBy might differ in
-                    // theory but in practice they're all the
-                    // same (groupBy is global state). Use the
-                    // page's own value defensively.
-                    centerIconName: page.stats.groupBy.decorativeIconName
-                )
-                // C48 polish v1.2: fill the carousel page cell —
-                // without this, Swift Charts keeps a modest default
-                // plot size and the ring floats in empty space
-                // (reads "too small" vs the card chrome).
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .bar:
-                ChartsBarChart(
-                    items: page.stats.items,
-                    measure: page.stats.measure,
-                    baseCurrencyCode: page.stats.baseCurrencyCode,
-                    groupBy: page.stats.groupBy,
-                    resolver: resolver,
-                    selectedItemID: isCentre ? selectedItemID : nil,
-                    onSelectionChange: isCentre ? { selectedItemID = $0 } : { _ in },
-                    locale: locale
-                )
+            if Self.hasChart(page.stats) {
+                pageChart(for: page, isCentre: isCentre)
+            } else {
+                emptyChartPlaceholder
             }
         }
         // Soft dim on neighbours: "you're looking at the centre,
@@ -485,6 +453,40 @@ struct ChartsHeroCard: View {
         // background passes.
         .opacity(isCentre ? 1.0 : 0.65)
         .animation(.easeInOut(duration: 0.2), value: isCentre)
+    }
+
+    @ViewBuilder
+    private func pageChart(for page: ChartsCarouselNeighbour, isCentre: Bool) -> some View {
+        switch chartType {
+        case .donut:
+            ChartsDonutChart(
+                items: page.stats.items,
+                selectedItemID: isCentre ? selectedItemID : nil,
+                onSelectionChange: isCentre ? { selectedItemID = $0 } : { _ in },
+                // v2.5: glyph follows the active grouping
+                // axis. Each page's groupBy might differ in
+                // theory but in practice they're all the
+                // same (groupBy is global state). Use the
+                // page's own value defensively.
+                centerIconName: page.stats.groupBy.decorativeIconName
+            )
+            // C48 polish v1.2: fill the carousel page cell —
+            // without this, Swift Charts keeps a modest default
+            // plot size and the ring floats in empty space
+            // (reads "too small" vs the card chrome).
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .bar:
+            ChartsBarChart(
+                items: page.stats.items,
+                measure: page.stats.measure,
+                baseCurrencyCode: page.stats.baseCurrencyCode,
+                groupBy: page.stats.groupBy,
+                resolver: resolver,
+                selectedItemID: isCentre ? selectedItemID : nil,
+                onSelectionChange: isCentre ? { selectedItemID = $0 } : { _ in },
+                locale: locale
+            )
+        }
     }
 
     @ViewBuilder
@@ -790,6 +792,9 @@ struct ChartsHeroCard: View {
             .foregroundStyle(Color.app.textSecondary)
             .contentTransition(.numericText(value: Double(count)))
             .animation(.smooth(duration: 0.4), value: count)
+            // A long selected-item name on the left must truncate,
+            // not squeeze the badge into a vertical strip.
+            .fixedSize()
             .padding(.horizontal, AppSpacing.sm)
             .padding(.vertical, AppSpacing.xxs)
             .background(AppShape.pill.fill(Color.app.backgroundSecondary))

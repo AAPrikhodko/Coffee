@@ -204,10 +204,12 @@ public struct ChartsFilterDisplayResolver: Sendable {
                         accessibilityLabel: custom.name
                     )
                 }
+                // A deleted custom drink: records keep its UUID.
+                let unknown = String(localized: "charts.records.row.unknownDrink", locale: locale)
                 return Display(
                     leading: nil,
-                    title: filter.value,
-                    accessibilityLabel: filter.value
+                    title: unknown,
+                    accessibilityLabel: unknown
                 )
 
             case .country:

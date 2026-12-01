@@ -1054,7 +1054,7 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertEqual(display.title, "Boston")
     }
 
-    func test_filterDisplayResolver_unknownDrinkType_fallsBackToValue() async {
+    func test_filterDisplayResolver_unknownDrinkType_showsUnknownDrink() async {
         let (vm, _, _, _, _, _) = makeVM()
         let task = Task { await vm.start() }
         defer { task.cancel() }
@@ -1063,7 +1063,7 @@ final class ChartsViewModelTests: XCTestCase {
         let display = vm.filterDisplayResolver.display(
             ChartsFilter(kind: .drinkType, value: "zzz-orphan-id")
         )
-        XCTAssertEqual(display.title, "zzz-orphan-id")
+        XCTAssertEqual(display.title, "Unknown drink")
     }
 
     // MARK: - C49 — recordsForSheet / deleteRecord
