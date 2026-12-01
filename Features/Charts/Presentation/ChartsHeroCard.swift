@@ -881,6 +881,8 @@ private struct ChartCarouselScrollSync: ViewModifier {
     @Binding var lastPeriodChangeSource: ChartsPeriodChangeSource
     let onCommitPeriod: (ChartsPeriod) -> Void
 
+    @State private var scrollPhase: ScrollPhase = .idle
+
     func body(content: Content) -> some View {
         content
             .onAppear {
@@ -911,13 +913,23 @@ private struct ChartCarouselScrollSync: ViewModifier {
             // rebuilt the page list under a still-moving scroll: the
             // content shifted by a page, a stray neighbour flashed by
             // and the settle could land one period further than swiped.
-            // Commit only once the scroll is at rest.
+            // Commit only once the scroll is at rest. The phase can go
+            // idle a moment before `scrollID` catches up, so whichever
+            // of the two arrives last commits.
             .onScrollPhaseChange { _, newPhase in
-                guard newPhase == .idle, let newID = scrollID, newID != period else { return }
-                lastPeriodChangeSource = .swipe
-                playCarouselSettleHaptic()
-                onCommitPeriod(newID)
+                scrollPhase = newPhase
+                if newPhase == .idle { commitIfNeeded() }
             }
+            .onChange(of: scrollID) { _, _ in
+                if scrollPhase == .idle { commitIfNeeded() }
+            }
+    }
+
+    private func commitIfNeeded() {
+        guard let newID = scrollID, newID != period else { return }
+        lastPeriodChangeSource = .swipe
+        playCarouselSettleHaptic()
+        onCommitPeriod(newID)
     }
 
     /// **C48 polish v1 — anim E.** Light haptic on settle. Same
