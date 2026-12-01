@@ -30,10 +30,8 @@ public struct GeoMapStats: Equatable, Sendable {
     /// `records.count` after the defensive future-date filter.
     public let totalCups: Int
 
-    /// Distinct, non-empty `place.cityName` values. Whitespace-only
-    /// city strings are treated as missing (consistent with how
-    /// `Place` accepts them via `decodeIfPresent` but downstream
-    /// rendering ignores blanks).
+    /// Cities in `CityIndex`: spellings of one city merged, namesakes in
+    /// different countries kept apart.
     public let uniqueCities: Int
 
     /// Distinct, non-empty `place.countryCode` (ISO alpha-2) values.
@@ -97,44 +95,35 @@ extension GeoMapStats {
     /// **Cost:** O(N) over `records` for the three counters + O(C)
     /// over the city dictionary for the favourite-city pick, where C
     /// ≤ N. Cheap enough to call on every records-stream tick.
+    ///
+    /// Cities come from `CityIndex` (C132), so "Paris" and "Париж" count
+    /// once. Pass the caller's index to skip rebuilding it.
     public static func compute(
         records: [Record],
-        now: Date
+        now: Date,
+        cityIndex: CityIndex? = nil
     ) -> GeoMapStats {
 
         // Defensive filter — see type doc above.
         let valid = records.lazy.filter { $0.date <= now }
 
-        // Counters. We use Sets for the distinct-counts so duplicates
-        // collapse without a sort pass.
-        var cityCupCounts: [String: Int] = [:]
         var distinctCountries = Set<String>()
         var totalCups = 0
 
         for record in valid {
             totalCups += 1
-
-            if let city = normalizedString(record.place.cityName) {
-                cityCupCounts[city, default: 0] += 1
-            }
-
             if let country = normalizedString(record.place.countryCode) {
                 distinctCountries.insert(country.uppercased())
             }
         }
 
-        // Favourite city: max by cups, tie-break alphabetic ascending
-        // for deterministic rendering across SwiftUI body re-runs.
-        let favorite: FavoriteCity? = cityCupCounts
-            .max { lhs, rhs in
-                if lhs.value != rhs.value { return lhs.value < rhs.value }
-                return lhs.key > rhs.key   // reverse so asc wins ties
-            }
-            .map { FavoriteCity(cityName: $0.key, cupsCount: $0.value) }
+        let cities = (cityIndex ?? CityIndex.build(records: records, now: now)).cities
+        // Index order: most cups, ties by name.
+        let favorite = cities.first.map { FavoriteCity(cityName: $0.name, cupsCount: $0.cupsCount) }
 
         return GeoMapStats(
             totalCups: totalCups,
-            uniqueCities: cityCupCounts.count,
+            uniqueCities: cities.count,
             uniqueCountries: distinctCountries.count,
             favoriteCity: favorite
         )

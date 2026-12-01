@@ -439,6 +439,7 @@ public struct GeoMapTabView: View {
                 catalogs: appCatalogs,
                 customDrinkTypes: viewModel.customDrinkTypes,
                 customDrinkSizes: viewModel.customDrinkSizes,
+                cityLabel: { viewModel.cityLabel(for: $0) },
                 onDelete: { record in
                     await viewModel.deleteRecord(record)
                 },

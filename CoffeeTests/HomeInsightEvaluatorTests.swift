@@ -60,9 +60,19 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         return Self.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dayStart)!
     }
 
+    /// Cities merge by distance (C132), so each name sits at its own point.
+    private static let cityPoints: [String: Location.Coordinates] = [
+        "moscow": Location.Coordinates(latitude: 55.75, longitude: 37.62),
+        "london": Location.Coordinates(latitude: 51.51, longitude: -0.13),
+        "paris": Location.Coordinates(latitude: 48.86, longitude: 2.35),
+        "berlin": Location.Coordinates(latitude: 52.52, longitude: 13.40),
+        "tokyo": Location.Coordinates(latitude: 35.68, longitude: 139.69)
+    ]
+
     private func place(city: String?, country: String? = "GB", placeType: String = "cafe") -> Location.Place {
         Location.Place(
-            coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            coordinates: city.flatMap { Self.cityPoints[$0.lowercased()] }
+                ?? Location.Coordinates(latitude: 0, longitude: 0),
             address: "Test \(city ?? "nowhere") \(UUID().uuidString)",
             cityName: city,
             countryCode: country,
@@ -310,7 +320,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         let records = [
             record(date: date(daysAgo: 5), place: place(city: "Moscow")),
             record(date: date(daysAgo: 4), place: place(city: "moscow")),
-            record(date: date(daysAgo: 3), place: place(city: "MOSCOW")),
+            record(date: date(daysAgo: 3), place: place(city: "Moscow")),
             record(date: date(daysAgo: 2), place: place(city: "London")),
             record(date: date(daysAgo: 1), place: place(city: "London"))
         ]
@@ -319,7 +329,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
-        XCTAssertEqual(cityName, "Moscow")  // first-seen casing
+        XCTAssertEqual(cityName, "Moscow")  // most used spelling
         XCTAssertEqual(count, 3)
         XCTAssertEqual(total, 5)
     }

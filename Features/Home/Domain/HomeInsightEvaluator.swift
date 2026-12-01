@@ -96,7 +96,8 @@ public enum HomeInsightEvaluator {
         profile: UserProfile,
         fxSnapshot: FXSnapshot? = nil,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        cityIndex: CityIndex? = nil
     ) -> [HomeInsight] {
 
         _ = profile  // reserved for future profile-conditioned insights
@@ -115,7 +116,7 @@ public enum HomeInsightEvaluator {
         if let insight = favouriteDrink(records: records) {
             insights.append(insight)
         }
-        if let insight = favouriteCity(records: records) {
+        if let insight = favouriteCity(records: records, now: now, cityIndex: cityIndex) {
             insights.append(insight)
         }
         if let insight = favouritePlaceType(records: records) {
@@ -322,46 +323,29 @@ public enum HomeInsightEvaluator {
         )
     }
 
-    static func favouriteCity(records: [Record]) -> HomeInsight? {
+    /// Ranks `CityIndex` cities (C132), so "Paris" and "Париж" are one
+    /// city. Names are the most used stored spelling; the view model
+    /// swaps in device-language names via `renamingCities(_:)`.
+    static func favouriteCity(
+        records: [Record],
+        now: Date = Date(),
+        cityIndex: CityIndex? = nil
+    ) -> HomeInsight? {
         let minThreshold = threshold(for: .favouriteCity)
         guard records.count >= minThreshold else { return nil }
 
-        // Bucket by normalised city name; remember the original-case
-        // version for display (UI shouldn't show "moscow" if the
-        // user types "Moscow").
-        var counts: [String: Int] = [:]
-        var displayName: [String: String] = [:]
-        var displayCountry: [String: String?] = [:]
-        for record in records {
-            guard let raw = record.place.cityName,
-                  !raw.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            let key = raw.lowercased()
-            counts[key, default: 0] += 1
-            // First occurrence wins display capitalisation — keeps
-            // output deterministic without a separate sort pass.
-            if displayName[key] == nil {
-                displayName[key] = raw
-                displayCountry[key] = record.place.countryCode
-            }
-        }
-        // Sort instead of `.max(by:)` so ties resolve deterministically
-        // by lower-cased city key (alphabetical) rather than dictionary
-        // iteration order.
-        let ranking = counts.sorted { lhs, rhs in
-            if lhs.value != rhs.value { return lhs.value > rhs.value }
-            return lhs.key < rhs.key
-        }
+        // Index order: most cups first, ties by name.
+        let ranking = (cityIndex ?? CityIndex.build(records: records, now: now)).cities
         guard let top = ranking.first else { return nil }
         let runnerUp = ranking.dropFirst().first
-        let tail = Array(ranking.dropFirst(2))
         return .favouriteCity(
-            cityName: displayName[top.key] ?? top.key,
-            countryCode: displayCountry[top.key] ?? nil,
-            count: top.value,
+            cityName: top.name,
+            countryCode: top.countryCode.isEmpty ? nil : top.countryCode,
+            count: top.cupsCount,
             totalCups: records.count,
-            runnerUpCityName: runnerUp.map { displayName[$0.key] ?? $0.key },
-            runnerUpCount: runnerUp?.value,
-            otherDistinctCityCount: tail.count
+            runnerUpCityName: runnerUp?.name,
+            runnerUpCount: runnerUp?.cupsCount,
+            otherDistinctCityCount: max(0, ranking.count - 2)
         )
     }
 

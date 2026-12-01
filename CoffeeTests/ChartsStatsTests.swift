@@ -28,9 +28,15 @@ final class ChartsStatsTests: XCTestCase {
 
     // MARK: - Builder helpers
 
+    /// Cities merge by distance (C132), so each name sits at its own point.
+    private static let cityPoints: [String: Location.Coordinates] = [
+        "Boston": Location.Coordinates(latitude: 42.36, longitude: -71.06),
+        "Seattle": Location.Coordinates(latitude: 47.61, longitude: -122.33)
+    ]
+
     private func place(country: String? = "US", city: String? = "Boston") -> Location.Place {
         Location.Place(
-            coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            coordinates: city.flatMap { Self.cityPoints[$0] } ?? Location.Coordinates(latitude: 0, longitude: 0),
             address: "addr",
             cityName: city,
             countryCode: country,

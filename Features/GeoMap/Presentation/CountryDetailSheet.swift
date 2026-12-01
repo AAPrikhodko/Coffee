@@ -63,6 +63,10 @@ struct CountryDetailSheet: View {
     let customDrinkSizes: [UserDrinkSize]
     let locale: Locale
 
+    /// Merged, display-ready city of a record (C132). `nil` puts the
+    /// record under "Unknown city".
+    let cityLabel: (Record) -> CityLabel?
+
     /// Async delete callback for the swipe action. Identical
     /// shape to `GeoMapRecordsSheet.onDelete` so the parent can
     /// route both straight into `viewModel.deleteRecord(_:)`.
@@ -89,6 +93,7 @@ struct CountryDetailSheet: View {
         customDrinkTypes: [UserDrinkType],
         customDrinkSizes: [UserDrinkSize] = [],
         locale: Locale = .current,
+        cityLabel: @escaping (Record) -> CityLabel?,
         onDelete: @escaping (Record) async -> Void,
         onAddCoffee: @escaping () -> Void,
         makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)? = nil
@@ -100,6 +105,7 @@ struct CountryDetailSheet: View {
         self.customDrinkTypes = customDrinkTypes
         self.customDrinkSizes = customDrinkSizes
         self.locale = locale
+        self.cityLabel = cityLabel
         self.onDelete = onDelete
         self.onAddCoffee = onAddCoffee
         self.makeEditRecord = makeEditRecord
@@ -363,20 +369,23 @@ struct CountryDetailSheet: View {
 
     // MARK: - City grouping
 
-    /// Newest-first sections grouped by city. Records with
-    /// `cityName == nil`/blank collapse into a single
-    /// "Unknown city" section, sorted to the bottom — matches
-    /// the ordering rule in `GeoMapCountryAggregate.compute`.
+    /// Newest-first sections grouped by merged city (C132), so
+    /// "Paris" and "Париж" share one section. Records without a
+    /// city collapse into a single "Unknown city" section, sorted
+    /// to the bottom.
     private var citySections: [CitySection] {
         var byCity: [String?: [Record]] = [:]
+        var names: [String: String] = [:]
         for record in records {
-            let key = normalizedCity(record.place.cityName)
-            byCity[key, default: []].append(record)
+            let label = cityLabel(record)
+            if let label { names[label.id] = label.name }
+            byCity[label?.id, default: []].append(record)
         }
 
-        let sections: [CitySection] = byCity.map { (city, records) in
+        let sections: [CitySection] = byCity.map { (cityID, records) in
             CitySection(
-                cityName: city,
+                cityID: cityID,
+                cityName: cityID.flatMap { names[$0] },
                 records: records.sorted { $0.date > $1.date }
             )
         }
@@ -393,15 +402,9 @@ struct CountryDetailSheet: View {
             case (nil, nil): return false
             case (nil, _):   return false
             case (_, nil):   return true
-            case (let l?, let r?): return l < r
+            case (let l?, let r?): return l.localizedStandardCompare(r) == .orderedAscending
             }
         }
-    }
-
-    private func normalizedCity(_ raw: String?) -> String? {
-        guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     // MARK: - Flag emoji
@@ -430,8 +433,9 @@ struct CountryDetailSheet: View {
     // MARK: - Section value type
 
     private struct CitySection: Identifiable {
+        let cityID: String?
         let cityName: String?
         let records: [Record]
-        var id: String { cityName ?? "__unknown__" }
+        var id: String { cityID ?? "__unknown__" }
     }
 }

@@ -40,9 +40,15 @@ final class ChartsRecordsQueryTests: XCTestCase {
         return Self.calendar.date(from: comps)!
     }
 
+    /// Cities merge by distance (C132), so each name sits at its own point.
+    private static let cityPoints: [String: Location.Coordinates] = [
+        "Boston": Location.Coordinates(latitude: 42.36, longitude: -71.06),
+        "New York": Location.Coordinates(latitude: 40.71, longitude: -74.01)
+    ]
+
     private func place(country: String? = "US", city: String? = "Boston") -> Location.Place {
         Location.Place(
-            coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            coordinates: city.flatMap { Self.cityPoints[$0] } ?? Location.Coordinates(latitude: 0, longitude: 0),
             address: "addr",
             cityName: city,
             countryCode: country,

@@ -66,6 +66,8 @@ public final class GeoMapTabViewModel {
     /// Last-resort home country for "My country" (C117).
     private let regionCode: String?
     private let cityNameLocalizer: (any CityNameLocalizing)?
+    /// Device-language city names shared across tabs (C132).
+    private let cityNames: CityNameDirectory?
     /// C98.1 — see `HomeViewModel.onRecordDeleted` for rationale.
     private let onRecordDeleted: (@MainActor () -> Void)?
 
@@ -85,8 +87,14 @@ public final class GeoMapTabViewModel {
     public private(set) var stats: GeoMapStats = .empty
 
     /// Top-N city / country leaderboards used by the unified
-    /// `GeoStatsSheet` (C64). Stored (not computed).
-    public private(set) var topLists: GeoMapTopLists = .empty
+    /// `GeoStatsSheet` (C64), city names in the device language.
+    public var topLists: GeoMapTopLists {
+        storedTopLists.renamingCities(cityNames?.names ?? [:])
+    }
+    private var storedTopLists: GeoMapTopLists = .empty
+
+    /// Merged cities across all countries (C132).
+    public private(set) var cityIndex: CityIndex = .empty
 
     /// Per-ISO aggregate dictionary used by the heatmap (C61) and
     /// the country-tap sheet (C62). Stored (not computed).
@@ -221,6 +229,7 @@ public final class GeoMapTabViewModel {
         profileCountryCode: String = "",
         regionCode: String? = Locale.current.region?.identifier,
         cityNameLocalizer: (any CityNameLocalizing)? = nil,
+        cityNames: CityNameDirectory? = nil,
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
@@ -233,6 +242,7 @@ public final class GeoMapTabViewModel {
         self.profileCountryCode = profileCountryCode
         self.regionCode = regionCode
         self.cityNameLocalizer = cityNameLocalizer
+        self.cityNames = cityNames
         self.clock = clock
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
@@ -267,8 +277,11 @@ public final class GeoMapTabViewModel {
             // snapshot** and cache them in stored properties. See
             // "Why these are stored" comment above for rationale.
             pins = snapshot.compactMap(GeoMapPin.from)
-            stats = GeoMapStats.compute(records: snapshot, now: now)
-            topLists = GeoMapTopLists.compute(records: snapshot, now: now)
+            let index = CityIndex.build(records: snapshot, now: now)
+            if cityIndex != index { cityIndex = index }
+            cityNames?.localize(index)
+            stats = GeoMapStats.compute(records: snapshot, now: now, cityIndex: index)
+            storedTopLists = GeoMapTopLists.compute(records: snapshot, now: now, cityIndex: index)
             countryAggregates = GeoMapCountryAggregate.compute(records: snapshot, now: now)
             recomputeCities(now: now)
             // Flip `isLoading` only on the first emission. Live
@@ -411,6 +424,13 @@ public final class GeoMapTabViewModel {
 
     public func presentCityList() {
         isCityListPresented = true
+    }
+
+    /// Merged city of a record, in the device language when known (C132).
+    public func cityLabel(for record: Record) -> CityLabel? {
+        if let cityNames { return cityNames.label(forRecordID: record.id, in: cityIndex) }
+        guard let id = cityIndex.cityID(forRecordID: record.id), let city = cityIndex.city(id: id) else { return nil }
+        return CityLabel(id: id, name: city.name)
     }
 
     public func city(id: String) -> GeoMapCity? {

@@ -46,10 +46,11 @@ public struct GeoMapTopLists: Equatable, Sendable {
 
     public struct TopCityEntry: Equatable, Sendable, Identifiable {
 
-        /// Verbatim city string from `Record.place.cityName`,
-        /// trimmed of leading/trailing whitespace. Never empty
-        /// (records with blank city name are dropped during
-        /// `compute`).
+        /// `CityIndex` id (C132). Stable across the stored spellings.
+        public let cityID: String
+
+        /// Most used stored spelling; swapped for the device-language
+        /// name by `renamingCities(_:)`.
         public let cityName: String
 
         /// ISO alpha-2 of the city's country, uppercased. May be
@@ -63,13 +64,10 @@ public struct GeoMapTopLists: Equatable, Sendable {
         /// pair.
         public let cups: Int
 
-        /// `Identifiable` conformance for SwiftUI `ForEach`.
-        /// Composite of city + country so London UK and London
-        /// ON resolve to two distinct rows even though the city
-        /// name is shared.
-        public var id: String { cityName + "|" + (countryCode ?? "—") }
+        public var id: String { cityID }
 
-        public init(cityName: String, countryCode: String?, cups: Int) {
+        public init(cityID: String, cityName: String, countryCode: String?, cups: Int) {
+            self.cityID = cityID
             self.cityName = cityName
             self.countryCode = countryCode
             self.cups = cups
@@ -138,55 +136,47 @@ extension GeoMapTopLists {
     public static func compute(
         records: [Record],
         now: Date,
-        limit: Int = defaultLimit
+        limit: Int = defaultLimit,
+        cityIndex: CityIndex? = nil
     ) -> GeoMapTopLists {
 
         // Defensive future-date filter (mirrors GeoMapStats /
         // GeoMapCountryAggregate).
         let valid = records.lazy.filter { $0.date <= now }
 
-        // City buckets keyed by (cityName, countryCode) so cities
-        // with the same name in different countries don't collide.
-        var cityCounts: [CityKey: Int] = [:]
-        var cityLastVisit: [CityKey: Date] = [:]
-
         // Country buckets keyed by uppercased ISO.
         var countryCounts: [String: Int] = [:]
         var countryLastVisit: [String: Date] = [:]
 
         for record in valid {
-            if let city = normalizedString(record.place.cityName) {
-                let country = normalizedCountryCode(record.place.countryCode)
-                let key = CityKey(cityName: city, countryCode: country)
-                cityCounts[key, default: 0] += 1
-                cityLastVisit[key] = max(cityLastVisit[key] ?? .distantPast, record.date)
-            }
-
             if let country = normalizedCountryCode(record.place.countryCode) {
                 countryCounts[country, default: 0] += 1
                 countryLastVisit[country] = max(countryLastVisit[country] ?? .distantPast, record.date)
             }
         }
 
-        let sortedCities = cityCounts
-            .map { TopCityEntry(cityName: $0.key.cityName,
-                                countryCode: $0.key.countryCode,
-                                cups: $0.value) }
+        // Cities come merged from `CityIndex` (C132): spellings of one
+        // city share a row, London UK and London ON stay apart.
+        let index = cityIndex ?? CityIndex.build(records: records, now: now)
+        let sortedCities = index.cities
             .sorted { lhs, rhs in
-                if lhs.cups != rhs.cups { return lhs.cups > rhs.cups }
-                let lhsLast = cityLastVisit[CityKey(cityName: lhs.cityName, countryCode: lhs.countryCode)] ?? .distantPast
-                let rhsLast = cityLastVisit[CityKey(cityName: rhs.cityName, countryCode: rhs.countryCode)] ?? .distantPast
-                if lhsLast != rhsLast { return lhsLast > rhsLast }
-                if lhs.cityName != rhs.cityName { return lhs.cityName < rhs.cityName }
-                // Same city name in two countries with the same
-                // count — break by country (nil last so named
-                // entries lead).
-                switch (lhs.countryCode, rhs.countryCode) {
-                case (nil, nil):       return false
-                case (nil, _):         return false
-                case (_, nil):         return true
-                case (let l?, let r?): return l < r
+                if lhs.cupsCount != rhs.cupsCount { return lhs.cupsCount > rhs.cupsCount }
+                if lhs.lastVisit != rhs.lastVisit { return lhs.lastVisit > rhs.lastVisit }
+                if lhs.name != rhs.name { return lhs.name < rhs.name }
+                // Same name in two countries — no-country entries last.
+                switch (lhs.countryCode.isEmpty, rhs.countryCode.isEmpty) {
+                case (true, false): return false
+                case (false, true): return true
+                default:            return lhs.countryCode < rhs.countryCode
                 }
+            }
+            .map {
+                TopCityEntry(
+                    cityID: $0.id,
+                    cityName: $0.name,
+                    countryCode: $0.countryCode.isEmpty ? nil : $0.countryCode,
+                    cups: $0.cupsCount
+                )
             }
 
         let sortedCountries = countryCounts
@@ -207,15 +197,6 @@ extension GeoMapTopLists {
 
     // MARK: - Helpers
 
-    /// Composite key for `cityCounts` — a `Hashable` pair of
-    /// trimmed city name and (optional) uppercased country code.
-    /// Defined locally rather than as `(String, String?)` because
-    /// Swift dictionaries don't allow tuple keys.
-    private struct CityKey: Hashable {
-        let cityName: String
-        let countryCode: String?
-    }
-
     private static func capped<T>(_ array: [T], limit: Int) -> [T] {
         guard limit > 0, array.count > limit else { return array }
         return Array(array.prefix(limit))
@@ -232,5 +213,23 @@ extension GeoMapTopLists {
 
     private static func normalizedCountryCode(_ raw: String?) -> String? {
         normalizedString(raw)?.uppercased()
+    }
+
+    /// Same lists with city names swapped in by id. Ranking is kept:
+    /// a translated name must not reshuffle the podium.
+    public func renamingCities(_ names: [String: String]) -> GeoMapTopLists {
+        guard !names.isEmpty else { return self }
+        return GeoMapTopLists(
+            topCities: topCities.map { entry in
+                guard let name = names[entry.cityID], !name.isEmpty else { return entry }
+                return TopCityEntry(
+                    cityID: entry.cityID,
+                    cityName: name,
+                    countryCode: entry.countryCode,
+                    cups: entry.cups
+                )
+            },
+            topCountries: topCountries
+        )
     }
 }

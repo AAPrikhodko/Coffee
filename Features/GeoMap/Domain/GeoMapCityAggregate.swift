@@ -61,10 +61,25 @@ public enum GeoMapCityAggregate {
         now: Date
     ) -> GeoMapCitySummary {
         let country = countryCode.uppercased()
-        let inCountry = records
-            .filter { $0.date <= now && $0.place.countryCode == country }
-            .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
+        let inCountry = records.filter { $0.date <= now && $0.place.countryCode == country }
         guard !inCountry.isEmpty else { return .empty(countryCode: country) }
+        let grouped = cities(of: inCountry, countryCode: country)
+        return GeoMapCitySummary(
+            countryCode: country,
+            cities: grouped.cities,
+            cupsCount: inCountry.count,
+            unassignedCount: grouped.unassignedCount
+        )
+    }
+
+    /// Steps 1–4 over records already narrowed to one country. Shared
+    /// with `CityIndex`, which runs it per country for every surface.
+    static func cities(
+        of countryRecords: [Record],
+        countryCode: String
+    ) -> (cities: [GeoMapCity], unassignedCount: Int) {
+        let inCountry = countryRecords
+            .sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
 
         var named: [String: [Record]] = [:]
         var unnamed: [Record] = []
@@ -95,13 +110,7 @@ public enum GeoMapCityAggregate {
             }
         }
 
-        let cities = makeCities(merged, countryCode: country)
-        return GeoMapCitySummary(
-            countryCode: country,
-            cities: cities,
-            cupsCount: inCountry.count,
-            unassignedCount: unassigned
-        )
+        return (makeCities(merged, countryCode: countryCode), unassigned)
     }
 
     /// Trim, fold case and diacritics ("Ё" → "е", "São" → "sao").

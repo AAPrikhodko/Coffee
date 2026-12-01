@@ -478,6 +478,11 @@ private struct MainTabViewModels {
         let onRecordDeletedHook: @MainActor () -> Void = { [deletionHookHolder] in
             deletionHookHolder.fire()
         }
+        // C132: one directory so each city is geocoded once per
+        // language for every tab.
+        let cityNames = CityNameDirectory(
+            localizer: GeocodedCityNameLocalizer(geocoding: container.geocodingService)
+        )
         let homeVM = HomeViewModel(
             userID: user.id,
             profile: profile,
@@ -488,6 +493,7 @@ private struct MainTabViewModels {
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             userPlaceTypeRepository: container.userPlaceTypeRepository,
             unlockEventStore: container.unlockEventStore,
+            cityNames: cityNames,
             onRecordDeleted: onRecordDeletedHook
         )
         let chartsVM = ChartsViewModel(
@@ -500,6 +506,7 @@ private struct MainTabViewModels {
             appCatalogs: container.appCatalogs,
             preferences: container.chartsPreferences,
             baseCurrencyCode: profile.baseCurrencyCode,
+            cityNames: cityNames,
             onRecordDeleted: onRecordDeletedHook
         )
         let calendarVM = CalendarTabViewModel(
@@ -517,6 +524,7 @@ private struct MainTabViewModels {
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             profileCountryCode: profile.countryCode,
+            cityNames: cityNames,
             onRecordDeleted: onRecordDeletedHook
         )
         let services = HomeAddRecordServices(

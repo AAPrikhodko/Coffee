@@ -208,7 +208,21 @@ public final class HomeViewModel {
     /// `.lifetime`, so the empty case in practice means
     /// "records still loading"). The view renders the regular
     /// "no records yet" empty state on top of an absent hero.
-    public private(set) var insights: [HomeInsight] = []
+    public var insights: [HomeInsight] {
+        guard let cityNames, !cityNames.names.isEmpty else { return storedInsights }
+        // Evaluator names cities by their most used stored spelling.
+        var names: [String: String] = [:]
+        for city in cityIndex.cities where names[city.name] == nil {
+            names[city.name] = cityNames.name(for: city)
+        }
+        return storedInsights.map { $0.renamingCities(names) }
+    }
+    private var storedInsights: [HomeInsight] = []
+
+    /// Merged cities of the latest snapshot (C132).
+    private var cityIndex: CityIndex = .empty
+    /// Device-language city names shared across tabs (C132).
+    private let cityNames: CityNameDirectory?
 
     // MARK: - Init
 
@@ -243,11 +257,13 @@ public final class HomeViewModel {
         userDrinkSizeRepository: UserDrinkSizeRepository = InMemoryUserDrinkSizeRepository(),
         userPlaceTypeRepository: UserPlaceTypeRepository = InMemoryUserPlaceTypeRepository(),
         unlockEventStore: UnlockEventStore = InMemoryUnlockEventStore(),
+        cityNames: CityNameDirectory? = nil,
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
+        self.cityNames = cityNames
         self.profile = profile
         self.registeredAt = profile.createdAt
         self.recordRepository = recordRepository
@@ -547,6 +563,8 @@ public final class HomeViewModel {
         // `hasObservedRecords` doc-comment.
         hasObservedRecords = true
         isLoading = false
+        cityIndex = CityIndex.build(records: records, now: clock())
+        cityNames?.localize(cityIndex)
         recompute()
     }
 
@@ -670,12 +688,13 @@ public final class HomeViewModel {
         // same cost profile. Evaluator returns the deck sorted
         // hero-first; the view picks `.first` for the hero tile
         // and lays out the tail into a 2-column grid.
-        insights = HomeInsightEvaluator.evaluate(
+        storedInsights = HomeInsightEvaluator.evaluate(
             records: records,
             profile: profile,
             fxSnapshot: fxSnapshot,
             now: nowDate,
-            calendar: calendar
+            calendar: calendar,
+            cityIndex: cityIndex
         )
     }
 

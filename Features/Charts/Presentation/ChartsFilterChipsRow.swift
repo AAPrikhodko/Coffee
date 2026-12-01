@@ -172,11 +172,12 @@ public struct ChartsFilterDisplayResolver: Sendable {
     /// repositories. The view-model is the only caller in C43 —
     /// builds a resolver via this factory so the strip renders
     /// emojis for custom drinks, country flags for countries, and
-    /// raw city names for cities.
+    /// `cityNames` (city id → display name, C132) for cities.
     @MainActor
     public static func live(
         appCatalogs: AppCatalogs,
         customDrinkTypes: [UserDrinkType],
+        cityNames: [String: String] = [:],
         locale: Locale = .current
     ) -> ChartsFilterDisplayResolver {
         // Snapshot the inputs into immutable maps so the closure
@@ -222,10 +223,15 @@ public struct ChartsFilterDisplayResolver: Sendable {
                 )
 
             case .city:
+                // A city gone from the records leaves its id
+                // ("FR:paris"); show the name part rather than the key.
+                let name = cityNames[filter.value]
+                    ?? filter.value.split(separator: ":", maxSplits: 1).last.map(String.init)
+                    ?? filter.value
                 return Display(
                     leading: nil,
-                    title: filter.value,
-                    accessibilityLabel: filter.value
+                    title: name,
+                    accessibilityLabel: name
                 )
             }
         }

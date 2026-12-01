@@ -67,8 +67,10 @@ public enum ChartsRecordsQuery {
         now: Date,
         calendar: Calendar,
         activeFilters: [ChartsFilter],
-        selection: Selection?
+        selection: Selection?,
+        cityIndex: CityIndex? = nil
     ) -> [Record] {
+        let cities = cityIndex ?? CityIndex.build(records: records, now: now)
         let interval = period.interval(
             now: now,
             registeredAt: registeredAt,
@@ -87,7 +89,7 @@ public enum ChartsRecordsQuery {
             .map { $0.value.uppercased() })
         let cityFilters = Set(activeFilters
             .filter { $0.kind == .city }
-            .map(\.value))
+            .map { cities.resolveCityFilterValue($0.value) ?? $0.value })
 
         let filtered = records.filter { record in
             // 1. Period membership.
@@ -105,15 +107,15 @@ public enum ChartsRecordsQuery {
                 }
             }
             if !cityFilters.isEmpty {
-                let city = record.place.cityName ?? ""
-                guard !city.isEmpty, cityFilters.contains(city) else {
+                guard let city = cities.cityID(forRecordID: record.id),
+                      cityFilters.contains(city) else {
                     return false
                 }
             }
 
             // 3. Sector selection (if any).
             if let selection {
-                guard matches(record: record, selection: selection) else {
+                guard matches(record: record, selection: selection, cities: cities) else {
                     return false
                 }
             }
@@ -136,7 +138,8 @@ public enum ChartsRecordsQuery {
     /// `nil` — the record sits in the Unknown bucket on that axis).
     private static func matches(
         record: Record,
-        selection: Selection
+        selection: Selection,
+        cities: CityIndex
     ) -> Bool {
         switch selection.groupBy {
         case .drinkType:
@@ -154,11 +157,11 @@ public enum ChartsRecordsQuery {
             }
             return code.isEmpty
         case .city:
-            let city = record.place.cityName ?? ""
+            let city = cities.cityID(forRecordID: record.id)
             if let want = selection.filterValue {
-                return !city.isEmpty && city == want
+                return city == want
             }
-            return city.isEmpty
+            return city == nil
         }
     }
 }

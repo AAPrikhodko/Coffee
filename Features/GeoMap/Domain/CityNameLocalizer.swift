@@ -1,6 +1,7 @@
 import Foundation
 
-/// City names for the "My country" mode in the device language (C119).
+/// City names in the device language (C119; every surface since C132
+/// through `CityNameDirectory`).
 ///
 /// `cityName` is stored in whatever language the device had at save
 /// time, so one map can show "Berlin" next to "Гамбург". Records keep

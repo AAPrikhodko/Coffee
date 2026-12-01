@@ -225,6 +225,23 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
     public var priority: Int {
         HomeInsightEvaluator.priority(for: kind)
     }
+
+    /// `favouriteCity` with its city names looked up in `names` (stored
+    /// spelling → device-language name, C132). Other insights unchanged.
+    public func renamingCities(_ names: [String: String]) -> HomeInsight {
+        guard !names.isEmpty,
+              case let .favouriteCity(city, country, count, total, runnerUp, runnerUpCount, other) = self
+        else { return self }
+        return .favouriteCity(
+            cityName: names[city] ?? city,
+            countryCode: country,
+            count: count,
+            totalCups: total,
+            runnerUpCityName: runnerUp.map { names[$0] ?? $0 },
+            runnerUpCount: runnerUpCount,
+            otherDistinctCityCount: other
+        )
+    }
 }
 
 /// Adaptive sparkline payload for `HomeInsight.lifetime` (C72 polish v1).

@@ -21,7 +21,9 @@ import Foundation
 ///
 /// - `.drinkType` — `drinkTypeID` (system constant or custom UUID)
 /// - `.country` — ISO 3166-1 alpha-2 country code, uppercased
-/// - `.city` — `place.cityName` exactly as stored
+/// - `.city` — `CityIndex` city id (C132; raw `cityName` before, which
+///   split "Paris" from "Париж"). `ChartsViewModel` re-pins saved
+///   values with `CityIndex.resolveCityFilterValue`.
 ///
 /// UI is responsible for resolving the value back to a localised
 /// label at render time (`ChartsResolver` does that for filter chips).
@@ -44,8 +46,7 @@ public struct ChartsFilter: Identifiable, Equatable, Hashable, Sendable, Codable
         self.kind = kind
         // Normalise country codes to uppercase so "us" and "US" don't
         // produce two distinct filters. Other kinds keep their value
-        // as-is — drinkTypeID is already canonical, cityName is
-        // user-visible text we don't want to lowercase.
+        // as-is — drinkTypeID and city ids are already canonical.
         if kind == .country {
             self.value = value.uppercased()
         } else {

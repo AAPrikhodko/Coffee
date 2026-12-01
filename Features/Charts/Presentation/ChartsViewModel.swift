@@ -68,6 +68,8 @@ public final class ChartsViewModel {
     /// Wired by `RootView` to fire a "Removed." toast on the same
     /// global host that handles save toasts.
     private let onRecordDeleted: (@MainActor () -> Void)?
+    /// Device-language city names shared across tabs (C132).
+    private let cityNames: CityNameDirectory?
     private let clock: @Sendable () -> Date
     /// Calendar used for all period boundary math. Exposed so the
     /// period-sheet (and any future view that needs to re-derive
@@ -125,6 +127,9 @@ public final class ChartsViewModel {
     /// drill-down list (C46) can show row-level detail without
     /// re-fetching.
     public private(set) var records: [Record] = []
+    /// Merged cities of `records` (C132): city grouping and the city
+    /// filter key on its ids.
+    public private(set) var cityIndex: CityIndex = .empty
     /// Custom drink sizes refreshed live. Drives volume resolution
     /// for the `.liters` measure.
     public private(set) var customDrinkSizes: [UserDrinkSize] = []
@@ -174,11 +179,13 @@ public final class ChartsViewModel {
         appCatalogs: AppCatalogs,
         preferences: ChartsPreferences,
         baseCurrencyCode: String,
+        cityNames: CityNameDirectory? = nil,
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
         onRecordDeleted: (@MainActor () -> Void)? = nil
     ) {
         self.userID = userID
+        self.cityNames = cityNames
         // Day-level floor, like AddRecord validation and the Calendar:
         // a record logged earlier on the sign-up day (a guest's first
         // cup, a Calendar entry) is legal there, so it must count here.
@@ -269,6 +276,10 @@ public final class ChartsViewModel {
     private func observeRecords() async {
         for await snapshot in recordRepository.observeAll() {
             records = snapshot
+            let index = CityIndex.build(records: snapshot, now: clock())
+            if cityIndex != index { cityIndex = index }
+            cityNames?.localize(index)
+            reresolveCityFilter()
             if !hasAppliedSmartDefault {
                 applySmartDefaultPeriod(records: snapshot)
                 hasAppliedSmartDefault = true
@@ -374,9 +385,14 @@ public final class ChartsViewModel {
     /// inserts) and decouples the strip from `AppCatalogs` /
     /// repository internals.
     public var filterDisplayResolver: ChartsFilterDisplayResolver {
-        ChartsFilterDisplayResolver.live(
+        var cityNamesByID: [String: String] = [:]
+        for city in cityIndex.cities {
+            cityNamesByID[city.id] = cityNames?.name(for: city) ?? city.name
+        }
+        return ChartsFilterDisplayResolver.live(
             appCatalogs: appCatalogs,
-            customDrinkTypes: customDrinkTypes
+            customDrinkTypes: customDrinkTypes,
+            cityNames: cityNamesByID
         )
     }
 
@@ -420,7 +436,8 @@ public final class ChartsViewModel {
             now: clock(),
             calendar: calendar,
             activeFilters: activeFilters,
-            selection: selection
+            selection: selection,
+            cityIndex: cityIndex
         )
     }
 
@@ -836,8 +853,28 @@ public final class ChartsViewModel {
             groupBy: groupBy,
             baseCurrencyCode: baseCurrencyCode,
             fxSnapshot: fxSnapshot,
-            resolver: resolver
+            resolver: resolver,
+            cityIndex: cityIndex
         )
+    }
+
+    /// A city filter holds a `CityIndex` id, and ids follow a city's
+    /// most used spelling; filters saved before C132 hold the raw
+    /// name. Re-pins the filter to the current id so it keeps matching.
+    /// Unresolvable values stay: they match nothing until the city
+    /// comes back, and the chip still lets the user remove them.
+    private func reresolveCityFilter() {
+        var changed = false
+        let resolved = activeFilters.map { filter -> ChartsFilter in
+            guard filter.kind == .city,
+                  let id = cityIndex.resolveCityFilterValue(filter.value),
+                  id != filter.value else { return filter }
+            changed = true
+            return ChartsFilter(kind: .city, value: id)
+        }
+        guard changed else { return }
+        activeFilters = resolved
+        persistPreferences()
     }
 
     private func makeResolver() -> ChartsResolver {

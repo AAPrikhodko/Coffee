@@ -155,10 +155,14 @@ extension ChartsStats {
         groupBy: ChartsGroupBy,
         baseCurrencyCode: String,
         fxSnapshot: FXSnapshot?,
-        resolver: ChartsResolver
+        resolver: ChartsResolver,
+        cityIndex: CityIndex? = nil
     ) -> ChartsStats {
 
         let base = baseCurrencyCode.uppercased()
+        // City grouping and the city filter work on merged city ids
+        // (C132), so "Paris" and "Париж" are one bucket.
+        let cities = cityIndex ?? CityIndex.build(records: records, now: now)
         let interval = period.interval(now: now, registeredAt: registeredAt, calendar: calendar)
 
         // Pre-bucket the active filters into single-kind sets so
@@ -170,7 +174,9 @@ extension ChartsStats {
         // without rewriting compute().
         let drinkTypeFilters = Set(activeFilters.filter { $0.kind == .drinkType }.map(\.value))
         let countryFilters = Set(activeFilters.filter { $0.kind == .country }.map { $0.value.uppercased() })
-        let cityFilters = Set(activeFilters.filter { $0.kind == .city }.map(\.value))
+        let cityFilters = Set(activeFilters.filter { $0.kind == .city }.map {
+            cities.resolveCityFilterValue($0.value) ?? $0.value
+        })
 
         // Mutable accumulators. Each entry maps a group key to its
         // running (recordCount, value, hasUnmeasured) tuple. We
@@ -196,15 +202,15 @@ extension ChartsStats {
                 guard !code.isEmpty, countryFilters.contains(code) else { continue }
             }
             if !cityFilters.isEmpty {
-                let city = record.place.cityName ?? ""
-                guard !city.isEmpty, cityFilters.contains(city) else { continue }
+                guard let city = cities.cityID(forRecordID: record.id),
+                      cityFilters.contains(city) else { continue }
             }
 
             recordsInPeriod += 1
 
             // Group key + tappable filter value for this record's
             // bucket on the chosen axis.
-            let bucket = bucketKey(for: record, groupBy: groupBy)
+            let bucket = bucketKey(for: record, groupBy: groupBy, cities: cities)
 
             // Measure contribution. Failure paths bump
             // `unconverted` and leave value-contribution nil.
@@ -303,7 +309,8 @@ extension ChartsStats {
     /// tappable in the UI).
     fileprivate static func bucketKey(
         for record: Record,
-        groupBy: ChartsGroupBy
+        groupBy: ChartsGroupBy,
+        cities: CityIndex
     ) -> (key: String, filterValue: String?) {
         switch groupBy {
         case .drinkType:
@@ -321,7 +328,7 @@ extension ChartsStats {
             }
             return (code, code)
         case .city:
-            guard let city = record.place.cityName, !city.isEmpty else {
+            guard let city = cities.cityID(forRecordID: record.id) else {
                 return (ChartsGroupItem.unknownID, nil)
             }
             return (city, city)
