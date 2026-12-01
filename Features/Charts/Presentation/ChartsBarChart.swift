@@ -37,7 +37,7 @@ import UIKit
 ///   in lock-step with the bar that produced them.
 ///
 /// First-load sweep from zero is **not** done here — same reason
-/// the donut doesn't sweep on every period swipe: a per-mount
+/// the donut doesn't sweep on every period change: a per-mount
 /// "growth from 0" reads as a loader, not polish, by the second
 /// repetition. We can add it later as a separate v-step if manual
 /// smoke says cold-launch deserves it.

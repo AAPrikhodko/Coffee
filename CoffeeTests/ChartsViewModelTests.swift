@@ -651,39 +651,11 @@ final class ChartsViewModelTests: XCTestCase {
         XCTAssertNil(vm.previousStats)
     }
 
-    // MARK: - C48 — nextStats / computeStats / pageStats
+    // MARK: - C48 — computeStats / pageStats
 
-    func test_nextStats_nilForThisMonth_atNowEdge() async {
-        // April records, "now" capped on Apr 30 — `.thisMonth.next`
-        // would land in May, which is in the future and therefore
-        // domain-suppressed. `nextStats` must therefore be nil.
-        let r = record(amount: 5, date: date(2026, 4, 5))
-        let (vm, _, _, _, _, _) = makeVM(records: [r])
-
-        let task = Task { await vm.start() }
-        defer { task.cancel() }
-        await waitUntil { vm.isLoading == false }
-
-        vm.setPeriod(.thisMonth)
-        XCTAssertNil(vm.nextStats)
-    }
-
-    func test_nextStats_nilForAllTime() async {
-        let r = record(date: date(2026, 4, 5))
-        let (vm, _, _, _, _, _) = makeVM(records: [r])
-
-        let task = Task { await vm.start() }
-        defer { task.cancel() }
-        await waitUntil { vm.isLoading == false }
-
-        vm.setPeriod(.allTime)
-        XCTAssertNil(vm.nextStats)
-    }
-
-    func test_nextStats_computedForHistoricMonth() async {
-        // Pin period to March (a closed historic month). `next`
-        // is April, which exists and has 1 record → nextStats
-        // should reflect it.
+    func test_previousStats_computedForHistoricMonth() async {
+        // Pin period to March (a closed historic month); the
+        // delta compares it against February.
         let rApr = record(amount: 5, date: date(2026, 4, 5))
         let rMar = record(amount: 3, date: date(2026, 3, 15))
         let (vm, _, _, _, _, _) = makeVM(records: [rApr, rMar])
@@ -697,7 +669,6 @@ final class ChartsViewModelTests: XCTestCase {
 
         XCTAssertEqual(vm.stats.recordsInPeriod, 1) // March
         XCTAssertEqual(vm.previousStats?.recordsInPeriod, 0) // Feb
-        XCTAssertEqual(vm.nextStats?.recordsInPeriod, 1) // April
     }
 
     func test_computeStats_forPeriod_matchesActiveStats() async {

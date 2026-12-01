@@ -120,12 +120,6 @@ public final class ChartsViewModel {
     /// previous period is undefined (`.allTime` and floored
     /// `.custom`/preset ranges that bottom out at registration).
     public private(set) var previousStats: ChartsStats?
-    /// **C48:** same `compute` against `period.next(...)`. `nil` when
-    /// there is no later period (e.g. we're already showing
-    /// `.thisMonth`, or `.custom` whose `next` would land in the
-    /// future). Used by the carousel's right-hand page so the
-    /// chart-shape preview is real, not a placeholder.
-    public private(set) var nextStats: ChartsStats?
 
     /// Most recent records emission. Exposed primarily so the
     /// drill-down list (C46) can show row-level detail without
@@ -771,11 +765,6 @@ public final class ChartsViewModel {
             previousStats = computeStats(for: prevPeriod, now: now, resolver: resolver)
         } else {
             previousStats = nil
-        }
-        if let nextPeriod = period.next(now: now, registeredAt: registeredAt, calendar: calendar) {
-            nextStats = computeStats(for: nextPeriod, now: now, resolver: resolver)
-        } else {
-            nextStats = nil
         }
     }
 

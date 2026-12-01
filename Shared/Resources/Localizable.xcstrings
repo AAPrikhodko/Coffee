@@ -6394,40 +6394,6 @@
         }
       }
     },
-    "charts.carousel.accessibilityHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Swipe left or right to compare periods"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Свайпните влево или вправо, чтобы сравнить периоды"
-          }
-        }
-      }
-    },
-    "charts.carousel.accessibilityLabel": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Period carousel"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Карусель периодов"
-          }
-        }
-      }
-    },
     "charts.chartType.bar": {
       "extractionState": "manual",
       "localizations": {
@@ -16788,13 +16754,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Week, month, year or a custom range. You can also swipe the chart left and right."
+            "value": "Week, month, year or a custom range."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Неделя, месяц, год или свой диапазон. А ещё можно листать график влево и вправо."
+            "value": "Неделя, месяц, год или свой диапазон."
           }
         }
       }

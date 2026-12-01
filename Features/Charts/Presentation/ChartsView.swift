@@ -62,18 +62,6 @@ struct ChartsView: View {
     /// scrolling content below.
     @State private var contentCrossfade: Double = 1.0
 
-    /// **C48 — Fork 3 (b):** records what triggered the most
-    /// recent period change so `runPeriodCrossfade()` can
-    /// suppress itself on swipe-driven commits (the swipe is
-    /// already the motion cue; double-animation reads as
-    /// smudged). External commits — period sheet apply, the
-    /// future "tap chevron in empty state" — keep the
-    /// cross-fade. The carousel sets this to `.swipe` right
-    /// before calling `viewModel.setPeriod`; we reset it to
-    /// `.external` after consuming so the next external commit
-    /// behaves correctly.
-    @State private var lastPeriodChangeSource: ChartsPeriodChangeSource = .external
-
     /// **C49:** records sheet presentation flag. Tapping the
     /// `topRightBadge` ("N записей") in `ChartsHeroCard` flips this
     /// `true`; the sheet captures the current `selectedItemID` at
@@ -192,7 +180,7 @@ struct ChartsView: View {
     /// Everything above the items list. Stays fixed at the top of
     /// the tab while the items list scrolls beneath it. Reading
     /// order top → bottom: filter chips → measure / chart type
-    /// switchers → hero card (donut / bar carousel) → groupBy
+    /// switchers → hero card (donut / bar) → groupBy
     /// pill + counter.
     private var stickyChrome: some View {
         VStack(spacing: AppSpacing.md) {
@@ -202,14 +190,10 @@ struct ChartsView: View {
                 stats: viewModel.stats,
                 previousStats: viewModel.previousStats,
                 period: viewModel.period,
-                prevNeighbour: prevCarouselNeighbour,
-                nextNeighbour: nextCarouselNeighbour,
                 chartType: viewModel.chartType,
                 resolver: viewModel.filterDisplayResolver,
                 isLoading: viewModel.isLoading,
                 selectedItemID: $selectedItemID,
-                lastPeriodChangeSource: $lastPeriodChangeSource,
-                onCommitPeriod: { viewModel.setPeriod($0) },
                 onTapRecordsBadge: { isRecordsSheetPresented = true }
             )
             groupByRow
@@ -292,53 +276,12 @@ struct ChartsView: View {
         .padding(.horizontal, AppSpacing.lg)
     }
 
-    // MARK: - Carousel neighbour wiring (C48 polish v1)
-
-    /// Left peek-page in the chart-only carousel inside
-    /// `ChartsHeroCard`. Sourced from
-    /// `viewModel.previousStats` — already computed every
-    /// `recompute()` for the delta tag, so the carousel costs
-    /// nothing extra here. `nil` ⇒ no left neighbour
-    /// (e.g. `.allTime`, or a period that bottoms out at
-    /// `registeredAt`).
-    private var prevCarouselNeighbour: ChartsCarouselNeighbour? {
-        guard let prev = viewModel.period.previous(
-            now: viewModel.now(),
-            registeredAt: viewModel.registeredAt,
-            calendar: viewModel.calendar
-        ),
-              let prevStats = viewModel.previousStats else { return nil }
-        return ChartsCarouselNeighbour(period: prev, stats: prevStats)
-    }
-
-    /// Right peek-page in the carousel. `nil` when we're already
-    /// at "now" (`.thisMonth` / `.thisWeek` / `.thisYear`) or
-    /// `.allTime` — `viewModel.nextStats` is `nil` in both cases.
-    private var nextCarouselNeighbour: ChartsCarouselNeighbour? {
-        guard let next = viewModel.period.next(
-            now: viewModel.now(),
-            registeredAt: viewModel.registeredAt,
-            calendar: viewModel.calendar
-        ),
-              let nextStats = viewModel.nextStats else { return nil }
-        return ChartsCarouselNeighbour(period: next, stats: nextStats)
-    }
-
     // MARK: - Period cross-fade
 
     /// Two-step alpha animation: drop to 0.45 over ~120 ms, then
     /// climb back to 1.0 over ~250 ms. Reads as a soft blink — the
     /// numbers and donut "refresh" without disappearing.
-    ///
-    /// **C48 — Fork 3 (b):** swipe-driven period commits skip the
-    /// fade entirely. The swipe itself is the user's motion cue;
-    /// stacking a fade on top reads as a smudged second
-    /// animation. After consuming the source we reset it to
-    /// `.external` so the next non-swipe commit (period sheet
-    /// apply, programmatic reset) gets the fade back.
     private func runPeriodCrossfade() {
-        defer { lastPeriodChangeSource = .external }
-        guard lastPeriodChangeSource != .swipe else { return }
         withAnimation(.easeOut(duration: 0.12)) {
             contentCrossfade = 0.45
         }
