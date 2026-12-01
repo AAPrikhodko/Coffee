@@ -96,6 +96,11 @@ struct RecordsSheet: View {
     /// can route future Premium gates here without rewiring).
     @State private var paywallBlock: BlockReason?
 
+    /// PDF export is hidden in 1.0: on device the share sheet came up
+    /// empty after the menu closed. The report pipeline stays intact
+    /// so a later release can bring it back.
+    private static let isPDFExportEnabled = false
+
     init(
         viewModel: ChartsViewModel,
         selectedItemID: String?,
@@ -402,28 +407,30 @@ struct RecordsSheet: View {
             } label: {
                 Label("charts.records.export.csv", systemImage: "tablecells")
             }
-            Button {
-                handleExportPDF(records: records, check: canExportPDF)
-            } label: {
-                if case .blocked = canExportPDF {
-                    // SwiftUI Menu can render two systemImages per
-                    // row out of the box — we put the format glyph
-                    // on the leading edge (consistent with the CSV
-                    // row above) and bake the lock into the title
-                    // text via `\(Image(systemName:))` so it sits
-                    // visually next to the label.
-                    Label {
-                        HStack(spacing: AppSpacing.xs) {
-                            Text("charts.records.export.pdf")
-                            Image(systemName: "lock.fill")
-                                .imageScale(.small)
-                                .foregroundStyle(Color.app.brandPrimary)
+            if Self.isPDFExportEnabled {
+                Button {
+                    handleExportPDF(records: records, check: canExportPDF)
+                } label: {
+                    if case .blocked = canExportPDF {
+                        // SwiftUI Menu can render two systemImages per
+                        // row out of the box — we put the format glyph
+                        // on the leading edge (consistent with the CSV
+                        // row above) and bake the lock into the title
+                        // text via `\(Image(systemName:))` so it sits
+                        // visually next to the label.
+                        Label {
+                            HStack(spacing: AppSpacing.xs) {
+                                Text("charts.records.export.pdf")
+                                Image(systemName: "lock.fill")
+                                    .imageScale(.small)
+                                    .foregroundStyle(Color.app.brandPrimary)
+                            }
+                        } icon: {
+                            Image(systemName: "doc.richtext")
                         }
-                    } icon: {
-                        Image(systemName: "doc.richtext")
+                    } else {
+                        Label("charts.records.export.pdf", systemImage: "doc.richtext")
                     }
-                } else {
-                    Label("charts.records.export.pdf", systemImage: "doc.richtext")
                 }
             }
         } label: {
