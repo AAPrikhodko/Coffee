@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 /// "New record" wizard — 3-step thematic chain (W3-A, polished in C97.1).
 ///
@@ -88,6 +89,8 @@ public struct AddRecordView: View {
     /// interactive scroll-dismiss, and clearing focus on every step change.
     @FocusState private var isNotesFocused: Bool
     @State private var isCameraPresented: Bool = false
+    @State private var isPhotosPickerPresented: Bool = false
+    @State private var pickerSelection: [PhotosPickerItem] = []
 
     /// Identifies which inline wheel is currently expanded. Used
     /// rather than parallel `Bool` flags so the "single open at a
@@ -192,6 +195,18 @@ public struct AddRecordView: View {
                     onCancel: { isCameraPresented = false }
                 )
                 .ignoresSafeArea()
+            }
+            .photosPicker(
+                isPresented: $isPhotosPickerPresented,
+                selection: $pickerSelection,
+                maxSelectionCount: max(1, viewModel.photoLimit - viewModel.draftPhotos.count),
+                matching: .images,
+                preferredItemEncoding: .compatible
+            )
+            .onChange(of: pickerSelection) { _, items in
+                guard !items.isEmpty else { return }
+                pickerSelection = []
+                Task { await AddRecordPhotosSection.loadPickerSelection(items, into: viewModel) }
             }
             .onChange(of: viewModel.draft.placeTypeID) {
                 viewModel.placeTypeDidChange()
@@ -485,14 +500,24 @@ public struct AddRecordView: View {
 
     @ViewBuilder
     private var paidPriceSummary: some View {
-        let isEmpty = viewModel.draft.priceAmountText.isEmpty
+        // An empty price used to read "0 EUR", which looks filled in.
+        if viewModel.draft.priceAmountText.isEmpty {
+            Text("addRecord.price.notSet")
+                .font(.app.body)
+                .foregroundStyle(Color.app.textTertiary)
+        } else {
+            enteredPriceSummary
+        }
+    }
+
+    private var enteredPriceSummary: some View {
         let amount = AddRecordNumpadEngine.displayString(
             text: viewModel.draft.priceAmountText,
             locale: .current
         )
-        HStack(spacing: AppSpacing.xs) {
+        return HStack(spacing: AppSpacing.xs) {
             Text(amount)
-                .foregroundStyle(isEmpty ? Color.app.textTertiary : Color.app.textPrimary)
+                .foregroundStyle(Color.app.textPrimary)
             // C100a.2: cross-fade the currency code when auto-detect
             // swaps it (e.g., RUB → EUR for a Russian profile in
             // Paris). `.contentTransition(.opacity)` + the local
@@ -595,7 +620,11 @@ public struct AddRecordView: View {
     private var stepMakeForm: some View {
         ScrollViewReader { proxy in
             Form {
-                AddRecordPhotosSection(viewModel: viewModel, isCameraPresented: $isCameraPresented)
+                AddRecordPhotosSection(
+                    viewModel: viewModel,
+                    isCameraPresented: $isCameraPresented,
+                    isPhotosPickerPresented: $isPhotosPickerPresented
+                )
                     .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
                 ratingSection
                 placeTypeSection
@@ -704,8 +733,9 @@ public struct AddRecordView: View {
     private var bottomBar: some View {
         VStack(spacing: AppSpacing.xs) {
             stepIndicator
-            if didAttemptSubmit, !viewModel.canSubmit, let hint = missingFieldsHint {
-                Text(hint)
+            if didAttemptSubmit, !viewModel.canSubmit,
+               let hint = AddRecordMissingFields.hint(invalid: viewModel.invalidFields) {
+                Text(verbatim: hint)
                     .font(.app.caption1)
                     .foregroundStyle(Color.app.warning)
                     .multilineTextAlignment(.center)
@@ -873,19 +903,6 @@ public struct AddRecordView: View {
 
     private func firstIncompleteStep() -> WizardStep? {
         WizardStep.allCases.first(where: { !isStepMandatoryComplete($0) })
-    }
-
-    /// Localized caption for the "missing fields" hint under the
-    /// indicator. Returns the headline of the first incomplete step,
-    /// nil-wrapped to short-circuit the optional `Text` chain when
-    /// there is nothing missing.
-    private var missingFieldsHint: LocalizedStringKey? {
-        guard let target = firstIncompleteStep() else { return nil }
-        switch target {
-        case .what: return "addRecord.wizard.missing.step1"
-        case .pin:  return "addRecord.wizard.missing.step2"
-        case .make: return "addRecord.wizard.missing.step3"
-        }
     }
 
     // MARK: - Reusable helpers

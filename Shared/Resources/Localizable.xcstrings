@@ -820,6 +820,23 @@
         }
       }
     },
+    "addRecord.price.notSet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не указана"
+          }
+        }
+      }
+    },
     "addRecord.submitting.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -850,6 +867,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "Изменить запись"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing %lld %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld: add %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг %1$lld: укажи %2$@."
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.currency": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the currency"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "валюту"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.date": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a valid date"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "корректную дату"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.drinkSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the size"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "размер"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.drinkType": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the drink"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "напиток"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.place": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "место"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.placeType": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the place type"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тип места"
+          }
+        }
+      }
+    },
+    "addRecord.wizard.missing.field.price": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the price"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "цену"
           }
         }
       }
@@ -4517,60 +4670,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Далее"
-          }
-        }
-      }
-    },
-    "addRecord.wizard.missing.step1": {
-      "comment": "C97.1 — caption shown under the bottom step indicator after the user taps 'Add' on Step 3 while Step 1 still has missing mandatory fields (drink, size, price, currency). The form auto-jumps to Step 1 to make the missing field obvious; this caption explains why.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step 1 still needs your drink, size and price."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На шаге 1 не хватает напитка, размера или цены."
-          }
-        }
-      }
-    },
-    "addRecord.wizard.missing.step2": {
-      "comment": "C97.1 — caption shown under the bottom step indicator after the user taps 'Add' on Step 3 while Step 2 still has missing mandatory fields (date, place).",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step 2 still needs the date and place."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На шаге 2 не хватает даты или места."
-          }
-        }
-      }
-    },
-    "addRecord.wizard.missing.step3": {
-      "comment": "C97.1 — caption shown under the bottom step indicator when Step 3's mandatory place-type slot is empty (rare — auto-detect or smart-defaults usually pre-fill it; happens if the user explicitly clears the wheel selection).",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Step 3 still needs the place type."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На шаге 3 не выбран тип места."
           }
         }
       }

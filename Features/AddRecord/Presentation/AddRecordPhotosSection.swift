@@ -47,14 +47,14 @@ struct AddRecordPhotosSection: View {
     /// reliably presented.
     @Binding var isCameraPresented: Bool
 
+    /// Drives the library picker, hosted at the wizard root for the same
+    /// reason as the camera: attached to this `Form` section, it opened
+    /// and immediately closed on the first tap.
+    @Binding var isPhotosPickerPresented: Bool
+
     /// Camera access was denied earlier; offer a way to Settings
     /// instead of opening a black viewfinder.
     @State private var isCameraDeniedAlertPresented: Bool = false
-
-    /// `PhotosPicker` selection state. SwiftUI hands us the items
-    /// async; we load each one's bytes, run them through the
-    /// processor, then forward to the view model.
-    @State private var pickerSelection: [PhotosPickerItem] = []
 
     var body: some View {
         Section {
@@ -91,17 +91,6 @@ struct AddRecordPhotosSection: View {
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("addRecord.photos.cameraDenied.message")
-        }
-        .photosPicker(
-            isPresented: $isPhotosPickerPresented,
-            selection: $pickerSelection,
-            maxSelectionCount: max(1, viewModel.photoLimit - viewModel.draftPhotos.count),
-            matching: .images,
-            preferredItemEncoding: .compatible
-        )
-        .onChange(of: pickerSelection) { _, newItems in
-            guard !newItems.isEmpty else { return }
-            Task { await loadPickerSelection(newItems) }
         }
     }
 
@@ -171,7 +160,9 @@ struct AddRecordPhotosSection: View {
                         }
                     }
                     Button("addRecord.photos.source.library", systemImage: "photo.on.rectangle") {
-                        isPhotosPickerPresented = true
+                        // Next runloop turn, like the camera path: the menu
+                        // is still dismissing when its action fires.
+                        Task { @MainActor in isPhotosPickerPresented = true }
                     }
                 } label: {
                     addTileLabel
@@ -275,18 +266,12 @@ struct AddRecordPhotosSection: View {
 
     // MARK: - PhotosPicker plumbing
 
-    /// Drives `.photosPicker(isPresented:)`. The dialog action sets
-    /// this true; the picker's binding clears it on dismiss.
-    @State private var isPhotosPickerPresented: Bool = false
-
     /// Convert `PhotosPickerItem`s into encoded JPEG payloads and
-    /// hand them to the view model. Runs on the parent task so we
-    /// can `await` `loadTransferable` without blocking the picker
-    /// dismissal animation.
-    private func loadPickerSelection(_ items: [PhotosPickerItem]) async {
-        // Snapshot then clear so an immediate re-pick doesn't double-
-        // fire the same items.
-        pickerSelection = []
+    /// hand them to the view model. Called from the wizard root, which
+    /// owns the picker and clears its selection first so an immediate
+    /// re-pick doesn't double-fire the same items.
+    @MainActor
+    static func loadPickerSelection(_ items: [PhotosPickerItem], into viewModel: AddRecordViewModel) async {
         for item in items {
             guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
             #if canImport(UIKit)
