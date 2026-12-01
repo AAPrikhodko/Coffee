@@ -12,7 +12,7 @@ import SwiftUI
 /// Appearance
 ///   ▸ Theme                       → C75
 /// Preferences
-///   ▸ Base currency               → C76 (Units toggle deferred — see phase-status)
+///   ▸ Language                    → iOS Settings
 ///   ▸ My catalogs                 → C77
 /// About
 ///   ▸ Contact us                  → drill-down (C80: ContactUsView)
@@ -93,8 +93,8 @@ import SwiftUI
 /// ## C73 polish v1 + v2 (preserved)
 ///
 /// - `valueCard` is the iOS Settings.app pattern (`label / value / chevron`)
-///   — used for Account (`profile.displayName`), Base currency
-///   (`profile.baseCurrencyCode`), Version (`Bundle.versionString`).
+///   — used for Account (`profile.displayName`) and Version
+///   (`Bundle.versionString`).
 /// - `profile`, `userProfileService`, `entitlementsService`, `onSignOut`
 ///   are all threaded in now so C74–C79 don't widen the constructor.
 struct SettingsTabView: View {
@@ -238,34 +238,8 @@ struct SettingsTabView: View {
 
     private var preferencesSection: some View {
         section(headerKey: "settings.section.preferences") {
-            // C109: drills into the same `AccountView` as the Account row,
-            // so a currency change always goes through its confirmation.
-            // Trailing value shows the current code
-            // (Apple Settings.app row pattern). Units toggle (ml/fl oz)
-            // intentionally **not** shipped — see `docs/phase-status.md`
-            // → "Открытые решения" → "Units toggle". `MeasurementFormatter`
-            // already locale-resolves the symbol; honest YAGNI for v1.
-            NavigationLink {
-                AccountView(
-                    profile: profile,
-                    authUser: authUser,
-                    guestUpgradeServices: guestUpgradeServices,
-                    userProfileService: userProfileService,
-                    avatarUploadService: avatarUploadService,
-                    onSignOut: onSignOut,
-                    onDeleteAccount: onDeleteAccount
-                )
-            } label: {
-                cardRow(
-                    titleKey: "settings.preferences.baseCurrency.row",
-                    systemImage: "dollarsign.circle",
-                    value: profile.baseCurrencyCode
-                )
-            }
-            .buttonStyle(.plain)
-
-            rowDivider
-
+            // Base currency lives only in Account: a second row here led
+            // to the same screen and read as a separate setting.
             // C84 polish v2: Language row deeplinks into iOS Settings →
             // Coffee → Language. iOS auto-generates the per-app language
             // picker for any app with multiple `*.lproj` resources (we
@@ -722,8 +696,7 @@ struct SettingsTabView: View {
     /// Drill-down card with a trailing **current value** — Apple
     /// Settings.app pattern (Apple ID → name, Display & Brightness →
     /// Theme). Used wherever a setting has a real, already-known value:
-    /// Account, Base currency, Version. Theme & Units pick this up in
-    /// C75/C76 once their `@AppStorage` lands.
+    /// Account, Version.
     ///
     /// `navigationTitleKey` overrides the row title in the destination
     /// nav-bar (used by Version → "What's New").

@@ -333,13 +333,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You're using Coffee as a guest, so everything you've logged lives only on this iPhone. Add a way to sign in and your records follow you to any device."
+            "value": "You're using GeoLoCoffee as a guest, so everything you've logged lives only on this iPhone. Add a way to sign in and your records follow you to any device."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вы пользуетесь Coffee как гость, поэтому все записи хранятся только на этом iPhone. Добавьте способ входа — и они будут доступны на любом устройстве."
+            "value": "Ты пользуешься GeoLoCoffee как гость, поэтому все записи хранятся только на этом iPhone. Добавь способ входа, и они будут доступны на любом устройстве."
           }
         }
       }
@@ -5159,7 +5159,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to Coffee"
+            "value": "Welcome to GeoLoCoffee"
           }
         },
         "ru": {
@@ -8117,13 +8117,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee Report"
+            "value": "GeoLoCoffee report"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кофе-отчёт"
+            "value": "Отчёт GeoLoCoffee"
           }
         }
       }
@@ -14813,7 +14813,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Баг, идея или просто привет — нам важно вас услышать."
+            "value": "Баг, идея или просто привет: нам важно тебя услышать."
           }
         }
       }
@@ -14843,13 +14843,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee · v%@ · Bug report"
+            "value": "GeoLoCoffee · v%@ · Bug report"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee · v%@ · Сообщение о баге"
+            "value": "GeoLoCoffee · v%@ · Сообщение о баге"
           }
         }
       }
@@ -14879,13 +14879,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee · v%@ · Feature idea"
+            "value": "GeoLoCoffee · v%@ · Feature idea"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee · v%@ · Идея для приложения"
+            "value": "GeoLoCoffee · v%@ · Идея для приложения"
           }
         }
       }
@@ -14915,13 +14915,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee · v%@ · Hello"
+            "value": "GeoLoCoffee · v%@ · Hello"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee · v%@ · Привет"
+            "value": "GeoLoCoffee · v%@ · Привет"
           }
         }
       }
@@ -16216,23 +16216,6 @@
         }
       }
     },
-    "settings.preferences.baseCurrency.row": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Base currency"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Базовая валюта"
-          }
-        }
-      }
-    },
     "settings.preferences.language.a11yHint": {
       "comment": "VoiceOver hint for the Language row — describes that activating it opens iOS Settings outside the app. C84 polish v2.",
       "extractionState": "manual",
@@ -16477,6 +16460,23 @@
         }
       }
     },
+    "settings.whatsNew.v1_0.bullet.achievements": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earn achievements for streaks, new drinks, places and countries."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Получай ачивки за серии, новые напитки, места и страны."
+          }
+        }
+      }
+    },
     "settings.whatsNew.v1_0.bullet.calendar": {
       "comment": "Seed v1.0 release-notes bullet.",
       "extractionState": "manual",
@@ -16490,7 +16490,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Листайте историю по месяцам и дням во вкладке «Календарь»."
+            "value": "Листай историю по месяцам и дням во вкладке «Календарь»."
           }
         }
       }
@@ -16508,7 +16508,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Создавайте свои напитки, объёмы и места — на ваш вкус."
+            "value": "Создавай свои напитки, объёмы и места на свой вкус."
           }
         }
       }
@@ -16526,7 +16526,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Видите свои привычки в графиках: расходы, напитки, места, время дня."
+            "value": "Смотри на свои привычки в графиках: расходы, напитки, места, время дня."
           }
         }
       }
@@ -16538,13 +16538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Map of every place you've had coffee in the GeoMap tab."
+            "value": "Every place you've had coffee, and every country, in the Map tab."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Карта всех мест, где вы пили кофе, во вкладке «Карта»."
+            "value": "Все твои кофейные места и страны во вкладке «Карта»."
           }
         }
       }
@@ -16562,7 +16562,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохраняйте каждую чашку — напиток, объём, место, оценка, фото и заметки."
+            "value": "Сохраняй каждую чашку: напиток, объём, место, оценку, фото и заметки."
           }
         }
       }
@@ -16574,13 +16574,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to Coffee"
+            "value": "Welcome to GeoLoCoffee"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добро пожаловать в Coffee"
+            "value": "Добро пожаловать в GeoLoCoffee"
           }
         }
       }
@@ -17434,13 +17434,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Help make Coffee better"
+            "value": "Help make GeoLoCoffee better"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Помогите сделать Coffee лучше"
+            "value": "Помоги сделать GeoLoCoffee лучше"
           }
         }
       }

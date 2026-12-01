@@ -88,20 +88,18 @@ public enum WhatsNewCatalog {
 
     /// Every release ever shipped. Newest-first.
     public static let entries: [WhatsNewEntry] = [
-        // Seed v1.0 entry. Placeholder release date — to be
-        // updated to the actual ship date in the same commit
-        // that bumps `CFBundleShortVersionString` to 1.0 for
-        // the App Store submission build.
+        // Month-level date; adjust if 1.0 ships in another month.
         WhatsNewEntry(
             id: "1.0",
             version: "1.0",
-            releaseDate: DateComponents(year: 2026, month: 6, day: 1),
+            releaseDate: DateComponents(year: 2026, month: 12, day: 1),
             titleKey: "settings.whatsNew.v1_0.title",
             bulletKeys: [
                 "settings.whatsNew.v1_0.bullet.tracking",
                 "settings.whatsNew.v1_0.bullet.charts",
                 "settings.whatsNew.v1_0.bullet.calendar",
                 "settings.whatsNew.v1_0.bullet.geomap",
+                "settings.whatsNew.v1_0.bullet.achievements",
                 "settings.whatsNew.v1_0.bullet.catalogs"
             ]
         )
