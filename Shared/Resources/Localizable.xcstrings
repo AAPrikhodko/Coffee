@@ -16889,13 +16889,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "My country shows every city where you had coffee as a circle. Tap a city to see its cups."
+            "value": "In countries mode, tap a country to see every cup you had there."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В режиме «Моя страна» города, где ты пил кофе, показаны кругами. Нажми на город, чтобы увидеть чашки."
+            "value": "В режиме стран нажми на страну, чтобы увидеть все чашки, выпитые там."
           }
         }
       }
@@ -16906,13 +16906,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pins or my country"
+            "value": "Pins or countries"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Места или моя страна"
+            "value": "Точки или страны"
           }
         }
       }

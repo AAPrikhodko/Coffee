@@ -177,7 +177,7 @@ final class GeoMapTabViewModelMyCountryTests: XCTestCase {
         XCTAssertEqual(GeoMapCityAggregate.distinctPlacesCount(in: records), 3)
     }
 
-    func test_availableModes_hideCountries() {
-        XCTAssertEqual(GeoMapMode.available, [.locations, .myCountry])
+    func test_availableModes_pinsAndCountries() {
+        XCTAssertEqual(GeoMapMode.available, [.locations, .countries])
     }
 }

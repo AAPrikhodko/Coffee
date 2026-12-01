@@ -517,7 +517,6 @@ private struct MainTabViewModels {
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
             profileCountryCode: profile.countryCode,
-            cityNameLocalizer: GeocodedCityNameLocalizer(geocoding: container.geocodingService),
             onRecordDeleted: onRecordDeletedHook
         )
         let services = HomeAddRecordServices(

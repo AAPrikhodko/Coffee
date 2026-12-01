@@ -5,10 +5,11 @@ import Foundation
 /// `locations` shows individual coffee pins with native
 /// `MKClusterAnnotation` clustering (`LocationsMapView`, C59).
 /// `myCountry` (C117) highlights the home country and draws one
-/// circle per city (`MyCountryMapView`).
+/// circle per city (`MyCountryMapView`). Hidden since C120: the circles
+/// read too close to the pins; the code stays for a future
+/// country drill-down.
 /// `countries` paints a heatmap-style overlay over country polygons
-/// from Natural Earth (`CountriesMapView`, C61). Hidden in 1.0 and
-/// returns as a Pro mode in 1.1, see `available`.
+/// from Natural Earth (`CountriesMapView`, C61).
 ///
 /// The modes are intentionally separate views with their own
 /// MapKit context: Locations and My country need a
@@ -22,7 +23,7 @@ public enum GeoMapMode: String, CaseIterable, Identifiable, Sendable, Hashable {
     public var id: String { rawValue }
 
     /// Modes the switcher offers, in display order.
-    public static let available: [GeoMapMode] = [.locations, .myCountry]
+    public static let available: [GeoMapMode] = [.locations, .countries]
 
     /// SF Symbol used by the floating mode pill (D29).
     public var symbolName: String {
