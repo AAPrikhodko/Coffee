@@ -49,8 +49,8 @@ public struct GeoMapTopLists: Equatable, Sendable {
         /// `CityIndex` id (C132). Stable across the stored spellings.
         public let cityID: String
 
-        /// Most used stored spelling; swapped for the device-language
-        /// name by `renamingCities(_:)`.
+        /// Geocoded name in the UI language, else the most used stored
+        /// spelling (see `CityIndex`).
         public let cityName: String
 
         /// ISO alpha-2 of the city's country, uppercased. May be
@@ -213,23 +213,5 @@ extension GeoMapTopLists {
 
     private static func normalizedCountryCode(_ raw: String?) -> String? {
         normalizedString(raw)?.uppercased()
-    }
-
-    /// Same lists with city names swapped in by id. Ranking is kept:
-    /// a translated name must not reshuffle the podium.
-    public func renamingCities(_ names: [String: String]) -> GeoMapTopLists {
-        guard !names.isEmpty else { return self }
-        return GeoMapTopLists(
-            topCities: topCities.map { entry in
-                guard let name = names[entry.cityID], !name.isEmpty else { return entry }
-                return TopCityEntry(
-                    cityID: entry.cityID,
-                    cityName: name,
-                    countryCode: entry.countryCode,
-                    cups: entry.cups
-                )
-            },
-            topCountries: topCountries
-        )
     }
 }

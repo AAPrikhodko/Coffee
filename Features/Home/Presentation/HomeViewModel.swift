@@ -208,16 +208,7 @@ public final class HomeViewModel {
     /// `.lifetime`, so the empty case in practice means
     /// "records still loading"). The view renders the regular
     /// "no records yet" empty state on top of an absent hero.
-    public var insights: [HomeInsight] {
-        guard let cityNames, !cityNames.names.isEmpty else { return storedInsights }
-        // Evaluator names cities by their most used stored spelling.
-        var names: [String: String] = [:]
-        for city in cityIndex.cities where names[city.name] == nil {
-            names[city.name] = cityNames.name(for: city)
-        }
-        return storedInsights.map { $0.renamingCities(names) }
-    }
-    private var storedInsights: [HomeInsight] = []
+    public private(set) var insights: [HomeInsight] = []
 
     /// Merged cities of the latest snapshot (C132).
     private var cityIndex: CityIndex = .empty
@@ -280,6 +271,14 @@ public final class HomeViewModel {
         self.clock = clock
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
+        defer {
+            // Geocoded names only move the favourite-city insight, so the
+            // achievements state machine isn't re-run for them.
+            cityNames?.onChange { [weak self] in
+                guard let self, self.rebuildCityIndex() else { return }
+                self.insights = self.evaluateInsights(now: self.clock())
+            }
+        }
         self.stats = HomeStats(
             cupsCount: 0,
             totalSpent: Money.zero(in: normalised),
@@ -563,8 +562,7 @@ public final class HomeViewModel {
         // `hasObservedRecords` doc-comment.
         hasObservedRecords = true
         isLoading = false
-        cityIndex = CityIndex.build(records: records, now: clock())
-        cityNames?.localize(cityIndex)
+        rebuildCityIndex()
         recompute()
     }
 
@@ -688,14 +686,29 @@ public final class HomeViewModel {
         // same cost profile. Evaluator returns the deck sorted
         // hero-first; the view picks `.first` for the hero tile
         // and lays out the tail into a 2-column grid.
-        storedInsights = HomeInsightEvaluator.evaluate(
+        insights = evaluateInsights(now: nowDate)
+    }
+
+    private func evaluateInsights(now: Date) -> [HomeInsight] {
+        HomeInsightEvaluator.evaluate(
             records: records,
             profile: profile,
             fxSnapshot: fxSnapshot,
-            now: nowDate,
+            now: now,
             calendar: calendar,
             cityIndex: cityIndex
         )
+    }
+
+    /// Merged cities with the geocoded names known so far (C132).
+    /// Returns whether the index changed.
+    @discardableResult
+    private func rebuildCityIndex() -> Bool {
+        let index = CityIndex.build(records: records, now: clock(), localizedNames: cityNames?.names ?? [:])
+        cityNames?.localize(index)
+        guard cityIndex != index else { return false }
+        cityIndex = index
+        return true
     }
 
     /// Resolves a drink-type id (system or custom) to a human-readable

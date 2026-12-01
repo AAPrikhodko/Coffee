@@ -72,9 +72,8 @@ public enum GeoMapCityAggregate {
         )
     }
 
-    /// Steps 1–4 over records already narrowed to one country. Shared
-    /// with `CityIndex`, which runs it per country for every surface.
-    static func cities(
+    /// Steps 1–4 over records already narrowed to one country.
+    private static func cities(
         of countryRecords: [Record],
         countryCode: String
     ) -> (cities: [GeoMapCity], unassignedCount: Int) {

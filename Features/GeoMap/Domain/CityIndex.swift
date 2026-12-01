@@ -3,49 +3,81 @@ import Foundation
 /// Which city every record belongs to, across all countries.
 ///
 /// `cityName` is stored in the device language of the moment, so the
-/// same city arrives as "Paris" and "Париж". Counting or grouping by the
-/// raw string splits one city in two. Every surface that counts or
-/// groups cities (GeoStats, country sheet, Charts, Home) reads this
-/// index instead, which runs `GeoMapCityAggregate`'s merge per country.
+/// same city arrives as "Paris" and "Париж". Every surface that counts
+/// or groups cities (GeoStats, country sheet, Charts, Home) reads this
+/// index instead of the raw string.
 ///
-/// Display names here are the most used stored spelling;
-/// `CityNameDirectory` swaps in the device-language name when known.
+/// 1. **Spelling groups.** Records group by country and normalised
+///    stored name; one name farther apart than
+///    `GeoMapCityAggregate.sameNameRadiusMeters` splits into namesakes.
+///    Each group has a stable `key` ("FR:paris", "US:london:1").
+/// 2. **Merge by geocoder.** `localizedNames` (group key → the city the
+///    geocoder names for the group's point, in the UI language) merges
+///    groups the geocoder calls the same within the same radius:
+///    "Paris" and "Париж" both come back as "Париж".
 ///
-/// Built from **all** records, not a period slice, so a city keeps one
-/// id however the user filters. Records with no city name and no named
-/// city within `GeoMapCityAggregate.mergeRadiusMeters` belong to no city.
+/// Distance alone is not a merge rule: suburbs within a few km of a
+/// city ("деревня Рассказовка", "деревня Лапшинка" next to Moscow) are
+/// separate places unless the geocoder says otherwise. Until a group's
+/// name is known it stays apart, so a fresh install may briefly show
+/// both spellings. Records without a city name belong to no city.
 public struct CityIndex: Equatable, Sendable {
+
+    /// One spelling group: what `CityNameDirectory` geocodes.
+    public struct NameGroup: Equatable, Sendable {
+        public let key: String
+        /// Newest record's point: a real place inside the locality the
+        /// stored name came from.
+        public let anchor: Location.Coordinates
+    }
 
     /// Most cups first, ties by name.
     public let cities: [GeoMapCity]
+    public let nameGroups: [NameGroup]
 
     private let cityIDByRecordID: [UUID: String]
     private let positionByCityID: [String: Int]
-    /// Newest member record's point: always inside the city, unlike the
-    /// mean of merged groups. Used to geocode the localised name.
-    private let anchorByCityID: [String: Location.Coordinates]
-    /// Normalised spellings seen per city, to re-resolve stale ids.
+    /// Normalised stored and localised names per city, to re-resolve
+    /// persisted filter values.
     private let nameKeysByCityID: [String: Set<String>]
 
     public static let empty = CityIndex(
         cities: [],
+        nameGroups: [],
         cityIDByRecordID: [:],
         positionByCityID: [:],
-        anchorByCityID: [:],
         nameKeysByCityID: [:]
     )
 
-    public static func build(records: [Record], now: Date) -> CityIndex {
+    public static func build(
+        records: [Record],
+        now: Date,
+        localizedNames: [String: String] = [:]
+    ) -> CityIndex {
         var byCountry: [String: [Record]] = [:]
-        var recordByID: [UUID: Record] = [:]
         for record in records where record.date <= now {
+            guard GeoMapCityAggregate.normalizedName(record.place.cityName) != nil else { continue }
             byCountry[countryKey(record.place.countryCode), default: []].append(record)
-            recordByID[record.id] = record
         }
 
         var cities: [GeoMapCity] = []
-        for code in byCountry.keys.sorted() {
-            cities += GeoMapCityAggregate.cities(of: byCountry[code] ?? [], countryCode: code).cities
+        var nameGroups: [NameGroup] = []
+        var nameKeysByCityID: [String: Set<String>] = [:]
+        for country in byCountry.keys.sorted() {
+            let groups = spellingGroups(byCountry[country] ?? [], country: country)
+            nameGroups += groups.map { NameGroup(key: $0.key, anchor: $0.newest.place.coordinates) }
+            for members in merge(groups, localizedNames: localizedNames) {
+                let city = makeCity(members, country: country, localizedNames: localizedNames)
+                cities.append(city)
+                var keys = Set<String>()
+                for group in members {
+                    for record in group.records {
+                        if let key = GeoMapCityAggregate.normalizedName(record.place.cityName) { keys.insert(key) }
+                    }
+                    if let key = GeoMapCityAggregate.normalizedName(localizedNames[group.key]) { keys.insert(key) }
+                }
+                nameKeysByCityID[city.id] = keys
+            }
         }
         cities.sort {
             if $0.cupsCount != $1.cupsCount { return $0.cupsCount > $1.cupsCount }
@@ -56,28 +88,16 @@ public struct CityIndex: Equatable, Sendable {
 
         var cityIDByRecordID: [UUID: String] = [:]
         var positionByCityID: [String: Int] = [:]
-        var anchorByCityID: [String: Location.Coordinates] = [:]
-        var nameKeysByCityID: [String: Set<String>] = [:]
         for (position, city) in cities.enumerated() {
             positionByCityID[city.id] = position
-            var keys = Set<String>()
-            for recordID in city.recordIDs {
-                cityIDByRecordID[recordID] = city.id
-                if let key = GeoMapCityAggregate.normalizedName(recordByID[recordID]?.place.cityName) {
-                    keys.insert(key)
-                }
-            }
-            nameKeysByCityID[city.id] = keys
-            if let newest = city.recordIDs.first.flatMap({ recordByID[$0] }) {
-                anchorByCityID[city.id] = newest.place.coordinates
-            }
+            for recordID in city.recordIDs { cityIDByRecordID[recordID] = city.id }
         }
 
         return CityIndex(
             cities: cities,
+            nameGroups: nameGroups,
             cityIDByRecordID: cityIDByRecordID,
             positionByCityID: positionByCityID,
-            anchorByCityID: anchorByCityID,
             nameKeysByCityID: nameKeysByCityID
         )
     }
@@ -90,15 +110,10 @@ public struct CityIndex: Equatable, Sendable {
         positionByCityID[id].map { cities[$0] }
     }
 
-    public func anchor(forCityID id: String) -> Location.Coordinates? {
-        anchorByCityID[id]
-    }
-
-    /// Maps a persisted city filter back to a current id. Ids follow the
-    /// most used spelling, so they move when that flips ("FR:paris" →
-    /// "FR:париж"); filters saved before C132 hold the raw city name.
-    /// Both resolve through the spellings each city has seen. `nil` when
-    /// no city matches any more.
+    /// Maps a persisted city filter back to a current id. Ids change when
+    /// groups merge or split; filters saved before C132 hold the raw city
+    /// name. Both resolve through the names each city has seen. `nil`
+    /// when no city matches any more.
     public func resolveCityFilterValue(_ value: String) -> String? {
         if positionByCityID[value] != nil { return value }
         let parts = value.split(separator: ":", omittingEmptySubsequences: false)
@@ -121,5 +136,133 @@ public struct CityIndex: Equatable, Sendable {
     /// Uppercased ISO code, or "" for records the geocoder gave no country.
     static func countryKey(_ raw: String?) -> String {
         raw?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+    }
+
+    // MARK: - Steps
+
+    private struct SpellingGroup {
+        let key: String
+        /// Oldest first.
+        var records: [Record]
+
+        var newest: Record { records[records.count - 1] }
+
+        var centroid: Location.Coordinates {
+            let n = Double(records.count)
+            let lat = records.reduce(0) { $0 + $1.place.coordinates.latitude } / n
+            let lon = records.reduce(0) { $0 + $1.place.coordinates.longitude } / n
+            return Location.Coordinates(latitude: lat, longitude: lon)
+        }
+    }
+
+    /// Step 1. Ordinals follow first visit, so a group keeps its key as
+    /// long as its oldest record stays.
+    private static func spellingGroups(_ records: [Record], country: String) -> [SpellingGroup] {
+        var byName: [String: [Record]] = [:]
+        for record in records {
+            guard let name = GeoMapCityAggregate.normalizedName(record.place.cityName) else { continue }
+            byName[name, default: []].append(record)
+        }
+        var groups: [SpellingGroup] = []
+        for name in byName.keys.sorted() {
+            let sorted = (byName[name] ?? []).sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
+            var split: [[Record]] = []
+            var centroids: [Location.Coordinates] = []
+            for record in sorted {
+                if let index = centroids.firstIndex(where: {
+                    $0.distance(to: record.place.coordinates) <= GeoMapCityAggregate.sameNameRadiusMeters
+                }) {
+                    split[index].append(record)
+                    let n = Double(split[index].count)
+                    let lat = split[index].reduce(0) { $0 + $1.place.coordinates.latitude } / n
+                    let lon = split[index].reduce(0) { $0 + $1.place.coordinates.longitude } / n
+                    centroids[index] = Location.Coordinates(latitude: lat, longitude: lon)
+                } else {
+                    split.append([record])
+                    centroids.append(record.place.coordinates)
+                }
+            }
+            for (ordinal, members) in split.enumerated() {
+                let key = ordinal == 0 ? "\(country):\(name)" : "\(country):\(name):\(ordinal)"
+                groups.append(SpellingGroup(key: key, records: members))
+            }
+        }
+        return groups
+    }
+
+    /// Step 2. Union of groups with the same geocoded name within the
+    /// namesake radius.
+    private static func merge(_ groups: [SpellingGroup], localizedNames: [String: String]) -> [[SpellingGroup]] {
+        var parent = Array(groups.indices)
+        func root(_ i: Int) -> Int {
+            var i = i
+            while parent[i] != i { i = parent[i] }
+            return i
+        }
+        let names = groups.map { GeoMapCityAggregate.normalizedName(localizedNames[$0.key]) }
+        let centroids = groups.map(\.centroid)
+        for i in groups.indices {
+            guard let name = names[i] else { continue }
+            for j in groups.indices where j > i && names[j] == name {
+                if centroids[i].distance(to: centroids[j]) <= GeoMapCityAggregate.sameNameRadiusMeters {
+                    parent[root(j)] = root(i)
+                }
+            }
+        }
+        var byRoot: [Int: [SpellingGroup]] = [:]
+        var order: [Int] = []
+        for i in groups.indices {
+            let r = root(i)
+            if byRoot[r] == nil { order.append(r) }
+            byRoot[r, default: []].append(groups[i])
+        }
+        return order.compactMap { byRoot[$0] }
+    }
+
+    /// Id and name come from the biggest group (ties by key), so a city
+    /// keeps its id when a smaller spelling joins it.
+    private static func makeCity(
+        _ members: [SpellingGroup],
+        country: String,
+        localizedNames: [String: String]
+    ) -> GeoMapCity {
+        let lead = members.min {
+            if $0.records.count != $1.records.count { return $0.records.count > $1.records.count }
+            return $0.key < $1.key
+        } ?? members[0]
+        let records = members.flatMap(\.records)
+        let localized = localizedNames[lead.key]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = (localized?.isEmpty == false ? localized : nil) ?? mostUsedSpelling(records)
+        let n = Double(records.count)
+        let dates = records.map(\.date)
+        return GeoMapCity(
+            id: lead.key,
+            name: name,
+            countryCode: country,
+            coordinates: Location.Coordinates(
+                latitude: records.reduce(0) { $0 + $1.place.coordinates.latitude } / n,
+                longitude: records.reduce(0) { $0 + $1.place.coordinates.longitude } / n
+            ),
+            cupsCount: records.count,
+            recordIDs: records
+                .sorted { ($0.date, $0.id.uuidString) > ($1.date, $1.id.uuidString) }
+                .map(\.id),
+            firstVisit: dates.min() ?? .distantPast,
+            lastVisit: dates.max() ?? .distantPast
+        )
+    }
+
+    /// Ties alphabetical.
+    private static func mostUsedSpelling(_ records: [Record]) -> String {
+        var counts: [String: Int] = [:]
+        for record in records {
+            guard let name = record.place.cityName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { continue }
+            counts[name, default: 0] += 1
+        }
+        return counts.max {
+            if $0.value != $1.value { return $0.value < $1.value }
+            return $0.key > $1.key
+        }?.key ?? ""
     }
 }

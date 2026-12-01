@@ -18,7 +18,9 @@ public protocol CityNameLocalizing: Sendable {
 /// minute; the next records snapshot retries what is still missing.
 public actor GeocodedCityNameLocalizer: CityNameLocalizing {
 
-    static let defaultsKey = "geoMap.localizedCityNames.v1"
+    /// v2 (C132.1): keys are `CityIndex` spelling groups. v1 keyed merged
+    /// cities, whose anchor could sit in a neighbouring village.
+    static let defaultsKey = "geoMap.localizedCityNames.v2"
     static let rateLimitPause: TimeInterval = 60
 
     private let geocoding: any Location.GeocodingService

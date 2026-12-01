@@ -324,8 +324,7 @@ public enum HomeInsightEvaluator {
     }
 
     /// Ranks `CityIndex` cities (C132), so "Paris" and "Париж" are one
-    /// city. Names are the most used stored spelling; the view model
-    /// swaps in device-language names via `renamingCities(_:)`.
+    /// city once the geocoder has named both.
     static func favouriteCity(
         records: [Record],
         now: Date = Date(),

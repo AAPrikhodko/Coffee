@@ -13,6 +13,17 @@ final class CityIndexTests: XCTestCase {
     private static let hamburg = Location.Coordinates(latitude: 53.5511, longitude: 9.9937)
     private static let londonGB = Location.Coordinates(latitude: 51.5072, longitude: -0.1276)
     private static let londonCA = Location.Coordinates(latitude: 42.9849, longitude: -81.2453)
+    private static let moscowPasternaka = Location.Coordinates(latitude: 55.6460, longitude: 37.3690)
+    private static let rasskazovka = Location.Coordinates(latitude: 55.6330, longitude: 37.3330)
+    private static let lapshinka = Location.Coordinates(latitude: 55.6290, longitude: 37.2950)
+
+    /// What the geocoder answers in Russian for each spelling group.
+    private static let russianNames: [String: String] = [
+        "FR:paris": "Париж",
+        "FR:париж": "Париж",
+        "DE:berlin": "Берлин",
+        "DE:гамбург": "Гамбург"
+    ]
 
     private func record(
         city: String?,
@@ -41,55 +52,84 @@ final class CityIndexTests: XCTestCase {
         return records
     }
 
+    private func build(_ records: [Record], names: [String: String] = russianNames) -> CityIndex {
+        CityIndex.build(records: records, now: Self.now, localizedNames: names)
+    }
+
     // MARK: - CityIndex
 
-    func test_spellingsOfOneCity_merge() {
-        let index = CityIndex.build(records: mixedLanguageRecords(), now: Self.now)
-        XCTAssertEqual(index.cities.map(\.name), ["Paris", "Berlin", "Гамбург"])
+    func test_spellingsTheGeocoderNamesAlike_merge_andTakeItsName() {
+        let index = build(mixedLanguageRecords())
+        XCTAssertEqual(index.cities.map(\.name), ["Париж", "Берлин", "Гамбург"])
         XCTAssertEqual(index.cities.map(\.cupsCount), [9, 3, 1])
+        XCTAssertEqual(index.cities[0].id, "FR:paris", "id follows the biggest spelling group")
+    }
+
+    func test_withoutGeocodedNames_spellingsStayApart() {
+        let index = build(mixedLanguageRecords(), names: [:])
+        XCTAssertEqual(index.cities.map(\.name), ["Paris", "Berlin", "Гамбург", "Париж"])
+    }
+
+    func test_neighbouringVillages_stayApart_unlessGeocoderSaysSameCity() {
+        let records = [
+            record(city: "Moscow", country: "RU", at: Self.moscowPasternaka),
+            record(city: "деревня Рассказовка", country: "RU", at: Self.rasskazovka),
+            record(city: "деревня Лапшинка", country: "RU", at: Self.lapshinka)
+        ]
+        let apart = build(records, names: [
+            "RU:moscow": "Москва",
+            "RU:деревня рассказовка": "деревня Рассказовка",
+            "RU:деревня лапшинка": "деревня Лапшинка"
+        ])
+        XCTAssertEqual(apart.cities.count, 3)
+        XCTAssertEqual(Set(apart.cities.map(\.name)), ["Москва", "деревня Рассказовка", "деревня Лапшинка"])
+
+        let rasskazovkaInMoscow = build(records, names: [
+            "RU:moscow": "Москва",
+            "RU:деревня рассказовка": "Москва",
+            "RU:деревня лапшинка": "деревня Лапшинка"
+        ])
+        XCTAssertEqual(rasskazovkaInMoscow.cities.count, 2)
+        XCTAssertEqual(rasskazovkaInMoscow.cities.first { $0.name == "Москва" }?.cupsCount, 2)
     }
 
     func test_namesakesInDifferentCountries_stayApart() {
-        let index = CityIndex.build(records: [
+        let index = build([
             record(city: "London", country: "GB", at: Self.londonGB),
             record(city: "London", country: "CA", at: Self.londonCA)
-        ], now: Self.now)
+        ], names: ["GB:london": "London", "CA:london": "London"])
         XCTAssertEqual(index.cities.count, 2)
         XCTAssertEqual(Set(index.cities.map(\.countryCode)), ["GB", "CA"])
     }
 
-    func test_everyRecordMapsToItsCity_unnamedFarAwayToNone() {
+    func test_unnamedRecords_belongToNoCity() {
         let paris = record(city: "Paris", country: "FR", at: Self.paris)
-        let unnamedNear = record(city: nil, country: "FR", at: Self.parisNorth)
-        let unnamedFar = record(city: nil, country: "DE", at: Self.berlin)
-        let index = CityIndex.build(records: [paris, unnamedNear, unnamedFar], now: Self.now)
-        let id = index.cityID(forRecordID: paris.id)
-        XCTAssertNotNil(id)
-        XCTAssertEqual(index.cityID(forRecordID: unnamedNear.id), id)
-        XCTAssertNil(index.cityID(forRecordID: unnamedFar.id))
+        let unnamed = record(city: nil, country: "FR", at: Self.parisNorth)
+        let index = build([paris, unnamed])
+        XCTAssertNotNil(index.cityID(forRecordID: paris.id))
+        XCTAssertNil(index.cityID(forRecordID: unnamed.id))
     }
 
     func test_futureRecords_ignored() {
-        let index = CityIndex.build(records: [
-            record(city: "Paris", country: "FR", at: Self.paris, daysAgo: -1)
-        ], now: Self.now)
+        let index = build([record(city: "Paris", country: "FR", at: Self.paris, daysAgo: -1)])
         XCTAssertTrue(index.cities.isEmpty)
+        XCTAssertTrue(index.nameGroups.isEmpty)
     }
 
-    func test_anchor_isNewestRecordPoint() {
-        let index = CityIndex.build(records: mixedLanguageRecords(), now: Self.now)
-        let paris = index.cities[0]
-        XCTAssertEqual(index.anchor(forCityID: paris.id), Self.parisNorth)
+    func test_nameGroups_onePerSpelling_anchoredAtNewestRecord() {
+        let index = build(mixedLanguageRecords())
+        XCTAssertEqual(index.nameGroups.map(\.key), ["DE:berlin", "DE:гамбург", "FR:paris", "FR:париж"])
+        XCTAssertEqual(index.nameGroups.first { $0.key == "FR:paris" }?.anchor, Self.paris)
     }
 
     func test_resolveCityFilterValue() {
-        let index = CityIndex.build(records: mixedLanguageRecords(), now: Self.now)
+        let index = build(mixedLanguageRecords())
         let parisID = index.cities[0].id
         XCTAssertEqual(index.resolveCityFilterValue(parisID), parisID)
         // Filters saved before C132 hold the raw name, in either language.
         XCTAssertEqual(index.resolveCityFilterValue("Париж"), parisID)
         XCTAssertEqual(index.resolveCityFilterValue("paris"), parisID)
-        // An id minted while another spelling led.
+        // An id of a group that has since merged into another.
         XCTAssertEqual(index.resolveCityFilterValue("FR:париж"), parisID)
         XCTAssertNil(index.resolveCityFilterValue("DE:париж"))
         XCTAssertNil(index.resolveCityFilterValue("Tokyo"))
@@ -98,26 +138,21 @@ final class CityIndexTests: XCTestCase {
     // MARK: - Surfaces
 
     func test_geoMapStats_countsMergedCities() {
-        let stats = GeoMapStats.compute(records: mixedLanguageRecords(), now: Self.now)
+        let stats = GeoMapStats.compute(records: mixedLanguageRecords(), now: Self.now, cityIndex: build(mixedLanguageRecords()))
         XCTAssertEqual(stats.uniqueCities, 3)
-        XCTAssertEqual(stats.favoriteCity, .init(cityName: "Paris", cupsCount: 9))
+        XCTAssertEqual(stats.favoriteCity, .init(cityName: "Париж", cupsCount: 9))
     }
 
-    func test_topLists_mergeAndRenameWithoutReordering() {
-        let lists = GeoMapTopLists.compute(records: mixedLanguageRecords(), now: Self.now)
-        XCTAssertEqual(lists.topCities.map(\.cityName), ["Paris", "Berlin", "Гамбург"])
+    func test_topLists_useMergedCities() {
+        let records = mixedLanguageRecords()
+        let lists = GeoMapTopLists.compute(records: records, now: Self.now, cityIndex: build(records))
+        XCTAssertEqual(lists.topCities.map(\.cityName), ["Париж", "Берлин", "Гамбург"])
         XCTAssertEqual(lists.topCities.map(\.cups), [9, 3, 1])
-
-        let renamed = lists.renamingCities([
-            lists.topCities[0].cityID: "Париж",
-            lists.topCities[1].cityID: "Берлин"
-        ])
-        XCTAssertEqual(renamed.topCities.map(\.cityName), ["Париж", "Берлин", "Гамбург"])
-        XCTAssertEqual(renamed.topCities.map(\.cityID), lists.topCities.map(\.cityID))
     }
 
     func test_chartsGroupByCity_oneBucketPerCity_filterByRawName() {
         let records = mixedLanguageRecords()
+        let index = build(records)
         let registered = Self.now.addingTimeInterval(-365 * 86_400)
         let stats = ChartsStats.compute(
             records: records,
@@ -129,7 +164,8 @@ final class CityIndexTests: XCTestCase {
             groupBy: .city,
             baseCurrencyCode: "USD",
             fxSnapshot: nil,
-            resolver: ChartsResolver { _ in nil }
+            resolver: ChartsResolver { _ in nil },
+            cityIndex: index
         )
         XCTAssertEqual(stats.items.count, 1)
         XCTAssertEqual(stats.items.first?.recordCount, 9)
@@ -141,30 +177,23 @@ final class CityIndexTests: XCTestCase {
             now: Self.now,
             calendar: .current,
             activeFilters: [ChartsFilter(kind: .city, value: "Париж")],
-            selection: nil
+            selection: nil,
+            cityIndex: index
         )
         XCTAssertEqual(sheet.count, 9)
     }
 
-    func test_homeFavouriteCity_mergesAndRenames() {
+    func test_homeFavouriteCity_usesMergedCities() {
         let records = mixedLanguageRecords()
         guard case let .favouriteCity(city, country, count, _, runnerUp, _, other) =
-                HomeInsightEvaluator.favouriteCity(records: records, now: Self.now) else {
+                HomeInsightEvaluator.favouriteCity(records: records, now: Self.now, cityIndex: build(records)) else {
             return XCTFail("favouriteCity not produced")
         }
-        XCTAssertEqual(city, "Paris")
+        XCTAssertEqual(city, "Париж")
         XCTAssertEqual(country, "FR")
         XCTAssertEqual(count, 9)
-        XCTAssertEqual(runnerUp, "Berlin")
+        XCTAssertEqual(runnerUp, "Берлин")
         XCTAssertEqual(other, 1)
-
-        let insight = HomeInsightEvaluator.favouriteCity(records: records, now: Self.now)?
-            .renamingCities(["Paris": "Париж", "Berlin": "Берлин"])
-        guard case let .favouriteCity(renamed, _, _, _, renamedRunnerUp, _, _) = insight else {
-            return XCTFail("favouriteCity not produced")
-        }
-        XCTAssertEqual(renamed, "Париж")
-        XCTAssertEqual(renamedRunnerUp, "Берлин")
     }
 
     // MARK: - CityNameDirectory
@@ -177,19 +206,19 @@ final class CityIndexTests: XCTestCase {
     }
 
     @MainActor
-    func test_directory_fillsNamesAndFallsBackToStoredSpelling() async {
-        let index = CityIndex.build(records: mixedLanguageRecords(), now: Self.now)
-        let paris = index.cities[0]
-        let berlin = index.cities[1]
-        let directory = CityNameDirectory(localizer: StubLocalizer(names: [paris.id: "Париж"]))
+    func test_directory_namesGroups_thenSubscribersRebuildIntoOneCity() async {
+        let records = mixedLanguageRecords()
+        let directory = CityNameDirectory(localizer: StubLocalizer(names: Self.russianNames))
+        var notifications = 0
+        directory.onChange { notifications += 1 }
 
-        XCTAssertEqual(directory.name(for: paris), "Paris")
-        directory.localize(index)
+        directory.localize(build(records, names: directory.names))
         let start = Date()
-        while directory.names[paris.id] == nil, Date().timeIntervalSince(start) < 1 {
+        while directory.names.count < Self.russianNames.count, Date().timeIntervalSince(start) < 1 {
             await Task.yield()
         }
-        XCTAssertEqual(directory.name(for: paris), "Париж")
-        XCTAssertEqual(directory.name(for: berlin), "Berlin")
+        XCTAssertEqual(directory.names, Self.russianNames)
+        XCTAssertEqual(notifications, 1, "four names fit in one batch")
+        XCTAssertEqual(build(records, names: directory.names).cities.count, 3)
     }
 }

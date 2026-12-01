@@ -88,10 +88,7 @@ public final class GeoMapTabViewModel {
 
     /// Top-N city / country leaderboards used by the unified
     /// `GeoStatsSheet` (C64), city names in the device language.
-    public var topLists: GeoMapTopLists {
-        storedTopLists.renamingCities(cityNames?.names ?? [:])
-    }
-    private var storedTopLists: GeoMapTopLists = .empty
+    public private(set) var topLists: GeoMapTopLists = .empty
 
     /// Merged cities across all countries (C132).
     public private(set) var cityIndex: CityIndex = .empty
@@ -247,6 +244,7 @@ public final class GeoMapTabViewModel {
         self.calendar = calendar
         self.onRecordDeleted = onRecordDeleted
         recomputeCities(now: clock())
+        cityNames?.onChange { [weak self] in self?.rebuildCityIndex(now: clock()) }
     }
 
     // MARK: - Lifecycle
@@ -277,11 +275,7 @@ public final class GeoMapTabViewModel {
             // snapshot** and cache them in stored properties. See
             // "Why these are stored" comment above for rationale.
             pins = snapshot.compactMap(GeoMapPin.from)
-            let index = CityIndex.build(records: snapshot, now: now)
-            if cityIndex != index { cityIndex = index }
-            cityNames?.localize(index)
-            stats = GeoMapStats.compute(records: snapshot, now: now, cityIndex: index)
-            storedTopLists = GeoMapTopLists.compute(records: snapshot, now: now, cityIndex: index)
+            rebuildCityIndex(now: now)
             countryAggregates = GeoMapCountryAggregate.compute(records: snapshot, now: now)
             recomputeCities(now: now)
             // Flip `isLoading` only on the first emission. Live
@@ -293,6 +287,18 @@ public final class GeoMapTabViewModel {
             // user sees an empty list with no rows to tap.
             cleanupRecordsSheetIfEmpty()
         }
+    }
+
+    /// Merged cities and the projections that count them (C132). Runs per
+    /// snapshot and whenever geocoded names arrive.
+    private func rebuildCityIndex(now: Date) {
+        let index = CityIndex.build(records: records, now: now, localizedNames: cityNames?.names ?? [:])
+        cityNames?.localize(index)
+        if cityIndex != index { cityIndex = index }
+        let newStats = GeoMapStats.compute(records: records, now: now, cityIndex: index)
+        if stats != newStats { stats = newStats }
+        let newTopLists = GeoMapTopLists.compute(records: records, now: now, cityIndex: index)
+        if topLists != newTopLists { topLists = newTopLists }
     }
 
     public func updateProfileCountryCode(_ code: String) {
@@ -426,9 +432,8 @@ public final class GeoMapTabViewModel {
         isCityListPresented = true
     }
 
-    /// Merged city of a record, in the device language when known (C132).
+    /// Merged city of a record (C132).
     public func cityLabel(for record: Record) -> CityLabel? {
-        if let cityNames { return cityNames.label(forRecordID: record.id, in: cityIndex) }
         guard let id = cityIndex.cityID(forRecordID: record.id), let city = cityIndex.city(id: id) else { return nil }
         return CityLabel(id: id, name: city.name)
     }

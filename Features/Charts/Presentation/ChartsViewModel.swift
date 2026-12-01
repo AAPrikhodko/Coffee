@@ -216,6 +216,10 @@ public final class ChartsViewModel {
             groupBy: .drinkType
         )
         self.previousStats = nil
+        cityNames?.onChange { [weak self] in
+            guard let self, self.rebuildCityIndex() else { return }
+            self.recompute()
+        }
     }
 
     // MARK: - Lifecycle
@@ -276,10 +280,7 @@ public final class ChartsViewModel {
     private func observeRecords() async {
         for await snapshot in recordRepository.observeAll() {
             records = snapshot
-            let index = CityIndex.build(records: snapshot, now: clock())
-            if cityIndex != index { cityIndex = index }
-            cityNames?.localize(index)
-            reresolveCityFilter()
+            rebuildCityIndex()
             if !hasAppliedSmartDefault {
                 applySmartDefaultPeriod(records: snapshot)
                 hasAppliedSmartDefault = true
@@ -386,9 +387,7 @@ public final class ChartsViewModel {
     /// repository internals.
     public var filterDisplayResolver: ChartsFilterDisplayResolver {
         var cityNamesByID: [String: String] = [:]
-        for city in cityIndex.cities {
-            cityNamesByID[city.id] = cityNames?.name(for: city) ?? city.name
-        }
+        for city in cityIndex.cities { cityNamesByID[city.id] = city.name }
         return ChartsFilterDisplayResolver.live(
             appCatalogs: appCatalogs,
             customDrinkTypes: customDrinkTypes,
@@ -858,16 +857,28 @@ public final class ChartsViewModel {
         )
     }
 
-    /// A city filter holds a `CityIndex` id, and ids follow a city's
-    /// most used spelling; filters saved before C132 hold the raw
-    /// name. Re-pins the filter to the current id so it keeps matching.
+    /// Merged cities of `records` with the geocoded names known so far.
+    /// Returns whether the index changed.
+    @discardableResult
+    private func rebuildCityIndex() -> Bool {
+        let index = CityIndex.build(records: records, now: clock(), localizedNames: cityNames?.names ?? [:])
+        cityNames?.localize(index)
+        reresolveCityFilter(in: index)
+        guard cityIndex != index else { return false }
+        cityIndex = index
+        return true
+    }
+
+    /// A city filter holds a `CityIndex` id, and ids change when groups
+    /// merge; filters saved before C132 hold the raw name. Re-pins the
+    /// filter to the current id so it keeps matching.
     /// Unresolvable values stay: they match nothing until the city
     /// comes back, and the chip still lets the user remove them.
-    private func reresolveCityFilter() {
+    private func reresolveCityFilter(in index: CityIndex) {
         var changed = false
         let resolved = activeFilters.map { filter -> ChartsFilter in
             guard filter.kind == .city,
-                  let id = cityIndex.resolveCityFilterValue(filter.value),
+                  let id = index.resolveCityFilterValue(filter.value),
                   id != filter.value else { return filter }
             changed = true
             return ChartsFilter(kind: .city, value: id)

@@ -10,8 +10,8 @@ import XCTest
 /// - Single record fills both leaderboards.
 /// - Cities with the same name in different countries are kept
 ///   distinct (London UK vs London ON).
-/// - Records without a `cityName` join a named city within the merge
-///   radius (C132) and still count toward `topCountries`.
+/// - Records without a `cityName` are dropped from `topCities`
+///   but still counted toward `topCountries`.
 /// - Records without a `countryCode` are dropped from
 ///   `topCountries` but still counted toward `topCities` (with
 ///   `countryCode == nil`).
@@ -104,9 +104,7 @@ final class GeoMapTopListsTests: XCTestCase {
         XCTAssertEqual(lists.topCities[1].cups, 1)
     }
 
-    func test_compute_blankCity_joinsNearbyCity_andCountsInCountries() {
-        // C132: unnamed records within the merge radius belong to the
-        // nearest named city (all three share one point here).
+    func test_compute_blankCity_isDroppedFromCitiesList_butCountedInCountries() {
         let lists = GeoMapTopLists.compute(
             records: [
                 record(place: place(cityName: nil, countryCode: "FR")),
@@ -117,7 +115,7 @@ final class GeoMapTopListsTests: XCTestCase {
         )
         XCTAssertEqual(lists.topCities.count, 1)
         XCTAssertEqual(lists.topCities[0].cityName, "Paris")
-        XCTAssertEqual(lists.topCities[0].cups, 3)
+        XCTAssertEqual(lists.topCities[0].cups, 1)
 
         XCTAssertEqual(lists.topCountries.count, 1)
         XCTAssertEqual(lists.topCountries[0].iso, "FR")
