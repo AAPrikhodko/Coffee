@@ -1342,13 +1342,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You & your coffee"
+            "value": "Coffee insights"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ты и твой кофе"
+            "value": "Кофейные инсайты"
           }
         }
       }
@@ -9168,7 +9168,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Гео-статистика: %1$lld городов, %2$lld стран"
+            "value": "Геостатистика: %1$lld городов, %2$lld стран"
           }
         }
       }
@@ -9289,7 +9289,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Гео-статистика"
+            "value": "Геостатистика"
           }
         }
       }
@@ -17045,7 +17045,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Гео-статистика"
+            "value": "Геостатистика"
           }
         }
       }

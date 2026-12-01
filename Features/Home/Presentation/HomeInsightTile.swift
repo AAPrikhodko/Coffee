@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One cell of the Home "You & your coffee" grid (**C113**).
+/// One cell of the Home "Coffee insights" grid (**C113**).
 ///
 /// Styled after an earned `AchievementGridTile` so stats and badges
 /// read as one family: warm `brandPrimary → brandSecondary` gradient,
