@@ -23,8 +23,14 @@ Change a path here and change it there.
 Cloudflare Pages project `geolocoffee`, published by direct upload:
 
 ```sh
-cd web && npx wrangler pages deploy . --project-name geolocoffee --branch main
+cd web && nvm use 22 && npx wrangler pages deploy . --project-name geolocoffee --branch main
 ```
+
+Wrangler 4 needs Node 22.12+; the shell default here is 20. If the upload
+fails with `fetch failed` right after login, retry with
+`NODE_OPTIONS=--dns-result-order=ipv4first`. Cloudflare's Email Address
+Obfuscation rewrites `mailto:` links on the live pages, so a byte-for-byte
+diff against `web/` always differs there.
 
 Run it from inside `web/`, not from the repository root — Pages treats a
 `functions/` directory next to the working directory as Pages Functions, and
