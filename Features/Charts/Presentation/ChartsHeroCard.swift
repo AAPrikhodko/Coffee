@@ -302,17 +302,26 @@ struct ChartsHeroCard: View {
     /// Carousel itself. In donut mode renders a `viewAligned`
     /// scroll with 28pt content margins so neighbouring donuts
     /// peek inside the chart-area; in bar mode renders a
-    /// page-style scroll without margins, with a small dot
-    /// strip below for affordance (peek of horizontal bars
+    /// page-style scroll without margins (peek of horizontal bars
     /// reads as half-cut categories — Apple Health Activity
-    /// avoids it for the same reason).
-    @ViewBuilder
+    /// avoids it for the same reason). Both modes share the dot
+    /// strip below so switching chart type doesn't change the
+    /// affordance.
     private var chartCarousel: some View {
-        switch chartType {
-        case .donut:
-            donutCarousel
-        case .bar:
-            barCarousel
+        VStack(spacing: 6) {
+            switch chartType {
+            case .donut:
+                donutCarousel
+            case .bar:
+                barCarousel
+            }
+            if carouselPages.count > 1 {
+                ChartsCarouselPageIndicator(
+                    activePeriod: period,
+                    pages: carouselPages.map(\.period)
+                )
+                .accessibilityHidden(true)
+            }
         }
     }
 
@@ -393,38 +402,25 @@ struct ChartsHeroCard: View {
     /// empty strip — the same trap the donut carousel already avoids.
     @ViewBuilder
     private var barCarousel: some View {
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 0) {
-                        ForEach(carouselPages) { page in
-                            chartView(for: page)
-                                .frame(width: geo.size.width, height: max(geo.size.height, 1))
-                                .id(page.period)
-                        }
+        GeometryReader { geo in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(carouselPages) { page in
+                        chartView(for: page)
+                            .frame(width: geo.size.width, height: max(geo.size.height, 1))
+                            .id(page.period)
                     }
-                    .scrollTargetLayout()
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $scrollID)
-                .modifier(ChartCarouselScrollSync(
-                    period: period,
-                    scrollID: $scrollID,
-                        lastPeriodChangeSource: $lastPeriodChangeSource,
-                    onCommitPeriod: onCommitPeriod
-                ))
+                .scrollTargetLayout()
             }
-
-            // Page indicator dots — bar mode only, when more than
-            // one page exists. Donut's edge-peek is its own
-            // affordance; rendering dots there would double-up.
-            if carouselPages.count > 1 {
-                ChartsCarouselPageIndicator(
-                    activePeriod: period,
-                    pages: carouselPages.map(\.period)
-                )
-                .accessibilityHidden(true)
-            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $scrollID)
+            .modifier(ChartCarouselScrollSync(
+                period: period,
+                scrollID: $scrollID,
+                lastPeriodChangeSource: $lastPeriodChangeSource,
+                onCommitPeriod: onCommitPeriod
+            ))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("charts.carousel.accessibilityLabel"))
@@ -904,8 +900,14 @@ private struct ChartCarouselScrollSync: ViewModifier {
                     scrollID = newPeriod
                 }
             }
-            .onChange(of: scrollID) { _, newID in
-                guard let newID, newID != period else { return }
+            // `scrollID` flips mid-deceleration, as soon as the next
+            // page becomes the most visible one. Committing there
+            // rebuilt the page list under a still-moving scroll: the
+            // content shifted by a page, a stray neighbour flashed by
+            // and the settle could land one period further than swiped.
+            // Commit only once the scroll is at rest.
+            .onScrollPhaseChange { _, newPhase in
+                guard newPhase == .idle, let newID = scrollID, newID != period else { return }
                 lastPeriodChangeSource = .swipe
                 playCarouselSettleHaptic()
                 onCommitPeriod(newID)
@@ -924,8 +926,7 @@ private struct ChartCarouselScrollSync: ViewModifier {
     }
 }
 
-/// Compact dot strip used in **bar mode only** (donut's edge-peek
-/// is its own affordance). One dot per available carousel page,
+/// Compact dot strip under the carousel. One dot per available carousel page,
 /// the active one solid `brandPrimary`, the rest muted
 /// `textTertiary` at low opacity.
 private struct ChartsCarouselPageIndicator: View {
