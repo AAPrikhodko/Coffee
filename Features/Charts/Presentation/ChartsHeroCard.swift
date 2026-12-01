@@ -128,6 +128,12 @@ struct ChartsHeroCard: View {
     /// as instantaneous.
     @State private var scrollID: ChartsPeriod?
 
+    /// Page the scroll view is landing on right now. Leads `period`,
+    /// which only commits once the scroll is at rest; page dimming and
+    /// the dots follow this so they don't take a second step after the
+    /// swipe has visibly finished.
+    private var visiblePeriod: ChartsPeriod { scrollID ?? period }
+
     init(
         stats: ChartsStats,
         previousStats: ChartsStats?,
@@ -317,7 +323,7 @@ struct ChartsHeroCard: View {
             }
             if carouselPages.count > 1 {
                 ChartsCarouselPageIndicator(
-                    activePeriod: period,
+                    activePeriod: visiblePeriod,
                     pages: carouselPages.map(\.period)
                 )
                 .accessibilityHidden(true)
@@ -447,8 +453,8 @@ struct ChartsHeroCard: View {
         // the side cards aren't active yet". Same 0.65 → 1.0
         // transition Apple Wallet's pass stack uses for
         // background passes.
-        .opacity(isCentre ? 1.0 : 0.65)
-        .animation(.easeInOut(duration: 0.2), value: isCentre)
+        .opacity(page.period == visiblePeriod ? 1.0 : 0.65)
+        .animation(.easeInOut(duration: 0.2), value: page.period == visiblePeriod)
     }
 
     @ViewBuilder

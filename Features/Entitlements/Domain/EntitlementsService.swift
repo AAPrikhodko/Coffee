@@ -260,11 +260,11 @@ public struct LaunchEntitlementsService: EntitlementsService {
 
 #if DEBUG
 /// Developer-mode entitlements override. Reads a `UserDefaults` flag
-/// (`dev.forcePremium`, default `true`) and forwards every protocol
+/// (`dev.forcePremium`, default `false`) and forwards every protocol
 /// member to either `PremiumEntitlementsService` or
-/// `FreeEntitlementsService`. Lets us flip Free/Premium from a Toggle
-/// in `Settings → Developer` while exercising the same gating paths
-/// real users will hit (counter "N/3", paywall sheet, photo cap).
+/// `LaunchEntitlementsService`, so a DEBUG build behaves like the
+/// shipping 1.0 build (one photo per record) unless the
+/// `Settings → Developer` toggle opts into the unlocked tier.
 ///
 /// Read on every method call — no caching — so a force-quit + cold
 /// launch reflects the latest toggle state. Live re-render of already-
@@ -287,12 +287,11 @@ public final class DebugOverrideEntitlementsService: EntitlementsService {
     /// silently break the toggle.
     public static let storageKey: String = "dev.forcePremium"
 
-    /// Default for the flag when it has never been written. `true`
-    /// matches the pre-polish-v2 behaviour (DEBUG builds defaulted
-    /// to Premium so internal builds could exercise unlocked UI).
-    public static let defaultForcePremium: Bool = true
+    /// Default for the flag when it has never been written: off, so
+    /// limits seen while testing match what ships.
+    public static let defaultForcePremium: Bool = false
 
-    private let free = FreeEntitlementsService()
+    private let launch = LaunchEntitlementsService()
     private let premium = PremiumEntitlementsService()
 
     public init() {}
@@ -308,7 +307,7 @@ public final class DebugOverrideEntitlementsService: EntitlementsService {
     }
 
     private var underlying: any EntitlementsService {
-        forcePremium ? premium : free
+        forcePremium ? premium : launch
     }
 
     public var isPremium: Bool { underlying.isPremium }

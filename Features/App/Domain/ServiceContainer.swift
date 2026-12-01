@@ -238,12 +238,10 @@ public final class ServiceContainer {
 
     /// Returns the entitlements implementation used by the live
     /// container. DEBUG builds get `DebugOverrideEntitlementsService`
-    /// — a thin proxy that forwards to either `Free` or `Premium`
+    /// — a thin proxy that forwards to either `Launch` or `Premium`
     /// based on a `UserDefaults`-backed toggle in
-    /// `Settings → Developer → Force Premium` (defaults to `true`,
-    /// matching the pre-polish-v2 "DEBUG = always Premium" behaviour
-    /// so internal builds can still exercise unlocked features out
-    /// of the box). Release builds use `LaunchEntitlementsService`
+    /// `Settings → Developer → Force Premium` (defaults to `false`, so
+    /// DEBUG matches the shipping limits). Release builds use `LaunchEntitlementsService`
     /// (1.0 ships without purchases) until the StoreKit-backed
     /// implementation lands with Pro in 1.1.
     private static func developmentEntitlementsService() -> any EntitlementsService {

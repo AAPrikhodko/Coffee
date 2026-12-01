@@ -65,7 +65,14 @@ struct SwipeableRow<Content: View>: View {
     private static var actionWidth: CGFloat { 82 }
 
     @State private var offset: CGFloat = 0
-    @GestureState private var dragTranslation: CGFloat = 0
+    /// Plain `@State`, not `@GestureState`: a gesture state snaps back
+    /// to 0 without animation on release, so the row jumped shut for a
+    /// frame before `offset` animated it open. Settling folds the drag
+    /// into `offset` inside one animation instead.
+    @State private var dragTranslation: CGFloat = 0
+    /// Detects a drag cancelled by the parent scroll view, where
+    /// `onEnded` never fires.
+    @GestureState private var isDragging: Bool = false
 
     /// Computed reveal width (positive = slide left to reveal trailing).
     private var revealedWidth: CGFloat {
@@ -101,6 +108,9 @@ struct SwipeableRow<Content: View>: View {
         }
         .onChange(of: openRowID) { _, newValue in
             if newValue != rowID, isOpen { closeWithoutClearingOpenID() }
+        }
+        .onChange(of: isDragging) { _, dragging in
+            if !dragging, dragTranslation != 0 { settle(predictedTranslation: dragTranslation) }
         }
         .clipped()
     }
@@ -149,7 +159,8 @@ struct SwipeableRow<Content: View>: View {
 
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 16, coordinateSpace: .local)
-            .updating($dragTranslation) { value, state, _ in
+            .updating($isDragging) { _, state, _ in state = true }
+            .onChanged { value in
                 // Bias horizontal: only update when the gesture is
                 // dominantly horizontal — otherwise the parent
                 // ScrollView gets the vertical scroll. SwiftUI's
@@ -157,15 +168,10 @@ struct SwipeableRow<Content: View>: View {
                 // mostly correctly, but we guard explicitly to
                 // avoid accidental swipe-on-vertical-scroll.
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                state = value.translation.width
+                dragTranslation = value.translation.width
             }
             .onEnded { value in
-                let total = offset + value.predictedEndTranslation.width
-                if total < -(revealedWidth * 0.5) {
-                    open()
-                } else {
-                    close()
-                }
+                settle(predictedTranslation: value.predictedEndTranslation.width)
             }
     }
 
@@ -173,13 +179,28 @@ struct SwipeableRow<Content: View>: View {
 
     private var isOpen: Bool { offset < -1 }
 
+    /// Snaps open or shut from wherever the finger left the row.
+    private func settle(predictedTranslation: CGFloat) {
+        if offset + predictedTranslation < -(revealedWidth * 0.5) {
+            open()
+        } else {
+            close()
+        }
+    }
+
     private func open() {
-        withAnimation(.snappy(duration: 0.2)) { offset = -revealedWidth }
+        withAnimation(.snappy(duration: 0.2)) {
+            offset = -revealedWidth
+            dragTranslation = 0
+        }
         openRowID = rowID
     }
 
     private func close() {
-        withAnimation(.snappy(duration: 0.2)) { offset = 0 }
+        withAnimation(.snappy(duration: 0.2)) {
+            offset = 0
+            dragTranslation = 0
+        }
         if openRowID == rowID { openRowID = nil }
     }
 
@@ -187,7 +208,10 @@ struct SwipeableRow<Content: View>: View {
     /// a *different* row opened, so we don't accidentally clobber
     /// its newly-set value.
     private func closeWithoutClearingOpenID() {
-        withAnimation(.snappy(duration: 0.2)) { offset = 0 }
+        withAnimation(.snappy(duration: 0.2)) {
+            offset = 0
+            dragTranslation = 0
+        }
     }
 }
 

@@ -15041,13 +15041,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On = unlocked everywhere. Off = Free tier (3-cap, paywalls)."
+            "value": "On = Pro limits (10 photos per record). Off = same as the 1.0 release (1 photo)."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вкл = всё разблокировано. Выкл = Free (лимит 3, paywall)."
+            "value": "Вкл = лимиты Pro (10 фото на запись). Выкл = как в релизе 1.0 (1 фото)."
           }
         }
       }
