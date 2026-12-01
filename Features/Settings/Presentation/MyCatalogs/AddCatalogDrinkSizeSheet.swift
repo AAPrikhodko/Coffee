@@ -27,9 +27,7 @@ struct AddCatalogDrinkSizeSheet: View {
 
     @Bindable var viewModel: MyCatalogsViewModel
     /// Called when the sheet finishes interacting. `didCommit == true`
-    /// when the form ended in a "you're done" state — either a fresh
-    /// add succeeded or a friendly dup-hint was raised. `false` only
-    /// for explicit Cancel.
+    /// when a size was added, `false` for Cancel.
     let onClose: (_ didCommit: Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -87,12 +85,12 @@ struct AddCatalogDrinkSizeSheet: View {
         case .duplicateSystem(let volumeML):
             Text("settings.myCatalogs.add.drinkSize.dupSystem \(formattedVolume(volumeML))")
                 .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
+                .foregroundStyle(Color.app.warning)
                 .multilineTextAlignment(.center)
         case .duplicateCustom(let volumeML):
             Text("settings.myCatalogs.add.drinkSize.dupCustom \(formattedVolume(volumeML))")
                 .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
+                .foregroundStyle(Color.app.warning)
                 .multilineTextAlignment(.center)
         case .none:
             if !isClientSideValid && !volumeText.isEmpty {

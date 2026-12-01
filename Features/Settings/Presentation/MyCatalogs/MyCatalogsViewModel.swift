@@ -365,15 +365,13 @@ public final class MyCatalogsViewModel {
     /// Adds a custom drink size with smart dedup. Mirrors
     /// `AddRecordViewModel.addCustomDrinkSize` byte-for-byte:
     /// - If the volume already exists in the bundled catalog →
-    ///   `sizeAddHint = .duplicateSystem(volumeML:)` (no write,
-    ///   user closes sheet without adding).
+    ///   `sizeAddHint = .duplicateSystem(volumeML:)` (no write).
     /// - If it already exists in the user's customs →
     ///   `sizeAddHint = .duplicateCustom(volumeML:)` (no write).
     /// - Otherwise → entitlements gate → persist → success.
-    /// Returns `true` if the sheet should dismiss (write succeeded
-    /// OR friendly dup hint shown — both are "ok, you're done"
-    /// outcomes), `false` if it should stay open (validation/paywall/
-    /// network failure).
+    /// Returns `true` only when a size was written. A duplicate keeps
+    /// the sheet open so its hint is actually read — closing on it
+    /// looked like the add silently did nothing.
     @discardableResult
     public func addDrinkSize(volumeML: Int) async -> Bool {
         switch UserDrinkSize.validate(volumeML: volumeML) {
@@ -383,11 +381,11 @@ public final class MyCatalogsViewModel {
         case .success(let cleaned):
             if appCatalogs.drinkSizes.first(where: { $0.volumeML == cleaned }) != nil {
                 sizeAddHint = .duplicateSystem(volumeML: cleaned)
-                return true
+                return false
             }
             if drinkSizes.first(where: { $0.volumeML == cleaned }) != nil {
                 sizeAddHint = .duplicateCustom(volumeML: cleaned)
-                return true
+                return false
             }
             // Gate runs after dedup so Free users at the cap still
             // get the silent dedup outcome (no paywall on a no-op).
@@ -517,9 +515,8 @@ public final class MyCatalogsViewModel {
 // MARK: - Size add hint
 
 /// Friendly outcome of `addDrinkSize(_:)` when the requested volume
-/// already exists somewhere. Used by the size-add sheet (and by the
-/// list view as a transient toast on dismiss) to explain why no
-/// new row showed up — without classifying it as an error.
+/// already exists somewhere. The size-add sheet shows it in place of
+/// its footer — not an error, just why no new row appears.
 public enum SizeAddHint: Equatable {
     case duplicateSystem(volumeML: Int)
     case duplicateCustom(volumeML: Int)

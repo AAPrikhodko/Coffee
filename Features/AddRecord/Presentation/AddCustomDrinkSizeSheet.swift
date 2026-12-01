@@ -96,6 +96,11 @@ struct AddCustomDrinkSizeSheet: View {
                 .foregroundStyle(Color.app.error)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("addRecord.customSize.hint")
+        } else if !volumeText.isEmpty, !isClientSideValid {
+            Text("addRecord.customSize.error.volumeOutOfRange \(UserDrinkSize.minVolumeML) \(UserDrinkSize.maxVolumeML)")
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.error)
+                .multilineTextAlignment(.center)
         } else {
             Text("addRecord.customSize.footer")
                 .font(.app.footnote)

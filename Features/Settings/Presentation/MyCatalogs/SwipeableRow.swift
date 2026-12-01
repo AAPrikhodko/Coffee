@@ -18,17 +18,11 @@ import SwiftUI
 ///    row closed.
 /// 3. Tap anywhere on the row body while open → snaps closed (matches
 ///    iOS Mail / Reminders).
-/// 4. Pan back past 25% threshold → snaps closed; below → snaps
-///    open (`SwipeActionMode.snap` with rubber-banding).
-/// 5. Long swipe past `fullSwipeThreshold` (~75% of card width) →
-///    fires the **destructive** action automatically (full-swipe
-///    delete, mirrors `swipeActions(allowsFullSwipe: true)`).
-///
-/// We deliberately disable full-swipe for the leading/edit action —
-/// "edit by accident on a long swipe" is the kind of footgun that
-/// makes the gesture feel scary. Full-swipe is only the destructive
-/// action by convention (and `swipeActions` in stock SwiftUI
-/// matches: `allowsFullSwipe` applies to `.destructive` role only).
+/// 4. Release past half the actions' width → snaps open; otherwise
+///    snaps closed.
+/// 5. No full-swipe: dragging past the actions only rubber-bands.
+///    Deleting by a long swipe felt too easy to trigger by accident,
+///    so delete always takes a tap on the button.
 ///
 /// Delete-only mode (size rows)
 /// ----------------------------
@@ -70,14 +64,8 @@ struct SwipeableRow<Content: View>: View {
     /// Width of one action button (the full reveal is `actions.count * actionWidth`).
     private static var actionWidth: CGFloat { 82 }
 
-    /// Threshold at which a release fires the destructive action
-    /// in full-swipe mode (fraction of card width). 0.55 ≈ deliberate
-    /// long swipe, not an accidental glide.
-    private static var fullSwipeThreshold: CGFloat { 0.55 }
-
     @State private var offset: CGFloat = 0
     @GestureState private var dragTranslation: CGFloat = 0
-    @State private var cardWidth: CGFloat = 0
 
     /// Computed reveal width (positive = slide left to reveal trailing).
     private var revealedWidth: CGFloat {
@@ -105,20 +93,11 @@ struct SwipeableRow<Content: View>: View {
 
             // Content layer — the row body itself.
             content()
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear
-                            .preference(key: SwipeableRowWidthKey.self, value: proxy.size.width)
-                    }
-                )
                 .offset(x: currentOffset)
                 .gesture(dragGesture)
                 .onTapGesture {
                     if isOpen { close() }
                 }
-        }
-        .onPreferenceChange(SwipeableRowWidthKey.self) { width in
-            cardWidth = width
         }
         .onChange(of: openRowID) { _, newValue in
             if newValue != rowID, isOpen { closeWithoutClearingOpenID() }
@@ -161,10 +140,10 @@ struct SwipeableRow<Content: View>: View {
         // Clamp: leftward slide only (negative offset). Allow a
         // tiny rubber-band on the right edge for ergonomic feel.
         if combined > 0 { return combined / 4 }
-        // Limit leftward to revealedWidth. Beyond that we still
-        // visualize the full-swipe with progressive resistance
-        // up to cardWidth so the gesture has somewhere to go.
-        if combined < -cardWidth { return -cardWidth }
+        // Past the actions the row resists instead of following.
+        if combined < -revealedWidth {
+            return -revealedWidth + (combined + revealedWidth) / 4
+        }
         return combined
     }
 
@@ -181,33 +160,7 @@ struct SwipeableRow<Content: View>: View {
                 state = value.translation.width
             }
             .onEnded { value in
-                let predictedEnd = value.predictedEndTranslation.width
-                let total = offset + predictedEnd
-                let destructive = actions.first(where: { $0.role == .destructive })
-
-                // Full-swipe: only fires for destructive role and
-                // only when the row was opened from the trailing
-                // edge (negative offset).
-                if let destructive,
-                   cardWidth > 0,
-                   total < -(cardWidth * Self.fullSwipeThreshold) {
-                    withAnimation(.snappy(duration: 0.25)) {
-                        offset = -cardWidth
-                    } completion: {
-                        destructive.perform()
-                        // Reset offset so the row is closed when
-                        // the alert / list update lands. If the
-                        // alert is cancelled, the row stays put
-                        // (good — UX cue that the action wasn't
-                        // committed).
-                        withAnimation(.snappy(duration: 0.2)) {
-                            offset = 0
-                        }
-                    }
-                    openRowID = nil
-                    return
-                }
-
+                let total = offset + value.predictedEndTranslation.width
                 if total < -(revealedWidth * 0.5) {
                     open()
                 } else {
@@ -238,11 +191,3 @@ struct SwipeableRow<Content: View>: View {
     }
 }
 
-// MARK: - Width preference key
-
-private struct SwipeableRowWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}

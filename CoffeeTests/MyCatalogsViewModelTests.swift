@@ -134,7 +134,7 @@ final class MyCatalogsViewModelTests: XCTestCase {
 
         let didCommit = await vm.addDrinkSize(volumeML: 350)
 
-        XCTAssertTrue(didCommit, "dedup-system is a 'you're done' outcome (sheet should dismiss)")
+        XCTAssertFalse(didCommit, "a duplicate keeps the sheet open to show the hint")
         if case .duplicateSystem(let volumeML) = vm.sizeAddHint {
             XCTAssertEqual(volumeML, 350)
         } else {
@@ -160,7 +160,7 @@ final class MyCatalogsViewModelTests: XCTestCase {
 
         let didCommit = await vm.addDrinkSize(volumeML: 333)
 
-        XCTAssertTrue(didCommit)
+        XCTAssertFalse(didCommit)
         if case .duplicateCustom(let volumeML) = vm.sizeAddHint {
             XCTAssertEqual(volumeML, 333)
         } else {
