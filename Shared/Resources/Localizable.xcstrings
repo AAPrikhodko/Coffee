@@ -14080,13 +14080,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Explorer"
+            "value": "New Country"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Путешественник"
+            "value": "Новая страна"
           }
         }
       }
@@ -14152,13 +14152,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Globetrotter"
+            "value": "New Currency"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Космополит"
+            "value": "Новая валюта"
           }
         }
       }
