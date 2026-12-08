@@ -15,6 +15,7 @@
 		756A5EB92F9A476A00F5E3FF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 756A5EB82F9A476A00F5E3FF /* PrivacyInfo.xcprivacy */; };
 		756A5EC92F9A489300F5E3FF /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 756A5EC82F9A489300F5E3FF /* SnapshotTesting */; };
 		759E99D02DD35C2E002B117E /* countries.json in Resources */ = {isa = PBXBuildFile; fileRef = 759E99CF2DD35C2E002B117E /* countries.json */; };
+		75AC0C0E2FA0000100A1B2C3 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 75AC0C0D2FA0000100A1B2C3 /* FirebaseAppCheck */; };
 		75D35F9F2DB27D92007843D3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 75D35F9B2DB27D92007843D3 /* Assets.xcassets */; };
 		75D35FCC2DB27D92007843D3 /* CoffeeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75D35F9C2DB27D92007843D3 /* CoffeeApp.swift */; };
 		75D360972DC27CA7007843D3 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 75D360962DC27CA7007843D3 /* FirebaseAnalytics */; };
@@ -90,6 +91,7 @@
 				756A5EAF2F9A430600F5E3FF /* FirebaseRemoteConfig in Frameworks */,
 				756A5EAD2F9A42F800F5E3FF /* FirebaseCrashlytics in Frameworks */,
 				75D3609F2DC27CA7007843D3 /* FirebaseStorage in Frameworks */,
+				75AC0C0E2FA0000100A1B2C3 /* FirebaseAppCheck in Frameworks */,
 				75D360992DC27CA7007843D3 /* FirebaseAuth in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -184,6 +186,7 @@
 				75D3609A2DC27CA7007843D3 /* FirebaseCore */,
 				75D3609C2DC27CA7007843D3 /* FirebaseFirestore */,
 				75D3609E2DC27CA7007843D3 /* FirebaseStorage */,
+				75AC0C0D2FA0000100A1B2C3 /* FirebaseAppCheck */,
 				756A5EAC2F9A42F800F5E3FF /* FirebaseCrashlytics */,
 				756A5EAE2F9A430600F5E3FF /* FirebaseRemoteConfig */,
 				756A5EB12F9A43B000F5E3FF /* GoogleSignIn */,
@@ -620,6 +623,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 756A5EC72F9A489300F5E3FF /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
 			productName = SnapshotTesting;
+		};
+		75AC0C0D2FA0000100A1B2C3 /* FirebaseAppCheck */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 75D360952DC27CA7007843D3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAppCheck;
 		};
 		75D360962DC27CA7007843D3 /* FirebaseAnalytics */ = {
 			isa = XCSwiftPackageProductDependency;

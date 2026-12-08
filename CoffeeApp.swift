@@ -18,6 +18,8 @@ struct CoffeeApp: App {
     private let googleCoordinator: SignInWithGoogleCoordinator?
 
     init() {
+        // App Check must be in place before Firebase starts sending requests.
+        CoffeeAppCheckProviderFactory.install()
         FirebaseApp.configure()
         Self.configureFirestore()
 
