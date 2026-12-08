@@ -111,6 +111,10 @@ public final class ServiceContainer {
     /// starts collecting at all — see `AnalyticsConsent.swift` for why
     /// that differs by region.
     public let analyticsConsent: AnalyticsConsentCoordinator
+    /// Event sink (C103c). Shares the Firebase instance the consent
+    /// coordinator toggles; `authService` is already wrapped in
+    /// `AnalyticsTrackingAuthService` by `live()`.
+    public let analytics: AnalyticsService
 
     // MARK: - Init
 
@@ -140,7 +144,8 @@ public final class ServiceContainer {
         unlockEventStore: UnlockEventStore,
         saveMilestoneStore: SaveMilestoneStore,
         guestUpgradePromptStore: GuestUpgradePromptStore,
-        analyticsConsent: AnalyticsConsentCoordinator
+        analyticsConsent: AnalyticsConsentCoordinator,
+        analytics: AnalyticsService = NoopAnalyticsService()
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -169,6 +174,7 @@ public final class ServiceContainer {
         self.saveMilestoneStore = saveMilestoneStore
         self.guestUpgradePromptStore = guestUpgradePromptStore
         self.analyticsConsent = analyticsConsent
+        self.analytics = analytics
     }
 
     // MARK: - Factories
@@ -187,8 +193,12 @@ public final class ServiceContainer {
             fatalError("Failed to load bundled catalogs: \(error)")
         }
         let locationPermissionService = LiveLocationPermissionService()
+        let analytics = FirebaseAnalyticsService()
         return ServiceContainer(
-            authService: FirebaseAuthService(),
+            authService: AnalyticsTrackingAuthService(
+                base: FirebaseAuthService(),
+                analytics: analytics
+            ),
             userProfileService: FirestoreUserProfileService(),
             welcomeStore: UserDefaultsWelcomeCompletionStore(),
             permissionsStore: UserDefaultsPermissionsFlowCompletionStore(),
@@ -231,8 +241,9 @@ public final class ServiceContainer {
             guestUpgradePromptStore: UserDefaultsGuestUpgradePromptStore(),
             analyticsConsent: AnalyticsConsentCoordinator(
                 store: UserDefaultsAnalyticsConsentStore(),
-                service: FirebaseAnalyticsService()
-            )
+                service: analytics
+            ),
+            analytics: analytics
         )
     }
 

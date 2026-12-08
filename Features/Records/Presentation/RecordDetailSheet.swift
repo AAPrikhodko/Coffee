@@ -86,6 +86,12 @@ struct RecordDetailSheet: View {
     }
 
     var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.recordDetail)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: AppSpacing.xl) {

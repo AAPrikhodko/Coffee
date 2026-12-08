@@ -74,6 +74,10 @@ public final class HomeViewModel {
     /// exact rules. `private` because no view should peek at the raw
     /// "what's been celebrated"; views read `celebrationQueue` instead.
     private let unlockEventStore: UnlockEventStore
+    /// C103c event sink (achievement unlocks, user properties;
+    /// `record_deleted` is logged by RootView's shared delete hook) — also handed to every `AddRecordViewModel` built here.
+    private let analytics: AnalyticsService
+    private var lastAnalyticsProperties: [AnalyticsUserProperty: String] = [:]
     /// ISO 4217 base currency the lifetime / rolling totals report
     /// in. Mutable so the view layer can push profile updates without
     /// rebuilding the whole view-model (C68 polish v1 — fixes the
@@ -251,8 +255,10 @@ public final class HomeViewModel {
         cityNames: CityNameDirectory? = nil,
         clock: @escaping @Sendable () -> Date = Date.init,
         calendar: Calendar = .current,
-        onRecordDeleted: (@MainActor () -> Void)? = nil
+        onRecordDeleted: (@MainActor () -> Void)? = nil,
+        analytics: AnalyticsService = NoopAnalyticsService()
     ) {
+        self.analytics = analytics
         self.userID = userID
         self.cityNames = cityNames
         self.profile = profile
@@ -643,6 +649,7 @@ public final class HomeViewModel {
                     celebratedIDs.formUnion(toBootstrap)
                     unlockEventStore.markCelebrated(toBootstrap, for: userID)
                 } else if !toBootstrap.isEmpty {
+                    logUnlocks(toBootstrap)
                     // Real session-start unlock: queue it.
                     let queueAdditions = achievements.filter {
                         toBootstrap.contains($0.id.rawValue) && shouldCelebrate($0, now: nowDate)
@@ -654,6 +661,7 @@ public final class HomeViewModel {
             } else {
                 let newlyUnlocked = currentUnlocked.subtracting(celebratedIDs)
                 if !newlyUnlocked.isEmpty {
+                    logUnlocks(newlyUnlocked)
                     // Preserve catalog declaration order so a multi-
                     // unlock (e.g. submitting one record that crosses
                     // N thresholds at once) celebrates newcomer first,
@@ -687,6 +695,33 @@ public final class HomeViewModel {
         // hero-first; the view picks `.first` for the hero tile
         // and lays out the tail into a 2-column grid.
         insights = evaluateInsights(now: nowDate)
+        syncAnalyticsUserProperties()
+    }
+
+    /// C103c: `achievement_unlocked` for genuine unlocks only — the
+    /// silent cross-device replay arm never calls this. Catalogue
+    /// order keeps the event sequence deterministic.
+    private func logUnlocks(_ ids: Set<String>) {
+        for id in AchievementCatalog.orderedIDs where ids.contains(id.rawValue) {
+            analytics.log(.achievementUnlocked(id: id.rawValue))
+        }
+    }
+
+    /// C103c: coarse user properties, pushed only when they change so
+    /// a records re-emission doesn't spam the SDK. Waits for the first
+    /// records snapshot — before it, the bucket would read "0" for
+    /// every returning user.
+    private func syncAnalyticsUserProperties() {
+        guard hasObservedRecords else { return }
+        let current: [AnalyticsUserProperty: String] = [
+            .recordsBucket: AnalyticsUserProperty.recordsBucket(for: records.count),
+            .baseCurrency: baseCurrencyCode,
+            .homeCountry: profile.countryCode.uppercased(),
+        ]
+        for (property, value) in current where lastAnalyticsProperties[property] != value {
+            analytics.setUserProperty(value, for: property)
+            lastAnalyticsProperties[property] = value
+        }
     }
 
     private func evaluateInsights(now: Date) -> [HomeInsight] {
@@ -818,6 +853,7 @@ public final class HomeViewModel {
         fallbackCoordinatesOverride: Location.Coordinates? = nil,
         prefill: AddRecordPrefill? = nil,
         editingRecord: Record? = nil,
+        source: AnalyticsRecordSource = .home,
         onSubmitted: (@MainActor (Record) -> Void)? = nil
     ) -> AddRecordViewModel {
         // C95: seed the form with last-used drink / size / placeType so
@@ -857,7 +893,10 @@ public final class HomeViewModel {
             editingRecord: editingRecord,
             prefill: prefill,
             onSubmitted: onSubmitted,
-            clock: clock
+            clock: clock,
+            analytics: analytics,
+            analyticsSource: source,
+            recordCountBeforeSave: hasObservedRecords ? records.count : nil
         )
     }
 }

@@ -146,6 +146,12 @@ public struct AddRecordView: View {
     }
 
     public var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(viewModel.isEditing ? .editRecord : .addRecord)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         NavigationStack {
             TabView(selection: pageBinding) {
                 stepWhatPage

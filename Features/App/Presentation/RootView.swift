@@ -475,7 +475,10 @@ private struct MainTabViewModels {
         // after `coord` is built we point `holder.fire` at it. No
         // retain cycle — the holder strongly references nothing.
         let deletionHookHolder = _DeletionHookHolder()
+        let analytics = container.analytics
         let onRecordDeletedHook: @MainActor () -> Void = { [deletionHookHolder] in
+            // C103c: every tab's delete funnels through this hook.
+            analytics.log(.recordDeleted)
             deletionHookHolder.fire()
         }
         // C132: one directory so each city is geocoded once per
@@ -494,7 +497,8 @@ private struct MainTabViewModels {
             userPlaceTypeRepository: container.userPlaceTypeRepository,
             unlockEventStore: container.unlockEventStore,
             cityNames: cityNames,
-            onRecordDeleted: onRecordDeletedHook
+            onRecordDeleted: onRecordDeletedHook,
+            analytics: analytics
         )
         let chartsVM = ChartsViewModel(
             userID: user.id,
@@ -598,6 +602,7 @@ private struct MainTabViewModels {
             return homeVM.makeAddRecordViewModel(
                 services: services,
                 initialDraft: draft,
+                source: .calendar,
                 onSubmitted: onSubmittedHook
             )
         }
@@ -642,6 +647,7 @@ private struct MainTabViewModels {
                 initialDraft: initialDraft,
                 fallbackCoordinatesOverride: prefill?.coordinates,
                 prefill: prefill,
+                source: .map,
                 onSubmitted: onSubmittedHook
             )
         }

@@ -58,6 +58,7 @@ struct RecordsSheet: View {
     let makeEditRecord: (@MainActor (Record) -> AddRecordViewModel)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.analytics) private var analytics
 
     /// Pending deletion candidate. Set when the user swipes a row
     /// and taps "Delete" — opens the confirm alert. Cleared on
@@ -116,6 +117,12 @@ struct RecordsSheet: View {
     }
 
     var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.records)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         NavigationStack {
             content
                 .navigationTitle(navigationTitleKey)
@@ -463,6 +470,7 @@ struct RecordsSheet: View {
         do {
             exportURL = try document.writeToTemporaryDirectory()
             isShareSheetPresented = true
+            analytics.log(.exportCSV(recordCount: records.count))  // C103c
         } catch {
             exportErrorMessage = error.localizedDescription
         }

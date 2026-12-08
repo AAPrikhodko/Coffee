@@ -166,6 +166,12 @@ public struct AccountView: View {
     // MARK: - Body
 
     public var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.account)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         Form {
             heroSection
             if authUser.isAnonymous {

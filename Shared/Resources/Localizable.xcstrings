@@ -17405,13 +17405,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "May we collect anonymous usage statistics? It is entirely your choice, and the app works the same either way."
+            "value": "May we collect usage statistics? They are linked to an internal account number, never to your name or email. It is entirely your choice, and the app works the same either way."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Можно собирать обезличенную статистику использования? Решение полностью за вами — на работу приложения оно не влияет."
+            "value": "Можно собирать статистику использования? Она привязана к внутреннему номеру аккаунта, а не к имени или почте. Решение полностью за вами — на работу приложения оно не влияет."
           }
         }
       }
@@ -17439,13 +17439,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Never your coffee records, photos or notes"
+            "value": "Never place names, addresses, photos or notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Никогда — ваши записи, фотографии и заметки"
+            "value": "Никогда — названия мест, адреса, фото и заметки"
           }
         }
       }
@@ -17527,13 +17527,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anonymous statistics about how the app is used. Never your records."
+            "value": "Which features are used, linked to an internal account number. Never places, photos or notes."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Обезличенные данные о том, как используется приложение. Без ваших записей."
+            "value": "Какими функциями пользуются, по внутреннему номеру аккаунта. Без мест, фото и заметок."
           }
         }
       }

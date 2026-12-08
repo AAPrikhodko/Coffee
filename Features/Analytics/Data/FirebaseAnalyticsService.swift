@@ -1,19 +1,32 @@
 import Foundation
 import FirebaseAnalytics
 
-/// Production `AnalyticsService` — a thin pass-through to Firebase.
-///
-/// The build ships `FIREBASE_ANALYTICS_COLLECTION_ENABLED = NO`, so the
-/// SDK starts idle and stays that way until this type says otherwise.
-/// That plist flag is the load-bearing half of the consent gate: calling
-/// `setAnalyticsCollectionEnabled(false)` from code cannot undo the
-/// `first_open` and session events the SDK would already have queued on
-/// a first launch, because it runs after `FirebaseApp.configure()`.
+/// Live `AnalyticsService` on top of Google Analytics for Firebase.
 public final class FirebaseAnalyticsService: AnalyticsService, @unchecked Sendable {
 
     public init() {}
 
     public func setCollectionEnabled(_ enabled: Bool) {
         Analytics.setAnalyticsCollectionEnabled(enabled)
+    }
+
+    public func log(_ event: AnalyticsEvent) {
+        let params = event.parameters.mapValues(\.rawValue)
+        Analytics.logEvent(event.name, parameters: params.isEmpty ? nil : params)
+    }
+
+    public func logScreen(_ screen: AnalyticsScreen) {
+        Analytics.logEvent(AnalyticsEventScreenView, parameters: [
+            AnalyticsParameterScreenName: screen.rawValue,
+            AnalyticsParameterScreenClass: screen.rawValue,
+        ])
+    }
+
+    public func setUserID(_ userID: String?) {
+        Analytics.setUserID(userID)
+    }
+
+    public func setUserProperty(_ value: String?, for property: AnalyticsUserProperty) {
+        Analytics.setUserProperty(value.map { String($0.prefix(36)) }, forName: property.rawValue)
     }
 }

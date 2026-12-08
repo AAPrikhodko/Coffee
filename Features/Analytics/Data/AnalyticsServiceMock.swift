@@ -1,15 +1,14 @@
 import Foundation
 
-/// Records what it was told instead of talking to a vendor.
-///
-/// Every call is kept, not just the last one: the interesting bugs in a
-/// consent gate are about ordering and duplication — collection briefly
-/// enabled before a stored "no" is applied, say — and only the full
-/// sequence shows those.
+/// Records every call for assertions.
 public final class AnalyticsServiceMock: AnalyticsService, @unchecked Sendable {
 
     private let lock = NSLock()
     private var calls: [Bool] = []
+    private var _events: [AnalyticsEvent] = []
+    private var _screens: [AnalyticsScreen] = []
+    private var _userIDs: [String?] = []
+    private var _userProperties: [AnalyticsUserProperty: String?] = [:]
 
     public init() {}
 
@@ -18,15 +17,54 @@ public final class AnalyticsServiceMock: AnalyticsService, @unchecked Sendable {
         calls.append(enabled)
     }
 
-    /// Every value passed to `setCollectionEnabled`, oldest first.
+    public func log(_ event: AnalyticsEvent) {
+        lock.lock(); defer { lock.unlock() }
+        _events.append(event)
+    }
+
+    public func logScreen(_ screen: AnalyticsScreen) {
+        lock.lock(); defer { lock.unlock() }
+        _screens.append(screen)
+    }
+
+    public func setUserID(_ userID: String?) {
+        lock.lock(); defer { lock.unlock() }
+        _userIDs.append(userID)
+    }
+
+    public func setUserProperty(_ value: String?, for property: AnalyticsUserProperty) {
+        lock.lock(); defer { lock.unlock() }
+        _userProperties[property] = .some(value)
+    }
+
     public var collectionCalls: [Bool] {
         lock.lock(); defer { lock.unlock() }
         return calls
     }
 
-    /// The state the vendor was last left in, or `nil` if never told.
     public var isCollectionEnabled: Bool? {
         lock.lock(); defer { lock.unlock() }
         return calls.last
+    }
+
+    public var events: [AnalyticsEvent] {
+        lock.lock(); defer { lock.unlock() }
+        return _events
+    }
+
+    public var screens: [AnalyticsScreen] {
+        lock.lock(); defer { lock.unlock() }
+        return _screens
+    }
+
+    public var userIDs: [String?] {
+        lock.lock(); defer { lock.unlock() }
+        return _userIDs
+    }
+
+    /// Last value set for `property`; outer `nil` = never set.
+    public func userProperty(_ property: AnalyticsUserProperty) -> String?? {
+        lock.lock(); defer { lock.unlock() }
+        return _userProperties[property]
     }
 }

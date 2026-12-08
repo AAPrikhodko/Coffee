@@ -12,6 +12,10 @@
 	     consent gate and contradicts web/privacy.html. -->
 	<key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key>
 	<false/>
+	<!-- C103c. SwiftUI screens report themselves via .analyticsScreen(_:);
+	     automatic tracking would only log UIHostingController noise. -->
+	<key>FirebaseAutomaticScreenReportingEnabled</key>
+	<false/>
 	<key>CFBundleDisplayName</key>
 	<string>GeoLoCoffee</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

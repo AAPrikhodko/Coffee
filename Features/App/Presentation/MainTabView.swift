@@ -161,6 +161,7 @@ struct MainTabView: View {
                 onDeleteAccount: onDeleteAccount,
                 saveCelebrationCoordinator: saveCelebrationCoordinator
             )
+            .analyticsScreen(.home)  // C103c
             .tabItem {
                 Label("tab.home.title", app: .tabHome)
             }
@@ -172,6 +173,7 @@ struct MainTabView: View {
                 baseCurrencyCode: profile.baseCurrencyCode,
                 makeEditRecord: makeEditRecord
             )
+                .analyticsScreen(.charts)  // C103c
                 .tabItem {
                     Label("tab.charts.title", app: .tabCharts)
                 }
@@ -183,6 +185,7 @@ struct MainTabView: View {
                 makeAddRecordViewModel: makeCalendarAddRecord,
                 makeEditRecord: makeEditRecord
             )
+            .analyticsScreen(.calendar)  // C103c
             .tabItem {
                 Label("tab.calendar.title", app: .tabCalendar)
             }
@@ -196,6 +199,7 @@ struct MainTabView: View {
                 makeAddRecord: makeGeoMapAddRecord,
                 makeEditRecord: makeEditRecord
             )
+                .analyticsScreen(.map)  // C103c
                 .tabItem {
                     Label("tab.geoMap.title", app: .tabGeoMap)
                 }
@@ -216,6 +220,7 @@ struct MainTabView: View {
                 appCatalogs: appCatalogs,
                 analyticsConsent: analyticsConsent
             )
+            .analyticsScreen(.settings)  // C103c
             .tabItem {
                 Label("tab.settings.title", app: .tabSettings)
             }

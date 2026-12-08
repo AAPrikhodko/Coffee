@@ -75,6 +75,14 @@ struct CoffeeApp: App {
                 googleCoordinator: googleCoordinator
             )
             .environment(router)
+            .environment(\.analytics, container.analytics)
+            .task {
+                // C103c: GA4 user id + is_guest / login_method follow auth.
+                await AnalyticsIdentitySync.run(
+                    authService: container.authService,
+                    analytics: container.analytics
+                )
+            }
             .onOpenURL { url in
                 // Route OAuth callbacks (Google) back into the SDK so
                 // the pending sign-in continuation resolves. No-op for

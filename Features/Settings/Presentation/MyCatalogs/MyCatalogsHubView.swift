@@ -23,6 +23,12 @@ struct MyCatalogsHubView: View {
     @Bindable var viewModel: MyCatalogsViewModel
 
     var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.myCatalogs)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
                 hubSection

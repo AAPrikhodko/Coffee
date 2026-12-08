@@ -73,6 +73,11 @@ public final class AddRecordViewModel {
     private let profileBaseCurrencyCode: String
     private let onSubmitted: (@MainActor (Record) -> Void)?
     private let clock: @Sendable () -> Date
+    /// C103c: `record_added` / `record_edited` sink, plus where the
+    /// wizard was opened from and how many records existed before.
+    private let analytics: AnalyticsService
+    private let analyticsSource: AnalyticsRecordSource
+    private let recordCountBeforeSave: Int?
 
     // MARK: - Public observable state
 
@@ -212,8 +217,14 @@ public final class AddRecordViewModel {
         editingRecord: Record? = nil,
         prefill: AddRecordPrefill? = nil,
         onSubmitted: (@MainActor (Record) -> Void)? = nil,
-        clock: @escaping @Sendable () -> Date = Date.init
+        clock: @escaping @Sendable () -> Date = Date.init,
+        analytics: AnalyticsService = NoopAnalyticsService(),
+        analyticsSource: AnalyticsRecordSource = .home,
+        recordCountBeforeSave: Int? = nil
     ) {
+        self.analytics = analytics
+        self.analyticsSource = analyticsSource
+        self.recordCountBeforeSave = recordCountBeforeSave
         self.userID = userID
         self.registeredAt = registeredAt
         self.recordRepository = recordRepository
@@ -1255,6 +1266,15 @@ public final class AddRecordViewModel {
                 ? try await recordRepository.create(finalRecord)
                 : try await recordRepository.update(finalRecord)
             savedRecord = saved
+            if editingRecord == nil {
+                analytics.log(.recordAdded(
+                    AnalyticsEvent.RecordInfo(record: saved, catalogs: appCatalogs),
+                    source: analyticsSource,
+                    totalRecords: recordCountBeforeSave.map { $0 + 1 }
+                ))
+            } else {
+                analytics.log(.recordEdited)
+            }
             // Only once the write is durable. Deleting first would
             // leave a record pointing at blobs that no longer exist if
             // Firestore then failed.

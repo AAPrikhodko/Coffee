@@ -144,6 +144,12 @@ struct AchievementDetailSheet: View {
     private let progressRingWidth: CGFloat = 6
 
     var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.achievementDetail)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         ScrollView {
             VStack(spacing: 0) {
                 hero

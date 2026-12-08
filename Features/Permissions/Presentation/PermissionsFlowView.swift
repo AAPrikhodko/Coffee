@@ -16,6 +16,12 @@ public struct PermissionsFlowView: View {
     }
 
     public var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.permissions)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         VStack(spacing: 0) {
             topBar
 

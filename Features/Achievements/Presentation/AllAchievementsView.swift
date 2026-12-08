@@ -49,6 +49,12 @@ struct AllAchievementsView: View {
     ]
 
     var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.achievements)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: AppSpacing.md) {
                 ForEach(progresses.sortedEarnedFirst(celebratedIDs: celebratedIDs)) { progress in

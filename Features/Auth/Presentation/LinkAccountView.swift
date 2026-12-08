@@ -24,6 +24,12 @@ struct LinkAccountView: View {
     }
 
     var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.linkAccount)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         ScrollView {
             VStack(spacing: AppSpacing.xl) {
                 header

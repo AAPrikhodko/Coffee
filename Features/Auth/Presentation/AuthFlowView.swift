@@ -31,6 +31,12 @@ public struct AuthFlowView: View {
     }
 
     public var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.auth)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         NavigationStack(path: $path) {
             AuthEntryView(
                 viewModel: viewModel,

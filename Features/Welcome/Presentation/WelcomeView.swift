@@ -24,6 +24,12 @@ public struct WelcomeView: View {
     }
 
     public var body: some View {
+        analyticsTrackedBody
+            .analyticsScreen(.welcome)  // C103c
+    }
+
+    @ViewBuilder
+    private var analyticsTrackedBody: some View {
         VStack(spacing: 0) {
             header
             pager
