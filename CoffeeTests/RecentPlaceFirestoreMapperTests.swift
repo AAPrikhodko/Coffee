@@ -14,7 +14,8 @@ final class RecentPlaceFirestoreMapperTests: XCTestCase {
             address: "Some street, City, Country",
             cityName: "City",
             countryCode: "ZZ",
-            placeTypeID: "cafe"
+            placeTypeID: "cafe",
+            mapItemID: "I1234ABCD"
         )
     }
 
@@ -34,6 +35,7 @@ final class RecentPlaceFirestoreMapperTests: XCTestCase {
         XCTAssertEqual(decoded.place.cityName, place.cityName)
         XCTAssertEqual(decoded.place.countryCode, place.countryCode)
         XCTAssertEqual(decoded.place.placeTypeID, place.placeTypeID)
+        XCTAssertEqual(decoded.place.mapItemID, "I1234ABCD")
         XCTAssertEqual(decoded.place.coordinates.latitude, 12.34, accuracy: 0.0001)
         XCTAssertEqual(decoded.place.coordinates.longitude, 56.78, accuracy: 0.0001)
         XCTAssertEqual(decoded.lastUsedAt.timeIntervalSince1970, now.timeIntervalSince1970, accuracy: 0.001)

@@ -29,6 +29,8 @@ extension Location {
         public let address: String
         public let cityName: String?
         public let countryCode: String?
+        /// `MKMapItem.identifier.rawValue` of the POI (C134).
+        public let mapItemID: String?
 
         public init(
             id: UUID = UUID(),
@@ -37,7 +39,8 @@ extension Location {
             coordinates: Coordinates,
             address: String,
             cityName: String? = nil,
-            countryCode: String? = nil
+            countryCode: String? = nil,
+            mapItemID: String? = nil
         ) {
             self.id = id
             self.name = name
@@ -46,6 +49,7 @@ extension Location {
             self.address = address
             self.cityName = cityName
             self.countryCode = countryCode?.uppercased()
+            self.mapItemID = mapItemID
         }
     }
 

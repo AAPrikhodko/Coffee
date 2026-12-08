@@ -139,7 +139,8 @@ final class RecordFirestoreMapperDecodeTests: XCTestCase {
                 address: "Tokyo, Japan",
                 cityName: "Tokyo",
                 countryCode: "JP",
-                placeTypeID: "cafe"
+                placeTypeID: "cafe",
+                mapItemID: "I6FD7682FD36BB3BE"
             ),
             rating: 5,
             notes: "perfect",
@@ -151,6 +152,27 @@ final class RecordFirestoreMapperDecodeTests: XCTestCase {
         let decoded = try mapper.decode(encoded, id: original.id.uuidString)
 
         XCTAssertEqual(decoded, original)
+    }
+
+    func test_encode_writesMapItemIDOnlyWhenPresent() {
+        let withID = Record.fixture(place: Location.Place(
+            coordinates: Location.Coordinates(latitude: 41.7, longitude: 44.8),
+            address: "Tbilisi",
+            placeTypeID: "cafe",
+            mapItemID: "IABC"
+        ))
+        let withoutID = Record.fixture(place: Location.Place(
+            coordinates: Location.Coordinates(latitude: 41.7, longitude: 44.8),
+            address: "Tbilisi",
+            placeTypeID: "cafe"
+        ))
+
+        let placeWith = mapper.encode(withID)["place"] as? [String: Any]
+        let placeWithout = mapper.encode(withoutID)["place"] as? [String: Any]
+
+        XCTAssertEqual(placeWith?["mapItemID"] as? String, "IABC")
+        XCTAssertNotNil(placeWithout)
+        XCTAssertNil(placeWithout?["mapItemID"], "Pre-C134 wire shape stays unchanged without an identifier")
     }
 
     func test_decode_invalidDocumentID_throws() {

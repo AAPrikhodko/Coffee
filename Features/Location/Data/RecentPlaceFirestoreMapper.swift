@@ -45,6 +45,7 @@ public struct RecentPlaceFirestoreMapper: Sendable {
             public static let cityName    = "cityName"
             public static let countryCode = "countryCode"
             public static let placeTypeID = "placeTypeID"
+            public static let mapItemID   = "mapItemID"
         }
     }
 
@@ -78,6 +79,9 @@ public struct RecentPlaceFirestoreMapper: Sendable {
         }
         if let countryCode = place.countryCode, !countryCode.isEmpty {
             dict[FieldKey.Place.countryCode] = countryCode
+        }
+        if let mapItemID = place.mapItemID {
+            dict[FieldKey.Place.mapItemID] = mapItemID
         }
         return dict
     }
@@ -116,6 +120,7 @@ public struct RecentPlaceFirestoreMapper: Sendable {
         let name = data[FieldKey.Place.name] as? String
         let cityName = data[FieldKey.Place.cityName] as? String
         let countryCode = data[FieldKey.Place.countryCode] as? String
+        let mapItemID = data[FieldKey.Place.mapItemID] as? String
         return Location.Place(
             id: uuid,
             name: name?.isEmpty == true ? nil : name,
@@ -123,7 +128,8 @@ public struct RecentPlaceFirestoreMapper: Sendable {
             address: address,
             cityName: cityName?.isEmpty == true ? nil : cityName,
             countryCode: countryCode?.isEmpty == true ? nil : countryCode,
-            placeTypeID: placeTypeID
+            placeTypeID: placeTypeID,
+            mapItemID: mapItemID
         )
     }
 

@@ -126,7 +126,8 @@ extension Location {
                 coordinates: Coordinates(placemark.coordinate),
                 cityName: placemark.locality,
                 countryCode: placemark.isoCountryCode,
-                countryName: placemark.country
+                countryName: placemark.country,
+                mapItemID: item.identifier?.rawValue
             )
         }
 

@@ -36,6 +36,15 @@ extension Location {
         /// Foreign key into `CatalogPlaceType`. Resolution happens at
         /// render time via `AppCatalogs.placeType(id:)`.
         public let placeTypeID: String
+        /// Apple Maps point-of-interest identifier
+        /// (`MKMapItem.identifier.rawValue`, iOS 18+) when the place
+        /// came from a MapKit search or nearby-POI result (C134).
+        /// Stable across users and app launches, so future community
+        /// features (café pages) can tell that two users' records are
+        /// the same venue without fuzzy name + distance matching.
+        /// `nil` for map-tap / reverse-geocoded points, the capital
+        /// fallback, and every record saved before C134.
+        public let mapItemID: String?
 
         public init(
             id: UUID = UUID(),
@@ -44,7 +53,8 @@ extension Location {
             address: String,
             cityName: String? = nil,
             countryCode: String? = nil,
-            placeTypeID: String
+            placeTypeID: String,
+            mapItemID: String? = nil
         ) {
             self.id = id
             self.name = name
@@ -53,12 +63,14 @@ extension Location {
             self.cityName = cityName
             self.countryCode = countryCode?.uppercased()
             self.placeTypeID = placeTypeID
+            let trimmedMapItemID = mapItemID?.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.mapItemID = (trimmedMapItemID?.isEmpty ?? true) ? nil : trimmedMapItemID
         }
 
         // MARK: - Codable
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, coordinates, address, cityName, countryCode, placeTypeID
+            case id, name, coordinates, address, cityName, countryCode, placeTypeID, mapItemID
         }
 
         /// Custom decoder routes `countryCode` through the designated
@@ -73,7 +85,8 @@ extension Location {
                 address: try container.decode(String.self, forKey: .address),
                 cityName: try container.decodeIfPresent(String.self, forKey: .cityName),
                 countryCode: try container.decodeIfPresent(String.self, forKey: .countryCode),
-                placeTypeID: try container.decode(String.self, forKey: .placeTypeID)
+                placeTypeID: try container.decode(String.self, forKey: .placeTypeID),
+                mapItemID: try container.decodeIfPresent(String.self, forKey: .mapItemID)
             )
         }
     }

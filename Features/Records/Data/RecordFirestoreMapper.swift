@@ -101,6 +101,7 @@ public struct RecordFirestoreMapper: Sendable {
         public static let cityName     = "cityName"
         public static let countryCode  = "countryCode"
         public static let placeTypeID  = "placeTypeID"
+        public static let mapItemID    = "mapItemID"
     }
 
     // MARK: - Encoding
@@ -143,6 +144,7 @@ public struct RecordFirestoreMapper: Sendable {
         if let name = place.name { dict[PlaceKey.name] = name }
         if let cityName = place.cityName { dict[PlaceKey.cityName] = cityName }
         if let countryCode = place.countryCode { dict[PlaceKey.countryCode] = countryCode }
+        if let mapItemID = place.mapItemID { dict[PlaceKey.mapItemID] = mapItemID }
         return dict
     }
 
@@ -218,6 +220,7 @@ public struct RecordFirestoreMapper: Sendable {
         let name = data[PlaceKey.name] as? String
         let cityName = data[PlaceKey.cityName] as? String
         let countryCode = data[PlaceKey.countryCode] as? String
+        let mapItemID = data[PlaceKey.mapItemID] as? String
 
         return Location.Place(
             id: placeID,
@@ -229,7 +232,8 @@ public struct RecordFirestoreMapper: Sendable {
             address: address,
             cityName: cityName,
             countryCode: countryCode,
-            placeTypeID: placeTypeID
+            placeTypeID: placeTypeID,
+            mapItemID: mapItemID
         )
     }
 

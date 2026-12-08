@@ -45,6 +45,14 @@ public final class LocationDetailMapViewModel {
     /// stickiness when panning to a different street).
     private var snappedPOICategory: Location.NearbyPOI.Category?
 
+    /// Apple Maps identifier of whatever the address card currently
+    /// shows — the snapped / picked POI, the search result, or the
+    /// known place (C134). Lives and dies with the address source:
+    /// cleared whenever the pin moves off a POI and the card falls
+    /// back to reverse geocoding, so a street address never inherits
+    /// the café the user panned away from.
+    private var pickedMapItemID: String?
+
     /// Distance from the pin within which we treat a POI as "the
     /// thing the user meant". The picked POI's name + address
     /// override the reverse-geocoded result and `Select` produces
@@ -218,6 +226,7 @@ public final class LocationDetailMapViewModel {
             // produced Place even though the address now reads as
             // a residential street.
             snappedPOICategory = nil
+            pickedMapItemID = nil
             scheduleGeocode(for: new, immediate: false)
         }
         scheduleNearbyPOIs(immediate: false)
@@ -259,6 +268,7 @@ public final class LocationDetailMapViewModel {
         // we can't derive a placeTypeID here. Fall back to whatever
         // the form already had.
         snappedPOICategory = nil
+        pickedMapItemID = searchResult.mapItemID
         cameraNudge &+= 1
         scheduleNearbyPOIs(immediate: true)
     }
@@ -287,6 +297,7 @@ public final class LocationDetailMapViewModel {
         geocodeTask?.cancel()
         selectedPOIID = poi.id
         snappedPOICategory = poi.category
+        pickedMapItemID = poi.mapItemID
         cameraNudge &+= 1
     }
 
@@ -320,6 +331,7 @@ public final class LocationDetailMapViewModel {
         geocodeTask?.cancel()
         selectedPOIID = nil
         snappedPOICategory = nil
+        pickedMapItemID = place.mapItemID
         cameraNudge &+= 1
     }
 
@@ -397,11 +409,13 @@ public final class LocationDetailMapViewModel {
         let resolvedName: String?
         let resolvedCity: String?
         let resolvedCountry: String?
+        let resolvedMapItemID: String?
         if let address {
             resolvedAddress = address.formattedAddress
             resolvedName = address.pointOfInterestName
             resolvedCity = address.cityName
             resolvedCountry = address.countryCode
+            resolvedMapItemID = pickedMapItemID
         } else {
             // Geocoding produced nothing useful — render the pin
             // coordinates so the saved record still has a
@@ -415,6 +429,7 @@ public final class LocationDetailMapViewModel {
             resolvedName = nil
             resolvedCity = nil
             resolvedCountry = nil
+            resolvedMapItemID = nil
         }
         let place = Location.Place(
             name: resolvedName,
@@ -422,7 +437,8 @@ public final class LocationDetailMapViewModel {
             address: resolvedAddress,
             cityName: resolvedCity,
             countryCode: resolvedCountry,
-            placeTypeID: resolvedPlaceTypeID
+            placeTypeID: resolvedPlaceTypeID,
+            mapItemID: resolvedMapItemID
         )
         selectedPlace = place
         return true
@@ -588,6 +604,7 @@ public final class LocationDetailMapViewModel {
         )
         selectedPOIID = poi.id
         snappedPOICategory = poi.category
+        pickedMapItemID = poi.mapItemID
         geocodingError = nil
         return true
     }

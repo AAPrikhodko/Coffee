@@ -453,7 +453,8 @@ public final class AddRecordViewModel {
             address: resolvedAddress,
             cityName: snappedPOI?.cityName ?? address.cityName,
             countryCode: resolvedCountryCode,
-            placeTypeID: derivedPlaceTypeID
+            placeTypeID: derivedPlaceTypeID,
+            mapItemID: snappedPOI?.mapItemID
         )
         draft.placeTypeID = derivedPlaceTypeID
         // C100a.1: when auto-detect lands the user in a different

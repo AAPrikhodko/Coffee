@@ -53,7 +53,8 @@ extension Location {
                         coordinates: Coordinates(placemark.coordinate),
                         address: address,
                         cityName: placemark.locality,
-                        countryCode: placemark.isoCountryCode
+                        countryCode: placemark.isoCountryCode,
+                        mapItemID: item.identifier?.rawValue
                     )
                 }
         }

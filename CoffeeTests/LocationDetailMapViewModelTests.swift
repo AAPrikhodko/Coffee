@@ -470,6 +470,55 @@ final class LocationDetailMapViewModelTests: XCTestCase {
         XCTAssertEqual(vm.cameraNudge, nudgeBefore &+ 1)
     }
 
+    // MARK: - mapItemID (C134)
+
+    func test_select_afterPOIPick_carriesMapItemID() {
+        let poi = Location.NearbyPOI(
+            name: "Paris Pick",
+            category: .cafe,
+            coordinates: Self.paris,
+            address: "Rue Test",
+            countryCode: "FR",
+            mapItemID: "IPARIS"
+        )
+        let vm = makeViewModel()
+        vm.selectPOI(poi)
+
+        XCTAssertTrue(vm.select())
+        XCTAssertEqual(vm.selectedPlace?.mapItemID, "IPARIS")
+    }
+
+    func test_select_afterSearchResult_carriesMapItemID() {
+        let vm = makeViewModel()
+        vm.apply(searchResult: Location.PlaceSearchResult(
+            title: "Blue Bottle",
+            subtitle: "66 Mint St, San Francisco, CA",
+            coordinates: Location.Coordinates(latitude: 37.7826, longitude: -122.4090),
+            countryCode: "US",
+            mapItemID: "IBLUE"
+        ))
+
+        XCTAssertTrue(vm.select())
+        XCTAssertEqual(vm.selectedPlace?.mapItemID, "IBLUE")
+    }
+
+    func test_select_afterPanningOffPOI_dropsMapItemID() async {
+        let poi = Location.NearbyPOI(
+            name: "Paris Pick",
+            category: .cafe,
+            coordinates: Self.paris,
+            address: "Rue Test",
+            mapItemID: "IPARIS"
+        )
+        let vm = makeViewModel()
+        vm.selectPOI(poi)
+        vm.setCoordinates(Self.london)
+        await waitUntil { vm.canSelect }
+
+        XCTAssertTrue(vm.select())
+        XCTAssertNil(vm.selectedPlace?.mapItemID, "A reverse-geocoded street must not inherit the café panned away from")
+    }
+
     func test_select_buildsPlaceWithStampedTypeID() async {
         let geocoder = Location.GeocodingServiceMock(
             lookup: { _ in

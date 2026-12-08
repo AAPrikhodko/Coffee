@@ -67,6 +67,36 @@ final class LocationPlaceTests: XCTestCase {
         XCTAssertEqual(place.countryCode, "GB")
     }
 
+    func test_init_blankMapItemIDBecomesNil() {
+        let place = Location.Place(
+            coordinates: .init(latitude: 0, longitude: 0),
+            address: "x",
+            placeTypeID: "cafe",
+            mapItemID: "  "
+        )
+        XCTAssertNil(place.mapItemID)
+    }
+
+    func test_codable_roundTripsMapItemID() throws {
+        let original = Location.Place(
+            coordinates: .init(latitude: 41.7, longitude: 44.8),
+            address: "Tbilisi",
+            placeTypeID: "cafe",
+            mapItemID: "IABC"
+        )
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(Location.Place.self, from: data)
+        XCTAssertEqual(decoded, original)
+    }
+
+    func test_codable_decodesLegacyPlaceWithoutMapItemID() throws {
+        let json = """
+        {"id":"00000000-0000-0000-0000-000000000001","coordinates":{"latitude":1,"longitude":2},"address":"x","placeTypeID":"cafe"}
+        """
+        let decoded = try JSONDecoder().decode(Location.Place.self, from: Data(json.utf8))
+        XCTAssertNil(decoded.mapItemID)
+    }
+
     func test_init_keepsNilCountryCodeAsNil() {
         let place = Location.Place(
             coordinates: .init(latitude: 0, longitude: 0),

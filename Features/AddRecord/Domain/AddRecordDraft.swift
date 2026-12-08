@@ -367,7 +367,8 @@ extension AddRecordDraft {
             address: basePlace.address,
             cityName: basePlace.cityName,
             countryCode: basePlace.countryCode,
-            placeTypeID: placeTypeID
+            placeTypeID: placeTypeID,
+            mapItemID: basePlace.mapItemID
         )
 
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)

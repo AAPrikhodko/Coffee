@@ -23,6 +23,8 @@ extension Location {
         public let cityName: String?
         public let countryCode: String?
         public let countryName: String?
+        /// `MKMapItem.identifier.rawValue` of the resolved item (C134).
+        public let mapItemID: String?
 
         public init(
             id: UUID = UUID(),
@@ -31,7 +33,8 @@ extension Location {
             coordinates: Coordinates,
             cityName: String? = nil,
             countryCode: String? = nil,
-            countryName: String? = nil
+            countryName: String? = nil,
+            mapItemID: String? = nil
         ) {
             self.id = id
             self.title = title
@@ -40,6 +43,7 @@ extension Location {
             self.cityName = cityName
             self.countryCode = countryCode?.uppercased()
             self.countryName = countryName
+            self.mapItemID = mapItemID
         }
     }
 
