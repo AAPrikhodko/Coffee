@@ -160,6 +160,23 @@ public final class CommunitySharingCoordinator {
         }
     }
 
+    /// "Remove my posts from the feed": posts go, sharing stays on.
+    /// Returns whether the request went through.
+    @discardableResult
+    public func clearPosts() async -> Bool {
+        guard membership != nil else { return false }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await service.clearPosts(for: userID)
+            failure = nil
+            return true
+        } catch {
+            failure = Self.failure(for: error)
+            return false
+        }
+    }
+
     /// Keeps the public profile in step with the private one. No-op for
     /// non-members, and when nothing visible changed.
     public func sync(_ details: CommunityPublicDetails) async {

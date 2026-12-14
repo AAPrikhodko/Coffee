@@ -101,6 +101,17 @@ public final class CommunityServiceMock: CommunityService, @unchecked Sendable {
         }
     }
 
+    /// Times `clearPosts` was called per user.
+    public private(set) var clearedPostsCount: [String: Int] = [:]
+
+    public func clearPosts(for userID: String) async throws {
+        try throwIfFailing()
+        try lock.withLock {
+            guard profiles[userID] != nil else { throw CommunityError.permissionDenied }
+            clearedPostsCount[userID, default: 0] += 1
+        }
+    }
+
     // MARK: - Blocks
 
     public func blockedUserIDsStream(for userID: String) -> AsyncStream<Set<String>> {

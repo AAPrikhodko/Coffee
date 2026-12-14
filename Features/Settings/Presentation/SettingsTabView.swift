@@ -144,6 +144,8 @@ struct SettingsTabView: View {
     /// record will be shared from now on; turning off removes every post.
     @State private var confirmsStartSharing = false
     @State private var confirmsStopSharing = false
+    @State private var confirmsClearPosts = false
+    @State private var showsPostsCleared = false
 
     /// C77: instantiated lazily on first read — the VM owns three live
     /// snapshot listeners so we don't want to build it at `init` time
@@ -329,6 +331,14 @@ struct SettingsTabView: View {
                 sharingToggleRow
 
                 rowDivider
+
+                // C139: the only per-post control, kept out of the
+                // record screens so they stay uncluttered.
+                if communitySharing.isSharing {
+                    clearPostsRow
+
+                    rowDivider
+                }
             }
 
             analyticsToggleRow
@@ -462,6 +472,35 @@ struct SettingsTabView: View {
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("settings.privacy.sharing.stop.message")
+        }
+    }
+
+    /// C139: removes every current post; new records keep being shared.
+    private var clearPostsRow: some View {
+        Button {
+            confirmsClearPosts = true
+        } label: {
+            cardRow(
+                titleKey: "settings.privacy.sharing.clear.row",
+                systemImage: "rectangle.stack.badge.minus",
+                value: nil,
+                trailingGlyph: nil
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(communitySharing.isWorking)
+        .alert("settings.privacy.sharing.clear.title", isPresented: $confirmsClearPosts) {
+            Button("settings.privacy.sharing.clear.confirm", role: .destructive) {
+                Task {
+                    if await communitySharing.clearPosts() { showsPostsCleared = true }
+                }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.privacy.sharing.clear.message")
+        }
+        .alert("settings.privacy.sharing.clear.done", isPresented: $showsPostsCleared) {
+            Button("common.ok", role: .cancel) {}
         }
     }
 

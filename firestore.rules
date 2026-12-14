@@ -175,14 +175,22 @@ service cloud.firestore {
       allow create: if isOwner(uid)
         && isPermanentAccount()
         && request.resource.data.keys().hasOnly(publicProfileClientKeys())
+        && !('postsClearedAt' in request.resource.data)
         && incomingPublicProfileIsWellFormed()
         && request.resource.data.joinedAt == request.time
         && request.resource.data.updatedAt == request.time;
+      // C139: `postsClearedAt` is "Remove my posts from the feed": the
+      // `syncAuthorPosts` function deletes every post created before it,
+      // and `syncFeedPost` never republishes those records.
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(publicProfileClientKeys().removeAll(['joinedAt']))
         && incomingPublicProfileIsWellFormed()
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['postsClearedAt'])
+          || request.resource.data.postsClearedAt == request.time
+        );
       // Leaving the community ("Public profile" off in Settings).
       // `syncFeedPost` takes the posts down.
       allow delete: if isOwner(uid);
@@ -243,7 +251,7 @@ service cloud.firestore {
     function publicProfileClientKeys() {
       return [
         'displayName', 'avatarURL', 'countryCode', 'achievementIDs',
-        'joinedAt', 'updatedAt'
+        'joinedAt', 'updatedAt', 'postsClearedAt'
       ];
     }
 
@@ -262,6 +270,7 @@ service cloud.firestore {
         && data.achievementIDs.size() <= 50
         && data.joinedAt is timestamp
         && data.updatedAt is timestamp
+        && (!('postsClearedAt' in data) || data.postsClearedAt is timestamp)
         && (
           !('avatarURL' in data)
           || (

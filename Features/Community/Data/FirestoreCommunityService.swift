@@ -98,6 +98,17 @@ public final class FirestoreCommunityService: CommunityService, @unchecked Senda
         }
     }
 
+    public func clearPosts(for userID: String) async throws {
+        do {
+            try await profileRef(userID).updateData([
+                P.postsClearedAt: FieldValue.serverTimestamp(),
+                P.updatedAt: FieldValue.serverTimestamp(),
+            ])
+        } catch {
+            throw Self.translate(error)
+        }
+    }
+
     // MARK: - Blocks
 
     public func blockedUserIDsStream(for userID: String) -> AsyncStream<Set<String>> {

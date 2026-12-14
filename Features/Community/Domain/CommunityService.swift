@@ -36,6 +36,11 @@ public protocol CommunityService: AnyObject, Sendable {
     /// Posts are taken down by the backend.
     func leave(_ profile: CommunityProfile) async throws
 
+    /// "Remove my posts from the feed" (C139): stamps `postsClearedAt`;
+    /// the backend deletes every post published before it. Membership
+    /// and sharing of new records carry on.
+    func clearPosts(for userID: String) async throws
+
     func blockedUserIDsStream(for userID: String) -> AsyncStream<Set<String>>
     func block(_ blockedID: String, by userID: String) async throws
     func unblock(_ blockedID: String, by userID: String) async throws

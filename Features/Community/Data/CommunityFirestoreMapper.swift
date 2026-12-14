@@ -31,6 +31,7 @@ public struct CommunityFirestoreMapper: Sendable {
         public static let achievementIDs = "achievementIDs"
         public static let joinedAt = "joinedAt"
         public static let updatedAt = "updatedAt"
+        public static let postsClearedAt = "postsClearedAt"
         public static let stats = "stats"
         public static let postingSuspended = "postingSuspended"
     }

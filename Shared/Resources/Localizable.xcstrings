@@ -16544,6 +16544,96 @@
         }
       }
     },
+    "settings.privacy.sharing.clear.confirm": {
+      "comment": "C139 — destructive confirm button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.clear.done": {
+      "comment": "C139 — alert after the request went through; removal takes a few seconds server-side.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your posts will leave the feed in a few seconds"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посты исчезнут из ленты через несколько секунд"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.clear.message": {
+      "comment": "C139 — confirmation body: what goes and what stays.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All your current posts will disappear from the community feed. Your records stay with you, and new ones will keep being shared."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все ваши текущие посты исчезнут из ленты сообщества. Записи останутся у вас, а новые продолжат публиковаться."
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.clear.row": {
+      "comment": "C139 — Settings row under 'Share in the feed': removes every current post.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove my posts from the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать мои посты из ленты"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.clear.title": {
+      "comment": "C139 — confirmation title for removing all posts.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove your posts from the feed?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать ваши посты из ленты?"
+          }
+        }
+      }
+    },
     "settings.privacy.sharing.row": {
       "comment": "C138 — Settings → Privacy switch for sharing in the community feed.",
       "extractionState": "manual",

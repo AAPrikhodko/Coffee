@@ -198,6 +198,26 @@ describe("public profiles", () => {
     }));
   });
 
+  test("removing my posts stamps the request time, only on update", async () => {
+    await assertFails(setDoc(doc(member(ALICE), `publicProfiles/${ALICE}`), {
+      ...newProfile(),
+      postsClearedAt: serverTimestamp(),
+    }));
+    await seedMember(ALICE);
+    await assertFails(updateDoc(doc(member(ALICE), `publicProfiles/${ALICE}`), {
+      postsClearedAt: Timestamp.fromMillis(Date.now() + 86_400_000),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(member(ALICE), `publicProfiles/${ALICE}`), {
+      postsClearedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(member(BOB), `publicProfiles/${ALICE}`), {
+      postsClearedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
   test("leaving deletes the profile; only its owner can", async () => {
     await seedMember(ALICE);
     await assertFails(deleteDoc(doc(member(BOB), `publicProfiles/${ALICE}`)));

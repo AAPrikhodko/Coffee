@@ -112,6 +112,32 @@ final class CommunitySharingCoordinatorTests: XCTestCase {
         XCTAssertNil(profile)
     }
 
+    func testClearPostsKeepsSharingOn() async {
+        let service = CommunityServiceMock()
+        let coordinator = makeCoordinator(service: service)
+        await load(coordinator)
+        let beforeJoining = await coordinator.clearPosts()
+        XCTAssertFalse(beforeJoining, "nothing to clear before joining")
+
+        _ = await coordinator.share(details)
+        let cleared = await coordinator.clearPosts()
+        XCTAssertTrue(cleared)
+        XCTAssertEqual(service.clearedPostsCount["u1"], 1)
+        XCTAssertTrue(coordinator.isSharing)
+        XCTAssertNil(coordinator.failure)
+    }
+
+    func testClearPostsReportsNetworkTrouble() async {
+        let service = CommunityServiceMock()
+        let coordinator = makeCoordinator(service: service)
+        await load(coordinator)
+        _ = await coordinator.share(details)
+        service.failure = .networkUnavailable
+        let cleared = await coordinator.clearPosts()
+        XCTAssertFalse(cleared)
+        XCTAssertEqual(coordinator.failure, .network)
+    }
+
     func testSyncUpdatesOnlyWhenSomethingVisibleChanged() async throws {
         let service = CommunityServiceMock()
         let coordinator = makeCoordinator(service: service)
