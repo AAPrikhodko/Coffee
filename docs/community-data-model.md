@@ -1,6 +1,6 @@
 # Сообщество 1.1 — модель данных (C136)
 
-План и решения — `phase-plan.md`, Phase 10, «План 1.1 — сообщество». Правила — `firestore.rules`, `storage.rules`; тесты правил — `functions/rules-tests/community.rules.test.ts` (`cd functions && npm run test:rules`, нужна Java для эмуляторов).
+План и решения — `phase-plan.md`, Phase 10, «План 1.1 — сообщество». Правила — `firestore.rules`, `storage.rules`; тесты правил — `functions/rules-tests/community.rules.test.ts` (`cd functions && npm run test:rules`, нужна Java для эмуляторов; 33 теста; Storage проверяется прямыми HTTP-запросами: SDK из тестовой библиотеки на Node 22 не дотягивает загрузку).
 
 ## Кто что может
 
@@ -46,7 +46,7 @@
 «Скрыть автора». Видит только владелец, лента фильтрует на клиенте.
 
 ### `users/{uid}/records/{id}.share`
-`{ enabled: Bool, review?: String ≤ 500, hidePrice?: Bool, hidePhotos?: Bool }`. Нет поля — запись никогда не публиковалась. Сохранять поле может и гость (ничего не произойдёт, пока он не участник), публикует функция только для участника без `postingSuspended`.
+`{ enabled: Bool, review?: String ≤ 500, hidePrice?: Bool, hidePhotos?: Bool }`. В 1.1 приложение пишет только `enabled` (решено 2026-12-14: в мастере записи ничего не добавляем; отдельного управления постом в карточке нет; «Убрать мои посты из ленты» в Настройках — через `postsClearedAt` в публичном профиле, C139); `review`, `hidePrice`, `hidePhotos` правила допускают на будущее. Нет поля — запись никогда не публиковалась. Сохранять поле может и гость (ничего не произойдёт, пока он не участник), публикует функция только для участника без `postingSuspended`.
 
 ## Storage
 

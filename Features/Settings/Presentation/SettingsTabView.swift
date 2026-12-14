@@ -140,8 +140,9 @@ struct SettingsTabView: View {
     let communitySharing: CommunitySharingCoordinator
     let communityDetails: CommunityPublicDetails
 
-    /// C138: leaving deletes the public profile and every post, so the
-    /// switch asks first.
+    /// C138: both directions ask first. Turning on says that every new
+    /// record will be shared from now on; turning off removes every post.
+    @State private var confirmsStartSharing = false
     @State private var confirmsStopSharing = false
 
     /// C77: instantiated lazily on first read — the VM owns three live
@@ -407,8 +408,9 @@ struct SettingsTabView: View {
     }
 
     /// C138: same recipe as `analyticsToggleRow`. Turning it on is the
-    /// user's own action, so it is the consent; turning it off asks
-    /// first because it removes every post.
+    /// user's own action, confirmed in an alert that says every new
+    /// record will be shared; turning it off asks first because it
+    /// removes every post.
     @ViewBuilder
     private var sharingToggleRow: some View {
         HStack(spacing: AppSpacing.md) {
@@ -445,6 +447,14 @@ struct SettingsTabView: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .alert("settings.privacy.sharing.start.title", isPresented: $confirmsStartSharing) {
+            Button("settings.privacy.sharing.start.confirm") {
+                Task { await communitySharing.share(communityDetails) }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.privacy.sharing.start.message")
+        }
         .alert("settings.privacy.sharing.stop.title", isPresented: $confirmsStopSharing) {
             Button("settings.privacy.sharing.stop.confirm", role: .destructive) {
                 Task { await communitySharing.stopSharing() }
@@ -460,7 +470,7 @@ struct SettingsTabView: View {
             get: { communitySharing.isSharing },
             set: { wantsSharing in
                 if wantsSharing {
-                    Task { await communitySharing.share(communityDetails) }
+                    confirmsStartSharing = true
                 } else {
                     confirmsStopSharing = true
                 }

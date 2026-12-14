@@ -30,7 +30,6 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { getBytes, ref, uploadString } from "firebase/storage";
 
 let env: RulesTestEnvironment;
 
@@ -372,14 +371,67 @@ describe("record share settings", () => {
 // MARK: - Storage
 
 describe("feed photos in Storage", () => {
-  test("signed-in users read, nobody writes", async () => {
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      await uploadString(ref(ctx.storage(), "feed/p1_a.jpg"), "jpeg", "raw", { contentType: "image/jpeg" });
+  // The Storage SDK bundled with the test library stalls uploads on
+  // Node 22 (the emulator waits for a body that never ends), so this
+  // block talks to the emulator over plain HTTP. "owner" is the
+  // emulator's rules-bypassing admin token; the others are unsigned
+  // ID tokens, which the emulator accepts.
+  const BASE = "http://127.0.0.1:9199/v0/b/demo-coffee/o";
+
+  function token(uid: string, provider: string): string {
+    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const now = Math.floor(Date.now() / 1000);
+    return [
+      encode({ alg: "none", typ: "JWT" }),
+      encode({
+        iss: "https://securetoken.google.com/demo-coffee",
+        aud: "demo-coffee",
+        sub: uid,
+        user_id: uid,
+        iat: now,
+        exp: now + 3600,
+        auth_time: now,
+        firebase: { sign_in_provider: provider, identities: {} },
+      }),
+      "",
+    ].join(".");
+  }
+
+  async function upload(path: string, bearer: string | null): Promise<number> {
+    const response = await fetch(`${BASE}?name=${encodeURIComponent(path)}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "image/jpeg",
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      },
+      body: Buffer.from("jpeg"),
     });
-    const asGuest = env.authenticatedContext(GUEST, { firebase: { sign_in_provider: "anonymous" } }).storage();
-    await assertSucceeds(getBytes(ref(asGuest, "feed/p1_a.jpg")));
-    await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), "feed/p1_a.jpg")));
-    const asMember = env.authenticatedContext(ALICE, { firebase: { sign_in_provider: "password" } }).storage();
-    await assertFails(uploadString(ref(asMember, "feed/p1_b.jpg"), "jpeg", "raw", { contentType: "image/jpeg" }));
+    return response.status;
+  }
+
+  async function read(path: string, bearer: string | null): Promise<number> {
+    const response = await fetch(`${BASE}/${encodeURIComponent(path)}`, {
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+    });
+    return response.status;
+  }
+
+  test("signed-in users read, nobody writes", async () => {
+    expect(await upload("feed/p1_a.jpg", "owner")).toBe(200);
+
+    expect(await read("feed/p1_a.jpg", token(GUEST, "anonymous"))).toBe(200);
+    expect(await read("feed/p1_a.jpg", token(ALICE, "password"))).toBe(200);
+    expect(await read("feed/p1_a.jpg", null)).toBe(403);
+
+    expect(await upload("feed/p1_b.jpg", token(ALICE, "password"))).toBe(403);
+    expect(await upload("feed/p1_b.jpg", null)).toBe(403);
+  });
+
+  // Seeded with the admin token: this checks that feed/ did not open
+  // the private folders, not the upload checks, which predate C136.
+  test("record photos stay private to their owner", async () => {
+    expect(await upload(`users/${ALICE}/records/r1/photo_1.jpg`, "owner")).toBe(200);
+    expect(await read(`users/${ALICE}/records/r1/photo_1.jpg`, token(ALICE, "password"))).toBe(200);
+    expect(await read(`users/${ALICE}/records/r1/photo_1.jpg`, token(BOB, "password"))).toBe(403);
   });
 });

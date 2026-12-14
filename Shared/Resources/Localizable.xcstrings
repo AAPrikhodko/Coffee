@@ -1139,13 +1139,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep any cup private when you save it, or stop sharing in Settings and your posts leave the feed"
+            "value": "Turn sharing off in Settings at any time and your posts leave the feed"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Любую чашку можно не публиковать при сохранении, а всё выключить в Настройках: посты исчезнут из ленты"
+            "value": "Выключить можно в Настройках в любой момент: посты исчезнут из ленты"
           }
         }
       }
@@ -1157,13 +1157,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posts show the drink, café and city, photos, price, rating and review. Never your address, exact location or notes"
+            "value": "Posts show the drink, café and city, photos, price and rating. Never your address, exact location or notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В постах: напиток, кофейня и город, фото, цена, оценка и отзыв. Без адреса, точного места и заметок"
+            "value": "В постах: напиток, кофейня и город, фото, цена и оценка. Без адреса, точного места и заметок"
           }
         }
       }
@@ -16558,6 +16558,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "Делиться в ленте"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.start.confirm": {
+      "comment": "C138 — confirm button that turns sharing on.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делиться"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.start.message": {
+      "comment": "C138 — body of the turn-on confirmation: what happens from now on.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All your new records will appear in the community feed under your first name and last initial. You can turn this off here at any time."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все ваши новые записи будут попадать в ленту сообщества под именем и первой буквой фамилии. Выключить можно здесь же в любой момент."
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.start.title": {
+      "comment": "C138 — confirmation when turning sharing on in Settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share in the feed?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делиться в ленте?"
           }
         }
       }
