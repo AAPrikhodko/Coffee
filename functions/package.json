@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 \"src/**/*.ts\"",
     "test": "jest",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-coffee \"jest -c jest.rules.config.cjs\"",
     "serve": "npm run build && firebase emulators:start --only functions,firestore,auth",
     "shell": "npm run build && firebase functions:shell",
     "start": "npm run shell",
@@ -23,11 +24,13 @@
     "firebase-functions": "^7.3.2"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.20.1",
     "@typescript-eslint/eslint-plugin": "^8.59.0",
     "@typescript-eslint/parser": "^8.59.0",
     "eslint": "^9.0.0",
+    "firebase": "^11.10.0",
     "firebase-tools": "^15.15.0",
     "globals": "^17.5.0",
     "jest": "^29.7.0",

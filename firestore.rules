@@ -21,10 +21,17 @@ rules_version = '2';
 //    client-side bugs ("save to someone else's collection") *and*
 //    is the single contract the backend (Cloud Functions, BigQuery
 //    exports) can rely on without traversing the path.
-// 4. No global collections. Every document in the database hangs off
-//    /users/{uid}. C24 briefly added a global /fx/{date} cache, but
-//    C89.5 moved exchange rates to a direct CDN fetch, so the rule
-//    was removed along with its reader.
+// 4. Community collections are the only shared space (C136). Private
+//    data still hangs off /users/{uid}. The 1.1 community adds
+//    /publicProfiles, /feed (+ /cheers) and /reports.
+//    Clients never write a feed post: the `syncFeedPost` Cloud
+//    Function copies the public part of a shared record into /feed,
+//    so a compromised client cannot publish anything it would not
+//    be allowed to save as its own record. Every community read
+//    requires a signed-in user (guests included); every community
+//    write that puts content in front of others requires a
+//    permanent account (Apple, Google or email), not a guest.
+//    See docs/community-data-model.md.
 //
 // We deliberately omit field-level validation (e.g. "rating must be
 // 1..5", "priceAmount must parse as Decimal") at the rules layer.
@@ -137,6 +144,163 @@ service cloud.firestore {
           && incomingRecentPlaceIsWellFormed();
         allow delete: if isOwner(uid);
       }
+
+      // ----- Blocked authors (C136) -----
+      //
+      // Path: /users/{uid}/blocks/{blockedID}
+      //
+      // "Hide author" in the feed. Private to the owner: the blocked
+      // person is never told. The feed filters these client-side.
+      match /blocks/{blockedID} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && blockedID != uid
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
+      }
+    }
+
+    // ----- Public community profile (C136) -----
+    //
+    // Path: /publicProfiles/{uid}
+    //
+    // Exists only after the user agrees to share (GDPR art. 25(2):
+    // nothing is public by default). Readable by every signed-in
+    // user. The client owns the identity fields; the server-only
+    // fields (`stats`, `postCount`, `hiddenPostCount`,
+    // `postingSuspended`) are written by Cloud Functions, which bypass
+    // these rules, and a client update may never touch them.
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid)
+        && isPermanentAccount()
+        && request.resource.data.keys().hasOnly(publicProfileClientKeys())
+        && incomingPublicProfileIsWellFormed()
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(publicProfileClientKeys().removeAll(['joinedAt']))
+        && incomingPublicProfileIsWellFormed()
+        && request.resource.data.updatedAt == request.time;
+      // Leaving the community ("Public profile" off in Settings).
+      // `syncFeedPost` takes the posts down.
+      allow delete: if isOwner(uid);
+    }
+
+    // ----- Feed posts (C136) -----
+    //
+    // Path: /feed/{postID}   (postID == the source record's id)
+    //
+    // Written only by the `syncFeedPost` Cloud Function. Readers see
+    // posts whose `status` is "visible"; the author also sees their
+    // own hidden ones, so the app can explain why a post is gone.
+    // Feed queries must filter on `status == "visible"`.
+    match /feed/{postID} {
+      allow read: if signedIn()
+        && (
+          resource.data.status == 'visible'
+          || resource.data.authorID == request.auth.uid
+        );
+      allow write: if false;
+
+      // ----- Cheers (C136) -----
+      //
+      // Path: /feed/{postID}/cheers/{cheererID}
+      //
+      // One document per person per post, so a cheer cannot be
+      // counted twice. `cheersCount` on the post is maintained by a
+      // Cloud Function.
+      match /cheers/{cheererID} {
+        allow read: if signedIn();
+        allow create: if isOwner(cheererID)
+          && isPermanentAccount()
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time
+          && get(/databases/$(database)/documents/feed/$(postID)).data.status == 'visible';
+        allow delete: if isOwner(cheererID);
+      }
+    }
+
+    // ----- Reports (C136) -----
+    //
+    // Path: /reports/{targetType}_{targetID}_{reporterID}
+    //
+    // Write-only for clients: anyone signed in, guests included,
+    // may report a post or a profile (App Review 1.2). The id makes
+    // one report per person per target, so repeated taps do not
+    // pile up towards the auto-hide threshold. Nobody but the
+    // backend and the console reads them.
+    match /reports/{reportID} {
+      allow create: if signedIn() && incomingReportIsWellFormed(reportID);
+      allow read, update, delete: if false;
+    }
+
+    // MARK: - Community helpers (C136)
+
+    // Fields a client may write on its public profile. Everything else
+    // on the document is server-owned.
+    function publicProfileClientKeys() {
+      return [
+        'displayName', 'avatarURL', 'countryCode', 'achievementIDs',
+        'joinedAt', 'updatedAt'
+      ];
+    }
+
+    // `displayName` is the short public form of the private profile
+    // name ("Andrei P."), built by the app. Names are not unique: the
+    // community has no handles, mentions or people search (decided
+    // 2026-12-14), so avatar, flag and profile tell people apart.
+    function incomingPublicProfileIsWellFormed() {
+      let data = request.resource.data;
+      return data.displayName is string
+        && data.displayName.size() > 0
+        && data.displayName.size() <= 60
+        && data.countryCode is string
+        && data.countryCode.size() == 2
+        && data.achievementIDs is list
+        && data.achievementIDs.size() <= 50
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          !('avatarURL' in data)
+          || (
+            data.avatarURL is string
+            && data.avatarURL.size() <= 2000
+            && data.avatarURL.matches('https://.+')
+          )
+        );
+    }
+
+    function reportReasons() {
+      return ['spam', 'offensive', 'sexual', 'violence', 'notCoffee', 'other'];
+    }
+
+    // A report names its target and the target's author. The author is
+    // checked against the target itself so a report cannot be pinned on
+    // someone else, and nobody reports themselves.
+    function incomingReportIsWellFormed(reportID) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['reporterID', 'targetType', 'targetID', 'authorID', 'reason', 'createdAt'])
+        && data.reporterID == request.auth.uid
+        && data.targetID is string
+        && data.targetID.size() > 0
+        && data.targetID.size() <= 128
+        && reportID == data.targetType + '_' + data.targetID + '_' + request.auth.uid
+        && data.reason in reportReasons()
+        && data.createdAt == request.time
+        && data.authorID != request.auth.uid
+        && (
+          (
+            data.targetType == 'post'
+            && get(/databases/$(database)/documents/feed/$(data.targetID)).data.authorID == data.authorID
+          )
+          || (
+            data.targetType == 'profile'
+            && data.targetID == data.authorID
+            && exists(/databases/$(database)/documents/publicProfiles/$(data.targetID))
+          )
+        );
     }
   }
 }
@@ -146,6 +310,18 @@ service cloud.firestore {
 function isOwner(uid) {
   return request.auth != null
     && request.auth.uid == uid;
+}
+
+function signedIn() {
+  return request.auth != null;
+}
+
+// Guests sign in anonymously. They may read the community and
+// report, but not put content in front of others: a permanent
+// account is the minimum accountability App Review 1.2 expects.
+function isPermanentAccount() {
+  return request.auth != null
+    && request.auth.token.firebase.sign_in_provider != 'anonymous';
 }
 
 // A record write is well-formed when its `userID` field matches the
@@ -167,8 +343,23 @@ function incomingRecordIsWellFormed(uid) {
         data.photoURLs is list
         && data.photoURLs.size() <= 10
       )
-    );
+    )
+    && (!('share' in data) || recordShareIsWellFormed(data.share));
 }
+
+// C136: the record's feed settings. `enabled` asks `syncFeedPost`
+// to publish the record; `review` is the public text, separate from
+// the private `notes`; the two flags drop the price or the photos
+// from the post. Absent on records that were never shared.
+function recordShareIsWellFormed(share) {
+  return share is map
+    && share.keys().hasOnly(['enabled', 'review', 'hidePrice', 'hidePhotos'])
+    && share.enabled is bool
+    && (!('review' in share) || (share.review is string && share.review.size() <= 500))
+    && (!('hidePrice' in share) || share.hidePrice is bool)
+    && (!('hidePhotos' in share) || share.hidePhotos is bool);
+}
+
 
 // A drink-type write is well-formed when:
 // - `name` is a non-empty string up to 30 chars (matches

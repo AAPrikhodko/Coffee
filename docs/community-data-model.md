@@ -1,0 +1,59 @@
+# Сообщество 1.1 — модель данных (C136)
+
+План и решения — `phase-plan.md`, Phase 10, «План 1.1 — сообщество». Правила — `firestore.rules`, `storage.rules`; тесты правил — `functions/rules-tests/community.rules.test.ts` (`cd functions && npm run test:rules`, нужна Java для эмуляторов).
+
+## Кто что может
+
+| | Гость (анонимный вход) | Участник (аккаунт Apple / Google / почта) | Cloud Functions |
+|---|---|---|---|
+| Читать ленту и профили | да | да | да |
+| Вступить в сообщество (публичный профиль), публиковать, Cheers | нет | да | — |
+| Пожаловаться | да | да | — |
+| Скрыть автора | да | да | — |
+| Писать посты в `feed`, счётчики, модерацию | нет | нет | да (Admin SDK) |
+
+Без входа (даже гостевого) не читается ничего.
+
+## Firestore
+
+### `publicProfiles/{uid}`
+Появляется только после согласия поделиться (первая публикация или приглашение в карточке LIVE). Ника нет (решено 2026-12-14): нет подписок, упоминаний и поиска людей, а уникальный идентификатор нужен только для них.
+
+| Поле | Кто пишет | Тип / ограничение |
+|---|---|---|
+| `displayName` | клиент | 1–60 символов; приложение собирает из профиля «Имя Ф.» (`CommunityDisplayName`), полная фамилия на сервер не уходит; не уникально |
+| `avatarURL` | клиент | необязательно, `https://…`, ≤ 2000 |
+| `countryCode` | клиент | ISO 3166-1 alpha-2 |
+| `achievementIDs` | клиент | список ≤ 50 (ачивки считаются на устройстве) |
+| `joinedAt`, `updatedAt` | клиент | `serverTimestamp()`; `joinedAt` не меняется |
+| `stats` (`cups`, `countries`, `cities`, `places`) | функция | пересчитывается из записей, клиенту не доверяем (с 1.3 — очки) |
+| `postCount`, `hiddenPostCount`, `postingSuspended` | функция | модерация |
+
+**Вступление:** `set(publicProfiles/uid)`. **Изменение** имени, аватара, страны, ачивок — `update` (приложение синхронизирует при изменении личного профиля). **Выход** (переключатель «Публичный профиль» в Настройках): `delete(publicProfiles/uid)`; посты снимает функция.
+
+### `feed/{postID}` — пишет только функция `syncFeedPost` (C140)
+`postID` = id исходной записи. Поля (план C140): `authorID`, `authorDisplayName`, `authorAvatarURL`, `authorCountryCode`, `drinkTypeID` (+ `drinkName`/`drinkEmoji` для своих напитков), `drinkSizeID`, `price` (нет при `hidePrice`), `rating`, `review`, `place` (`name`, `cityName`, `countryCode`, `mapItemID`, `placeTypeID`, без координат и адреса до решения по картам кофеен), `photoURLs` (публичные копии, нет при `hidePhotos`), `drankAt`, `createdAt`, `cheersCount`, `reportCount`, `status` (`pending` → `visible` / `hidden` / `rejected`).
+
+Читать: пост со `status == "visible"` — любой вошедший; свой — всегда. Запрос ленты обязан фильтровать `status == "visible"` (иначе правила отклонят весь запрос).
+
+### `feed/{postID}/cheers/{uid}` → `{ createdAt }`
+Один Cheers на человека на пост. Только участник, только за себя, только видимый пост. `cheersCount` ведёт функция (C142).
+
+### `reports/{targetType}_{targetID}_{reporterID}`
+`{ reporterID, targetType: "post" | "profile", targetID, authorID, reason, createdAt }`, `reason` ∈ `spam`, `offensive`, `sexual`, `violence`, `notCoffee`, `other`. Только создание; читать нельзя никому, кроме консоли и функций. Автор сверяется с постом или профилем, на себя пожаловаться нельзя, один человек — одна жалоба на цель.
+
+### `users/{uid}/blocks/{blockedID}` → `{ createdAt }`
+«Скрыть автора». Видит только владелец, лента фильтрует на клиенте.
+
+### `users/{uid}/records/{id}.share`
+`{ enabled: Bool, review?: String ≤ 500, hidePrice?: Bool, hidePhotos?: Bool }`. Нет поля — запись никогда не публиковалась. Сохранять поле может и гость (ничего не произойдёт, пока он не участник), публикует функция только для участника без `postingSuspended`.
+
+## Storage
+
+- `feed/{postID}_{photoID}.jpg` — уменьшенные публичные копии фото после проверки SafeSearch. Читают все вошедшие, пишет только функция.
+- `users/{uid}/…` — как раньше, только владелец. Аватар профиля в ленте — download URL из `users/{uid}/avatar/`, по URL с токеном он открывается без правил.
+
+## Индексы (добавить в C141)
+
+- `feed`: `status ==` + `createdAt desc` — лента.
+- `feed`: `authorID ==` + `status ==` + `createdAt desc` — посты в профиле (C143).

@@ -58,6 +58,17 @@ service firebase.storage {
         && incomingPhotoIsWellFormed();
       allow delete: if isOwner(uid);
     }
+
+    // ----- Feed photos (C136) -----
+    // `feed/{postID}_{photoID}.jpg` — downscaled public copies of a
+    // shared record's photos. Written and deleted only by the
+    // `syncFeedPost` Cloud Function (Admin SDK bypasses rules) after
+    // the image passes moderation, so clients get read access only.
+    // The record's own photos under /users stay owner-only.
+    match /feed/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
   }
 }
 
