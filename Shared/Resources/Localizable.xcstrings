@@ -1024,6 +1024,276 @@
         }
       }
     },
+    "community.share.error.accountRequired": {
+      "comment": "C138 — sharing failed: guest account.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing needs an account. Sign in with Apple, Google or email"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы делиться, нужен аккаунт: войдите через Apple, Google или почту"
+          }
+        }
+      }
+    },
+    "community.share.error.nameMissing": {
+      "comment": "C138 — sharing failed: the profile has no first name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your first name in Account to share"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите имя в аккаунте, чтобы делиться"
+          }
+        }
+      }
+    },
+    "community.share.error.network": {
+      "comment": "C138 — sharing failed: offline.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection. Try again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет соединения. Попробуйте ещё раз"
+          }
+        }
+      }
+    },
+    "community.share.error.other": {
+      "comment": "C138 — sharing failed: anything else.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change sharing. Try again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не получилось. Попробуйте ещё раз"
+          }
+        }
+      }
+    },
+    "community.share.prompt.action.notNow": {
+      "comment": "C138 — sharing sheet secondary button. Remembered; the sheet is not shown again.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сейчас"
+          }
+        }
+      }
+    },
+    "community.share.prompt.action.share": {
+      "comment": "C138 — sharing sheet primary button. The tap is the consent.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делиться"
+          }
+        }
+      }
+    },
+    "community.share.prompt.bullet.control": {
+      "comment": "C138 — sharing sheet bullet: how to opt out.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep any cup private when you save it, or stop sharing in Settings and your posts leave the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Любую чашку можно не публиковать при сохранении, а всё выключить в Настройках: посты исчезнут из ленты"
+          }
+        }
+      }
+    },
+    "community.share.prompt.bullet.posts": {
+      "comment": "C138 — sharing sheet bullet: what a post shows.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posts show the drink, café and city, photos, price, rating and review. Never your address, exact location or notes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В постах: напиток, кофейня и город, фото, цена, оценка и отзыв. Без адреса, точного места и заметок"
+          }
+        }
+      }
+    },
+    "community.share.prompt.bullet.profile": {
+      "comment": "C138 — sharing sheet bullet: what the public profile shows.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everyone sees your first name and last initial, avatar, country and achievements"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все видят имя и первую букву фамилии, аватар, страну и ачивки"
+          }
+        }
+      }
+    },
+    "community.share.prompt.description": {
+      "comment": "C138 — sharing sheet: what happens after 'Share'.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your cups appear in the community feed, so coffee lovers around the world see what you drink and where. You decide once: new records are shared automatically."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши чашки появятся в ленте сообщества: любители кофе по всему миру увидят, что и где вы пьёте. Решаете один раз, дальше новые записи публикуются сами."
+          }
+        }
+      }
+    },
+    "community.share.prompt.legal": {
+      "comment": "C138 — sharing sheet small print; tapping opens the Terms of Use.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By sharing you agree to the community rules in the Terms of Use"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажимая «Делиться», вы соглашаетесь с правилами сообщества в Условиях использования"
+          }
+        }
+      }
+    },
+    "community.share.prompt.preview.caption": {
+      "comment": "C138 — sharing sheet: caption above the preview row.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How others will see you"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так вас увидят"
+          }
+        }
+      }
+    },
+    "community.share.prompt.preview.noName": {
+      "comment": "C138 — preview row name when the profile has no first name yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваше имя"
+          }
+        }
+      }
+    },
+    "community.share.prompt.preview.sample": {
+      "comment": "C138 — preview row summary before the first record.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latte · Your café, your city"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Латте · Ваша кофейня, ваш город"
+          }
+        }
+      }
+    },
+    "community.share.prompt.title": {
+      "comment": "C138 — one-time 'Share in the feed?' sheet: title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share your coffee"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делитесь своим кофе"
+          }
+        }
+      }
+    },
     "geoMap.actions.fitMyCountry.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -16270,6 +16540,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "Показать подсказки снова"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.row": {
+      "comment": "C138 — Settings → Privacy switch for sharing in the community feed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share in the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делиться в ленте"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.stop.confirm": {
+      "comment": "C138 — destructive button that turns sharing off.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop sharing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перестать делиться"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.stop.message": {
+      "comment": "C138 — confirmation body before turning sharing off.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your public profile and all your posts will leave the feed. Your records stay with you."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Публичный профиль и все ваши посты исчезнут из ленты. Записи останутся у вас."
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.stop.title": {
+      "comment": "C138 — confirmation before turning sharing off.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop sharing?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перестать делиться?"
+          }
+        }
+      }
+    },
+    "settings.privacy.sharing.subtitle": {
+      "comment": "C138 — Settings sharing switch subtitle.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New records appear in the community feed under your first name and last initial. Never your address or notes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые записи появляются в ленте сообщества под именем и первой буквой фамилии. Без адреса и заметок."
           }
         }
       }

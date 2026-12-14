@@ -271,6 +271,7 @@ private struct MainAuthenticatedShell: View {
     let onDeleteAccount: () async throws -> Void
 
     @State private var vms: MainTabViewModels
+    @State private var sharingPromptHandled = false
 
     init(
         user: AuthUser,
@@ -310,6 +311,8 @@ private struct MainAuthenticatedShell: View {
             avatarUploadService: container.avatarUploadService,
             guestUpgradeServices: guestUpgradeServices,
             analyticsConsent: container.analyticsConsent,
+            communitySharing: vms.communitySharing,
+            communityDetails: communityDetails,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,
             makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
             makeEditRecord: vms.makeEditRecord,
@@ -387,6 +390,32 @@ private struct MainAuthenticatedShell: View {
                 .onAppear { vms.guestPromptCoordinator.markShown() }
             }
         }
+        // C138: the one-time "Share in the feed?" question. Same gating
+        // as the guest nudge (never over a celebration or another
+        // sheet), and after it, so a guest who just linked an account
+        // finishes that flow first.
+        .sheet(isPresented: isPresentingSharingPrompt) {
+            CommunitySharingPromptSheet(
+                coordinator: vms.communitySharing,
+                details: communityDetails,
+                initials: profile.initials,
+                previewSummary: CommunitySharingPreview.summary(
+                    latest: vms.homeVM.records.max(by: { $0.date < $1.date }),
+                    catalogs: container.appCatalogs,
+                    customDrinkTypes: vms.homeVM.customDrinkTypes
+                ),
+                onFinished: { sharingPromptHandled = true }
+            )
+        }
+        .task { await vms.communitySharing.start() }
+        .onChange(of: user.isPersistent) { _, persistent in
+            vms.communitySharing.isPermanentAccount = persistent
+        }
+        // Name, avatar, country or achievements changed: the public
+        // profile follows (no-op for non-members).
+        .task(id: communityDetails) {
+            await vms.communitySharing.sync(communityDetails)
+        }
         .onChange(of: vms.promptLinkVM.linkedUser) { _, linked in
             guard let linked else { return }
             Task {
@@ -397,6 +426,32 @@ private struct MainAuthenticatedShell: View {
                 _ = try? await container.userProfileService.saveProfile(updated)
             }
         }
+    }
+
+    private var communityDetails: CommunityPublicDetails {
+        CommunityPublicDetails(profile: profile, achievements: vms.homeVM.achievements)
+    }
+
+    /// C138: due once per account, and only on an otherwise quiet screen.
+    /// `sharingPromptHandled` closes the sheet at once on "Share" or "Not
+    /// now" instead of waiting for the coordinator's state to settle.
+    private var isPresentingSharingPrompt: Binding<Bool> {
+        Binding(
+            get: {
+                !sharingPromptHandled
+                    && vms.communitySharing.needsPrompt
+                    && vms.guestPromptCoordinator.pending == nil
+                    && vms.saveCelebrationCoordinator.visibleEvent == nil
+                    && vms.homeVM.celebrationQueue.isEmpty
+            },
+            set: { presented in
+                // Swiping the sheet away counts as "Not now".
+                if !presented, !sharingPromptHandled {
+                    vms.communitySharing.decline()
+                    sharingPromptHandled = true
+                }
+            }
+        )
     }
 
     /// Gated on an empty screen rather than presented the moment the prompt
@@ -460,6 +515,9 @@ private struct MainTabViewModels {
     /// keeps its own — the two surfaces are never on screen together, and a
     /// shared instance would leak a half-typed email between them.
     let promptLinkVM: LinkAccountViewModel
+    /// C138: "Share in the feed" for this account — the one-time
+    /// question and the Settings switch read the same instance.
+    let communitySharing: CommunitySharingCoordinator
 
     static func make(
         user: AuthUser,
@@ -672,7 +730,13 @@ private struct MainTabViewModels {
             makeEditRecord: makeEditRecord,
             saveCelebrationCoordinator: saveCelebrationCoordinator,
             guestPromptCoordinator: guestPromptCoordinator,
-            promptLinkVM: LinkAccountViewModel(services: guestUpgradeServices)
+            promptLinkVM: LinkAccountViewModel(services: guestUpgradeServices),
+            communitySharing: CommunitySharingCoordinator(
+                userID: user.id,
+                isPermanentAccount: user.isPersistent,
+                service: container.communityService,
+                store: container.communitySharingStore
+            )
         )
     }
 }

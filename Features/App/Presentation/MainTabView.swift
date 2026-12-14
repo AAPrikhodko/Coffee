@@ -54,6 +54,9 @@ struct MainTabView: View {
     /// C103: analytics consent, threaded to Settings → Preferences so
     /// the user can withdraw or give it after onboarding.
     let analyticsConsent: AnalyticsConsentCoordinator
+    /// C138: Settings → "Share in the feed".
+    let communitySharing: CommunitySharingCoordinator
+    let communityDetails: CommunityPublicDetails
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
@@ -112,6 +115,8 @@ struct MainTabView: View {
         avatarUploadService: any AvatarUploadService,
         guestUpgradeServices: GuestUpgradeServices,
         analyticsConsent: AnalyticsConsentCoordinator,
+        communitySharing: CommunitySharingCoordinator,
+        communityDetails: CommunityPublicDetails,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         makeEditRecord: @escaping @MainActor (Record) -> AddRecordViewModel,
@@ -136,6 +141,8 @@ struct MainTabView: View {
         self.avatarUploadService = avatarUploadService
         self.guestUpgradeServices = guestUpgradeServices
         self.analyticsConsent = analyticsConsent
+        self.communitySharing = communitySharing
+        self.communityDetails = communityDetails
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.makeEditRecord = makeEditRecord
@@ -218,7 +225,9 @@ struct MainTabView: View {
                 userDrinkSizeRepository: userDrinkSizeRepository,
                 userPlaceTypeRepository: userPlaceTypeRepository,
                 appCatalogs: appCatalogs,
-                analyticsConsent: analyticsConsent
+                analyticsConsent: analyticsConsent,
+                communitySharing: communitySharing,
+                communityDetails: communityDetails
             )
             .analyticsScreen(.settings)  // C103c
             .tabItem {

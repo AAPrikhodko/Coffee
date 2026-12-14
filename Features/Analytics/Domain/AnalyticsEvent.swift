@@ -153,6 +153,7 @@ public enum AnalyticsScreen: String, Equatable, Sendable, CaseIterable {
     case account
     case myCatalogs = "my_catalogs"
     case linkAccount = "link_account"
+    case communitySharing = "community_sharing"  // C138
 }
 
 /// GA4 user properties (C103c). Values are coarse by design.

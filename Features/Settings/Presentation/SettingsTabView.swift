@@ -135,6 +135,14 @@ struct SettingsTabView: View {
     /// toggle. `@Bindable` rather than a plain `let` because flipping
     /// the switch writes through it.
     @Bindable var analyticsConsent: AnalyticsConsentCoordinator
+    /// C138: "Share in the feed" — the standing switch behind the
+    /// one-time question. On joins the community, off leaves it.
+    let communitySharing: CommunitySharingCoordinator
+    let communityDetails: CommunityPublicDetails
+
+    /// C138: leaving deletes the public profile and every post, so the
+    /// switch asks first.
+    @State private var confirmsStopSharing = false
 
     /// C77: instantiated lazily on first read — the VM owns three live
     /// snapshot listeners so we don't want to build it at `init` time
@@ -314,6 +322,14 @@ struct SettingsTabView: View {
     /// so "what is collected" is one tap away from "turn it off".
     private var privacySection: some View {
         section(headerKey: "settings.section.privacy") {
+            // Guests cannot share (an account is required), so the row
+            // only appears once there is one to share from.
+            if authUser.isPersistent {
+                sharingToggleRow
+
+                rowDivider
+            }
+
             analyticsToggleRow
 
             rowDivider
@@ -388,6 +404,80 @@ struct SettingsTabView: View {
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    /// C138: same recipe as `analyticsToggleRow`. Turning it on is the
+    /// user's own action, so it is the consent; turning it off asks
+    /// first because it removes every post.
+    @ViewBuilder
+    private var sharingToggleRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(app: .people)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 24, alignment: .leading)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("settings.privacy.sharing.row")
+                    .font(.app.body)
+                    .foregroundStyle(Color.app.textPrimary)
+                Text(sharingSubtitle)
+                    .font(.app.caption2)
+                    .foregroundStyle(sharingSubtitleIsError ? Color.app.error : Color.app.textTertiary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: AppSpacing.sm)
+
+            if communitySharing.isWorking {
+                ProgressView()
+            } else {
+                Toggle("", isOn: sharingBinding)
+                    .labelsHidden()
+                    .disabled(!communitySharing.hasLoadedMembership)
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .alert("settings.privacy.sharing.stop.title", isPresented: $confirmsStopSharing) {
+            Button("settings.privacy.sharing.stop.confirm", role: .destructive) {
+                Task { await communitySharing.stopSharing() }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.privacy.sharing.stop.message")
+        }
+    }
+
+    private var sharingBinding: Binding<Bool> {
+        Binding(
+            get: { communitySharing.isSharing },
+            set: { wantsSharing in
+                if wantsSharing {
+                    Task { await communitySharing.share(communityDetails) }
+                } else {
+                    confirmsStopSharing = true
+                }
+            }
+        )
+    }
+
+    private var sharingSubtitleIsError: Bool { communitySharing.failure != nil }
+
+    private var sharingSubtitle: LocalizedStringKey {
+        switch communitySharing.failure {
+        case .nameMissing: "community.share.error.nameMissing"
+        case .accountRequired: "community.share.error.accountRequired"
+        case .network: "community.share.error.network"
+        case .other: "community.share.error.other"
+        case nil: "settings.privacy.sharing.subtitle"
+        }
     }
 
     /// Lazy + memoised `MyCatalogsViewModel` factory. Stored in `@State`
@@ -957,6 +1047,15 @@ private struct SettingsFooterView: View {
         analyticsConsent: AnalyticsConsentCoordinator(
             store: InMemoryAnalyticsConsentStore(),
             service: AnalyticsServiceMock()
+        ),
+        communitySharing: CommunitySharingCoordinator(
+            userID: "preview",
+            isPermanentAccount: true,
+            service: CommunityServiceMock(),
+            store: InMemoryCommunitySharingDecisionStore()
+        ),
+        communityDetails: CommunityPublicDetails(
+            displayName: "Andrei P.", avatarURL: nil, countryCode: "GE", achievementIDs: []
         )
     )
 }

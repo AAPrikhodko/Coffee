@@ -24,6 +24,12 @@ struct PermissionCard: View {
     let onPrimary: () -> Void
     let onSecondary: () -> Void
 
+    /// C138: optional content between the description and the bullets
+    /// (the community card's "how others will see you" preview).
+    var accessory: AnyView? = nil
+    /// C138: optional small print under the bullets (legal note).
+    var footer: AnyView? = nil
+
     var body: some View {
         VStack(spacing: AppSpacing.xl) {
             hero
@@ -42,7 +48,15 @@ struct PermissionCard: View {
                     .padding(.horizontal, AppSpacing.md)
             }
 
+            if let accessory {
+                accessory
+            }
+
             bulletList
+
+            if let footer {
+                footer
+            }
 
             if let statusMessageKey {
                 Text(statusMessageKey)

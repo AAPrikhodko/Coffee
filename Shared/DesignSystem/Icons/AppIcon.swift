@@ -53,6 +53,8 @@ public enum AppIcon: String {
     case personFilled    = "person.fill"
     case personCircle    = "person.crop.circle"
     case personCircleFill = "person.crop.circle.fill"
+    /// C138: the community — "Share in the feed".
+    case people          = "person.2.fill"
     case signOut         = "rectangle.portrait.and.arrow.right"
     /// Guest state: records exist but live nowhere but this device.
     /// Reads as "not backed up" without the alarm of a warning triangle.

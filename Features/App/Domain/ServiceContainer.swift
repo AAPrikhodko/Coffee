@@ -115,6 +115,12 @@ public final class ServiceContainer {
     /// coordinator toggles; `authService` is already wrapped in
     /// `AnalyticsTrackingAuthService` by `live()`.
     public let analytics: AnalyticsService
+    /// C137 / C138: community membership, feed and the one-time
+    /// "Share in the feed?" answer. Default to in-memory doubles so
+    /// previews and tests need no Firebase.
+    public let communityService: any CommunityService
+    public let feedService: any FeedService
+    public let communitySharingStore: any CommunitySharingDecisionStore
 
     // MARK: - Init
 
@@ -145,7 +151,10 @@ public final class ServiceContainer {
         saveMilestoneStore: SaveMilestoneStore,
         guestUpgradePromptStore: GuestUpgradePromptStore,
         analyticsConsent: AnalyticsConsentCoordinator,
-        analytics: AnalyticsService = NoopAnalyticsService()
+        analytics: AnalyticsService = NoopAnalyticsService(),
+        communityService: any CommunityService = CommunityServiceMock(),
+        feedService: any FeedService = FeedServiceMock(),
+        communitySharingStore: any CommunitySharingDecisionStore = InMemoryCommunitySharingDecisionStore()
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -175,6 +184,9 @@ public final class ServiceContainer {
         self.guestUpgradePromptStore = guestUpgradePromptStore
         self.analyticsConsent = analyticsConsent
         self.analytics = analytics
+        self.communityService = communityService
+        self.feedService = feedService
+        self.communitySharingStore = communitySharingStore
     }
 
     // MARK: - Factories
@@ -243,7 +255,10 @@ public final class ServiceContainer {
                 store: UserDefaultsAnalyticsConsentStore(),
                 service: analytics
             ),
-            analytics: analytics
+            analytics: analytics,
+            communityService: FirestoreCommunityService(),
+            feedService: FirestoreFeedService(),
+            communitySharingStore: UserDefaultsCommunitySharingDecisionStore()
         )
     }
 
