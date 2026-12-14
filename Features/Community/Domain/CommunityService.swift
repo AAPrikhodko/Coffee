@@ -1,0 +1,59 @@
+import Foundation
+
+public enum CommunityError: Error, Equatable, Sendable {
+    /// Guests (anonymous sign-in) may read and report, nothing more.
+    case accountRequired
+    case alreadyReported
+    case permissionDenied
+    case networkUnavailable
+    case unknown(String)
+}
+
+/// Membership, public profile, blocks and reports (C137).
+public protocol CommunityService: AnyObject, Sendable {
+
+    /// The member's public profile, or `nil` while they are not in the
+    /// community. Live: follows joins, leaves and server-side updates.
+    func profileStream(for userID: String) -> AsyncStream<CommunityProfile?>
+
+    func loadProfile(for userID: String) async throws -> CommunityProfile?
+
+    /// Creates the public profile: the user agreed to share.
+    @discardableResult
+    func join(_ request: CommunityJoinRequest) async throws -> CommunityProfile
+
+    /// Name, avatar, country and achievements shown on the public
+    /// profile; called when the private profile or achievements change.
+    func updateDetails(
+        for userID: String,
+        displayName: String,
+        avatarURL: URL?,
+        countryCode: String,
+        achievementIDs: [String]
+    ) async throws
+
+    /// Deletes the public profile ("Public profile" off in Settings).
+    /// Posts are taken down by the backend.
+    func leave(_ profile: CommunityProfile) async throws
+
+    func blockedUserIDsStream(for userID: String) -> AsyncStream<Set<String>>
+    func block(_ blockedID: String, by userID: String) async throws
+    func unblock(_ blockedID: String, by userID: String) async throws
+
+    func report(_ target: CommunityReportTarget, reason: CommunityReportReason, by reporterID: String) async throws
+}
+
+/// Reading the feed and cheering (C137).
+public protocol FeedService: AnyObject, Sendable {
+
+    /// The newest visible posts, live. Home's LIVE card listens with a
+    /// small limit while it is on screen.
+    func latestPostsStream(limit: Int) -> AsyncStream<[FeedPost]>
+
+    /// A page of visible posts, newest first, starting after `cursor`.
+    func page(after cursor: FeedCursor?, limit: Int) async throws -> FeedPage
+
+    func hasCheered(_ postID: String, userID: String) async throws -> Bool
+    func cheer(_ postID: String, userID: String) async throws
+    func removeCheer(_ postID: String, userID: String) async throws
+}
