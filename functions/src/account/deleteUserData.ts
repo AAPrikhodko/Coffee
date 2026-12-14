@@ -145,6 +145,9 @@ export const userDeleted = functionsV1
     const result = await runUserDeleted(uid, {
       deleteFirestoreTree: async (id) => {
         await firestore.recursiveDelete(firestore.doc(`users/${id}`));
+        // C140: the public profile lives outside `/users`; deleting it
+        // makes `syncAuthorPosts` take every post and feed photo down.
+        await firestore.doc(`publicProfiles/${id}`).delete();
       },
       listFiles: async (prefix) => {
         const [files] = await bucket.getFiles({ prefix });

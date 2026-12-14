@@ -29,3 +29,4 @@ export {
 
 export { userDeleted } from "./account/deleteUserData.js";
 export { guestAccountReaper } from "./account/reapGuests.js";
+export { syncAuthorPosts, syncFeedPost } from "./community/feedPost.js";

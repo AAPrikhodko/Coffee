@@ -1,0 +1,589 @@
+/**
+ * C140 — the community feed is written only here.
+ *
+ * `syncFeedPost` follows every record write. A member's record is
+ * copied to `/feed/{uid}_{recordID}` when it was created after they
+ * joined and after their last "Remove my posts from the feed"; any
+ * other record has no post, and an existing one is taken down. Photos
+ * are copied to `feed/` (so a post never exposes the private record
+ * photo's download token) and each copy passes a SafeSearch check
+ * first. Notes, the address and coordinates never leave the record.
+ *
+ * `syncAuthorPosts` follows the public profile: leaving deletes every
+ * post, "Remove my posts" deletes those published before the stamp,
+ * and a new name, avatar or country is copied onto every post.
+ *
+ * The logic is pure (`run…` with injected deps) so it is unit-tested
+ * without emulators; the triggers at the bottom only wire Firestore,
+ * Storage and Vision in.
+ */
+
+import { randomUUID } from "node:crypto";
+import { logger } from "firebase-functions";
+import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
+import { getApp } from "firebase-admin/app";
+
+// MARK: - Shapes
+
+/** The parts of `/users/{uid}/records/{recordID}` a post uses. */
+export interface FeedRecord {
+  readonly drinkTypeID: string;
+  readonly drinkSizeID: string | null;
+  readonly priceAmount: string | null;
+  readonly priceCurrency: string | null;
+  readonly rating: number | null;
+  readonly drankAt: Date;
+  readonly createdAt: Date;
+  readonly place: FeedPlace;
+  /** Storage paths of the record's own photos, in order. */
+  readonly photoPaths: readonly string[];
+  /** `share.enabled == false` keeps a record out (not set by 1.1). */
+  readonly shareDisabled: boolean;
+}
+
+export interface FeedPlace {
+  readonly name: string | null;
+  readonly cityName: string | null;
+  readonly countryCode: string | null;
+  readonly mapItemID: string | null;
+  readonly placeTypeID: string | null;
+}
+
+/** The parts of `/publicProfiles/{uid}` that decide and label posts. */
+export interface AuthorProfile {
+  readonly displayName: string;
+  readonly avatarURL: string | null;
+  readonly countryCode: string | null;
+  readonly joinedAt: Date;
+  readonly postsClearedAt: Date | null;
+  readonly postingSuspended: boolean;
+}
+
+/** What the server keeps about a post it already wrote. */
+export interface ExistingPost {
+  readonly id: string;
+  readonly recordCreatedAt: Date;
+  readonly status: string;
+  /** Record photo paths the copies were made from. */
+  readonly photoSources: readonly string[];
+  /** The copies in `feed/`. */
+  readonly photoPaths: readonly string[];
+  readonly place: FeedPlace;
+}
+
+export interface CustomDrink {
+  readonly name: string;
+  readonly emoji: string;
+}
+
+/** Fields written to a post; `createdAt` is added on first write. */
+export interface PostFields {
+  readonly authorID: string;
+  readonly authorDisplayName: string;
+  readonly authorAvatarURL: string | null;
+  readonly authorCountryCode: string | null;
+  readonly drinkTypeID: string;
+  readonly drinkName: string | null;
+  readonly drinkEmoji: string | null;
+  readonly drinkSizeID: string | null;
+  readonly priceAmount: string | null;
+  readonly priceCurrency: string | null;
+  readonly rating: number | null;
+  readonly place: FeedPlace;
+  readonly photoURLs: readonly string[];
+  readonly photoPaths: readonly string[];
+  readonly photoSources: readonly string[];
+  readonly drankAt: Date;
+  readonly recordCreatedAt: Date;
+}
+
+export interface ProfileStats {
+  readonly cups: number;
+  readonly countries: number;
+  readonly cities: number;
+  readonly places: number;
+}
+
+export interface FeedDeps {
+  readonly loadProfile: (uid: string) => Promise<AuthorProfile | null>;
+  readonly loadPost: (postID: string) => Promise<ExistingPost | null>;
+  readonly loadCustomDrink: (uid: string, drinkTypeID: string) => Promise<CustomDrink | null>;
+  /** Creates (with `createdAt`, `cheersCount: 0`, `status: visible`) or updates. */
+  readonly writePost: (postID: string, fields: PostFields, isNew: boolean) => Promise<void>;
+  readonly deletePost: (postID: string) => Promise<void>;
+  /** Copies a Storage object and returns a download URL for the copy. */
+  readonly copyPhoto: (source: string, destination: string) => Promise<string>;
+  /** `true` when SafeSearch finds nothing likely adult, violent or racy. */
+  readonly isPhotoSafe: (path: string) => Promise<boolean>;
+  readonly deleteFile: (path: string) => Promise<void>;
+  readonly listAuthorPosts: (uid: string) => Promise<readonly ExistingPost[]>;
+  readonly writeStats: (uid: string, stats: ProfileStats, postCount: number) => Promise<void>;
+  readonly updateAuthorOnPosts: (
+    postIDs: readonly string[],
+    author: { displayName: string; avatarURL: string | null; countryCode: string | null },
+  ) => Promise<void>;
+  /** Short random suffix, so a replaced photo never hits a cached URL. */
+  readonly makeSuffix: () => string;
+}
+
+// MARK: - Paths
+
+export function postID(uid: string, recordID: string): string {
+  return `${uid}_${recordID}`;
+}
+
+function recordPhotoPrefix(uid: string, recordID: string): string {
+  return `users/${uid}/records/${recordID}/`;
+}
+
+/**
+ * Storage path of a Firebase download URL, or `null`. Only a photo of
+ * this very record is accepted: a record could otherwise name someone
+ * else's private photo and have the server publish it.
+ */
+export function recordPhotoPath(url: string, uid: string, recordID: string): string | null {
+  const match = /\/o\/([^?#]+)/.exec(url);
+  if (!match?.[1]) return null;
+  let path: string;
+  try {
+    path = decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+  if (!path.startsWith(recordPhotoPrefix(uid, recordID))) return null;
+  if (path.includes("..")) return null;
+  return path;
+}
+
+// MARK: - Parsing
+
+function str(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function date(value: unknown): Date | null {
+  if (value instanceof Date) return value;
+  if (value instanceof Timestamp) return value.toDate();
+  if (value && typeof (value as { toDate?: unknown }).toDate === "function") {
+    return (value as { toDate: () => Date }).toDate();
+  }
+  return null;
+}
+
+function parsePlace(value: unknown): FeedPlace {
+  const place = (value ?? {}) as Record<string, unknown>;
+  return {
+    name: str(place["name"]),
+    cityName: str(place["cityName"]),
+    countryCode: str(place["countryCode"]),
+    mapItemID: str(place["mapItemID"]),
+    placeTypeID: str(place["placeTypeID"]),
+  };
+}
+
+/** `null` when the document is not a usable record. */
+export function parseRecord(
+  data: Record<string, unknown>,
+  uid: string,
+  recordID: string,
+): FeedRecord | null {
+  const drinkTypeID = str(data["drinkTypeID"]);
+  const createdAt = date(data["createdAt"]);
+  if (!drinkTypeID || !createdAt) return null;
+  const rating = typeof data["rating"] === "number" && Number.isInteger(data["rating"])
+    ? data["rating"]
+    : null;
+  const urls = Array.isArray(data["photoURLs"]) ? data["photoURLs"] : [];
+  const share = (data["share"] ?? {}) as Record<string, unknown>;
+  return {
+    drinkTypeID,
+    drinkSizeID: str(data["drinkSizeID"]),
+    priceAmount: str(data["priceAmount"]),
+    priceCurrency: str(data["priceCurrency"]),
+    rating,
+    drankAt: date(data["date"]) ?? createdAt,
+    createdAt,
+    place: parsePlace(data["place"]),
+    photoPaths: urls
+      .map((url) => (typeof url === "string" ? recordPhotoPath(url, uid, recordID) : null))
+      .filter((path): path is string => path !== null),
+    shareDisabled: share["enabled"] === false,
+  };
+}
+
+export function parseProfile(data: Record<string, unknown>): AuthorProfile | null {
+  const displayName = str(data["displayName"]);
+  const joinedAt = date(data["joinedAt"]);
+  if (!displayName || !joinedAt) return null;
+  return {
+    displayName,
+    avatarURL: str(data["avatarURL"]),
+    countryCode: str(data["countryCode"]),
+    joinedAt,
+    postsClearedAt: date(data["postsClearedAt"]),
+    postingSuspended: data["postingSuspended"] === true,
+  };
+}
+
+export function parsePost(id: string, data: Record<string, unknown>): ExistingPost {
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  return {
+    id,
+    recordCreatedAt: date(data["recordCreatedAt"]) ?? date(data["createdAt"]) ?? new Date(0),
+    status: str(data["status"]) ?? "visible",
+    photoSources: strings(data["photoSources"]),
+    photoPaths: strings(data["photoPaths"]),
+    place: parsePlace(data["place"]),
+  };
+}
+
+// MARK: - Decisions
+
+/** Whether a record belongs in the feed for this author right now. */
+export function isPublishable(record: FeedRecord | null, profile: AuthorProfile | null): boolean {
+  if (!record || !profile) return false;
+  if (profile.postingSuspended || record.shareDisabled) return false;
+  if (record.createdAt.getTime() < profile.joinedAt.getTime()) return false;
+  if (profile.postsClearedAt && record.createdAt.getTime() <= profile.postsClearedAt.getTime()) {
+    return false;
+  }
+  return true;
+}
+
+export function computeStats(posts: readonly ExistingPost[]): ProfileStats {
+  const visible = posts.filter((post) => post.status === "visible");
+  const countries = new Set<string>();
+  const cities = new Set<string>();
+  const places = new Set<string>();
+  for (const { place } of visible) {
+    if (place.countryCode) countries.add(place.countryCode);
+    if (place.cityName) cities.add(`${place.countryCode ?? ""}|${place.cityName}`);
+    const placeKey = place.mapItemID ?? (place.name ? `${place.name}|${place.cityName ?? ""}` : null);
+    if (placeKey) places.add(placeKey);
+  }
+  return { cups: visible.length, countries: countries.size, cities: cities.size, places: places.size };
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+// MARK: - Record → post
+
+export type FeedPostOutcome = "published" | "updated" | "removed" | "skipped";
+
+async function deletePostAndPhotos(post: ExistingPost, deps: FeedDeps): Promise<void> {
+  await deps.deletePost(post.id);
+  for (const path of post.photoPaths) {
+    try {
+      await deps.deleteFile(path);
+    } catch (error) {
+      logger.warn("feed: photo delete failed", { path, error: String(error) });
+    }
+  }
+}
+
+async function refreshStats(uid: string, deps: FeedDeps): Promise<void> {
+  const posts = await deps.listAuthorPosts(uid);
+  await deps.writeStats(uid, computeStats(posts), posts.length);
+}
+
+/** Copies photos that pass SafeSearch; a failed check drops the photo. */
+async function publishPhotos(
+  id: string,
+  sources: readonly string[],
+  deps: FeedDeps,
+): Promise<{ urls: string[]; paths: string[] }> {
+  const urls: string[] = [];
+  const paths: string[] = [];
+  const suffix = deps.makeSuffix();
+  for (const [index, source] of sources.entries()) {
+    const destination = `feed/${id}_${index}_${suffix}.jpg`;
+    try {
+      const url = await deps.copyPhoto(source, destination);
+      if (await deps.isPhotoSafe(destination)) {
+        urls.push(url);
+        paths.push(destination);
+      } else {
+        logger.info("feed: photo held back by SafeSearch", { postID: id, index });
+        await deps.deleteFile(destination);
+      }
+    } catch (error) {
+      logger.error("feed: photo not published", { postID: id, index, error: String(error) });
+      await deps.deleteFile(destination).catch(() => undefined);
+    }
+  }
+  return { urls, paths };
+}
+
+export async function runSyncFeedPost(
+  uid: string,
+  recordID: string,
+  recordData: Record<string, unknown> | null,
+  deps: FeedDeps,
+): Promise<FeedPostOutcome> {
+  const id = postID(uid, recordID);
+  const record = recordData ? parseRecord(recordData, uid, recordID) : null;
+  const [profile, existing] = await Promise.all([
+    record ? deps.loadProfile(uid) : Promise.resolve(null),
+    deps.loadPost(id),
+  ]);
+
+  if (!record || !profile || !isPublishable(record, profile)) {
+    if (!existing) return "skipped";
+    await deletePostAndPhotos(existing, deps);
+    await refreshStats(uid, deps);
+    return "removed";
+  }
+
+  const customDrink = await deps.loadCustomDrink(uid, record.drinkTypeID);
+
+  let photoURLs: readonly string[];
+  let photoPaths: readonly string[];
+  let previous: readonly string[] = [];
+  if (existing && sameList(existing.photoSources, record.photoPaths)) {
+    // Unchanged photos keep their copies; URLs are rebuilt by the
+    // adapter from the stored paths.
+    photoPaths = existing.photoPaths;
+    photoURLs = [];
+  } else {
+    const published = await publishPhotos(id, record.photoPaths, deps);
+    photoURLs = published.urls;
+    photoPaths = published.paths;
+    previous = (existing?.photoPaths ?? []).filter((path) => !published.paths.includes(path));
+  }
+
+  const fields: PostFields = {
+    authorID: uid,
+    authorDisplayName: profile.displayName,
+    authorAvatarURL: profile.avatarURL,
+    authorCountryCode: profile.countryCode,
+    drinkTypeID: record.drinkTypeID,
+    drinkName: customDrink?.name ?? null,
+    drinkEmoji: customDrink?.emoji ?? null,
+    drinkSizeID: record.drinkSizeID,
+    priceAmount: record.priceAmount,
+    priceCurrency: record.priceCurrency,
+    rating: record.rating,
+    place: record.place,
+    photoURLs,
+    photoPaths,
+    photoSources: record.photoPaths,
+    drankAt: record.drankAt,
+    recordCreatedAt: record.createdAt,
+  };
+  await deps.writePost(id, fields, existing === null);
+
+  for (const path of previous) {
+    await deps.deleteFile(path).catch((error: unknown) =>
+      logger.warn("feed: old photo delete failed", { path, error: String(error) }));
+  }
+  await refreshStats(uid, deps);
+  return existing ? "updated" : "published";
+}
+
+// MARK: - Profile → posts
+
+export interface AuthorSyncResult {
+  readonly removed: number;
+  readonly relabelled: number;
+}
+
+export async function runSyncAuthorPosts(
+  uid: string,
+  before: AuthorProfile | null,
+  after: AuthorProfile | null,
+  deps: FeedDeps,
+): Promise<AuthorSyncResult> {
+  if (!before && !after) return { removed: 0, relabelled: 0 };
+  const posts = await deps.listAuthorPosts(uid);
+
+  if (!after) {
+    for (const post of posts) await deletePostAndPhotos(post, deps);
+    return { removed: posts.length, relabelled: 0 };
+  }
+
+  let removed = 0;
+  let kept = posts;
+  const cleared = after.postsClearedAt;
+  if (cleared && cleared.getTime() !== before?.postsClearedAt?.getTime()) {
+    const gone = posts.filter((post) => post.recordCreatedAt.getTime() <= cleared.getTime());
+    for (const post of gone) await deletePostAndPhotos(post, deps);
+    removed = gone.length;
+    kept = posts.filter((post) => !gone.includes(post));
+    await deps.writeStats(uid, computeStats(kept), kept.length);
+  }
+
+  const relabel = before !== null && (
+    before.displayName !== after.displayName
+    || before.avatarURL !== after.avatarURL
+    || before.countryCode !== after.countryCode
+  );
+  if (relabel && kept.length > 0) {
+    await deps.updateAuthorOnPosts(kept.map((post) => post.id), {
+      displayName: after.displayName,
+      avatarURL: after.avatarURL,
+      countryCode: after.countryCode,
+    });
+  }
+  return { removed, relabelled: relabel ? kept.length : 0 };
+}
+
+// MARK: - Firebase wiring
+
+const REGION = "europe-west1";
+/** SafeSearch levels that keep a photo out of the feed. */
+const BLOCKING = new Set(["LIKELY", "VERY_LIKELY"]);
+
+function downloadURL(bucket: string, path: string, token: string): string {
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+}
+
+function liveDeps(): FeedDeps {
+  const db = getFirestore();
+  const bucket = getStorage().bucket();
+
+  async function photoURL(path: string): Promise<string | null> {
+    const [metadata] = await bucket.file(path).getMetadata();
+    const token = String(metadata.metadata?.["firebaseStorageDownloadTokens"] ?? "").split(",")[0];
+    return token ? downloadURL(bucket.name, path, token) : null;
+  }
+
+  return {
+    loadProfile: async (uid) => {
+      const snap = await db.doc(`publicProfiles/${uid}`).get();
+      return snap.exists ? parseProfile(snap.data() ?? {}) : null;
+    },
+    loadPost: async (id) => {
+      const snap = await db.doc(`feed/${id}`).get();
+      return snap.exists ? parsePost(id, snap.data() ?? {}) : null;
+    },
+    loadCustomDrink: async (uid, drinkTypeID) => {
+      if (!/^[0-9A-Fa-f-]{36}$/.test(drinkTypeID)) return null;
+      const snap = await db.doc(`users/${uid}/drinkTypes/${drinkTypeID}`).get();
+      const name = str(snap.get("name"));
+      return name ? { name, emoji: str(snap.get("emoji")) ?? "" } : null;
+    },
+    writePost: async (id, fields, isNew) => {
+      // Unchanged photos come back without URLs: rebuild them from the
+      // stored copies so a token rotation never breaks old posts.
+      let urls = [...fields.photoURLs];
+      if (urls.length === 0 && fields.photoPaths.length > 0) {
+        urls = (await Promise.all(fields.photoPaths.map(photoURL)))
+          .filter((url): url is string => url !== null);
+      }
+      const data = {
+        ...fields,
+        photoURLs: urls,
+        drankAt: Timestamp.fromDate(fields.drankAt),
+        recordCreatedAt: Timestamp.fromDate(fields.recordCreatedAt),
+        updatedAt: FieldValue.serverTimestamp(),
+      };
+      if (isNew) {
+        await db.doc(`feed/${id}`).set({
+          ...data,
+          createdAt: FieldValue.serverTimestamp(),
+          cheersCount: 0,
+          status: "visible",
+        });
+      } else {
+        await db.doc(`feed/${id}`).update(data);
+      }
+    },
+    deletePost: async (id) => {
+      await db.recursiveDelete(db.doc(`feed/${id}`));
+    },
+    copyPhoto: async (source, destination) => {
+      const token = randomUUID();
+      await bucket.file(source).copy(bucket.file(destination), {
+        contentType: "image/jpeg",
+        metadata: { firebaseStorageDownloadTokens: token },
+      });
+      return downloadURL(bucket.name, destination, token);
+    },
+    isPhotoSafe: async (path) => {
+      const credential = getApp().options.credential;
+      const accessToken = credential ? (await credential.getAccessToken()).access_token : null;
+      if (!accessToken) throw new Error("no credential for Vision");
+      const response = await fetch("https://vision.googleapis.com/v1/images:annotate", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requests: [{
+            image: { source: { imageUri: `gs://${bucket.name}/${path}` } },
+            features: [{ type: "SAFE_SEARCH_DETECTION" }],
+          }],
+        }),
+      });
+      if (!response.ok) throw new Error(`Vision ${response.status}: ${await response.text()}`);
+      const body = await response.json() as {
+        responses?: { safeSearchAnnotation?: Record<string, string>; error?: { message?: string } }[];
+      };
+      const result = body.responses?.[0];
+      if (!result?.safeSearchAnnotation) throw new Error(`Vision: ${result?.error?.message ?? "no answer"}`);
+      const annotation = result.safeSearchAnnotation;
+      return !["adult", "violence", "racy"].some((key) => BLOCKING.has(annotation[key] ?? ""));
+    },
+    deleteFile: async (path) => {
+      await bucket.file(path).delete({ ignoreNotFound: true });
+    },
+    listAuthorPosts: async (uid) => {
+      const snap = await db.collection("feed").where("authorID", "==", uid).get();
+      return snap.docs.map((doc) => parsePost(doc.id, doc.data()));
+    },
+    writeStats: async (uid, stats, postCount) => {
+      const ref = db.doc(`publicProfiles/${uid}`);
+      // The member may have left meanwhile; never recreate the profile.
+      await ref.update({ stats, postCount }).catch((error: unknown) => {
+        if ((error as { code?: number }).code !== 5) throw error;
+      });
+    },
+    updateAuthorOnPosts: async (ids, author) => {
+      for (let start = 0; start < ids.length; start += 400) {
+        const batch = db.batch();
+        for (const id of ids.slice(start, start + 400)) {
+          batch.update(db.doc(`feed/${id}`), {
+            authorDisplayName: author.displayName,
+            authorAvatarURL: author.avatarURL,
+            authorCountryCode: author.countryCode,
+          });
+        }
+        await batch.commit();
+      }
+    },
+    makeSuffix: () => randomUUID().slice(0, 8),
+  };
+}
+
+export const syncFeedPost = onDocumentWritten(
+  { document: "users/{uid}/records/{recordID}", region: REGION, retry: false },
+  async (event) => {
+    const uid = event.params["uid"];
+    const recordID = event.params["recordID"];
+    if (typeof uid !== "string" || typeof recordID !== "string") return;
+    const after = event.data?.after;
+    const data = after?.exists ? (after.data() ?? null) : null;
+    const outcome = await runSyncFeedPost(uid, recordID, data, liveDeps());
+    if (outcome !== "skipped") logger.info("syncFeedPost", { uid, recordID, outcome });
+  },
+);
+
+export const syncAuthorPosts = onDocumentWritten(
+  { document: "publicProfiles/{uid}", region: REGION, retry: false },
+  async (event) => {
+    const uid = event.params["uid"];
+    if (typeof uid !== "string") return;
+    const before = event.data?.before;
+    const after = event.data?.after;
+    const result = await runSyncAuthorPosts(
+      uid,
+      before?.exists ? parseProfile(before.data() ?? {}) : null,
+      after?.exists ? parseProfile(after.data() ?? {}) : null,
+      liveDeps(),
+    );
+    if (result.removed > 0 || result.relabelled > 0) logger.info("syncAuthorPosts", { uid, ...result });
+  },
+);

@@ -1,0 +1,351 @@
+import {
+  computeStats,
+  isPublishable,
+  parseRecord,
+  postID,
+  recordPhotoPath,
+  runSyncAuthorPosts,
+  runSyncFeedPost,
+  type AuthorProfile,
+  type ExistingPost,
+  type FeedDeps,
+  type PostFields,
+} from "./feedPost.js";
+
+// MARK: - Fakes
+
+const UID = "alice";
+const RID = "11111111-2222-3333-4444-555555555555";
+const JOINED = new Date("2026-12-14T10:00:00Z");
+
+function photoURL(uid: string, recordID: string, name: string): string {
+  const path = encodeURIComponent(`users/${uid}/records/${recordID}/${name}`);
+  return `https://firebasestorage.googleapis.com/v0/b/geolocoffee.appspot.com/o/${path}?alt=media&token=t`;
+}
+
+function recordData(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    userID: UID,
+    drinkTypeID: "flat_white",
+    drinkSizeID: "medium",
+    priceAmount: "4.5",
+    priceCurrency: "GEL",
+    date: new Date("2026-12-14T11:00:00Z"),
+    createdAt: new Date("2026-12-14T11:00:00Z"),
+    updatedAt: new Date("2026-12-14T11:00:00Z"),
+    rating: 5,
+    notes: "private thoughts",
+    place: {
+      id: "p1",
+      name: "Coffeesta",
+      address: "1 Rustaveli Ave",
+      coordinates: { latitude: 41.7, longitude: 44.8 },
+      cityName: "Tbilisi",
+      countryCode: "GE",
+      placeTypeID: "cafe",
+      mapItemID: "m1",
+    },
+    ...overrides,
+  };
+}
+
+function profile(overrides: Partial<AuthorProfile> = {}): AuthorProfile {
+  return {
+    displayName: "Alice B.",
+    avatarURL: null,
+    countryCode: "GE",
+    joinedAt: JOINED,
+    postsClearedAt: null,
+    postingSuspended: false,
+    ...overrides,
+  };
+}
+
+interface World {
+  profiles: Map<string, AuthorProfile>;
+  posts: Map<string, PostFields & { status: string }>;
+  files: Set<string>;
+  unsafe: Set<string>;
+  visionDown: boolean;
+  stats: Map<string, { cups: number; postCount: number }>;
+  relabelled: string[];
+  copies: number;
+}
+
+function world(): World {
+  return {
+    profiles: new Map([[UID, profile()]]),
+    posts: new Map(),
+    files: new Set([`users/${UID}/records/${RID}/photo_1.jpg`, `users/${UID}/records/${RID}/photo_2.jpg`]),
+    unsafe: new Set(),
+    visionDown: false,
+    stats: new Map(),
+    relabelled: [],
+    copies: 0,
+  };
+}
+
+function asExisting(id: string, post: PostFields & { status: string }): ExistingPost {
+  return {
+    id,
+    recordCreatedAt: post.recordCreatedAt,
+    status: post.status,
+    photoSources: post.photoSources,
+    photoPaths: post.photoPaths,
+    place: post.place,
+  };
+}
+
+function deps(w: World): FeedDeps {
+  return {
+    loadProfile: async (uid) => w.profiles.get(uid) ?? null,
+    loadPost: async (id) => {
+      const post = w.posts.get(id);
+      return post ? asExisting(id, post) : null;
+    },
+    loadCustomDrink: async (_uid, drinkTypeID) =>
+      drinkTypeID === "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" ? { name: "Raf", emoji: "🥛" } : null,
+    writePost: async (id, fields, isNew) => {
+      const status = isNew ? "visible" : (w.posts.get(id)?.status ?? "visible");
+      w.posts.set(id, { ...fields, status });
+    },
+    deletePost: async (id) => {
+      w.posts.delete(id);
+    },
+    copyPhoto: async (source, destination) => {
+      if (!w.files.has(source)) throw new Error(`missing ${source}`);
+      w.files.add(destination);
+      if (source.endsWith("photo_2.jpg") && w.unsafe.has("photo_2")) w.unsafe.add(destination);
+      return `https://cdn/${destination}`;
+    },
+    isPhotoSafe: async (path) => {
+      if (w.visionDown) throw new Error("Vision 403");
+      return !w.unsafe.has(path);
+    },
+    deleteFile: async (path) => {
+      w.files.delete(path);
+    },
+    listAuthorPosts: async (uid) =>
+      [...w.posts.entries()].filter(([, post]) => post.authorID === uid).map(([id, post]) => asExisting(id, post)),
+    writeStats: async (uid, stats, postCount) => {
+      w.stats.set(uid, { cups: stats.cups, postCount });
+    },
+    updateAuthorOnPosts: async (ids, author) => {
+      for (const id of ids) {
+        const post = w.posts.get(id);
+        if (post) {
+          w.posts.set(id, {
+            ...post,
+            authorDisplayName: author.displayName,
+            authorAvatarURL: author.avatarURL,
+            authorCountryCode: author.countryCode,
+          });
+          w.relabelled.push(id);
+        }
+      }
+    },
+    makeSuffix: () => `v${++w.copies}`,
+  };
+}
+
+const ID = postID(UID, RID);
+
+// MARK: - Pure helpers
+
+describe("recordPhotoPath", () => {
+  test("accepts only this record's own photos", () => {
+    expect(recordPhotoPath(photoURL(UID, RID, "photo_1.jpg"), UID, RID))
+      .toBe(`users/${UID}/records/${RID}/photo_1.jpg`);
+    expect(recordPhotoPath(photoURL("bob", RID, "photo_1.jpg"), UID, RID)).toBeNull();
+    expect(recordPhotoPath(photoURL(UID, "other", "photo_1.jpg"), UID, RID)).toBeNull();
+    expect(recordPhotoPath(photoURL(UID, RID, "../../bob/x.jpg"), UID, RID)).toBeNull();
+    expect(recordPhotoPath("https://example.com/cat.jpg", UID, RID)).toBeNull();
+  });
+});
+
+describe("parseRecord", () => {
+  test("keeps what a post shows and nothing private", () => {
+    const record = parseRecord(recordData(), UID, RID);
+    expect(record).not.toBeNull();
+    expect(JSON.stringify(record)).not.toMatch(/private thoughts|Rustaveli|41\.7/);
+    expect(record?.place.name).toBe("Coffeesta");
+  });
+
+  test("a record without a drink or date is unusable", () => {
+    expect(parseRecord(recordData({ drinkTypeID: "" }), UID, RID)).toBeNull();
+    expect(parseRecord(recordData({ createdAt: null }), UID, RID)).toBeNull();
+  });
+});
+
+describe("isPublishable", () => {
+  const record = parseRecord(recordData(), UID, RID);
+
+  test("a member's new record is published", () => {
+    expect(isPublishable(record, profile())).toBe(true);
+  });
+
+  test("records from before joining stay private", () => {
+    expect(isPublishable(record, profile({ joinedAt: new Date("2026-12-15T00:00:00Z") }))).toBe(false);
+  });
+
+  test("records before 'Remove my posts' stay out; later ones go in", () => {
+    expect(isPublishable(record, profile({ postsClearedAt: new Date("2026-12-14T12:00:00Z") }))).toBe(false);
+    expect(isPublishable(record, profile({ postsClearedAt: new Date("2026-12-14T10:30:00Z") }))).toBe(true);
+  });
+
+  test("non-members, suspended authors and opted-out records are skipped", () => {
+    expect(isPublishable(record, null)).toBe(false);
+    expect(isPublishable(record, profile({ postingSuspended: true }))).toBe(false);
+    const optedOut = parseRecord(recordData({ share: { enabled: false } }), UID, RID);
+    expect(isPublishable(optedOut, profile())).toBe(false);
+  });
+});
+
+describe("computeStats", () => {
+  test("counts visible posts by country, city and place", () => {
+    const place = (name: string, cityName: string, countryCode: string, mapItemID: string | null) =>
+      ({ name, cityName, countryCode, mapItemID, placeTypeID: "cafe" });
+    const post = (id: string, p: ReturnType<typeof place>, status = "visible"): ExistingPost =>
+      ({ id, recordCreatedAt: JOINED, status, photoSources: [], photoPaths: [], place: p });
+    const stats = computeStats([
+      post("1", place("A", "Tbilisi", "GE", "m1")),
+      post("2", place("A", "Tbilisi", "GE", "m1")),
+      post("3", place("B", "Batumi", "GE", null)),
+      post("4", place("C", "Paris", "FR", "m3")),
+      post("5", place("D", "Rome", "IT", "m4"), "hidden"),
+    ]);
+    expect(stats).toEqual({ cups: 4, countries: 2, cities: 3, places: 3 });
+  });
+});
+
+// MARK: - Record → post
+
+describe("runSyncFeedPost", () => {
+  test("publishes a member's record with copied photos and no private fields", async () => {
+    const w = world();
+    const data = recordData({ photoURLs: [photoURL(UID, RID, "photo_1.jpg"), photoURL(UID, RID, "photo_2.jpg")] });
+    expect(await runSyncFeedPost(UID, RID, data, deps(w))).toBe("published");
+
+    const post = w.posts.get(ID);
+    expect(post?.authorDisplayName).toBe("Alice B.");
+    expect(post?.photoPaths).toEqual([`feed/${ID}_0_v1.jpg`, `feed/${ID}_1_v1.jpg`]);
+    expect(post?.photoURLs).toEqual([`https://cdn/feed/${ID}_0_v1.jpg`, `https://cdn/feed/${ID}_1_v1.jpg`]);
+    expect(JSON.stringify(post)).not.toMatch(/private thoughts|Rustaveli|token=t/);
+    expect(w.stats.get(UID)).toEqual({ cups: 1, postCount: 1 });
+  });
+
+  test("a custom drink carries its name and emoji", async () => {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData({ drinkTypeID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }), deps(w));
+    expect(w.posts.get(ID)?.drinkName).toBe("Raf");
+    expect(w.posts.get(ID)?.drinkEmoji).toBe("🥛");
+  });
+
+  test("an unsafe photo is held back and its copy deleted", async () => {
+    const w = world();
+    w.unsafe.add("photo_2");
+    const data = recordData({ photoURLs: [photoURL(UID, RID, "photo_1.jpg"), photoURL(UID, RID, "photo_2.jpg")] });
+    await runSyncFeedPost(UID, RID, data, deps(w));
+    expect(w.posts.get(ID)?.photoPaths).toEqual([`feed/${ID}_0_v1.jpg`]);
+    expect(w.files.has(`feed/${ID}_1_v1.jpg`)).toBe(false);
+  });
+
+  test("when SafeSearch is unavailable the post goes out without photos", async () => {
+    const w = world();
+    w.visionDown = true;
+    await runSyncFeedPost(UID, RID, recordData({ photoURLs: [photoURL(UID, RID, "photo_1.jpg")] }), deps(w));
+    expect(w.posts.get(ID)?.photoPaths).toEqual([]);
+    expect([...w.files].some((path) => path.startsWith("feed/"))).toBe(false);
+  });
+
+  test("someone else's photo URL in a record is never copied", async () => {
+    const w = world();
+    w.files.add("users/bob/records/x/photo_1.jpg");
+    await runSyncFeedPost(UID, RID, recordData({ photoURLs: [photoURL("bob", "x", "photo_1.jpg")] }), deps(w));
+    expect(w.posts.get(ID)?.photoPaths).toEqual([]);
+  });
+
+  test("an edit updates the post; unchanged photos are not copied again", async () => {
+    const w = world();
+    const photos = { photoURLs: [photoURL(UID, RID, "photo_1.jpg")] };
+    await runSyncFeedPost(UID, RID, recordData(photos), deps(w));
+    w.posts.set(ID, { ...w.posts.get(ID)!, status: "hidden" });
+
+    expect(await runSyncFeedPost(UID, RID, recordData({ ...photos, rating: 3 }), deps(w))).toBe("updated");
+    const post = w.posts.get(ID);
+    expect(post?.rating).toBe(3);
+    expect(post?.status).toBe("hidden");
+    expect(post?.photoPaths).toEqual([`feed/${ID}_0_v1.jpg`]);
+  });
+
+  test("changed photos replace the old copies", async () => {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData({ photoURLs: [photoURL(UID, RID, "photo_1.jpg")] }), deps(w));
+    await runSyncFeedPost(UID, RID, recordData({ photoURLs: [photoURL(UID, RID, "photo_2.jpg")] }), deps(w));
+    expect(w.posts.get(ID)?.photoPaths).toEqual([`feed/${ID}_0_v2.jpg`]);
+    expect(w.files.has(`feed/${ID}_0_v1.jpg`)).toBe(false);
+  });
+
+  test("deleting the record deletes the post and its photos", async () => {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData({ photoURLs: [photoURL(UID, RID, "photo_1.jpg")] }), deps(w));
+    expect(await runSyncFeedPost(UID, RID, null, deps(w))).toBe("removed");
+    expect(w.posts.size).toBe(0);
+    expect([...w.files].some((path) => path.startsWith("feed/"))).toBe(false);
+    expect(w.stats.get(UID)).toEqual({ cups: 0, postCount: 0 });
+  });
+
+  test("non-members and old records produce nothing", async () => {
+    const w = world();
+    w.profiles.clear();
+    expect(await runSyncFeedPost(UID, RID, recordData(), deps(w))).toBe("skipped");
+    w.profiles.set(UID, profile({ joinedAt: new Date("2027-01-01T00:00:00Z") }));
+    expect(await runSyncFeedPost(UID, RID, recordData(), deps(w))).toBe("skipped");
+    expect(w.posts.size).toBe(0);
+  });
+});
+
+// MARK: - Profile → posts
+
+describe("runSyncAuthorPosts", () => {
+  async function seeded(): Promise<World> {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData({ photoURLs: [photoURL(UID, RID, "photo_1.jpg")] }), deps(w));
+    const later = "99999999-2222-3333-4444-555555555555";
+    await runSyncFeedPost(UID, later, recordData({ createdAt: new Date("2026-12-14T13:00:00Z") }), deps(w));
+    return w;
+  }
+
+  test("leaving removes every post and photo", async () => {
+    const w = await seeded();
+    const result = await runSyncAuthorPosts(UID, profile(), null, deps(w));
+    expect(result.removed).toBe(2);
+    expect(w.posts.size).toBe(0);
+    expect([...w.files].some((path) => path.startsWith("feed/"))).toBe(false);
+  });
+
+  test("'Remove my posts' removes posts up to the stamp only", async () => {
+    const w = await seeded();
+    const cleared = profile({ postsClearedAt: new Date("2026-12-14T12:00:00Z") });
+    const result = await runSyncAuthorPosts(UID, profile(), cleared, deps(w));
+    expect(result.removed).toBe(1);
+    expect(w.posts.has(ID)).toBe(false);
+    expect(w.posts.size).toBe(1);
+    expect(w.stats.get(UID)).toEqual({ cups: 1, postCount: 1 });
+  });
+
+  test("a new name or avatar is copied onto every post", async () => {
+    const w = await seeded();
+    const renamed = profile({ displayName: "Alice C.", avatarURL: "https://a/x.jpg" });
+    const result = await runSyncAuthorPosts(UID, profile(), renamed, deps(w));
+    expect(result.relabelled).toBe(2);
+    expect(w.posts.get(ID)?.authorDisplayName).toBe("Alice C.");
+  });
+
+  test("an achievements-only change touches no post", async () => {
+    const w = await seeded();
+    const result = await runSyncAuthorPosts(UID, profile(), profile(), deps(w));
+    expect(result).toEqual({ removed: 0, relabelled: 0 });
+    expect(w.relabelled).toEqual([]);
+  });
+});
