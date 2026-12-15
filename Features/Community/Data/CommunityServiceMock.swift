@@ -233,11 +233,35 @@ public final class FeedServiceMock: FeedService, @unchecked Sendable {
     }
 
     public func cheer(_ postID: String, userID: String) async throws {
-        lock.withLock { _ = cheers[postID, default: []].insert(userID) }
+        try lock.withLock {
+            if storedFailNextCheer { storedFailNextCheer = false; throw CommunityError.networkUnavailable }
+            _ = cheers[postID, default: []].insert(userID)
+        }
     }
 
     public func removeCheer(_ postID: String, userID: String) async throws {
-        lock.withLock { _ = cheers[postID]?.remove(userID) }
+        try lock.withLock {
+            if storedFailNextCheer { storedFailNextCheer = false; throw CommunityError.networkUnavailable }
+            _ = cheers[postID]?.remove(userID)
+        }
+    }
+
+    /// Profiles returned by `cheerers(of:limit:)`, keyed by post id.
+    public var cheererProfiles: [String: [CommunityProfile]] {
+        get { lock.withLock { storedCheerers } }
+        set { lock.withLock { storedCheerers = newValue } }
+    }
+    private var storedCheerers: [String: [CommunityProfile]] = [:]
+
+    /// Makes the next cheer or take-back fail once.
+    public var failNextCheer: Bool {
+        get { lock.withLock { storedFailNextCheer } }
+        set { lock.withLock { storedFailNextCheer = newValue } }
+    }
+    private var storedFailNextCheer = false
+
+    public func cheerers(of postID: String, limit: Int) async throws -> [CommunityProfile] {
+        lock.withLock { Array((storedCheerers[postID] ?? []).prefix(limit)) }
     }
 
     // MARK: - Private

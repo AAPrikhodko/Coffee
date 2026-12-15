@@ -88,6 +88,8 @@ function world(): World {
 function asExisting(id: string, post: PostFields & { status: string }): ExistingPost {
   return {
     id,
+    authorID: post.authorID,
+    cheersCount: 0,
     recordCreatedAt: post.recordCreatedAt,
     status: post.status,
     photoSources: post.photoSources,
@@ -206,7 +208,7 @@ describe("computeStats", () => {
     const place = (name: string, cityName: string, countryCode: string, mapItemID: string | null) =>
       ({ name, cityName, countryCode, mapItemID, placeTypeID: "cafe" });
     const post = (id: string, p: ReturnType<typeof place>, status = "visible"): ExistingPost =>
-      ({ id, recordCreatedAt: JOINED, status, photoSources: [], photoPaths: [], place: p });
+      ({ id, authorID: UID, cheersCount: Number(id), recordCreatedAt: JOINED, status, photoSources: [], photoPaths: [], place: p });
     const stats = computeStats([
       post("1", place("A", "Tbilisi", "GE", "m1")),
       post("2", place("A", "Tbilisi", "GE", "m1")),
@@ -214,7 +216,7 @@ describe("computeStats", () => {
       post("4", place("C", "Paris", "FR", "m3")),
       post("5", place("D", "Rome", "IT", "m4"), "hidden"),
     ]);
-    expect(stats).toEqual({ cups: 4, countries: 2, cities: 3, places: 3 });
+    expect(stats).toEqual({ cups: 4, countries: 2, cities: 3, places: 3, cheers: 10 });
   });
 });
 

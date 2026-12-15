@@ -192,14 +192,14 @@ struct HomeAchievementsTip: CoffeeTip {
     let baseID = "home.achievements"
     let generation: Int
     var title: Text { Text("tips.home.achievements.title") }
-    var message: Text? { Text("tips.home.achievements.message") }
+    var message: Text? { Text("tips.home.achievements.summaryMessage") }
     var image: Image? { Image(systemName: "rosette") }
 }
 
 struct HomeInsightsTip: CoffeeTip {
     let baseID = "home.insights"
     let generation: Int
-    var title: Text { Text("home.insights.sectionTitle") }
+    var title: Text { Text("home.portrait.title") }
     var message: Text? { Text("tips.home.insights.message") }
     var image: Image? { Image(systemName: "square.grid.2x2") }
 }

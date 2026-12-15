@@ -64,6 +64,9 @@ export interface AuthorProfile {
 /** What the server keeps about a post it already wrote. */
 export interface ExistingPost {
   readonly id: string;
+  readonly authorID: string;
+  /** Kept by `syncCheers` (C142). */
+  readonly cheersCount: number;
   readonly recordCreatedAt: Date;
   readonly status: string;
   /** Record photo paths the copies were made from. */
@@ -104,6 +107,8 @@ export interface ProfileStats {
   readonly countries: number;
   readonly cities: number;
   readonly places: number;
+  /** Cheers on visible posts (C142). */
+  readonly cheers: number;
 }
 
 export interface FeedDeps {
@@ -230,8 +235,11 @@ export function parseProfile(data: Record<string, unknown>): AuthorProfile | nul
 export function parsePost(id: string, data: Record<string, unknown>): ExistingPost {
   const strings = (value: unknown): string[] =>
     Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+  const cheers = data["cheersCount"];
   return {
     id,
+    authorID: str(data["authorID"]) ?? "",
+    cheersCount: typeof cheers === "number" && Number.isFinite(cheers) ? Math.max(0, Math.floor(cheers)) : 0,
     recordCreatedAt: date(data["recordCreatedAt"]) ?? date(data["createdAt"]) ?? new Date(0),
     status: str(data["status"]) ?? "visible",
     photoSources: strings(data["photoSources"]),
@@ -264,7 +272,8 @@ export function computeStats(posts: readonly ExistingPost[]): ProfileStats {
     const placeKey = place.mapItemID ?? (place.name ? `${place.name}|${place.cityName ?? ""}` : null);
     if (placeKey) places.add(placeKey);
   }
-  return { cups: visible.length, countries: countries.size, cities: cities.size, places: places.size };
+  const cheers = visible.reduce((sum, post) => sum + post.cheersCount, 0);
+  return { cups: visible.length, countries: countries.size, cities: cities.size, places: places.size, cheers };
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
@@ -442,7 +451,8 @@ function downloadURL(bucket: string, path: string, token: string): string {
   return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
 }
 
-function liveDeps(): FeedDeps {
+/** Firestore, Storage and Vision; shared with `syncCheers`. */
+export function liveDeps(): FeedDeps {
   const db = getFirestore();
   const bucket = getStorage().bucket();
 

@@ -37,7 +37,7 @@
 Читать: пост со `status == "visible"` — любой вошедший; свой — всегда. Запрос ленты обязан фильтровать `status == "visible"` (иначе правила отклонят весь запрос).
 
 ### `feed/{postID}/cheers/{uid}` → `{ createdAt }`
-Один Cheers на человека на пост. Только участник, только за себя, только видимый пост. `cheersCount` ведёт функция (C142).
+Один Cheers на человека на пост. Только участник (есть `publicProfiles/{uid}`), только за себя, только видимый пост, не на свой. `cheersCount` пересчитывает функция `syncCheers` (count-запрос), она же обновляет `stats.cheers` автора (сумма по видимым постам). Автор видит, кто поставил (читать cheers может любой вошедший).
 
 ### `reports/{targetType}_{targetID}_{reporterID}`
 `{ reporterID, targetType: "post" | "profile", targetID, authorID, reason, createdAt }`, `reason` ∈ `spam`, `offensive`, `sexual`, `violence`, `notCoffee`, `other`. Только создание; читать нельзя никому, кроме консоли и функций. Автор сверяется с постом или профилем, на себя пожаловаться нельзя, один человек — одна жалоба на цель.

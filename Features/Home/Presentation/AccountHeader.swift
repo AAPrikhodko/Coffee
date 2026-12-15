@@ -15,15 +15,15 @@ import TipKit
 /// parent) — the tab-bar label already announces the section, same
 /// as GeoMap.
 ///
-/// Layout (post-**C94**):
+/// Layout (2026-12-15: the strip became one summary line, because
+/// a second row of tiles read like the insights below):
 ///
 /// ```
 /// ┌───────────────────────────────────────────────┐
-/// │  ◯◯◯   Andrei K                               │
-/// │  56pt  🇷🇺 Russia · since April 2026          │ ← C94 #1: dot-merged
-/// │                                               │
-/// ├───────────────────────────────────────────────┤ ← C94 #3: hairline
-/// │   ●─●─●─○─○─○─○─○ →                           │
+/// │  ◯◯◯   Andrei K                             › │ → AccountView
+/// │  56pt  🇷🇺 Russia · since April 2026          │
+/// ├───────────────────────────────────────────────┤
+/// │  🏅🥇✈️  Achievements 5 of 8  ━━━░░        • › │ → All achievements
 /// └───────────────────────────────────────────────┘
 /// ```
 ///
@@ -34,8 +34,9 @@ import TipKit
 ///   `onIdentityTap()` → pushed `AccountView` (C92; was a modal
 ///   `EditProfileSheet` pre-C92). Apple Music "now playing card is
 ///   the affordance" pattern — whole left side is one tap target.
-/// - **Achievement strip** badges have their own tap-targets
-///   (`onAchievementTap`); they don't bubble to identity tap.
+/// - **Achievements line** is its own button
+///   (`onViewAllAchievementsTap`). Its dot shows while an earned
+///   achievement has not been seen; opening the collection clears it.
 /// - **Sign-out** moved to Settings → Account → Sign Out in C74
 ///   (Phase 7 spec: account-management lives in one place, not split
 ///   between Home header and Settings). The sign-out icon used to
@@ -58,12 +59,12 @@ struct AccountHeader: View {
 
     /// Per-id progress for every catalog achievement, in render
     /// order (C83). Unlocked + locked render uniformly via
-    /// `AchievementStripView`'s circular ring slots.
+    /// `AchievementSummary` (the line under the identity row).
     let progresses: [AchievementProgress]
 
     /// Set of `AchievementID.rawValue`s the user has been celebrated
     /// for on this device (sourced from `HomeViewModel.celebratedIDs`).
-    /// Forwarded into `AchievementStripView` so the strip renders
+    /// Forwarded into `AchievementSummary` so the line counts
     /// sticky-earned slots — see C90.b. Default `[]` keeps preview
     /// fixtures on raw `progress.isUnlocked` rendering.
     let celebratedIDs: Set<String>
@@ -72,12 +73,7 @@ struct AccountHeader: View {
     /// (C92; pre-C92 this opened a modal `EditProfileSheet`).
     let onIdentityTap: () -> Void
 
-    /// Tap on any strip slot (unlocked or locked) →
-    /// `AchievementDetailSheet`.
-    let onAchievementTap: @MainActor (AchievementID) -> Void
-
-    /// Tap on the trailing "View all" chip → push
-    /// `AllAchievementsView` (C84).
+    /// Tap on the achievements line → push `AllAchievementsView` (C84).
     let onViewAllAchievementsTap: @MainActor () -> Void
 
     /// C114 popovers anchored to the strip and the identity row.
@@ -89,7 +85,6 @@ struct AccountHeader: View {
         progresses: [AchievementProgress],
         celebratedIDs: Set<String> = [],
         onIdentityTap: @escaping () -> Void,
-        onAchievementTap: @escaping @MainActor (AchievementID) -> Void,
         onViewAllAchievementsTap: @escaping @MainActor () -> Void,
         achievementsTip: (any Tip)? = nil,
         profileTip: (any Tip)? = nil
@@ -98,7 +93,6 @@ struct AccountHeader: View {
         self.progresses = progresses
         self.celebratedIDs = celebratedIDs
         self.onIdentityTap = onIdentityTap
-        self.onAchievementTap = onAchievementTap
         self.onViewAllAchievementsTap = onViewAllAchievementsTap
         self.achievementsTip = achievementsTip
         self.profileTip = profileTip
@@ -111,6 +105,14 @@ struct AccountHeader: View {
     /// the screen edges instead of aligning under the name.)
     private let avatarSize: CGFloat = 56
 
+    /// Comma-joined earned ids the user has looked at; `nil` until
+    /// the first launch with this line, which counts as seen.
+    @AppStorage("home.achievements.seenEarned") private var seenEarned: String?
+
+    private var summary: AchievementSummary {
+        AchievementSummary(progresses: progresses, celebratedIDs: celebratedIDs)
+    }
+
     var body: some View {
         // C94 #3 — VStack uses zero inter-row spacing so the
         // hairline divider between identity and strip sits inside
@@ -122,43 +124,30 @@ struct AccountHeader: View {
             identityRow
                 .padding(.bottom, AppSpacing.md)
 
-            // C94 #3 — section divider above the achievement strip
-            // (no text header, per user choice V4). 0.5pt
-            // `borderSubtle` hairline bleeds to both screen edges,
-            // matching the bottom edge of the header itself —
-            // the eye reads "another section starts here" without
-            // a verbal label, same idiom as Apple Settings inset
-            // groups. The strip's existing trailing chevron-chip
-            // (`AchievementStripView.ViewAllChip`) keeps the
-            // "open all achievements" affordance.
             Rectangle()
                 .fill(Color.app.borderSubtle)
                 .frame(height: 0.5)
                 .padding(.horizontal, -AppSpacing.lg)
 
-            // C83 polish v1: strip bleeds to both screen edges
-            // (`.padding(.horizontal, -AppSpacing.lg)`) and owns its
-            // own internal leading inset (`AppSpacing.md`, set inside
-            // `AchievementStripView`). Net effect: first slot sits
-            // visibly left of the avatar, trailing content peeks past
-            // the right edge — Apple-style horizontal shelf affordance
-            // that screams "scroll me". Replaces the C83 v0 design,
-            // where the strip was indented under the user's name and
-            // the horizontal-scroll cue was buried.
-            AchievementStripView(
-                progresses: progresses,
-                celebratedIDs: celebratedIDs,
-                onTap: onAchievementTap,
-                onViewAllTap: onViewAllAchievementsTap
+            AchievementSummaryRow(
+                summary: summary,
+                hasNew: summary.hasNew(seen: AchievementSummary.seenSet(from: seenEarned)),
+                onTap: {
+                    seenEarned = summary.seenValue
+                    onViewAllAchievementsTap()
+                }
             )
             .coffeeTip(achievementsTip, arrowEdge: .top)
-            .padding(.horizontal, -AppSpacing.lg)
-            .padding(.top, AppSpacing.md)
+            .padding(.top, AppSpacing.sm)
         }
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.md)
-        .padding(.bottom, AppSpacing.lg)
+        .padding(.bottom, AppSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: summary.seenValue, initial: true) { _, value in
+            // Achievements earned before this line existed are not "new".
+            if seenEarned == nil, !value.isEmpty { seenEarned = value }
+        }
         .background(Color.app.background)
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -170,11 +159,8 @@ struct AccountHeader: View {
     // MARK: - Identity row
 
     private var identityRow: some View {
-        HStack(alignment: .center, spacing: AppSpacing.md) {
-            identityButton
-                .coffeeTip(profileTip, arrowEdge: .top)
-            Spacer(minLength: AppSpacing.sm)
-        }
+        identityButton
+            .coffeeTip(profileTip, arrowEdge: .top)
     }
 
     /// Avatar + text wrapped in a Button so the whole left side is
@@ -186,6 +172,11 @@ struct AccountHeader: View {
             HStack(alignment: .center, spacing: AppSpacing.md) {
                 avatarView
                 identityText
+                Spacer(minLength: AppSpacing.sm)
+                Image(app: .chevronRight)
+                    .font(.app.footnote.weight(.semibold))
+                    .foregroundStyle(Color.app.textTertiary)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
@@ -286,7 +277,6 @@ private enum AccountHeaderPreviewFixtures {
         profile: AccountHeaderPreviewFixtures.profile,
         progresses: AccountHeaderPreviewFixtures.mixedProgresses,
         onIdentityTap: {},
-        onAchievementTap: { _ in },
         onViewAllAchievementsTap: {}
     )
 }
@@ -296,7 +286,6 @@ private enum AccountHeaderPreviewFixtures {
         profile: AccountHeaderPreviewFixtures.profile,
         progresses: AccountHeaderPreviewFixtures.allLockedProgresses,
         onIdentityTap: {},
-        onAchievementTap: { _ in },
         onViewAllAchievementsTap: {}
     )
 }

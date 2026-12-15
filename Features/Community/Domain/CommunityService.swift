@@ -61,4 +61,8 @@ public protocol FeedService: AnyObject, Sendable {
     func hasCheered(_ postID: String, userID: String) async throws -> Bool
     func cheer(_ postID: String, userID: String) async throws
     func removeCheer(_ postID: String, userID: String) async throws
+
+    /// Who cheered a post, newest first (C142): the author's view.
+    /// People who have since left the community are skipped.
+    func cheerers(of postID: String, limit: Int) async throws -> [CommunityProfile]
 }

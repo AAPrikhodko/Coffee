@@ -20,6 +20,29 @@ import TipKit
 /// "recent activity" collapses to `latestSip` because a full
 /// reverse-chrono list on Home doesn't earn its real estate (the
 /// dedicated Charts/Calendar surfaces already let the user browse).
+/// C141: what Home needs for the "Coffee around the world" card.
+public struct HomeCommunity {
+    let liveFeed: LiveFeedViewModel
+    let feedService: any FeedService
+    let sharing: CommunitySharingCoordinator
+    let details: CommunityPublicDetails
+    let catalogs: AppCatalogs
+
+    init(
+        liveFeed: LiveFeedViewModel,
+        feedService: any FeedService,
+        sharing: CommunitySharingCoordinator,
+        details: CommunityPublicDetails,
+        catalogs: AppCatalogs
+    ) {
+        self.liveFeed = liveFeed
+        self.feedService = feedService
+        self.sharing = sharing
+        self.details = details
+        self.catalogs = catalogs
+    }
+}
+
 public struct HomeView: View {
 
     @Bindable var viewModel: HomeViewModel
@@ -51,8 +74,22 @@ public struct HomeView: View {
     /// from the Home tab feeds the same toast/milestone pipeline as
     /// saves from Calendar / GeoMap.
     let saveCelebrationCoordinator: SaveCelebrationCoordinator
+    /// C141: the "Coffee around the world" card; `nil` in previews.
+    let community: HomeCommunity?
 
     @State private var addRecordViewModel: AddRecordViewModel?
+    /// C141: a feed post opened from the card or "All posts".
+    @State private var selectedPost: FeedPost?
+    /// Cheers for `selectedPost`, made once per opening (C142).
+    @State private var postCheers: PostCheersModel?
+    /// Join or create an account after the post sheet closes: a cheer
+    /// needs membership, and two sheets cannot be up at once.
+    @State private var afterPostSheet: PostCheersModel.TapOutcome?
+    /// Made once per push, so a Home re-render never reloads the list.
+    @State private var feedList: FeedListViewModel?
+    @State private var isPresentingFeed = false
+    /// C141: "Share your coffee — join" from the card.
+    @State private var isPresentingJoin = false
     /// **C92**: navigation push state for the merged `AccountView`.
     /// Renamed from `isPresentingEditProfile` (which drove a modal
     /// `EditProfileSheet`) to reflect the new destination.
@@ -87,8 +124,10 @@ public struct HomeView: View {
         guestUpgradeServices: GuestUpgradeServices,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void,
-        saveCelebrationCoordinator: SaveCelebrationCoordinator
+        saveCelebrationCoordinator: SaveCelebrationCoordinator,
+        community: HomeCommunity? = nil
     ) {
+        self.community = community
         self.viewModel = viewModel
         self.user = user
         self.profile = profile
@@ -153,7 +192,6 @@ public struct HomeView: View {
                     progresses: viewModel.progresses,
                     celebratedIDs: viewModel.celebratedIDs,
                     onIdentityTap: { isPresentingAccount = true },
-                    onAchievementTap: { selectedAchievementID = $0 },
                     onViewAllAchievementsTap: { isPresentingAllAchievements = true },
                     achievementsTip: currentTip as? HomeAchievementsTip,
                     profileTip: currentTip as? HomeProfileTip
@@ -207,6 +245,41 @@ public struct HomeView: View {
             // `AppRouter.profileStream` (Firestore listener) so no
             // callback wiring is needed; the screen pops itself on
             // explicit Save (Apple Settings → Apple ID pattern).
+            .navigationDestination(isPresented: $isPresentingFeed) {
+                if let feedList {
+                    FeedListView(
+                        viewModel: feedList,
+                        present: { presentPost($0, now: $1) },
+                        onOpenPost: { openPost($0) }
+                    )
+                }
+            }
+            .sheet(item: $selectedPost, onDismiss: runAfterPostSheet) { post in
+                FeedPostSheet(
+                    presentation: presentPost(post),
+                    cheers: postCheers,
+                    onCheersOutcome: { outcome in
+                        guard outcome == .needsMembership || outcome == .needsAccount else { return }
+                        afterPostSheet = outcome
+                        selectedPost = nil
+                    }
+                )
+            }
+            .sheet(isPresented: $isPresentingJoin) {
+                if let community {
+                    CommunitySharingPromptSheet(
+                        coordinator: community.sharing,
+                        details: community.details,
+                        initials: profile.initials,
+                        previewSummary: CommunitySharingPreview.summary(
+                            latest: viewModel.records.max(by: { $0.date < $1.date }),
+                            catalogs: community.catalogs,
+                            customDrinkTypes: viewModel.customDrinkTypes
+                        ),
+                        onFinished: { isPresentingJoin = false }
+                    )
+                }
+            }
             .navigationDestination(isPresented: $isPresentingAccount) {
                 AccountView(
                     profile: profile,
@@ -311,23 +384,93 @@ public struct HomeView: View {
         if viewModel.isLoading {
             HomeLoadingPlaceholder()
         } else if viewModel.records.isEmpty {
-            HomeEmptyHomeCard { presentAddRecord() }
+            VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                HomeEmptyHomeCard { presentAddRecord() }
+                feedCard
+            }
         } else {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                Text("home.insights.sectionTitle")
-                    .font(.app.title3.weight(.semibold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
+            // C141: the feed comes first, the insights scroll below it.
+            VStack(alignment: .leading, spacing: AppSpacing.xl) {
+                feedCard
 
-                insightGrid(viewModel.insights)
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    Text("home.portrait.title")
+                        .font(.app.title3.weight(.semibold))
+                        .foregroundStyle(Color.app.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+
+                    insightGrid(viewModel.insights)
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private var feedCard: some View {
+        if let community {
+            CommunityFeedCard(
+                feed: community.liveFeed,
+                membership: feedMembership(community),
+                present: { presentPost($0, now: $1) },
+                onOpenPost: { openPost($0) },
+                onOpenAll: {
+                    feedList = FeedListViewModel(service: community.feedService)
+                    isPresentingFeed = true
+                },
+                onJoin: { isPresentingJoin = true },
+                onCreateAccount: { isPresentingAccount = true }
+            )
+        }
+    }
+
+    private func openPost(_ post: FeedPost) {
+        if let community {
+            let sharing = community.sharing
+            let isPersistent = user.isPersistent
+            postCheers = PostCheersModel(
+                post: post,
+                userID: user.id,
+                service: community.feedService,
+                viewer: {
+                    guard isPersistent else { return .guest }
+                    return sharing.isSharing ? .member : .notMember
+                }
+            )
+        }
+        selectedPost = post
+    }
+
+    private func runAfterPostSheet() {
+        defer { afterPostSheet = nil; postCheers = nil }
+        switch afterPostSheet {
+        case .needsMembership: isPresentingJoin = true
+        case .needsAccount: isPresentingAccount = true
+        default: break
+        }
+    }
+
+    private func feedMembership(_ community: HomeCommunity) -> CommunityFeedCard.Membership {
+        guard user.isPersistent else { return .guest }
+        if community.sharing.isSharing || !community.sharing.hasLoadedMembership { return .member }
+        return .notMember
+    }
+
+    private func presentPost(_ post: FeedPost, now: Date = .now) -> FeedPostPresentation {
+        FeedPostPresentation.make(
+            post: post,
+            catalogs: community?.catalogs ?? .preview,
+            baseCurrencyCode: viewModel.baseCurrencyCode,
+            fxSnapshot: viewModel.fxSnapshot,
+            viewerID: user.id,
+            now: now
+        )
     }
 
     /// **C113:** two columns of achievement-style tiles. `Grid` rather
     /// than `LazyVGrid` so both tiles of a row share the taller height;
     /// an odd last tile stays half-width.
-    private func insightGrid(_ insights: [HomeInsight]) -> some View {
+    private func insightGrid(_ insights: [HomeInsight], showsTip: Bool = true) -> some View {
+        let tipID = showsTip ? insights.first?.id : nil
         let rows = stride(from: 0, to: insights.count, by: 2).map {
             Array(insights[$0..<min($0 + 2, insights.count)])
         }
@@ -337,7 +480,7 @@ public struct HomeView: View {
                     ForEach(row) { insight in
                         insightTile(insight)
                             .coffeeTip(
-                                insight.id == insights.first?.id ? currentTip as? HomeInsightsTip : nil,
+                                insight.id == tipID ? currentTip as? HomeInsightsTip : nil,
                                 arrowEdge: .top
                             )
                     }

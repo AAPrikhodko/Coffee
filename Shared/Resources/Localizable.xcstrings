@@ -1294,6 +1294,258 @@
         }
       }
     },
+    "feed.cheers.a11y %lld": {
+      "comment": "C142 — accessibility label of the cheer button and the row count.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers: %lld"
+          }
+        }
+      }
+    },
+    "feed.cheers.button": {
+      "comment": "C142 — the cheer button in the post sheet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers"
+          }
+        }
+      }
+    },
+    "feed.cheers.empty": {
+      "comment": "C142 — your post has no cheers yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cheers yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока без cheers"
+          }
+        }
+      }
+    },
+    "feed.cheers.failed": {
+      "comment": "C142 — the cheer could not be saved.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save. Try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не получилось. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "feed.cheers.hint": {
+      "comment": "C142 — under the cheer button before you cheer: what a cheer is.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheer a cup you like."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметьте чашку, которая понравилась."
+          }
+        }
+      }
+    },
+    "feed.cheers.section %lld": {
+      "comment": "C142 — eyebrow over who cheered your post.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers · %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers · %lld"
+          }
+        }
+      }
+    },
+    "feed.list.error.message": {
+      "comment": "C141 — All posts load failure body.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your connection and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте подключение и попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "feed.list.error.title": {
+      "comment": "C141 — All posts failed to load.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить ленту"
+          }
+        }
+      }
+    },
+    "feed.list.newPosts %@": {
+      "comment": "C141 — pill at the top of All posts; the argument is a count or \"20+\".",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ new"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых: %@"
+          }
+        }
+      }
+    },
+    "feed.list.title": {
+      "comment": "C141 — navigation title of the All posts screen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coffee around the world"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кофе мира"
+          }
+        }
+      }
+    },
+    "feed.post.you": {
+      "comment": "C141 — badge next to the author's name on the viewer's own post.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы"
+          }
+        }
+      }
+    },
+    "feed.time.hoursAgo %lld": {
+      "comment": "C141 — post age under a day, e.g. \"2 h ago\".",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h ago"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ч назад"
+          }
+        }
+      }
+    },
+    "feed.time.minutesAgo %lld": {
+      "comment": "C141 — post age under an hour, e.g. \"5 min ago\".",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min ago"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld мин назад"
+          }
+        }
+      }
+    },
+    "feed.time.now": {
+      "comment": "C141 — post time when under a minute old.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "только что"
+          }
+        }
+      }
+    },
     "geoMap.actions.fitMyCountry.a11y": {
       "extractionState": "manual",
       "localizations": {
@@ -1589,6 +1841,168 @@
         }
       }
     },
+    "home.achievements.new": {
+      "comment": "Home header — accessibility value while an earned achievement has not been seen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New achievement"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое достижение"
+          }
+        }
+      }
+    },
+    "home.achievements.summary %lld %lld": {
+      "comment": "Home header — achievements line, e.g. \"Achievements 5 of 8\".",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achievements %1$lld of %2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достижения %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "home.feed.allPosts": {
+      "comment": "C141 — feed card footer row that opens All posts.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All posts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вся лента"
+          }
+        }
+      }
+    },
+    "home.feed.badge.live": {
+      "comment": "C141 — badge next to the feed title while the newest post is under 15 minutes old.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LIVE"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LIVE"
+          }
+        }
+      }
+    },
+    "home.feed.empty.message": {
+      "comment": "C141 — empty feed body.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cups shared by the community will appear here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся чашки, которыми делится сообщество."
+          }
+        }
+      }
+    },
+    "home.feed.empty.title": {
+      "comment": "C141 — feed card / All posts when there are no posts yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's quiet so far"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока тихо"
+          }
+        }
+      }
+    },
+    "home.feed.invite.account": {
+      "comment": "C141 — feed card row for a guest; opens the account screen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create an account to share your coffee"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте аккаунт, чтобы публиковать"
+          }
+        }
+      }
+    },
+    "home.feed.invite.join": {
+      "comment": "C141 — feed card row for an account that does not share yet; opens the sharing question.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share your coffee — join"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделитесь своим кофе — присоединиться"
+          }
+        }
+      }
+    },
+    "home.feed.title": {
+      "comment": "C141 — Home section title for the community feed card.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now drinking"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас пьют"
+          }
+        }
+      }
+    },
     "home.insights.lifetime.detail.atCurrentRate": {
       "extractionState": "manual",
       "localizations": {
@@ -1636,6 +2050,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld/5"
+          }
+        }
+      }
+    },
+    "home.portrait.title": {
+      "comment": "Home — section title above the personal stat tiles (was \"Coffee insights\").",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My coffee portrait"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мой кофейный портрет"
           }
         }
       }
@@ -17333,6 +17765,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Значки за привычки: серии, города, новые напитки. Нажми на значок, чтобы увидеть, сколько осталось до следующего."
+          }
+        }
+      }
+    },
+    "tips.home.achievements.summaryMessage": {
+      "comment": "Tip on the Home achievements line.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Badges for your habits: streaks, cities, new drinks. Tap to see them all and how close the next one is."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значки за привычки: серии, города, новые напитки. Нажми, чтобы увидеть все и сколько осталось до следующего."
           }
         }
       }

@@ -13,14 +13,17 @@ public struct CommunityProfile: Equatable, Sendable, Identifiable {
         public let countries: Int
         public let cities: Int
         public let places: Int
+        /// Cheers on visible posts (C142).
+        public let cheers: Int
 
         public static let zero = Stats(cups: 0, countries: 0, cities: 0, places: 0)
 
-        public init(cups: Int, countries: Int, cities: Int, places: Int) {
+        public init(cups: Int, countries: Int, cities: Int, places: Int, cheers: Int = 0) {
             self.cups = cups
             self.countries = countries
             self.cities = cities
             self.places = places
+            self.cheers = cheers
         }
     }
 

@@ -41,6 +41,7 @@ public struct CommunityFirestoreMapper: Sendable {
         public static let countries = "countries"
         public static let cities = "cities"
         public static let places = "places"
+        public static let cheers = "cheers"
     }
 
     public enum PostKey {
@@ -129,7 +130,8 @@ public struct CommunityFirestoreMapper: Sendable {
                 cups: Self.int(stats[StatsKey.cups]),
                 countries: Self.int(stats[StatsKey.countries]),
                 cities: Self.int(stats[StatsKey.cities]),
-                places: Self.int(stats[StatsKey.places])
+                places: Self.int(stats[StatsKey.places]),
+                cheers: Self.int(stats[StatsKey.cheers])
             ),
             postingSuspended: data[ProfileKey.postingSuspended] as? Bool ?? false
         )

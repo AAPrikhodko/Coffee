@@ -263,6 +263,7 @@ describe("feed", () => {
 describe("cheers", () => {
   test("a member cheers a visible post once and can take it back", async () => {
     await seedPost("p1", ALICE);
+    await seedMember(BOB, "Bob B.");
     const db = member(BOB);
     await assertSucceeds(setDoc(doc(db, `feed/p1/cheers/${BOB}`), { createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(db, `feed/p1/cheers/${BOB}`), { createdAt: serverTimestamp() }));
@@ -274,6 +275,17 @@ describe("cheers", () => {
     await assertFails(setDoc(doc(member(BOB), `feed/p1/cheers/${ALICE}`), { createdAt: serverTimestamp() }));
   });
 
+  test("an account that has not joined cannot cheer", async () => {
+    await seedPost("p1", ALICE);
+    await assertFails(setDoc(doc(member(BOB), `feed/p1/cheers/${BOB}`), { createdAt: serverTimestamp() }));
+  });
+
+  test("nobody cheers their own post", async () => {
+    await seedPost("p1", ALICE);
+    await seedMember(ALICE);
+    await assertFails(setDoc(doc(member(ALICE), `feed/p1/cheers/${ALICE}`), { createdAt: serverTimestamp() }));
+  });
+
   test("guests cannot cheer", async () => {
     await seedPost("p1", ALICE);
     await assertFails(setDoc(doc(guest(), `feed/p1/cheers/${GUEST}`), { createdAt: serverTimestamp() }));
@@ -281,6 +293,7 @@ describe("cheers", () => {
 
   test("hidden or missing posts cannot be cheered", async () => {
     await seedPost("p2", ALICE, "hidden");
+    await seedMember(BOB, "Bob B.");
     await assertFails(setDoc(doc(member(BOB), `feed/p2/cheers/${BOB}`), { createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(member(BOB), `feed/nope/cheers/${BOB}`), { createdAt: serverTimestamp() }));
   });

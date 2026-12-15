@@ -69,6 +69,32 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
         }
     }
 
+    public func cheerers(of postID: String, limit: Int) async throws -> [CommunityProfile] {
+        do {
+            let cheers = try await firestore.collection(C.feed).document(postID).collection(C.cheers)
+                .order(by: "createdAt", descending: true)
+                .limit(to: limit)
+                .getDocuments()
+            let ids = cheers.documents.map(\.documentID)
+            var profiles: [String: CommunityProfile] = [:]
+            // `in` takes at most 30 values.
+            for start in stride(from: 0, to: ids.count, by: 30) {
+                let chunk = Array(ids[start..<min(start + 30, ids.count)])
+                let snapshot = try await firestore.collection(C.publicProfiles)
+                    .whereField(FieldPath.documentID(), in: chunk)
+                    .getDocuments()
+                for document in snapshot.documents {
+                    if let profile = try? mapper.decodeProfile(document.data(), documentID: document.documentID) {
+                        profiles[document.documentID] = profile
+                    }
+                }
+            }
+            return ids.compactMap { profiles[$0] }
+        } catch {
+            throw FirestoreCommunityService.translate(error)
+        }
+    }
+
     // MARK: - Private
 
     private func visiblePosts(limit: Int) -> Query {

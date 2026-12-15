@@ -57,6 +57,9 @@ struct MainTabView: View {
     /// C138: Settings → "Share in the feed".
     let communitySharing: CommunitySharingCoordinator
     let communityDetails: CommunityPublicDetails
+    /// C141: Home's live feed card and "All posts".
+    let liveFeed: LiveFeedViewModel
+    let feedService: any FeedService
     /// C55: factory for the AddRecord sheet that the Calendar tab
     /// presents on "Add coffee" tap. Built in `RootView` so it can
     /// capture `homeViewModel.makeAddRecordViewModel(...)` together
@@ -117,6 +120,8 @@ struct MainTabView: View {
         analyticsConsent: AnalyticsConsentCoordinator,
         communitySharing: CommunitySharingCoordinator,
         communityDetails: CommunityPublicDetails,
+        liveFeed: LiveFeedViewModel,
+        feedService: any FeedService,
         makeCalendarAddRecord: @escaping @MainActor (Date) -> AddRecordViewModel,
         makeGeoMapAddRecord: @escaping @MainActor (AddRecordPrefill?) -> AddRecordViewModel,
         makeEditRecord: @escaping @MainActor (Record) -> AddRecordViewModel,
@@ -143,6 +148,8 @@ struct MainTabView: View {
         self.analyticsConsent = analyticsConsent
         self.communitySharing = communitySharing
         self.communityDetails = communityDetails
+        self.liveFeed = liveFeed
+        self.feedService = feedService
         self.makeCalendarAddRecord = makeCalendarAddRecord
         self.makeGeoMapAddRecord = makeGeoMapAddRecord
         self.makeEditRecord = makeEditRecord
@@ -166,7 +173,14 @@ struct MainTabView: View {
                 guestUpgradeServices: guestUpgradeServices,
                 onSignOut: onSignOut,
                 onDeleteAccount: onDeleteAccount,
-                saveCelebrationCoordinator: saveCelebrationCoordinator
+                saveCelebrationCoordinator: saveCelebrationCoordinator,
+                community: HomeCommunity(
+                    liveFeed: liveFeed,
+                    feedService: feedService,
+                    sharing: communitySharing,
+                    details: communityDetails,
+                    catalogs: appCatalogs
+                )
             )
             .analyticsScreen(.home)  // C103c
             .tabItem {

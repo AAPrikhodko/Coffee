@@ -313,6 +313,8 @@ private struct MainAuthenticatedShell: View {
             analyticsConsent: container.analyticsConsent,
             communitySharing: vms.communitySharing,
             communityDetails: communityDetails,
+            liveFeed: vms.liveFeed,
+            feedService: container.feedService,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,
             makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
             makeEditRecord: vms.makeEditRecord,
@@ -518,6 +520,8 @@ private struct MainTabViewModels {
     /// C138: "Share in the feed" for this account — the one-time
     /// question and the Settings switch read the same instance.
     let communitySharing: CommunitySharingCoordinator
+    /// C141: Home's three newest posts; listens only while on screen.
+    let liveFeed: LiveFeedViewModel
 
     static func make(
         user: AuthUser,
@@ -736,7 +740,8 @@ private struct MainTabViewModels {
                 isPermanentAccount: user.isPersistent,
                 service: container.communityService,
                 store: container.communitySharingStore
-            )
+            ),
+            liveFeed: LiveFeedViewModel(service: container.feedService)
         )
     }
 }

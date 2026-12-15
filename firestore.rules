@@ -217,15 +217,18 @@ service cloud.firestore {
       // Path: /feed/{postID}/cheers/{cheererID}
       //
       // One document per person per post, so a cheer cannot be
-      // counted twice. `cheersCount` on the post is maintained by a
-      // Cloud Function.
+      // counted twice. `cheersCount` on the post is maintained by the
+      // `syncCheers` Cloud Function (C142). Only members cheer (their
+      // name is what the author sees), and never their own post.
       match /cheers/{cheererID} {
         allow read: if signedIn();
         allow create: if isOwner(cheererID)
           && isPermanentAccount()
+          && exists(/databases/$(database)/documents/publicProfiles/$(cheererID))
           && request.resource.data.keys().hasOnly(['createdAt'])
           && request.resource.data.createdAt == request.time
-          && get(/databases/$(database)/documents/feed/$(postID)).data.status == 'visible';
+          && get(/databases/$(database)/documents/feed/$(postID)).data.status == 'visible'
+          && get(/databases/$(database)/documents/feed/$(postID)).data.authorID != cheererID;
         allow delete: if isOwner(cheererID);
       }
     }
