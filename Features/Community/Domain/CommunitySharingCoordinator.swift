@@ -63,6 +63,8 @@ public final class CommunitySharingCoordinator {
     public private(set) var decision: CommunitySharingDecision?
 
     public let userID: String
+    /// C144: "Report" and "Hide author" for the same account.
+    public let moderation: CommunityModeration
 
     private let service: any CommunityService
     private let store: any CommunitySharingDecisionStore
@@ -79,6 +81,7 @@ public final class CommunitySharingCoordinator {
         self.service = service
         self.store = store
         self.decision = store.decision(for: userID)
+        self.moderation = CommunityModeration(userID: userID, service: service)
     }
 
     // MARK: - Derived

@@ -66,18 +66,18 @@ struct FeedPostRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let thumbnailURL = content.thumbnailURL {
-                AsyncImage(url: thumbnailURL) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        Color.app.backgroundSecondary
-                    }
+            // 2026-12-15: the photo column is kept on every row, empty
+            // without a photo, so times line up down the list.
+            Group {
+                if let thumbnailURL = content.thumbnailURL {
+                    FeedPhotoThumbnail(url: thumbnailURL)
+                } else {
+                    Color.clear
                 }
-                .frame(width: 40, height: 40)
-                .clipShape(AppShape.sm)
-                .accessibilityHidden(true)
             }
+            .frame(width: 40, height: 40)
+            .clipShape(AppShape.sm)
+            .accessibilityHidden(true)
         }
         .padding(.vertical, AppSpacing.xxs)
         .accessibilityElement(children: .combine)
@@ -105,4 +105,49 @@ extension EnvironmentValues {
     /// Post ids in the viewer's "Want to try" list, set by Home from a
     /// live listener so feed rows can mark them.
     @Entry var savedPostIDs: Set<String> = []
+}
+
+
+/// A feed photo from `AvatarImageCache.feedPhotos` (2026-12-16).
+/// `AsyncImage` lost loads that scrolling or a re-render cancelled and
+/// kept its placeholder until the screen was rebuilt; this loader
+/// starts again whenever the row appears, and a photo seen once shows
+/// at once afterwards.
+struct FeedPhotoThumbnail: View {
+
+    let url: URL
+    private let cache: AvatarImageCache
+
+    @State private var image: UIImage?
+
+    init(url: URL, cache: AvatarImageCache = .feedPhotos) {
+        self.url = url
+        self.cache = cache
+        _image = State(initialValue: cache.cachedImage(for: url))
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.app.backgroundSecondary
+            }
+        }
+        .task(id: url) {
+            if let cached = cache.cachedImage(for: url) {
+                image = cached
+                return
+            }
+            // One retry: a load cut short by scrolling is not a failure.
+            for attempt in 0..<2 {
+                if let loaded = try? await cache.image(for: url) {
+                    image = loaded
+                    return
+                }
+                if Task.isCancelled { return }
+                if attempt == 0 { try? await Task.sleep(for: .seconds(1)) }
+            }
+        }
+    }
 }

@@ -11,6 +11,11 @@ struct FeedListView: View {
 
     private let topID = "feed.top"
 
+    /// C144: posts of authors the viewer hid never show.
+    @Environment(\.hiddenAuthorIDs) private var hiddenAuthorIDs
+
+    private var posts: [FeedPost] { viewModel.posts.filter { !hiddenAuthorIDs.contains($0.author.userID) } }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -35,19 +40,15 @@ struct FeedListView: View {
             }
             .animation(.spring(duration: 0.35), value: viewModel.newPostsCount > 0)
         }
-        // Same name as Home's card (2026-12-15), LIVE beside it.
+        // Same name as Home's card (2026-12-15); LIVE at the trailing
+        // edge, as on Home.
         .navigationTitle("home.feed.title")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
+            FeedLiveToolbarItem {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    HStack(spacing: AppSpacing.sm) {
-                        Text("home.feed.title")
-                            .font(.app.headline)
-                            .foregroundStyle(Color.app.textPrimary)
-                        if viewModel.posts.first?.isLive(now: context.date) == true {
-                            FeedLiveBadge()
-                        }
+                    if posts.first?.isLive(now: context.date) == true {
+                        FeedLiveBadge()
                     }
                 }
             }
@@ -72,7 +73,7 @@ struct FeedListView: View {
                 actionTitle: "common.retry",
                 action: { Task { await viewModel.loadFirstPage() } }
             )
-        } else if viewModel.posts.isEmpty {
+        } else if posts.isEmpty {
             EmptyState(
                 "home.feed.empty.title",
                 description: "home.feed.empty.message",
@@ -82,7 +83,7 @@ struct FeedListView: View {
             // Post ages re-render every 30 s, so "5 min ago" never freezes.
             TimelineView(.periodic(from: .now, by: 30)) { context in
             LazyVStack(spacing: 0) {
-                ForEach(Array(viewModel.posts.enumerated()), id: \.element.id) { index, post in
+                ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
                     if index > 0 { rowDivider }
                     Button {
                         onOpenPost(post)
@@ -93,7 +94,12 @@ struct FeedListView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .task { await viewModel.loadMoreIfNeeded(after: post) }
+                    .task {
+                        // The last shown row may not be the last loaded
+                        // one when an author is hidden.
+                        let anchor = index == posts.count - 1 ? (viewModel.posts.last ?? post) : post
+                        await viewModel.loadMoreIfNeeded(after: anchor)
+                    }
                 }
                 if viewModel.isLoadingMore {
                     ProgressView().padding(AppSpacing.md)
@@ -128,5 +134,20 @@ struct FeedListView: View {
             .frame(height: 0.5)
             .padding(.leading, AppSpacing.md + 32 + AppSpacing.md)
             .accessibilityHidden(true)
+    }
+}
+
+/// The LIVE badge at the trailing edge, without the iOS 26 glass
+/// bubble around it.
+private struct FeedLiveToolbarItem<Badge: View>: ToolbarContent {
+    @ViewBuilder let badge: () -> Badge
+
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarTrailing) { badge() }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { badge() }
+        }
     }
 }

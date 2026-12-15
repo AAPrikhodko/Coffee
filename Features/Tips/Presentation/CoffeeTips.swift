@@ -215,17 +215,6 @@ struct HomeProfileTip: CoffeeTip {
     var image: Image? { Image(systemName: "person.crop.circle") }
 }
 
-// MARK: - Community
-
-/// C143: once, the first time a public profile is opened.
-struct PublicProfileCheersTip: CoffeeTip {
-    let baseID = "profile.cheers"
-    let generation: Int
-    var title: Text { Text("tips.profile.cheers.title") }
-    var message: Text? { Text("tips.profile.cheers.message") }
-    var image: Image? { Image(systemName: "bookmark") }
-}
-
 // MARK: - Charts
 
 struct ChartsPeriodTip: CoffeeTip {

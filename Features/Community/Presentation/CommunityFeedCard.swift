@@ -27,6 +27,10 @@ struct CommunityFeedCard: View {
     let onCreateAccount: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// C144: posts of authors the viewer hid never show.
+    @Environment(\.hiddenAuthorIDs) private var hiddenAuthorIDs
+
+    private var posts: [FeedPost] { feed.posts.filter { !hiddenAuthorIDs.contains($0.author.userID) } }
 
     var body: some View {
         // 2026-12-15: one Home rule — a block is a card with its title
@@ -82,7 +86,7 @@ struct CommunityFeedCard: View {
             }
             .redacted(reason: .placeholder)
             .accessibilityHidden(true)
-        } else if feed.posts.isEmpty {
+        } else if posts.isEmpty {
             VStack(spacing: AppSpacing.xs) {
                 Text("home.feed.empty.title")
                     .font(.app.subheadline.weight(.medium))
@@ -96,7 +100,7 @@ struct CommunityFeedCard: View {
             .padding(AppSpacing.lg)
         } else {
             VStack(spacing: 0) {
-                ForEach(Array(feed.posts.enumerated()), id: \.element.id) { index, post in
+                ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
                     if index > 0 { rowDivider }
                     Button {
                         onOpenPost(post)
@@ -116,7 +120,7 @@ struct CommunityFeedCard: View {
                 }
             }
             .clipped()
-            .animation(reduceMotion ? .easeInOut(duration: 0.3) : .spring(duration: 0.5), value: feed.posts.map(\.id))
+            .animation(reduceMotion ? .easeInOut(duration: 0.3) : .spring(duration: 0.5), value: posts.map(\.id))
         }
     }
 
@@ -204,7 +208,8 @@ struct FeedLiveBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: AppSpacing.xxs) {
+        // 2026-12-15: a little more air between the dot and LIVE.
+        HStack(spacing: AppSpacing.xs + AppSpacing.xxs) {
             LiveDot(animated: !reduceMotion)
             AppBadge("home.feed.badge.live", tone: .error)
         }

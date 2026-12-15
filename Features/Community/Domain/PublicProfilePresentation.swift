@@ -9,7 +9,9 @@ public struct PublicProfilePresentation: Equatable {
 
     public struct Line: Equatable, Identifiable {
         /// 2026-12-15: "best cup" dropped — it said little about the person.
-        public enum Kind: String { case topDrink, topCity, rating, time }
+        /// `saved`: how many saved their cups to try (2026-12-15: a line
+        /// like the others, not a card of its own).
+        public enum Kind: String { case topDrink, topCity, rating, time, saved }
         public let kind: Kind
         public let value: String
         public var id: Kind { kind }
@@ -24,6 +26,8 @@ public struct PublicProfilePresentation: Equatable {
     public let avatarURL: URL?
     public let initials: String
     public let countryLine: String?
+    /// "Member since December 2026".
+    public let sinceText: String
     public let cups: Int
     public let countries: Int
     public let cities: Int
@@ -69,6 +73,7 @@ public struct PublicProfilePresentation: Equatable {
         if let time = h.timeOfDay {
             lines.append(Line(kind: .time, value: Self.timeText(time, locale: locale)))
         }
+        lines.append(Line(kind: .saved, value: profile.stats.cheers.formatted(.number.locale(locale))))
         var common: [Chip]?
         var newForYou: [Chip] = []
         if !isMine, let viewer {
@@ -99,6 +104,7 @@ public struct PublicProfilePresentation: Equatable {
             avatarURL: profile.avatarURL,
             initials: FeedPostPresentation.initials(of: profile.displayName),
             countryLine: countryName(profile.countryCode),
+            sinceText: Self.sinceText(profile.joinedAt, locale: locale),
             cups: profile.stats.cups,
             countries: profile.stats.countries,
             cities: profile.stats.cities,
@@ -133,5 +139,15 @@ public struct PublicProfilePresentation: Equatable {
         case .afternoon: String(localized: "profile.public.common.time.afternoon", locale: locale)
         case .evening: String(localized: "profile.public.common.time.evening", locale: locale)
         }
+    }
+
+    /// "В сообществе с декабря 2026" / "Member since December 2026".
+    /// `MMMM` is the genitive month in Russian, as the phrase needs.
+    static func sinceText(_ date: Date, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.dateFormat = "MMMM yyyy"
+        let month = formatter.string(from: date)
+        return String(localized: "profile.public.since \(month)", locale: locale)
     }
 }

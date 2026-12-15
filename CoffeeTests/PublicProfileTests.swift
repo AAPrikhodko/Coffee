@@ -160,11 +160,25 @@ final class PublicProfileTests: XCTestCase {
             catalogs: .preview,
             locale: Locale(identifier: "en")
         )
-        XCTAssertEqual(p.lines.map(\.kind), [.topDrink, .topCity, .rating, .time])
+        XCTAssertEqual(p.lines.map(\.kind), [.topDrink, .topCity, .rating, .time, .saved])
+        XCTAssertEqual(p.lines[4].value, "7")
         XCTAssertEqual(p.lines[0].value, "🍵 Matcha")
         XCTAssertEqual(p.lines[2].value, "★ 4.3")
         XCTAssertEqual(p.cheers, 7)
         XCTAssertEqual(p.common, [])
+    }
+
+    func testMemberSinceReadsInTheGenitive() {
+        let date = Date(timeIntervalSince1970: 1_797_000_000) // 11 Dec 2026
+        XCTAssertEqual(
+            PublicProfilePresentation.sinceText(date, locale: Locale(identifier: "en_US")),
+            "Member since December 2026"
+        )
+        // The phrase comes from the app's language; the month form from
+        // the locale: genitive in Russian.
+        XCTAssertTrue(
+            PublicProfilePresentation.sinceText(date, locale: Locale(identifier: "ru_RU")).hasSuffix("декабря 2026")
+        )
     }
 
     func testOwnProfileHasNoInCommon() {
@@ -172,7 +186,8 @@ final class PublicProfileTests: XCTestCase {
             profile: profile(.empty), isMine: true, viewer: nil, catalogs: .preview
         )
         XCTAssertNil(p.common)
-        XCTAssertTrue(p.lines.isEmpty)
+        // Only the saved count, which every profile has.
+        XCTAssertEqual(p.lines.map(\.kind), [.saved])
     }
 
     // MARK: - Record local hour

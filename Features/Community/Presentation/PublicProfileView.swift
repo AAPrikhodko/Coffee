@@ -1,5 +1,4 @@
 import SwiftUI
-import TipKit
 
 /// A member's public profile (C143), pushed from the author card of a
 /// post. Cards like Home: who, the numbers, a few lines about their
@@ -10,13 +9,22 @@ struct PublicProfileView: View {
     // `@State` so a re-render of the sheet does not start over.
     @State private var model: PublicProfileModel
     let present: (CommunityProfile) -> PublicProfilePresentation
+    /// C144: "…" → Report / Hide author; `onHidden` closes the sheet.
+    let moderation: CommunityModeration?
+    let onHidden: () -> Void
 
-    init(model: PublicProfileModel, present: @escaping (CommunityProfile) -> PublicProfilePresentation) {
+    init(
+        model: PublicProfileModel,
+        moderation: CommunityModeration? = nil,
+        onHidden: @escaping () -> Void = {},
+        present: @escaping (CommunityProfile) -> PublicProfilePresentation
+    ) {
         _model = State(initialValue: model)
+        self.moderation = moderation
+        self.onHidden = onHidden
         self.present = present
     }
 
-    @State private var cheersTip = PublicProfileCheersTip(generation: TipsCenter.shared.generation)
 
     var body: some View {
         ScrollView {
@@ -28,6 +36,12 @@ struct PublicProfileView: View {
         .background(Color.app.sheetBackgroundSecondary)
         .navigationTitle(model.isMine ? Text("profile.public.title.mine") : Text(verbatim: ""))
         .navigationBarTitleDisplayMode(.inline)
+        .communityModerationMenu(
+            model.isMine ? nil : moderation,
+            target: .profile(userID: model.userID),
+            placement: .topBarTrailing,
+            onHidden: onHidden
+        )
         .task { await model.reload() }
         .analyticsScreen(.publicProfile)
     }
@@ -56,10 +70,9 @@ struct PublicProfileView: View {
         VStack(alignment: .leading, spacing: AppSpacing.md) {
             header(p)
             numbers(p)
-            if !p.lines.isEmpty { linesCard(p) }
+            linesCard(p)
             // 2026-12-15: "In common" / "New for you" hidden for now
             // (did not read well); `chipsCard` stays for a later pass.
-            cheersCard(p)
         }
     }
 
@@ -79,6 +92,9 @@ struct PublicProfileView: View {
                     .font(.app.subheadline)
                     .foregroundStyle(Color.app.textSecondary)
             }
+            Text(verbatim: p.sinceText)
+                .font(.app.footnote)
+                .foregroundStyle(Color.app.textTertiary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.sm)
@@ -163,6 +179,7 @@ struct PublicProfileView: View {
         case .topCity: "profile.public.topCity"
         case .rating: "profile.public.rating"
         case .time: "profile.public.time"
+        case .saved: "profile.public.saved"
         }
     }
 
@@ -195,23 +212,6 @@ struct PublicProfileView: View {
         }
     }
 
-    // MARK: - Cheers
-
-    private func cheersCard(_ p: PublicProfilePresentation) -> some View {
-        HStack(spacing: AppSpacing.sm) {
-            Image(systemName: "bookmark.fill")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.app.brandPrimary)
-                .accessibilityHidden(true)
-            Text("profile.public.cheers \(p.cheers)")
-                .font(.app.subheadline.weight(.semibold))
-                .foregroundStyle(Color.app.textPrimary)
-            Spacer(minLength: 0)
-        }
-        .padding(AppSpacing.md)
-        .appCard(padding: 0)
-        .coffeeTip(cheersTip, arrowEdge: .bottom)
-    }
 }
 
 /// Chips that wrap onto the next line.

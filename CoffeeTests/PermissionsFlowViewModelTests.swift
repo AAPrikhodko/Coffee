@@ -6,10 +6,23 @@ final class PermissionsFlowViewModelTests: XCTestCase {
 
     // MARK: - start()
 
+    /// 2026-12-16: no notifications ship yet, so the wizard does not
+    /// ask for them.
+    func testNotificationsStepIsOffByDefault() async {
+        let vm = PermissionsFlowViewModel(
+            locationService: LocationPermissionServiceMock(initial: .granted),
+            notificationService: NotificationPermissionServiceMock()
+        )
+        XCTAssertEqual(vm.steps, [.location])
+        await vm.start()
+        XCTAssertTrue(vm.isFinished)
+    }
+
     func test_start_bothUndetermined_staysOnLocation() async {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         XCTAssertEqual(vm.currentStep, .location)
@@ -20,7 +33,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
     func test_start_locationAlreadyGranted_advancesToNotifications() async {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(initial: .granted),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         XCTAssertEqual(vm.currentStep, .notifications)
@@ -31,6 +45,7 @@ final class PermissionsFlowViewModelTests: XCTestCase {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(initial: .granted),
             notificationService: NotificationPermissionServiceMock(initial: .granted),
+            asksAboutNotifications: true,
             onCompleted: { captured.called = true }
         )
         await vm.start()
@@ -46,7 +61,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
                 initial: .notDetermined,
                 scenario: .grantsOnRequest
             ),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         XCTAssertEqual(vm.primaryAction, .request)
@@ -63,7 +79,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
                 initial: .notDetermined,
                 scenario: .deniesOnRequest
             ),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         await vm.primaryTapped()
@@ -74,7 +91,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
     func test_primaryAction_isOpenSettings_whenAlreadyDenied() async {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(initial: .denied),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         XCTAssertEqual(vm.currentStep, .location)
@@ -86,7 +104,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
     func test_skipTapped_onLocation_advancesToNotifications() async {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         vm.skipTapped()
@@ -99,6 +118,7 @@ final class PermissionsFlowViewModelTests: XCTestCase {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(),
             notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true,
             onCompleted: { captured.called = true }
         )
         await vm.start()
@@ -113,7 +133,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
     func test_progressFraction_halfOnLocation_fullOnNotifications() async {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(),
-            notificationService: NotificationPermissionServiceMock()
+            notificationService: NotificationPermissionServiceMock(),
+            asksAboutNotifications: true
         )
         await vm.start()
         XCTAssertEqual(vm.progressFraction, 0.5, accuracy: 0.001)
@@ -144,6 +165,7 @@ final class PermissionsFlowViewModelTests: XCTestCase {
             locationService: LocationPermissionServiceMock(),
             notificationService: NotificationPermissionServiceMock(),
             analyticsConsent: analyticsConsent,
+            asksAboutNotifications: true,
             onCompleted: onCompleted
         )
     }
@@ -189,7 +211,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(initial: .granted),
             notificationService: NotificationPermissionServiceMock(initial: .granted),
-            analyticsConsent: consent
+            analyticsConsent: consent,
+            asksAboutNotifications: true
         )
         await vm.start()
 
@@ -251,7 +274,8 @@ final class PermissionsFlowViewModelTests: XCTestCase {
         let vm = PermissionsFlowViewModel(
             locationService: LocationPermissionServiceMock(initial: .denied),
             notificationService: NotificationPermissionServiceMock(initial: .denied),
-            analyticsConsent: consent
+            analyticsConsent: consent,
+            asksAboutNotifications: true
         )
         await vm.start()
         vm.skipTapped()

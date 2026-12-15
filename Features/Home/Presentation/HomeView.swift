@@ -79,9 +79,10 @@ public struct HomeView: View {
 
     @State private var addRecordViewModel: AddRecordViewModel?
     /// C141: a feed post opened from the card or "All posts".
-    @State private var selectedPost: FeedPost?
-    /// Cheers for `selectedPost`, made once per opening (C142).
-    @State private var postCheers: PostCheersModel?
+    /// The opened post with its cheers model, as one item: a separate
+    /// `@State` for the model reached the sheet's first build as `nil`
+    /// (no "Want to try" button until the second opening).
+    @State private var selectedPost: OpenedPost?
     /// Join or create an account after the post sheet closes: a cheer
     /// needs membership, and two sheets cannot be up at once.
     @State private var afterPostSheet: PostCheersModel.TapOutcome?
@@ -254,16 +255,18 @@ public struct HomeView: View {
                     )
                 }
             }
-            .sheet(item: $selectedPost, onDismiss: runAfterPostSheet) { post in
+            .sheet(item: $selectedPost, onDismiss: runAfterPostSheet) { opened in
+                let post = opened.post
                 FeedPostSheet(
                     presentation: presentPost(post),
-                    cheers: postCheers,
+                    cheers: opened.cheers,
                     onCheersOutcome: { outcome in
                         guard outcome == .needsMembership || outcome == .needsAccount else { return }
                         afterPostSheet = outcome
                         selectedPost = nil
                     },
-                    authorProfile: authorProfile(for: post)
+                    authorProfile: authorProfile(for: post),
+                    moderation: community?.sharing.moderation
                 )
             }
             .sheet(isPresented: $isPresentingJoin) {
@@ -375,6 +378,11 @@ public struct HomeView: View {
         }
         .environment(\.bigSpenderDisplay, viewModel.bigSpenderDisplay)
         .environment(\.savedPostIDs, savedPostIDs)
+        .environment(\.hiddenAuthorIDs, community?.sharing.moderation.hiddenAuthorIDs ?? [])
+        // C144: the live card fills past hidden authors.
+        .onChange(of: community?.sharing.moderation.hiddenAuthorIDs ?? [], initial: true) { _, ids in
+            community?.liveFeed.hiddenAuthorIDs = ids
+        }
     }
 
     // MARK: - Sections
@@ -485,10 +493,11 @@ public struct HomeView: View {
     }
 
     private func openPost(_ post: FeedPost) {
+        var cheers: PostCheersModel?
         if let community {
             let sharing = community.sharing
             let isPersistent = user.isPersistent
-            postCheers = PostCheersModel(
+            cheers = PostCheersModel(
                 post: post,
                 userID: user.id,
                 service: community.feedService,
@@ -498,11 +507,11 @@ public struct HomeView: View {
                 }
             )
         }
-        selectedPost = post
+        selectedPost = OpenedPost(post: post, cheers: cheers)
     }
 
     private func runAfterPostSheet() {
-        defer { afterPostSheet = nil; postCheers = nil }
+        defer { afterPostSheet = nil }
         // A cup may have just left the "Want to try" list.
         if isPresentingMyCheers, let myCheers {
             Task { await myCheers.load() }
@@ -533,6 +542,8 @@ public struct HomeView: View {
                 model: PublicProfileModel(userID: authorID, isMine: isMine) { id in
                     try await sharing.profile(of: id)
                 },
+                moderation: sharing.moderation,
+                onHidden: { selectedPost = nil },
                 present: { profile in
                     PublicProfilePresentation.make(profile: profile, isMine: isMine, viewer: viewer, catalogs: catalogs)
                 }
@@ -914,3 +925,10 @@ private enum HomePreviewFixtures {
     )
 }
 #endif
+
+/// A post opened in the sheet, with its cheers model (C142).
+struct OpenedPost: Identifiable {
+    let post: FeedPost
+    let cheers: PostCheersModel?
+    var id: String { post.id }
+}

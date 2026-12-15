@@ -41,6 +41,7 @@ public struct FeedPostPresentation: Equatable, Sendable {
     public let isMine: Bool
     public let cheersCount: Int
     public var postID: String = ""
+    public var authorID: String = ""
 
     public static func make(
         post: FeedPost,
@@ -111,7 +112,8 @@ public struct FeedPostPresentation: Equatable, Sendable {
             mapItemID: post.place.mapItemID,
             isMine: viewerID != nil && viewerID == post.author.userID,
             cheersCount: post.cheersCount,
-            postID: post.id
+            postID: post.id,
+            authorID: post.author.userID
         )
     }
 

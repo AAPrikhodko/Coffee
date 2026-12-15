@@ -8,6 +8,11 @@ struct MyCheersView: View {
     let present: (FeedPost, Date) -> FeedPostPresentation
     let onOpenPost: (FeedPost) -> Void
 
+    /// C144: posts of authors the viewer hid never show.
+    @Environment(\.hiddenAuthorIDs) private var hiddenAuthorIDs
+
+    private var posts: [FeedPost] { viewModel.posts.filter { !hiddenAuthorIDs.contains($0.author.userID) } }
+
     var body: some View {
         ScrollView {
             content
@@ -33,7 +38,7 @@ struct MyCheersView: View {
                 description: "feed.list.error.message",
                 icon: .people
             )
-        } else if viewModel.posts.isEmpty {
+        } else if posts.isEmpty {
             EmptyState(
                 "home.top.cheers.empty.title",
                 description: "home.top.cheers.empty.message",
@@ -41,13 +46,13 @@ struct MyCheersView: View {
             )
         } else {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                Text("home.top.cheers.total \(viewModel.posts.count)")
+                Text("home.top.cheers.total \(posts.count)")
                     .font(.app.subheadline)
                     .foregroundStyle(Color.app.textSecondary)
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     VStack(spacing: 0) {
-                        ForEach(Array(viewModel.posts.enumerated()), id: \.element.id) { index, post in
+                        ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
                             if index > 0 {
                                 Rectangle()
                                     .fill(Color.app.borderStrong.opacity(0.7))

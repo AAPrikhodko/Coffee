@@ -410,6 +410,8 @@ private struct MainAuthenticatedShell: View {
             )
         }
         .task { await vms.communitySharing.start() }
+        // C144: hidden authors, live, for the feed and Settings.
+        .task { await vms.communitySharing.moderation.follow() }
         .onChange(of: user.isPersistent) { _, persistent in
             vms.communitySharing.isPermanentAccount = persistent
         }

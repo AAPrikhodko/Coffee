@@ -326,10 +326,11 @@ struct SettingsTabView: View {
     /// so "what is collected" is one tap away from "turn it off".
     /// 2026-12-15: the feed has its own section. Guests cannot share
     /// (an account is required), so it appears once there is one.
-    @ViewBuilder
+    /// C144: "Hidden authors" is always there (guests can hide too),
+    /// so where to undo a hide is never a mystery.
     private var feedSection: some View {
-        if authUser.isPersistent {
-            section(headerKey: "settings.section.feed") {
+        section(headerKey: "settings.section.feed") {
+            if authUser.isPersistent {
                 sharingToggleRow
 
                 // C139: the only per-post control, kept out of the
@@ -339,8 +340,27 @@ struct SettingsTabView: View {
 
                     clearPostsRow
                 }
+
+                rowDivider
             }
+
+            hiddenAuthorsRow
         }
+    }
+
+    private var hiddenAuthorsRow: some View {
+        NavigationLink {
+            HiddenAuthorsView(moderation: communitySharing.moderation)
+        } label: {
+            cardRow(
+                titleKey: "settings.feed.hidden.row",
+                systemImage: "eye.slash",
+                value: communitySharing.moderation.hiddenAuthorIDs.isEmpty
+                    ? nil
+                    : "\(communitySharing.moderation.hiddenAuthorIDs.count)"
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var privacySection: some View {

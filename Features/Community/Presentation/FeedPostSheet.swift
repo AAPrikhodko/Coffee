@@ -8,7 +8,7 @@ import SwiftUI
 /// Someone else's post has the cheer button pinned at the bottom,
 /// like "Add coffee"; your own shows who cheered instead (C142).
 /// The author card gains a chevron once public profiles exist (C143);
-/// the "…" menu arrives in C144.
+/// the "…" menu (Report, Hide author) is C144.
 struct FeedPostSheet: View {
 
     let presentation: FeedPostPresentation
@@ -16,12 +16,25 @@ struct FeedPostSheet: View {
     var onCheersOutcome: (PostCheersModel.TapOutcome) -> Void = { _ in }
     /// C143: the author's public profile, pushed from the author card.
     var authorProfile: (() -> PublicProfileView)?
+    /// C144: "…" → Report / Hide author on someone else's post.
+    var moderation: CommunityModeration?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var carouselIndex = 0
     @State private var viewerIndex = 0
     @State private var isViewerPresented = false
+    /// `nil` until the person drags: then their choice wins.
+    @State private var chosenDetent: PresentationDetent?
+
+    /// 2026-12-15: a post with photos opens at full height, so the cup
+    /// and the place under the photo are in view, not hidden below it.
+    private var detent: Binding<PresentationDetent> {
+        Binding(
+            get: { chosenDetent ?? (presentation.photoURLs.isEmpty ? .medium : .large) },
+            set: { chosenDetent = $0 }
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -50,6 +63,12 @@ struct FeedPostSheet: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .communityModerationMenu(
+                presentation.isMine ? nil : moderation,
+                target: .post(id: presentation.postID, authorID: presentation.authorID),
+                placement: .topBarLeading,
+                onHidden: { dismiss() }
+            )
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -60,7 +79,7 @@ struct FeedPostSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: detent)
         .presentationDragIndicator(.visible)
         .fullScreenCover(isPresented: $isViewerPresented) {
             RecordPhotoViewer(photoURLs: presentation.photoURLs, initialIndex: viewerIndex)

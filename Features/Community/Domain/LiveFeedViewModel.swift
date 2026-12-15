@@ -9,17 +9,34 @@ import Observation
 /// revealed one post at a time, at most once per `revealInterval`, so
 /// the card never jumps. Edits replace a post in place; a post that is
 /// taken down leaves the card.
+///
+/// C144: posts of hidden authors never show; the listener reads a few
+/// more than three so the next posts take their place.
 @Observable
 @MainActor
 public final class LiveFeedViewModel {
 
     public static let limit = 3
+    /// Posts the listener reads, so hidden authors leave no gap.
+    public static let listenLimit = 10
 
     public private(set) var posts: [FeedPost] = []
     public private(set) var hasLoaded = false
 
     /// Newer posts waiting for their turn, oldest first.
     private(set) var pending: [FeedPost] = []
+
+    /// Authors the viewer hid (C144). A change re-derives the card from
+    /// the last snapshot at once, without the slide-in.
+    public var hiddenAuthorIDs: Set<String> = [] {
+        didSet {
+            guard hiddenAuthorIDs != oldValue, hasLoaded else { return }
+            pending = []
+            posts = Array(visible(lastSnapshot).prefix(Self.limit))
+        }
+    }
+
+    @ObservationIgnored private var lastSnapshot: [FeedPost] = []
 
     @ObservationIgnored private let service: any FeedService
     @ObservationIgnored private let revealInterval: Duration
@@ -46,7 +63,7 @@ public final class LiveFeedViewModel {
             revealTask?.cancel()
             revealTask = nil
         }
-        for await snapshot in service.latestPostsStream(limit: Self.limit) {
+        for await snapshot in service.latestPostsStream(limit: Self.listenLimit) {
             receive(snapshot)
             startRevealing()
         }
@@ -54,7 +71,9 @@ public final class LiveFeedViewModel {
 
     // MARK: - State changes (internal for tests)
 
-    func receive(_ snapshot: [FeedPost]) {
+    func receive(_ rawSnapshot: [FeedPost]) {
+        lastSnapshot = rawSnapshot
+        let snapshot = visible(rawSnapshot)
         guard hasLoaded else {
             posts = Array(snapshot.prefix(Self.limit))
             hasLoaded = true
@@ -88,6 +107,10 @@ public final class LiveFeedViewModel {
             let backfill = snapshot.filter { !shown.contains($0.id) && $0.createdAt < floor }
             posts.append(contentsOf: backfill.prefix(Self.limit - posts.count))
         }
+    }
+
+    private func visible(_ snapshot: [FeedPost]) -> [FeedPost] {
+        hiddenAuthorIDs.isEmpty ? snapshot : snapshot.filter { !hiddenAuthorIDs.contains($0.author.userID) }
     }
 
     /// Moves the oldest waiting post to the top. Returns whether one moved.

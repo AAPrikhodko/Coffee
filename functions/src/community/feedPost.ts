@@ -74,6 +74,8 @@ export interface ExistingPost {
   readonly authorID: string;
   /** Kept by `syncCheers` (C142). */
   readonly cheersCount: number;
+  /** Members' reports, kept by `syncReport` (C144). */
+  readonly reportCount?: number;
   readonly recordCreatedAt: Date;
   readonly status: string;
   /** Record photo paths the copies were made from. */
@@ -288,6 +290,7 @@ export function parsePost(id: string, data: Record<string, unknown>): ExistingPo
     id,
     authorID: str(data["authorID"]) ?? "",
     cheersCount: typeof cheers === "number" && Number.isFinite(cheers) ? Math.max(0, Math.floor(cheers)) : 0,
+    reportCount: typeof data["reportCount"] === "number" ? data["reportCount"] : 0,
     recordCreatedAt: date(data["recordCreatedAt"]) ?? date(data["createdAt"]) ?? new Date(0),
     status: str(data["status"]) ?? "visible",
     photoSources: strings(data["photoSources"]),

@@ -1474,24 +1474,6 @@
         }
       }
     },
-    "feed.cheers.empty": {
-      "comment": "C142 — your post has no cheers yet.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No one yet"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пока никто"
-          }
-        }
-      }
-    },
     "feed.cheers.failed": {
       "comment": "C142 — the cheer could not be saved.",
       "extractionState": "manual",
@@ -1506,24 +1488,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не получилось. Попробуйте ещё раз."
-          }
-        }
-      }
-    },
-    "feed.cheers.hint": {
-      "comment": "C142 — under the cheer button before you cheer: what a cheer is.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save the cup to your list to try it later."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сохраните чашку в свой список, чтобы попробовать."
           }
         }
       }
@@ -1560,6 +1524,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Хотят попробовать · %lld"
+          }
+        }
+      }
+    },
+    "feed.hide.button": {
+      "comment": "Moderation menu — stop seeing this person's posts.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide author"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть автора"
+          }
+        }
+      }
+    },
+    "feed.hide.confirm.button": {
+      "comment": "Confirmation before hiding an author.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть"
+          }
+        }
+      }
+    },
+    "feed.hide.confirm.message": {
+      "comment": "Confirmation before hiding an author.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You won't see their posts anymore. You can bring them back in Settings → Feed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посты этого человека больше не будут вам показываться. Вернуть можно в Настройках → Лента."
+          }
+        }
+      }
+    },
+    "feed.hide.confirm.title": {
+      "comment": "Confirmation before hiding an author.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide this author?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть автора?"
           }
         }
       }
@@ -1636,6 +1672,24 @@
         }
       }
     },
+    "feed.menu.a11y": {
+      "comment": "Post sheet and profile — the “…” menu button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё"
+          }
+        }
+      }
+    },
     "feed.post.author.a11yHint": {
       "comment": "Post sheet — author card hint.",
       "extractionState": "manual",
@@ -1686,6 +1740,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вы"
+          }
+        }
+      }
+    },
+    "feed.report.button": {
+      "comment": "Moderation menu — report a post or a profile.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пожаловаться"
+          }
+        }
+      }
+    },
+    "feed.report.done.message": {
+      "comment": "Alert after sending a report.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thank you. We'll review it and remove anything that breaks the rules."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спасибо. Мы проверим и уберём то, что нарушает правила."
+          }
+        }
+      }
+    },
+    "feed.report.done.title": {
+      "comment": "Alert after sending a report.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report sent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Жалоба отправлена"
+          }
+        }
+      }
+    },
+    "feed.report.failed.message": {
+      "comment": "Alert when a report could not be sent.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your connection and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте интернет и попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "feed.report.failed.title": {
+      "comment": "Alert when a report could not be sent.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send the report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось отправить жалобу"
+          }
+        }
+      }
+    },
+    "feed.report.reason.notCoffee": {
+      "comment": "Report reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not about coffee"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не про кофе"
+          }
+        }
+      }
+    },
+    "feed.report.reason.offensive": {
+      "comment": "Report reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abusive or hateful"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оскорбления"
+          }
+        }
+      }
+    },
+    "feed.report.reason.other": {
+      "comment": "Report reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something else"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другое"
+          }
+        }
+      }
+    },
+    "feed.report.reason.sexual": {
+      "comment": "Report reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sexual content"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откровенный контент"
+          }
+        }
+      }
+    },
+    "feed.report.reason.spam": {
+      "comment": "Report reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spam"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спам"
+          }
+        }
+      }
+    },
+    "feed.report.reason.violence": {
+      "comment": "Report reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Violence"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Насилие"
           }
         }
       }
@@ -2486,24 +2738,6 @@
         }
       }
     },
-    "profile.public.cheers %lld": {
-      "comment": "Public profile — cheers received on their posts.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved by others to try: %lld"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сохранили, чтобы попробовать: %lld"
-          }
-        }
-      }
-    },
     "profile.public.cities": {
       "comment": "Public profile — label under the number of cities.",
       "extractionState": "manual",
@@ -2698,6 +2932,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Средняя оценка"
+          }
+        }
+      }
+    },
+    "profile.public.saved": {
+      "comment": "Public profile — line: how many times others saved this person's cups to try.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved by others to try"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранили, чтобы попробовать"
+          }
+        }
+      }
+    },
+    "profile.public.since %@": {
+      "comment": "Public profile header — when the person joined the community; %@ is “December 2026” (ru: genitive month, “декабря 2026”).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Member since %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В сообществе с %@"
           }
         }
       }
@@ -16602,6 +16872,114 @@
         }
       }
     },
+    "settings.feed.hidden.empty.message": {
+      "comment": "Hidden authors — empty.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authors you hide from the feed appear here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появятся авторы, которых вы скрыли из ленты."
+          }
+        }
+      }
+    },
+    "settings.feed.hidden.empty.title": {
+      "comment": "Hidden authors — empty.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No one is hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никто не скрыт"
+          }
+        }
+      }
+    },
+    "settings.feed.hidden.gone": {
+      "comment": "Hidden authors — this person no longer shares.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No longer in the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше не в ленте"
+          }
+        }
+      }
+    },
+    "settings.feed.hidden.row": {
+      "comment": "Settings → Feed — list of hidden authors.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden authors"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые авторы"
+          }
+        }
+      }
+    },
+    "settings.feed.hidden.show": {
+      "comment": "Hidden authors — bring the author's posts back.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать"
+          }
+        }
+      }
+    },
+    "settings.feed.hidden.title": {
+      "comment": "Hidden authors screen title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden authors"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые авторы"
+          }
+        }
+      }
+    },
     "settings.footer.copyright": {
       "comment": "Copyright line at the very bottom of Settings. Year is hardcoded; updated on each yearly release.",
       "extractionState": "manual",
@@ -18727,42 +19105,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Геостатистика"
-          }
-        }
-      }
-    },
-    "tips.profile.cheers.message": {
-      "comment": "Tip on a public profile, shown once.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "How many times people saved this person's cups to try them too."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Столько раз чашки этого человека сохранили, чтобы попробовать."
-          }
-        }
-      }
-    },
-    "tips.profile.cheers.title": {
-      "comment": "Tip on a public profile, shown once.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Want to try"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Хочу попробовать"
           }
         }
       }

@@ -12,6 +12,13 @@ final class AvatarImageCache: @unchecked Sendable {
 
     static let shared = AvatarImageCache()
 
+    /// Feed photos (2026-12-16): each copy in `feed/` has its own URL
+    /// (random suffix + token), so the same rule holds.
+    static let feedPhotos = AvatarImageCache(
+        directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("feed-photos", isDirectory: true)
+    )
+
     private let memory = NSCache<NSURL, UIImage>()
     private let directory: URL
     private let fileManager: FileManager

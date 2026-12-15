@@ -45,6 +45,12 @@ public final class PermissionsFlowViewModel {
     /// The steps this particular run will show, in order.
     public let steps: [Step]
 
+    /// 2026-12-16: off. The app sends no notifications yet (no local
+    /// reminders, no push), so asking for them promised nothing. The
+    /// step, its copy and tests stay; flip this back once reminders or
+    /// the "wants to try your cup" push ship (plan 1.1, notifications).
+    public static let asksAboutNotificationsByDefault = false
+
     // MARK: - Observable state
 
     public private(set) var currentStep: Step = .location
@@ -59,6 +65,7 @@ public final class PermissionsFlowViewModel {
         locationService: LocationPermissionService,
         notificationService: NotificationPermissionService,
         analyticsConsent: AnalyticsConsentCoordinator? = nil,
+        asksAboutNotifications: Bool = PermissionsFlowViewModel.asksAboutNotificationsByDefault,
         onCompleted: (@MainActor () -> Void)? = nil
     ) {
         self.locationService = locationService
@@ -67,9 +74,9 @@ public final class PermissionsFlowViewModel {
 
         let asksAboutAnalytics = analyticsConsent?.needsPrompt == true
         self.analyticsConsent = asksAboutAnalytics ? analyticsConsent : nil
-        self.steps = asksAboutAnalytics
-            ? [.location, .notifications, .analytics]
-            : [.location, .notifications]
+        self.steps = [.location]
+            + (asksAboutNotifications ? [.notifications] : [])
+            + (asksAboutAnalytics ? [.analytics] : [])
     }
 
     // MARK: - Lifecycle

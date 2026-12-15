@@ -15,12 +15,13 @@ final class CommunityFeedTests: XCTestCase {
         rating: Int? = nil,
         price: Money? = nil,
         customDrink: FeedPost.CustomDrink? = nil,
-        country: String? = "GE"
+        country: String? = "GE",
+        author: String = "alice"
     ) -> FeedPost {
         let date = t0.addingTimeInterval(minutes * 60)
         return FeedPost(
             id: id,
-            author: .init(userID: "alice", displayName: "Alice Cooper", avatarURL: nil, countryCode: country),
+            author: .init(userID: author, displayName: "Alice Cooper", avatarURL: nil, countryCode: country),
             drinkTypeID: "flatWhite",
             customDrink: customDrink,
             drinkSizeID: "ml250",
@@ -75,6 +76,30 @@ final class CommunityFeedTests: XCTestCase {
         feed.receive([post("c", minutes: 3), post("b", minutes: 2), post("a", minutes: 1)])
         feed.receive([post("c", minutes: 3), post("a", minutes: 1), post("z", minutes: 0)])
         XCTAssertEqual(ids(feed.posts), ["c", "a", "z"])
+    }
+
+    /// C144: a hidden author's post gives its place to the next one.
+    func testHiddenAuthorsAreSkippedAndTheNextPostsFillIn() {
+        let feed = LiveFeedViewModel(service: FeedServiceMock())
+        feed.hiddenAuthorIDs = ["bob"]
+        feed.receive([
+            post("d", minutes: 4, author: "bob"), post("c", minutes: 3),
+            post("b", minutes: 2), post("a", minutes: 1),
+        ])
+        XCTAssertEqual(ids(feed.posts), ["c", "b", "a"])
+    }
+
+    func testHidingLaterRefillsAtOnceAndShowingBringsItBack() {
+        let feed = LiveFeedViewModel(service: FeedServiceMock())
+        feed.receive([
+            post("d", minutes: 4), post("c", minutes: 3, author: "bob"),
+            post("b", minutes: 2), post("a", minutes: 1),
+        ])
+        XCTAssertEqual(ids(feed.posts), ["d", "c", "b"])
+        feed.hiddenAuthorIDs = ["bob"]
+        XCTAssertEqual(ids(feed.posts), ["d", "b", "a"])
+        feed.hiddenAuthorIDs = []
+        XCTAssertEqual(ids(feed.posts), ["d", "c", "b"])
     }
 
     func testPushedOutPostsStayUntilTheirReveal() {
