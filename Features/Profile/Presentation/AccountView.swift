@@ -182,6 +182,9 @@ public struct AccountView: View {
             Group {
                 identitySection
                 regionSection
+                if !authUser.isAnonymous {
+                    signInSection
+                }
                 sessionSection
             }
             .listRowBackground(Color.app.surfaceRaised)
@@ -310,7 +313,7 @@ public struct AccountView: View {
                 avatarControl
                     .padding(.bottom, AppSpacing.xs)
 
-                Text(profile.displayName)
+                Text(verbatim: profile.firstName.isEmpty ? profile.displayName : profile.firstName)
                     .font(.system(.title2, design: .rounded, weight: .bold))
                     .foregroundStyle(Color.app.textPrimary)
                     .lineLimit(1)
@@ -495,14 +498,8 @@ public struct AccountView: View {
                     draft.firstName = String(name.prefix(UserProfile.firstNameMaxLength))
                 }
             }
-
-            TextField(
-                "account.field.lastName",
-                text: $draft.lastName
-            )
-            .textContentType(.familyName)
-            .submitLabel(.done)
-            .autocorrectionDisabled()
+            // 2026-12-15: first name only. A last name saved before
+            // stays as it is (`draft.lastName` round-trips untouched).
         } header: {
             Text("account.section.identity")
         }
@@ -575,6 +572,43 @@ public struct AccountView: View {
         }
         .contentShape(Rectangle())
         .padding(.vertical, AppSpacing.xxs)
+    }
+
+    // MARK: - Sign-in section
+
+    /// How this account signs in (2026-12-15): read-only, only you see it.
+    private var signInSection: some View {
+        Section {
+            if let method = AccountSignInInfo.methodKey(for: authUser.providers) {
+                LabeledContent {
+                    Text(method)
+                        .foregroundStyle(Color.app.textSecondary)
+                } label: {
+                    rowLabel(titleKey: "account.signIn.method", systemImage: "person.badge.key")
+                }
+            }
+            if let email = authUser.email, !email.isEmpty {
+                LabeledContent {
+                    Group {
+                        if AccountSignInInfo.isHiddenAppleEmail(email) {
+                            Text("account.signIn.hiddenEmail")
+                        } else {
+                            Text(verbatim: email)
+                        }
+                    }
+                    .foregroundStyle(Color.app.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                } label: {
+                    rowLabel(titleKey: "account.signIn.email", systemImage: "envelope")
+                }
+            }
+        } header: {
+            Text("account.section.signIn")
+        } footer: {
+            Text("account.signIn.footer")
+        }
     }
 
     // MARK: - Session section

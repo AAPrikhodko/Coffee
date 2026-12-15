@@ -633,6 +633,150 @@
         }
       }
     },
+    "account.section.signIn": {
+      "comment": "Account screen — section showing how you sign in.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вход"
+          }
+        }
+      }
+    },
+    "account.signIn.email": {
+      "comment": "Account screen — row title: the account email.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почта"
+          }
+        }
+      }
+    },
+    "account.signIn.footer": {
+      "comment": "Account screen — under the sign-in section.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only you see this."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это видите только вы."
+          }
+        }
+      }
+    },
+    "account.signIn.hiddenEmail": {
+      "comment": "Account screen — the email is an Apple Hide My Email relay.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden by Apple"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыта через Apple"
+          }
+        }
+      }
+    },
+    "account.signIn.method": {
+      "comment": "Account screen — row title: the sign-in method.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in with"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Способ входа"
+          }
+        }
+      }
+    },
+    "account.signIn.provider.apple": {
+      "comment": "Sign-in method name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple"
+          }
+        }
+      }
+    },
+    "account.signIn.provider.email": {
+      "comment": "Sign-in method name: email link or password.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Email"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почта"
+          }
+        }
+      }
+    },
+    "account.signIn.provider.google": {
+      "comment": "Sign-in method name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google"
+          }
+        }
+      }
+    },
     "account.signOut.confirm.cta": {
       "extractionState": "manual",
       "localizations": {
@@ -17325,13 +17469,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All your new records will appear in the community feed under your first name and last initial. You can turn this off here at any time."
+            "value": "All your new records will appear in the community feed under your name. You can turn this off here at any time."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все ваши новые записи будут попадать в ленту сообщества под именем и первой буквой фамилии. Выключить можно здесь же в любой момент."
+            "value": "Все ваши новые записи будут попадать в ленту сообщества под вашим именем. Выключить можно здесь же в любой момент."
           }
         }
       }
@@ -17415,13 +17559,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New records appear in the community feed under your first name and last initial. Never your address or notes."
+            "value": "New records appear in the community feed under your name. Never your address or notes."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Новые записи появляются в ленте сообщества под именем и первой буквой фамилии. Без адреса и заметок."
+            "value": "Новые записи появляются в ленте сообщества под вашим именем. Без адреса и заметок."
           }
         }
       }
