@@ -485,6 +485,11 @@ public struct AccountView: View {
             .textContentType(.givenName)
             .submitLabel(.next)
             .autocorrectionDisabled()
+            .onChange(of: draft.firstName) { _, name in
+                if name.count > UserProfile.firstNameMaxLength {
+                    draft.firstName = String(name.prefix(UserProfile.firstNameMaxLength))
+                }
+            }
 
             TextField(
                 "account.field.lastName",

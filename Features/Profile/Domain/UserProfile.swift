@@ -66,6 +66,9 @@ public struct UserProfile: Equatable, Sendable, Identifiable, Codable {
     /// run the app in.
     public static let guestPlaceholderName = "Guest"
 
+    /// First names are cut at this length when typed (2026-12-15).
+    public static let firstNameMaxLength = 30
+
     /// Locale-driven default profile used for anonymous (guest) sessions —
     /// they bypass the 3-step setup wizard and need a usable profile right
     /// away so Home can render with a sensible base currency, country, and

@@ -15,7 +15,7 @@ struct FeedPostRow: View {
         let countryCode: String?
         /// "flat white · Fabrika, Tbilisi"
         let summary: String
-        /// "12:56" or "2 h ago"; `nil` in the sharing preview.
+        /// "now", "5 min", "2 h", "14 Dec"; `nil` in the sharing preview.
         let timeText: String?
         let thumbnailURL: URL?
         /// The viewer's own post.
@@ -41,27 +41,25 @@ struct FeedPostRow: View {
                         AppBadge("feed.post.you", tone: .brand)
                             .fixedSize()
                     }
+                    Spacer(minLength: AppSpacing.xs)
+                    // Time on the name line, like Mail and Messages,
+                    // so the second line keeps its room (2026-12-15).
+                    if let timeText = content.timeText {
+                        Text(verbatim: timeText)
+                            .font(.app.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.app.textTertiary)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
-                Text(verbatim: subtitleText)
+                subtitle
                     .font(.app.footnote)
                     .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-
-            if content.cheersCount > 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: "hands.clap.fill")
-                    Text(verbatim: "\(content.cheersCount)")
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                }
-                .font(.app.caption1.weight(.medium))
-                .foregroundStyle(Color.app.textSecondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("feed.cheers.a11y \(content.cheersCount)"))
-            }
 
             if let thumbnailURL = content.thumbnailURL {
                 AsyncImage(url: thumbnailURL) { phase in
@@ -85,7 +83,12 @@ struct FeedPostRow: View {
         return "\(content.displayName) \(CountryCatalog.flagEmoji(for: code))"
     }
 
-    private var subtitleText: String {
-        [content.summary, content.timeText].compactMap { $0 }.joined(separator: " · ")
+    /// "flat white · Fabrika, Tbilisi · 👏 3": cheers read as one more
+    /// fact of the post, not a separate control.
+    private var subtitle: Text {
+        guard content.cheersCount > 0 else { return Text(verbatim: content.summary) }
+        return Text(verbatim: "\(content.summary) · ")
+            + Text(Image(systemName: "hands.clap.fill"))
+            + Text(verbatim: " \(content.cheersCount)")
     }
 }

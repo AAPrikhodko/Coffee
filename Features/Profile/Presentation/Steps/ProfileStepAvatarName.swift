@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Step 1 — avatar picker + first/last name inputs.
+/// Step 1 — avatar picker + first name (2026-12-15: no last name;
+/// the name is what the app and, if they share, the feed show).
 struct ProfileStepAvatarName: View {
 
     @Bindable var viewModel: ProfileSetupViewModel
@@ -15,30 +16,14 @@ struct ProfileStepAvatarName: View {
                     initials: initialsPreview
                 )
 
-                VStack(spacing: AppSpacing.md) {
-                    AppTextField(
-                        label: "profile.name.firstName.label",
-                        placeholder: "profile.name.firstName.placeholder",
-                        text: firstNameBinding,
-                        kind: .plain,
-                        leadingIcon: .person
-                    )
-
-                    AppTextField(
-                        label: "profile.name.lastName.label",
-                        placeholder: "profile.name.lastName.placeholder",
-                        text: lastNameBinding,
-                        kind: .plain,
-                        helper: "profile.name.lastName.helper",
-                        leadingIcon: .person
-                    )
-                }
-
-                Text("profile.name.privacyNote")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textTertiary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, AppSpacing.md)
+                AppTextField(
+                    label: "profile.name.firstName.label",
+                    placeholder: "profile.name.firstName.placeholder",
+                    text: firstNameBinding,
+                    kind: .plain,
+                    helper: "profile.name.firstName.helper",
+                    leadingIcon: .person
+                )
             }
             .padding(.horizontal, AppSpacing.xl)
             .padding(.vertical, AppSpacing.xl)
@@ -66,14 +51,7 @@ struct ProfileStepAvatarName: View {
     private var firstNameBinding: Binding<String> {
         Binding(
             get: { viewModel.draft.firstName },
-            set: { viewModel.draft.firstName = $0 }
-        )
-    }
-
-    private var lastNameBinding: Binding<String> {
-        Binding(
-            get: { viewModel.draft.lastName },
-            set: { viewModel.draft.lastName = $0 }
+            set: { viewModel.draft.firstName = String($0.prefix(UserProfile.firstNameMaxLength)) }
         )
     }
 
@@ -85,8 +63,6 @@ struct ProfileStepAvatarName: View {
     }
 
     private var initialsPreview: String {
-        let first = viewModel.draft.firstName.first.map(String.init) ?? ""
-        let last = viewModel.draft.lastName.first.map(String.init) ?? ""
-        return (first + last).uppercased()
+        (viewModel.draft.firstName.first.map(String.init) ?? "").uppercased()
     }
 }

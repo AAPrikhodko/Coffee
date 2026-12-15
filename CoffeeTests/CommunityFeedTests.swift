@@ -183,6 +183,9 @@ final class CommunityFeedTests: XCTestCase {
         XCTAssertEqual(p.placeTitle, "Fabrika")
         XCTAssertEqual(p.placeSubtitle, "Tbilisi, Georgia 🇬🇪")
         XCTAssertEqual(p.timeText, "5 min ago")
+        XCTAssertEqual(p.shortTimeText, "5 min")
+        XCTAssertEqual(p.rowContent.timeText, "5 min", "rows use the short form")
+        XCTAssertEqual(p.mapsURL?.absoluteString, "https://maps.apple.com/?q=Fabrika,%20Tbilisi,%20Georgia")
     }
 
     func testNoConversionInTheSameCurrencyOrWithoutARate() {

@@ -1,55 +1,48 @@
 import SwiftUI
 
-/// Cheers in the post sheet (C142).
+/// The cheer button pinned under the post sheet (C142, laid out
+/// 2026-12-15 like Home's "Add coffee").
 ///
-/// Someone else's post: one capsule button, outlined until you cheer,
-/// filled in the brand colour after; the hands bounce and the phone
-/// taps once. A line under an untouched button says what a cheer is.
-/// Your own post: an eyebrow section "Cheers · N" with who cheered,
-/// in the sheet's place-section style.
-struct FeedPostCheersView: View {
+/// Full width, 56 pt. Filled while there is something to do; once you
+/// cheered, it turns outlined and the hands stay filled. The hands
+/// bounce and the phone taps once. Above an untouched button a line
+/// says what a cheer is.
+struct FeedPostCheersBar: View {
 
     @Bindable var model: PostCheersModel
     let onOutcome: (PostCheersModel.TapOutcome) -> Void
 
     var body: some View {
-        Group {
-            if model.isMine {
-                cheerersSection
-            } else {
-                button
-            }
-        }
-        .task { await model.load() }
-    }
-
-    // MARK: - Button
-
-    private var button: some View {
         VStack(spacing: AppSpacing.xs) {
+            if model.failed {
+                Text("feed.cheers.failed")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.error)
+            } else if !model.hasCheered {
+                Text("feed.cheers.hint")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+            }
+
             Button {
                 Task { onOutcome(await model.tap()) }
             } label: {
-                HStack(spacing: AppSpacing.xs) {
+                HStack(spacing: AppSpacing.sm) {
                     Image(systemName: model.hasCheered ? "hands.clap.fill" : "hands.clap")
                         .symbolEffect(.bounce, value: model.hasCheered)
                     Text("feed.cheers.button")
                     if model.count > 0 {
-                        Text(verbatim: "\(model.count)")
+                        Text(verbatim: "· \(model.count)")
                             .monospacedDigit()
                             .contentTransition(.numericText())
                     }
                 }
-                .font(.app.subheadline.weight(.semibold))
-                .foregroundStyle(model.hasCheered ? Color.app.textOnBrand : Color.app.brandPrimary)
-                .padding(.horizontal, AppSpacing.lg)
-                .padding(.vertical, AppSpacing.sm)
-                .frame(minHeight: 44)
-                .background(
-                    Capsule().fill(model.hasCheered ? Color.app.brandPrimary : Color.clear)
-                )
-                .overlay(Capsule().stroke(Color.app.brandPrimary, lineWidth: 1.5))
-                .contentShape(Capsule())
+                .font(.app.headline.weight(.semibold))
+                .foregroundStyle(model.hasCheered ? Color.app.brandPrimary : Color.app.textOnBrand)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(AppShape.md.fill(model.hasCheered ? Color.clear : Color.app.brandPrimary))
+                .overlay(AppShape.md.stroke(Color.app.brandPrimary, lineWidth: model.hasCheered ? 1.5 : 0))
+                .contentShape(AppShape.md)
                 .animation(.spring(duration: 0.3), value: model.hasCheered)
                 .animation(.default, value: model.count)
             }
@@ -59,61 +52,54 @@ struct FeedPostCheersView: View {
             .accessibilityLabel(Text("feed.cheers.a11y \(model.count)"))
             .accessibilityAddTraits(model.hasCheered ? .isSelected : [])
             .accessibilityIdentifier("feed.cheers.button")
-
-            if model.failed {
-                Text("feed.cheers.failed")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.error)
-            } else if !model.hasCheered {
-                Text("feed.cheers.hint")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
         }
-        .frame(maxWidth: .infinity)
+        .padding(.horizontal, AppSpacing.lg)
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.sm)
+        .background(Color.app.backgroundSecondary)
+        .task { await model.load() }
     }
+}
 
-    // MARK: - Who cheered
+/// Who cheered your own post: a card in the sheet's card stack.
+struct FeedPostCheerersCard: View {
 
-    private var cheerersSection: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            HStack(spacing: AppSpacing.xxs) {
+    @Bindable var model: PostCheersModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: AppSpacing.xs) {
                 Image(systemName: "hands.clap.fill")
+                    .foregroundStyle(Color.app.brandPrimary)
                 Text("feed.cheers.section \(model.count)")
+                    .font(.app.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.app.textPrimary)
             }
-            .font(.app.footnote.weight(.semibold))
-            .foregroundStyle(Color.app.textSecondary)
-            .textCase(.uppercase)
+            .padding(AppSpacing.md)
             .accessibilityAddTraits(.isHeader)
 
-            VStack(alignment: .leading, spacing: 0) {
-                if !model.hasLoaded {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(AppSpacing.md)
-                } else if model.cheerers.isEmpty {
-                    Text("feed.cheers.empty")
-                        .font(.app.footnote)
-                        .foregroundStyle(Color.app.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(AppSpacing.md)
-                } else {
-                    ForEach(Array(model.cheerers.enumerated()), id: \.element.id) { index, profile in
-                        if index > 0 {
-                            Rectangle()
-                                .fill(Color.app.borderSubtle)
-                                .frame(height: 0.5)
-                                .padding(.leading, AppSpacing.md + 28 + AppSpacing.sm)
-                        }
-                        cheererRow(profile)
-                    }
+            if !model.hasLoaded {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, AppSpacing.md)
+            } else if model.cheerers.isEmpty {
+                Text("feed.cheers.empty")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .padding([.horizontal, .bottom], AppSpacing.md)
+            } else {
+                ForEach(model.cheerers) { profile in
+                    Rectangle()
+                        .fill(Color.app.borderSubtle)
+                        .frame(height: 0.5)
+                        .padding(.leading, AppSpacing.md)
+                    cheererRow(profile)
                 }
             }
-            .background(AppShape.lg.fill(Color.app.surfaceRaised))
-            .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .appCard(padding: 0)
+        .task { await model.load() }
     }
 
     private func cheererRow(_ profile: CommunityProfile) -> some View {

@@ -1157,13 +1157,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posts show the drink, café and city, photos, price and rating. Never your address, exact location or notes"
+            "value": "Posts show the drink, café and city, photos, price and rating. Never your address, coordinates or notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В постах: напиток, кофейня и город, фото, цена и оценка. Без адреса, точного места и заметок"
+            "value": "В постах: напиток, кофейня и город, фото, цена и оценка. Без адреса, координат и заметок"
           }
         }
       }
@@ -1175,13 +1175,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everyone sees your first name and last initial, avatar, country and achievements"
+            "value": "Everyone sees your name, avatar, country and awards"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все видят имя и первую букву фамилии, аватар, страну и ачивки"
+            "value": "Все видят имя, аватар, страну и награды"
           }
         }
       }
@@ -1474,6 +1474,24 @@
         }
       }
     },
+    "feed.post.place.mapsHint": {
+      "comment": "2026-12-15 — accessibility hint on the café card in the post sheet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in Maps"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откроется в Картах"
+          }
+        }
+      }
+    },
     "feed.post.you": {
       "comment": "C141 — badge next to the author's name on the viewer's own post.",
       "extractionState": "manual",
@@ -1492,6 +1510,24 @@
         }
       }
     },
+    "feed.time.hours %lld": {
+      "comment": "2026-12-15 — post age in a feed row, under a day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld h"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ч"
+          }
+        }
+      }
+    },
     "feed.time.hoursAgo %lld": {
       "comment": "C141 — post age under a day, e.g. \"2 h ago\".",
       "extractionState": "manual",
@@ -1506,6 +1542,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld ч назад"
+          }
+        }
+      }
+    },
+    "feed.time.minutes %lld": {
+      "comment": "2026-12-15 — post age in a feed row, under an hour.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld мин"
           }
         }
       }
@@ -1974,13 +2028,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share your coffee — join"
+            "value": "Share your coffee in the feed"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поделитесь своим кофе — присоединиться"
+            "value": "Поделитесь своим кофе в ленте"
           }
         }
       }
@@ -2068,6 +2122,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Мой кофейный портрет"
+          }
+        }
+      }
+    },
+    "profile.name.firstName.helper": {
+      "comment": "2026-12-15 — under the first name field in onboarding: who sees the name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is how the app shows you — and the feed, if you choose to share."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Так вас увидят в приложении и, если решите делиться, в ленте."
           }
         }
       }

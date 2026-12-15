@@ -16,6 +16,8 @@ public struct FeedPostPresentation: Equatable, Sendable {
     public let summary: String
     /// "now", "5 min ago", "14 Dec"
     public let timeText: String
+    /// The row's short form: "5 min", "2 h" (2026-12-15).
+    public let shortTimeText: String
     /// "4.50 GEL" in the post's own currency; `nil` when the author's
     /// record had no price.
     public let priceText: String?
@@ -27,6 +29,8 @@ public struct FeedPostPresentation: Equatable, Sendable {
     /// "Tbilisi, Georgia 🇬🇪"
     public let placeSubtitle: String?
     public let photoURLs: [URL]
+    /// Apple Maps search for the café: "Fabrika, Tbilisi, Georgia".
+    public let mapsURL: URL?
     /// The viewer's own post: the row marks it "You".
     public let isMine: Bool
     public let cheersCount: Int
@@ -86,12 +90,14 @@ public struct FeedPostPresentation: Equatable, Sendable {
             sizeName: sizeName,
             summary: summary,
             timeText: timeText(for: post.createdAt, now: now, locale: locale),
+            shortTimeText: timeText(for: post.createdAt, now: now, locale: locale, short: true),
             priceText: post.price.map { $0.formattedPrice(locale: locale) },
             convertedPriceText: converted,
             rating: post.rating,
             placeTitle: placeName,
             placeSubtitle: placeSubtitle,
             photoURLs: post.photoURLs,
+            mapsURL: mapsURL(place: placeName, subtitleParts: subtitleParts),
             isMine: viewerID != nil && viewerID == post.author.userID,
             cheersCount: post.cheersCount
         )
@@ -104,11 +110,18 @@ public struct FeedPostPresentation: Equatable, Sendable {
             displayName: authorName,
             countryCode: authorCountryCode,
             summary: summary,
-            timeText: timeText,
+            timeText: shortTimeText,
             thumbnailURL: photoURLs.first,
             isMine: isMine,
             cheersCount: cheersCount
         )
+    }
+
+    static func mapsURL(place: String?, subtitleParts: [String]) -> URL? {
+        guard let place, !place.isEmpty else { return nil }
+        var components = URLComponents(string: "https://maps.apple.com/")
+        components?.queryItems = [URLQueryItem(name: "q", value: ([place] + subtitleParts).joined(separator: ", "))]
+        return components?.url
     }
 
     /// "Andrei P." → "AP"
@@ -121,7 +134,7 @@ public struct FeedPostPresentation: Equatable, Sendable {
             .uppercased()
     }
 
-    static func timeText(for date: Date, now: Date, locale: Locale) -> String {
+    static func timeText(for date: Date, now: Date, locale: Locale, short: Bool = false) -> String {
         let age = now.timeIntervalSince(date)
         if age < 60 {
             return String(localized: "feed.time.now", locale: locale)
@@ -130,9 +143,13 @@ public struct FeedPostPresentation: Equatable, Sendable {
             // Our own strings: ICU's abbreviated Russian reads "-1 ч".
             let minutes = Int(age / 60)
             if minutes < 60 {
-                return String(localized: "feed.time.minutesAgo \(minutes)", locale: locale)
+                return short
+                    ? String(localized: "feed.time.minutes \(minutes)", locale: locale)
+                    : String(localized: "feed.time.minutesAgo \(minutes)", locale: locale)
             }
-            return String(localized: "feed.time.hoursAgo \(minutes / 60)", locale: locale)
+            return short
+                ? String(localized: "feed.time.hours \(minutes / 60)", locale: locale)
+                : String(localized: "feed.time.hoursAgo \(minutes / 60)", locale: locale)
         }
         var style = Date.FormatStyle.dateTime.day().month(.abbreviated)
         style.locale = locale

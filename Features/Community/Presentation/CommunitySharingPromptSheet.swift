@@ -44,7 +44,8 @@ struct CommunitySharingPromptSheet: View {
                     onFinished()
                 },
                 accessory: AnyView(preview),
-                footer: AnyView(legalNote)
+                footer: AnyView(legalNote),
+                heroSize: 88
             )
         }
         .scrollBounceBehavior(.basedOnSize)

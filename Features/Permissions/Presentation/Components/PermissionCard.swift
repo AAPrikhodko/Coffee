@@ -29,6 +29,9 @@ struct PermissionCard: View {
     var accessory: AnyView? = nil
     /// C138: optional small print under the bullets (legal note).
     var footer: AnyView? = nil
+    /// Hero circle diameter; the community card uses a smaller one so
+    /// its longer content fits with both buttons (2026-12-15).
+    var heroSize: CGFloat = 160
 
     var body: some View {
         VStack(spacing: AppSpacing.xl) {
@@ -80,9 +83,9 @@ struct PermissionCard: View {
         ZStack {
             Circle()
                 .fill(tint.opacity(0.12))
-                .frame(width: 160, height: 160)
+                .frame(width: heroSize, height: heroSize)
             Image(app: icon)
-                .font(.system(size: 64, weight: .semibold))
+                .font(.system(size: heroSize * 0.4, weight: .semibold))
                 .foregroundStyle(tint)
         }
         .padding(.top, AppSpacing.lg)

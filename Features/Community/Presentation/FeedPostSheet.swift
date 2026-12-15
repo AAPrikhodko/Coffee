@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// One post, opened from the feed (C141). Built on `RecordDetailSheet`:
-/// photo carousel, centred headline (drink · size, price, stars), then
-/// an uppercase-eyebrow section for the café. Adds the author row and
-/// the price in the viewer's base currency. No map: posts carry no
-/// coordinates. Cheers sit under the headline (C142); the "…" menu
-/// arrives in C144.
+/// One post, opened from the feed (C141; laid out 2026-12-15 as
+/// cards, like Home): photos on top, then one card per thing — who,
+/// the cup (drink · size, price with the base-currency equivalent,
+/// stars), where (opens Apple Maps). Everything is leading-aligned.
+/// Someone else's post has the cheer button pinned at the bottom,
+/// like "Add coffee"; your own shows who cheered instead (C142).
+/// The author card gains a chevron once public profiles exist (C143);
+/// the "…" menu arrives in C144.
 struct FeedPostSheet: View {
 
     let presentation: FeedPostPresentation
@@ -13,6 +15,7 @@ struct FeedPostSheet: View {
     var onCheersOutcome: (PostCheersModel.TapOutcome) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var carouselIndex = 0
     @State private var viewerIndex = 0
     @State private var isViewerPresented = false
@@ -20,20 +23,25 @@ struct FeedPostSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: AppSpacing.xl) {
-                    author
+                VStack(spacing: AppSpacing.md) {
                     photoHero
-                    headline
-                    if let cheers {
-                        FeedPostCheersView(model: cheers, onOutcome: onCheersOutcome)
+                    authorCard
+                    cupCard
+                    placeCard
+                    if let cheers, cheers.isMine {
+                        FeedPostCheerersCard(model: cheers)
                     }
-                    placeSection
                 }
                 .padding(.horizontal, AppSpacing.lg)
-                .padding(.top, AppSpacing.md)
-                .padding(.bottom, AppSpacing.xxl)
+                .padding(.top, AppSpacing.sm)
+                .padding(.bottom, AppSpacing.xl)
             }
             .background(Color.app.backgroundSecondary)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let cheers, !cheers.isMine {
+                    FeedPostCheersBar(model: cheers, onOutcome: onCheersOutcome)
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -55,7 +63,7 @@ struct FeedPostSheet: View {
 
     // MARK: - Author
 
-    private var author: some View {
+    private var authorCard: some View {
         HStack(spacing: AppSpacing.md) {
             ProfileAvatarView(url: presentation.avatarURL, initials: presentation.initials, size: 40)
             VStack(alignment: .leading, spacing: 2) {
@@ -69,6 +77,9 @@ struct FeedPostSheet: View {
             }
             Spacer(minLength: 0)
         }
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appCard(padding: 0)
         .accessibilityElement(children: .combine)
     }
 
@@ -108,78 +119,91 @@ struct FeedPostSheet: View {
         }
     }
 
-    // MARK: - Headline
+    // MARK: - Cup
 
-    private var headline: some View {
-        VStack(spacing: AppSpacing.xs) {
+    private var cupCard: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.xs) {
             Text(verbatim: [presentation.drinkName, presentation.sizeName].compactMap { $0 }.joined(separator: " · "))
                 .font(.app.headline)
                 .foregroundStyle(Color.app.textPrimary)
-                .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .minimumScaleFactor(0.8)
 
             if let price = presentation.priceText {
-                Text(verbatim: price)
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-
-            if let converted = presentation.convertedPriceText {
-                Text(verbatim: converted)
-                    .font(.app.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.app.textSecondary)
+                HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
+                    Text(verbatim: price)
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.app.textPrimary)
+                    if let converted = presentation.convertedPriceText {
+                        Text(verbatim: converted)
+                            .font(.app.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.app.textSecondary)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             }
 
             if let rating = presentation.rating {
                 HStack(spacing: AppSpacing.xxs) {
                     ForEach(Record.ratingRange, id: \.self) { star in
                         Image(app: star <= rating ? .star : .starOutline)
-                            .font(.system(size: 15))
+                            .font(.system(size: 14))
                             .foregroundStyle(star <= rating ? Color.app.brandAccent : Color.app.textTertiary)
                     }
                 }
-                .padding(.top, AppSpacing.xxs)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("addRecord.rating.value \(rating)"))
             }
         }
-        .frame(maxWidth: .infinity)
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appCard(padding: 0)
     }
 
     // MARK: - Place
 
     @ViewBuilder
-    private var placeSection: some View {
+    private var placeCard: some View {
         if presentation.placeTitle != nil || presentation.placeSubtitle != nil {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                Text("addRecord.section.place")
-                    .font(.app.footnote.weight(.semibold))
-                    .foregroundStyle(Color.app.textSecondary)
-                    .textCase(.uppercase)
-
-                VStack(alignment: .leading, spacing: AppSpacing.xxs) {
-                    if let title = presentation.placeTitle {
-                        Text(verbatim: title)
-                            .font(.app.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.app.textPrimary)
+            Button {
+                if let url = presentation.mapsURL { openURL(url) }
+            } label: {
+                HStack(spacing: AppSpacing.md) {
+                    Image(systemName: "mappin.circle.fill")
+                        .font(.system(size: 24))
+                        .foregroundStyle(Color.app.brandPrimary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let title = presentation.placeTitle {
+                            Text(verbatim: title)
+                                .font(.app.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.app.textPrimary)
+                        }
+                        if let subtitle = presentation.placeSubtitle {
+                            Text(verbatim: subtitle)
+                                .font(.app.footnote)
+                                .foregroundStyle(Color.app.textSecondary)
+                        }
                     }
-                    if let subtitle = presentation.placeSubtitle {
-                        Text(verbatim: subtitle)
-                            .font(.app.footnote)
-                            .foregroundStyle(Color.app.textSecondary)
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    if presentation.mapsURL != nil {
+                        Image(app: .chevronRight)
+                            .font(.app.footnote.weight(.semibold))
+                            .foregroundStyle(Color.app.textTertiary)
+                            .accessibilityHidden(true)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(AppSpacing.md)
-                .background(AppShape.lg.fill(Color.app.surfaceRaised))
-                .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .buttonStyle(.plain)
+            .disabled(presentation.mapsURL == nil)
+            .appCard(padding: 0)
+            .accessibilityHint(presentation.mapsURL == nil ? Text(verbatim: "") : Text("feed.post.place.mapsHint"))
         }
     }
 }
