@@ -90,7 +90,7 @@ struct FeedPostCheerersCard: View {
             } else {
                 ForEach(model.cheerers) { profile in
                     Rectangle()
-                        .fill(Color.app.borderSubtle)
+                        .fill(Color.app.borderStrong.opacity(0.7))
                         .frame(height: 0.5)
                         .padding(.leading, AppSpacing.md)
                     cheererRow(profile)

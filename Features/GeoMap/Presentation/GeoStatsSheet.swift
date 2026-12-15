@@ -124,7 +124,7 @@ struct GeoStatsSheet: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.app.background)
+                .background(Color.app.sheetBackground)
                 .navigationTitle("geoMap.stats.sheet.title")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

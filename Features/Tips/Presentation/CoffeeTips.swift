@@ -174,6 +174,9 @@ struct CoffeeTipViewStyle: TipViewStyle {
                 .font(.app.footnote.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                // `.borderedProminent` paints white text; on the cream
+                // dark-mode brand fill it vanished (2026-12-15).
+                .foregroundStyle(isPrimary ? Color.app.textOnBrand : Color.app.brandPrimary)
         }
         .controlSize(.small)
         .tint(Color.app.brandPrimary)

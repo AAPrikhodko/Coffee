@@ -29,23 +29,21 @@ struct CommunityFeedCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // 2026-12-15: one Home rule — a block is a card with its title
+        // inside, top-left, LIVE (or a chevron) on the right.
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
+            VStack(spacing: 0) {
                 header(now: context.date)
-
-                VStack(spacing: 0) {
-                    content(now: context.date)
-                    invite
-                    rowDivider
-                    allPostsRow
-                }
-                // Stands apart from the latte insight tiles: a raised
-                // surface ringed in the brand colour.
-                .background(AppShape.lg.fill(Color.app.surfaceElevated))
-                .overlay(AppShape.lg.stroke(Color.app.brandPrimary.opacity(0.45), lineWidth: 1))
-                .clipShape(AppShape.lg)
-                .appShadow(.soft)
+                    .padding(.horizontal, AppSpacing.md)
+                    .padding(.top, AppSpacing.md)
+                    .padding(.bottom, AppSpacing.xs)
+                content(now: context.date)
+                invite
+                rowDivider
+                allPostsRow
             }
+            .appCard(padding: 0)
+            .clipShape(AppShape.lg)
         }
         .task { await feed.observe() }
     }
@@ -55,18 +53,14 @@ struct CommunityFeedCard: View {
     private func header(now: Date) -> some View {
         HStack(spacing: AppSpacing.sm) {
             Text("home.feed.title")
-                .font(.app.title3.weight(.semibold))
+                .font(HomeCardTitle.font)
                 .foregroundStyle(Color.app.textPrimary)
                 .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: AppSpacing.sm)
 
             if feed.hasLoaded, feed.isLive(now: now) {
-                HStack(spacing: AppSpacing.xxs) {
-                    LiveDot(animated: !reduceMotion)
-                    AppBadge("home.feed.badge.live", tone: .error)
-                }
-                .accessibilityElement(children: .combine)
+                FeedLiveBadge()
             }
         }
     }
@@ -198,10 +192,23 @@ struct CommunityFeedCard: View {
     /// Settings' hairline, inset to the text column (32 pt avatar).
     private var rowDivider: some View {
         Rectangle()
-            .fill(Color.app.borderSubtle)
+            .fill(Color.app.borderStrong.opacity(0.7))
             .frame(height: 0.5)
             .padding(.leading, AppSpacing.md + 32 + AppSpacing.md)
             .accessibilityHidden(true)
+    }
+}
+
+/// Pulsing dot + LIVE (Home's feed card and "All posts").
+struct FeedLiveBadge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: AppSpacing.xxs) {
+            LiveDot(animated: !reduceMotion)
+            AppBadge("home.feed.badge.live", tone: .error)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

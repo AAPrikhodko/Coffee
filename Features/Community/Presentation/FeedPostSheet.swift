@@ -36,7 +36,7 @@ struct FeedPostSheet: View {
                 .padding(.top, AppSpacing.sm)
                 .padding(.bottom, AppSpacing.xl)
             }
-            .background(Color.app.backgroundSecondary)
+            .background(Color.app.sheetBackgroundSecondary)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let cheers, !cheers.isMine {
                     FeedPostCheersBar(model: cheers, onOutcome: onCheersOutcome)

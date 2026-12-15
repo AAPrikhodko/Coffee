@@ -177,9 +177,14 @@ public struct AccountView: View {
             if authUser.isAnonymous {
                 guestUpgradeSection
             }
-            identitySection
-            regionSection
-            sessionSection
+            // System grouped rows are neutral grey in dark mode; the
+            // app's cards are warm (2026-12-15, "Espresso").
+            Group {
+                identitySection
+                regionSection
+                sessionSection
+            }
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .scrollContentBackground(.hidden)
         .background(Color.app.background)

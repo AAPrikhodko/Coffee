@@ -109,7 +109,7 @@ struct GeoMapRecordsSheet: View {
                         }
                     }
                 }
-                .background(Color.app.backgroundSecondary)
+                .background(Color.app.sheetBackgroundSecondary)
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -159,28 +159,32 @@ struct GeoMapRecordsSheet: View {
 
     private var recordList: some View {
         List {
-            Section {
-                ForEach(records) { record in
-                    Button {
-                        recordForDetail = record
-                    } label: {
-                        ChartsRecordRow(
-                            record: record,
-                            catalogs: catalogs,
-                            customDrinkTypes: customDrinkTypes,
-                            customDrinkSizes: customDrinkSizes,
-                            locale: locale
-                        )
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            recordPendingDeletion = record
+            Group {
+                Section {
+                    ForEach(records) { record in
+                        Button {
+                            recordForDetail = record
                         } label: {
-                            Label("common.delete", systemImage: "trash")
+                            ChartsRecordRow(
+                                record: record,
+                                catalogs: catalogs,
+                                customDrinkTypes: customDrinkTypes,
+                                customDrinkSizes: customDrinkSizes,
+                                locale: locale
+                            )
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                recordPendingDeletion = record
+                            } label: {
+                                Label("common.delete", systemImage: "trash")
+                            }
                         }
                     }
                 }
             }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

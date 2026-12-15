@@ -220,6 +220,8 @@ public struct LocationSearchView: View {
                 viewModel.retry()
             }
             .buttonStyle(.borderedProminent)
+            .tint(Color.app.brandPrimary)
+            .foregroundStyle(Color.app.textOnBrand)
             .accessibilityIdentifier("locationSearch.retry")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

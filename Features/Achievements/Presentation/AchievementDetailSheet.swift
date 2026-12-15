@@ -167,7 +167,7 @@ struct AchievementDetailSheet: View {
         .frame(maxWidth: .infinity)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Color.app.backgroundSecondary)
+        .presentationBackground(Color.app.sheetBackgroundSecondary)
     }
 
     // MARK: - Hero

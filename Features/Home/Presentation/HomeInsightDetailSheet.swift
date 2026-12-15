@@ -61,10 +61,10 @@ public struct HomeInsightDetailSheet: View {
                 closeButton
             }
         }
-        .background(Color.app.background)
+        .background(Color.app.sheetBackground)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Color.app.background)
+        .presentationBackground(Color.app.sheetBackground)
     }
 
     /// Fills the sheet between the header and Close so the secondary
@@ -97,7 +97,7 @@ public struct HomeInsightDetailSheet: View {
             .padding(.top, AppSpacing.xl)
             .padding(.bottom, AppSpacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.app.background)
+            .background(Color.app.sheetBackground)
     }
 
     // MARK: - Zone 2 — charts + stats
@@ -141,7 +141,7 @@ public struct HomeInsightDetailSheet: View {
         }
         .padding(.horizontal, AppSpacing.lg)
         .padding(.vertical, AppSpacing.md)
-        .background(Color.app.background)
+        .background(Color.app.sheetBackground)
     }
 
     private var heroHeader: some View {

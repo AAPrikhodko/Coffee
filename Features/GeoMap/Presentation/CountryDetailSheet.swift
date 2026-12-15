@@ -140,7 +140,7 @@ struct CountryDetailSheet: View {
                         }
                     }
                 }
-                .background(Color.app.backgroundSecondary)
+                .background(Color.app.sheetBackgroundSecondary)
         }
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
@@ -241,32 +241,36 @@ struct CountryDetailSheet: View {
     /// count; rows render `ChartsRecordRow` with swipe-to-delete.
     private var visitedList: some View {
         List {
-            ForEach(citySections) { section in
-                Section {
-                    ForEach(section.records) { record in
-                        Button {
-                            recordForDetail = record
-                        } label: {
-                            ChartsRecordRow(
-                                record: record,
-                                catalogs: catalogs,
-                                customDrinkTypes: customDrinkTypes,
-                                customDrinkSizes: customDrinkSizes,
-                                locale: locale
-                            )
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                recordPendingDeletion = record
+            Group {
+                ForEach(citySections) { section in
+                    Section {
+                        ForEach(section.records) { record in
+                            Button {
+                                recordForDetail = record
                             } label: {
-                                Label("common.delete", systemImage: "trash")
+                                ChartsRecordRow(
+                                    record: record,
+                                    catalogs: catalogs,
+                                    customDrinkTypes: customDrinkTypes,
+                                    customDrinkSizes: customDrinkSizes,
+                                    locale: locale
+                                )
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    recordPendingDeletion = record
+                                } label: {
+                                    Label("common.delete", systemImage: "trash")
+                                }
                             }
                         }
+                    } header: {
+                        cityHeader(for: section)
                     }
-                } header: {
-                    cityHeader(for: section)
                 }
             }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

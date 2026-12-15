@@ -1,6 +1,7 @@
 import XCTest
 @testable import Coffee
 
+/// Home's Awards window (2026-12-15).
 final class AchievementSummaryTests: XCTestCase {
 
     private let progresses: [AchievementProgress] = [
@@ -14,32 +15,32 @@ final class AchievementSummaryTests: XCTestCase {
         .init(id: .traveller, current: 1, target: 3),
     ]
 
-    func testCountsAndShowsTheLastThreeEarned() {
+    func testThreeLatestEarnedAndTheClosestLocked() {
         let summary = AchievementSummary(progresses: progresses, celebratedIDs: [])
         XCTAssertEqual(summary.earnedCount, 4)
         XCTAssertEqual(summary.total, 8)
-        XCTAssertEqual(summary.fraction, 0.5, accuracy: 0.0001)
-        XCTAssertEqual(summary.badgeIDs, [.morningPerson, .streakKeeper, .explorer])
-        XCTAssertTrue(summary.badgesAreEarned)
+        XCTAssertEqual(summary.slots.map(\.id), [.morningPerson, .streakKeeper, .explorer, .experimenter])
+        XCTAssertEqual(summary.slots.map(\.isEarned), [true, true, true, false])
+        XCTAssertEqual(summary.slots[3].fraction, 0.6, accuracy: 0.0001)
     }
 
     func testCelebratedCountsAsEarned() {
         let summary = AchievementSummary(progresses: progresses, celebratedIDs: ["traveller"])
         XCTAssertEqual(summary.earnedCount, 5)
-        XCTAssertEqual(summary.badgeIDs.last, .traveller)
+        XCTAssertEqual(summary.slots.filter(\.isEarned).last?.id, .traveller)
     }
 
-    func testWithNothingEarnedShowsTheClosestLocked() {
-        let locked: [AchievementProgress] = [
-            .init(id: .newcomer, current: 0, target: 1),
+    func testFewEarnedAreTopedUpWithLocked() {
+        let some: [AchievementProgress] = [
+            .init(id: .newcomer, current: 1, target: 1),
             .init(id: .experimenter, current: 4, target: 5),
             .init(id: .drinkLover, current: 2, target: 20),
             .init(id: .explorer, current: 5, target: 10),
+            .init(id: .traveller, current: 0, target: 3),
         ]
-        let summary = AchievementSummary(progresses: locked, celebratedIDs: [])
-        XCTAssertEqual(summary.earnedCount, 0)
-        XCTAssertFalse(summary.badgesAreEarned)
-        XCTAssertEqual(summary.badgeIDs, [.experimenter, .explorer, .drinkLover])
+        let summary = AchievementSummary(progresses: some, celebratedIDs: [])
+        XCTAssertEqual(summary.slots.map(\.id), [.newcomer, .experimenter, .explorer, .drinkLover])
+        XCTAssertEqual(summary.slots.count, AchievementSummary.slotCount)
     }
 
     func testNewUntilSeen() {

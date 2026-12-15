@@ -95,6 +95,20 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
         }
     }
 
+    public func posts(by authorID: String, limit: Int) async throws -> [FeedPost] {
+        do {
+            let snapshot = try await firestore.collection(C.feed)
+                .whereField(K.authorID, isEqualTo: authorID)
+                .whereField(K.status, isEqualTo: FeedPost.Status.visible.rawValue)
+                .order(by: K.createdAt, descending: true)
+                .limit(to: limit)
+                .getDocuments()
+            return Self.decode(snapshot.documents, mapper: mapper)
+        } catch {
+            throw FirestoreCommunityService.translate(error)
+        }
+    }
+
     // MARK: - Private
 
     private func visiblePosts(limit: Int) -> Query {

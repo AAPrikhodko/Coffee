@@ -166,7 +166,7 @@ struct CalendarMonthGrid: View {
             // the default `.regularMaterial`. Material blur looks
             // cottony on top of our warm cream content; an opaque
             // background reads cleanly behind the wheel pickers.
-            .presentationBackground(Color.app.background)
+            .presentationBackground(Color.app.sheetBackground)
         }
         .animation(.snappy(duration: 0.22), value: viewModel.displayedMonth)
         .animation(.snappy(duration: 0.18), value: viewModel.selectedDay)

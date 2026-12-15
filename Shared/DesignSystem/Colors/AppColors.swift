@@ -45,6 +45,25 @@ public enum AppPalette {
     /// Modals, sheets, popovers — carries a subtle warm tint.
     public static let surfaceElevated = Color("Surface/Elevated", bundle: .main)
 
+    /// Background of a part-height sheet (2026-12-15, "Espresso"). In
+    /// dark mode a step lighter than the page, so the sheet stands out
+    /// from the dimmed screen behind it; in light mode the sheet keeps
+    /// its own `background`.
+    public static let sheetBackground = sheet(light: background)
+
+    /// As `sheetBackground`, for sheets that sit on `backgroundSecondary`.
+    public static let sheetBackgroundSecondary = sheet(light: backgroundSecondary)
+
+    private static func sheet(light: Color) -> Color {
+        let dark = UIColor(named: "Surface/Sheet") ?? .black
+        let lightColor = UIColor(light)
+        return Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? dark.resolvedColor(with: traits)
+                : lightColor.resolvedColor(with: traits)
+        })
+    }
+
     // MARK: Text
 
     public static let textPrimary = Color("Text/Primary", bundle: .main)

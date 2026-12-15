@@ -77,6 +77,7 @@ struct ChartsDeltaInfoSheet: View {
         .padding(.bottom, AppSpacing.lg)
         .frame(maxWidth: .infinity)
         .presentationDetents([.fraction(0.36), .medium])
+        .presentationBackground(Color.app.sheetBackground)
         .presentationDragIndicator(.visible)
     }
 

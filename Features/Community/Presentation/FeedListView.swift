@@ -35,8 +35,23 @@ struct FeedListView: View {
             }
             .animation(.spring(duration: 0.35), value: viewModel.newPostsCount > 0)
         }
-        .navigationTitle("feed.list.title")
+        // Same name as Home's card (2026-12-15), LIVE beside it.
+        .navigationTitle("home.feed.title")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    HStack(spacing: AppSpacing.sm) {
+                        Text("home.feed.title")
+                            .font(.app.headline)
+                            .foregroundStyle(Color.app.textPrimary)
+                        if viewModel.posts.first?.isLive(now: context.date) == true {
+                            FeedLiveBadge()
+                        }
+                    }
+                }
+            }
+        }
         .task {
             if !viewModel.hasLoaded { await viewModel.loadFirstPage() }
         }
@@ -109,7 +124,7 @@ struct FeedListView: View {
 
     private var rowDivider: some View {
         Rectangle()
-            .fill(Color.app.borderSubtle)
+            .fill(Color.app.borderStrong.opacity(0.7))
             .frame(height: 0.5)
             .padding(.leading, AppSpacing.md + 32 + AppSpacing.md)
             .accessibilityHidden(true)

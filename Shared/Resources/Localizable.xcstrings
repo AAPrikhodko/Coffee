@@ -1902,13 +1902,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New achievement"
+            "value": "New award"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Новое достижение"
+            "value": "Новая награда"
           }
         }
       }
@@ -1920,13 +1920,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Achievements %1$lld of %2$lld"
+            "value": "Awards %1$lld of %2$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Достижения %1$lld из %2$lld"
+            "value": "Награды %1$lld из %2$lld"
           }
         }
       }
@@ -2122,6 +2122,150 @@
           "stringUnit": {
             "state": "translated",
             "value": "Мой кофейный портрет"
+          }
+        }
+      }
+    },
+    "home.top.awards.count %lld %lld": {
+      "comment": "Home top row — awards earned of all, e.g. \"5 of 8\".",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "home.top.awards.title": {
+      "comment": "Home top row — the Awards window title (2026-12-15).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awards"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Награды"
+          }
+        }
+      }
+    },
+    "home.top.cheers.empty.message": {
+      "comment": "My cheers — empty state body.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When people cheer your cups, they'll show up here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда вашим чашкам поставят cheers, они появятся здесь."
+          }
+        }
+      }
+    },
+    "home.top.cheers.empty.title": {
+      "comment": "My cheers — none of your posts has cheers yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No cheers yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока без cheers"
+          }
+        }
+      }
+    },
+    "home.top.cheers.guest": {
+      "comment": "Home top row — Cheers window for a guest.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create an account"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен аккаунт"
+          }
+        }
+      }
+    },
+    "home.top.cheers.join": {
+      "comment": "Home top row — Cheers window for an account that does not share yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share in the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делитесь в ленте"
+          }
+        }
+      }
+    },
+    "home.top.cheers.received": {
+      "comment": "Home top row — under the number of cheers you received.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "received"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "получено"
+          }
+        }
+      }
+    },
+    "home.top.cheers.total %lld": {
+      "comment": "My cheers — total above the list.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cheers received: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всего получено: %lld"
           }
         }
       }
@@ -3031,13 +3175,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens the achievement details."
+            "value": "Opens the award details."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открывает подробности достижения."
+            "value": "Открывает подробности награды."
           }
         }
       }
@@ -7087,13 +7231,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Achievement unlocked"
+            "value": "Award earned"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Достижение открыто"
+            "value": "Награда получена"
           }
         }
       }
@@ -7123,13 +7267,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Achievement Unlocked!"
+            "value": "Award Earned!"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Достижение открыто!"
+            "value": "Награда получена!"
           }
         }
       }
@@ -10109,13 +10253,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld of %2$lld achievements unlocked"
+            "value": "%1$lld of %2$lld awards earned"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$lld из %2$lld достижений разблокировано"
+            "value": "Получено наград: %1$lld из %2$lld"
           }
         }
       }
@@ -10145,13 +10289,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View all achievements"
+            "value": "View all awards"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все достижения"
+            "value": "Все награды"
           }
         }
       }
@@ -10163,13 +10307,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens the full achievements list."
+            "value": "Opens the full list of awards."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открывает полный список достижений."
+            "value": "Открывает полный список наград."
           }
         }
       }
@@ -10181,13 +10325,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Achievements"
+            "value": "Awards"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Достижения"
+            "value": "Награды"
           }
         }
       }
@@ -10250,13 +10394,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Log your first coffee to see your patterns and milestones here."
+            "value": "Log your first coffee to see your patterns and awards here."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запишите первую чашку — здесь появятся ваши привычки и достижения."
+            "value": "Запишите первую чашку — здесь появятся ваши привычки и награды."
           }
         }
       }
@@ -13862,13 +14006,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All achievements + exclusive milestones"
+            "value": "All awards + exclusive ones"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все достижения и эксклюзивные награды"
+            "value": "Все награды и эксклюзивные"
           }
         }
       }
@@ -17865,13 +18009,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Achievements"
+            "value": "Awards"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Достижения"
+            "value": "Награды"
           }
         }
       }

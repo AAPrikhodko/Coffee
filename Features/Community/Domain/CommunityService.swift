@@ -65,4 +65,8 @@ public protocol FeedService: AnyObject, Sendable {
     /// Who cheered a post, newest first (C142): the author's view.
     /// People who have since left the community are skipped.
     func cheerers(of postID: String, limit: Int) async throws -> [CommunityProfile]
+
+    /// An author's visible posts, newest first (Home's Cheers window
+    /// lists your cheered posts; C143's profile reads them too).
+    func posts(by authorID: String, limit: Int) async throws -> [FeedPost]
 }

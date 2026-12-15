@@ -25,27 +25,31 @@ struct CurrencyPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                if query.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Section {
-                        ForEach(CurrencyCatalog.popular) { currency in
-                            row(for: currency)
+                Group {
+                    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Section {
+                            ForEach(CurrencyCatalog.popular) { currency in
+                                row(for: currency)
+                            }
+                        } header: {
+                            Text("profile.currency.popularSection")
                         }
-                    } header: {
-                        Text("profile.currency.popularSection")
-                    }
 
-                    Section {
-                        ForEach(CurrencyCatalog.all) { currency in
+                        Section {
+                            ForEach(CurrencyCatalog.all) { currency in
+                                row(for: currency)
+                            }
+                        } header: {
+                            Text("profile.currency.allSection")
+                        }
+                    } else {
+                        ForEach(CurrencyCatalog.search(query)) { currency in
                             row(for: currency)
                         }
-                    } header: {
-                        Text("profile.currency.allSection")
-                    }
-                } else {
-                    ForEach(CurrencyCatalog.search(query)) { currency in
-                        row(for: currency)
                     }
                 }
+                // Warm card rows in dark mode (2026-12-15, "Espresso").
+                .listRowBackground(Color.app.surfaceRaised)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)

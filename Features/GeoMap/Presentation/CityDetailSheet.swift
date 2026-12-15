@@ -73,7 +73,7 @@ struct CityDetailView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.app.backgroundSecondary)
+        .background(Color.app.sheetBackgroundSecondary)
         .navigationTitle(city.map { Text(verbatim: $0.name) } ?? Text(verbatim: ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -196,7 +196,7 @@ struct MyCountryCitiesSheet: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(Color.app.backgroundSecondary)
+            .background(Color.app.sheetBackgroundSecondary)
             .navigationTitle(Text(verbatim: countryTitle(summary.countryCode)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

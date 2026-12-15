@@ -111,40 +111,44 @@ struct ChartsPeriodSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    ForEach(ChartsPeriod.allPresets, id: \.self) { presetRow($0) }
-                    customRowHeader
-                    if isCustomExpanded {
-                        DatePicker(
-                            "charts.period.sheet.custom.startDate",
-                            selection: $draftStart,
-                            in: ChartsPeriodSheetEngine.startBounds(
-                                draftEnd: draftEnd,
-                                registeredAt: registeredAt,
-                                now: now
-                            ),
-                            displayedComponents: .date
-                        )
-                        .listRowInsets(nestedDateRowInsets)
-                        .onChange(of: draftStart) { _, _ in recomputeDraft() }
+                Group {
+                    Section {
+                        ForEach(ChartsPeriod.allPresets, id: \.self) { presetRow($0) }
+                        customRowHeader
+                        if isCustomExpanded {
+                            DatePicker(
+                                "charts.period.sheet.custom.startDate",
+                                selection: $draftStart,
+                                in: ChartsPeriodSheetEngine.startBounds(
+                                    draftEnd: draftEnd,
+                                    registeredAt: registeredAt,
+                                    now: now
+                                ),
+                                displayedComponents: .date
+                            )
+                            .listRowInsets(nestedDateRowInsets)
+                            .onChange(of: draftStart) { _, _ in recomputeDraft() }
 
-                        DatePicker(
-                            "charts.period.sheet.custom.endDate",
-                            selection: $draftEnd,
-                            in: ChartsPeriodSheetEngine.endBounds(
-                                draftStart: draftStart,
-                                registeredAt: registeredAt,
-                                now: now
-                            ),
-                            displayedComponents: .date
-                        )
-                        .listRowInsets(nestedDateRowInsets)
-                        .onChange(of: draftEnd) { _, _ in recomputeDraft() }
+                            DatePicker(
+                                "charts.period.sheet.custom.endDate",
+                                selection: $draftEnd,
+                                in: ChartsPeriodSheetEngine.endBounds(
+                                    draftStart: draftStart,
+                                    registeredAt: registeredAt,
+                                    now: now
+                                ),
+                                displayedComponents: .date
+                            )
+                            .listRowInsets(nestedDateRowInsets)
+                            .onChange(of: draftEnd) { _, _ in recomputeDraft() }
+                        }
                     }
                 }
+                // Warm card rows in dark mode (2026-12-15, "Espresso").
+                .listRowBackground(Color.app.surfaceRaised)
             }
             .scrollContentBackground(.hidden)
-            .background(Color.app.backgroundSecondary)
+            .background(Color.app.sheetBackgroundSecondary)
             .contentMargins(.top, AppSpacing.xs, for: .scrollContent)
             .navigationTitle("charts.period.sheet.title")
             .navigationBarTitleDisplayMode(.inline)

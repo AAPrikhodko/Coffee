@@ -38,7 +38,7 @@ struct AddRecordPriceInputSheet: View {
             }
             .padding(.horizontal, AppSpacing.lg)
             .padding(.bottom, AppSpacing.md)
-            .background(Color.app.background.ignoresSafeArea())
+            .background(Color.app.sheetBackground.ignoresSafeArea())
             .navigationTitle("addRecord.section.price")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

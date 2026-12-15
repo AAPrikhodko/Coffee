@@ -81,31 +81,35 @@ struct AddRecordDrinkPicker: View {
 
     var body: some View {
         List {
-            if !viewModel.customDrinkTypes.isEmpty {
-                Section {
-                    ForEach(viewModel.customDrinkTypes) { type in
-                        customRow(type)
+            Group {
+                if !viewModel.customDrinkTypes.isEmpty {
+                    Section {
+                        ForEach(viewModel.customDrinkTypes) { type in
+                            customRow(type)
+                        }
+                        .onDelete(perform: deleteCustom)
+                    } header: {
+                        HStack {
+                            Text("addRecord.drinkType.section.my")
+                            Spacer()
+                            customSectionCounter(
+                                count: viewModel.customDrinkTypes.count,
+                                limit: viewModel.customEntityLimit(.drinkType),
+                                offersUpgrade: viewModel.offersUpgrade
+                            )
+                        }
+                    } footer: {
+                        protectiveCapFooter(viewModel, kind: .drinkType)
                     }
-                    .onDelete(perform: deleteCustom)
-                } header: {
-                    HStack {
-                        Text("addRecord.drinkType.section.my")
-                        Spacer()
-                        customSectionCounter(
-                            count: viewModel.customDrinkTypes.count,
-                            limit: viewModel.customEntityLimit(.drinkType),
-                            offersUpgrade: viewModel.offersUpgrade
-                        )
+                }
+                Section("addRecord.drinkType.section.standard") {
+                    ForEach(viewModel.systemDrinkTypes) { type in
+                        systemRow(type)
                     }
-                } footer: {
-                    protectiveCapFooter(viewModel, kind: .drinkType)
                 }
             }
-            Section("addRecord.drinkType.section.standard") {
-                ForEach(viewModel.systemDrinkTypes) { type in
-                    systemRow(type)
-                }
-            }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -262,31 +266,35 @@ struct AddRecordSizePicker: View {
 
     var body: some View {
         List {
-            if !viewModel.customDrinkSizes.isEmpty {
-                Section {
-                    ForEach(viewModel.customDrinkSizes) { size in
-                        customSizeRow(size)
+            Group {
+                if !viewModel.customDrinkSizes.isEmpty {
+                    Section {
+                        ForEach(viewModel.customDrinkSizes) { size in
+                            customSizeRow(size)
+                        }
+                        .onDelete(perform: deleteCustom)
+                    } header: {
+                        HStack {
+                            Text("addRecord.drinkSize.section.my")
+                            Spacer()
+                            customSectionCounter(
+                                count: viewModel.customDrinkSizes.count,
+                                limit: viewModel.customEntityLimit(.drinkSize),
+                                offersUpgrade: viewModel.offersUpgrade
+                            )
+                        }
+                    } footer: {
+                        protectiveCapFooter(viewModel, kind: .drinkSize)
                     }
-                    .onDelete(perform: deleteCustom)
-                } header: {
-                    HStack {
-                        Text("addRecord.drinkSize.section.my")
-                        Spacer()
-                        customSectionCounter(
-                            count: viewModel.customDrinkSizes.count,
-                            limit: viewModel.customEntityLimit(.drinkSize),
-                            offersUpgrade: viewModel.offersUpgrade
-                        )
+                }
+                Section("addRecord.drinkSize.section.standard") {
+                    ForEach(viewModel.systemDrinkSizes) { size in
+                        systemSizeRow(size)
                     }
-                } footer: {
-                    protectiveCapFooter(viewModel, kind: .drinkSize)
                 }
             }
-            Section("addRecord.drinkSize.section.standard") {
-                ForEach(viewModel.systemDrinkSizes) { size in
-                    systemSizeRow(size)
-                }
-            }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

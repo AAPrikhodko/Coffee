@@ -35,7 +35,7 @@ struct GuestUpgradePromptSheet: View {
                 .padding(.top, AppSpacing.xl)
                 .padding(.bottom, AppSpacing.xl)
             }
-            .background(Color.app.background.ignoresSafeArea())
+            .background(Color.app.sheetBackground.ignoresSafeArea())
             .navigationDestination(isPresented: $isPresentingEmailForm) {
                 LinkAccountView(viewModel: viewModel)
             }

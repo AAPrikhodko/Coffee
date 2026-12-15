@@ -1190,7 +1190,7 @@ private struct AddCoffeeHerePreviewSheet: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
-        .background(Color.app.background.ignoresSafeArea())
+        .background(Color.app.sheetBackground.ignoresSafeArea())
     }
 
     /// Compact "lat, lon" readout, both clamped to 4 decimal

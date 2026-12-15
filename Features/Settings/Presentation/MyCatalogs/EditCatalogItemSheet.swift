@@ -158,7 +158,7 @@ struct EditCatalogItemSheet: View {
                 .padding(.bottom, AppSpacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.app.background.ignoresSafeArea())
+            .background(Color.app.sheetBackground.ignoresSafeArea())
             .navigationTitle(kind.navigationTitleKey)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }

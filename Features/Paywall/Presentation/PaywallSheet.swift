@@ -50,7 +50,7 @@ struct PaywallSheet: View {
         .padding(.top, AppSpacing.xl)
         .padding(.bottom, AppSpacing.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.app.background.ignoresSafeArea())
+        .background(Color.app.sheetBackground.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .accessibilityIdentifier("paywall.sheet")

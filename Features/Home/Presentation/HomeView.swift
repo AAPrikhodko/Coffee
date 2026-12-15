@@ -87,6 +87,11 @@ public struct HomeView: View {
     @State private var afterPostSheet: PostCheersModel.TapOutcome?
     /// Made once per push, so a Home re-render never reloads the list.
     @State private var feedList: FeedListViewModel?
+    @State private var myCheers: MyCheersViewModel?
+    @State private var isPresentingMyCheers = false
+    /// Comma-joined earned award ids the user has looked at; `nil`
+    /// until the first launch with the Awards window (counts as seen).
+    @AppStorage("home.achievements.seenEarned") private var seenAwards: String?
     @State private var isPresentingFeed = false
     /// C141: "Share your coffee — join" from the card.
     @State private var isPresentingJoin = false
@@ -143,19 +148,15 @@ public struct HomeView: View {
     public var body: some View {
         NavigationStack {
             ScrollView {
-                // C72 polish v1.1: insight zone sits flush in the
-                // scroll content. The whole scroll surface is filled
-                // with `backgroundSecondary` (see `.background(...)`
-                // below) so the rubber-band overscroll never reveals
-                // a "missing" strip between the section and the
-                // sticky CTA. Separation from `AccountHeader` comes
-                // from the colour change at the safe-area boundary
-                // plus an always-on hairline inside the header
-                // itself (Apple Settings "section divider" pattern).
-                insightZone
-                    .padding(.horizontal, AppSpacing.lg)
-                    .padding(.top, AppSpacing.xl)
-                    .padding(.bottom, AppSpacing.xl)
+                // 2026-12-15: one background, every block a card with
+                // its title inside; the top row scrolls with the rest.
+                VStack(alignment: .leading, spacing: AppSpacing.md) {
+                    topRow
+                    insightZone
+                }
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.top, AppSpacing.sm)
+                .padding(.bottom, AppSpacing.xl)
             }
             // C71: pull-to-refresh re-fetches the FX snapshot and
             // recomputes all stats / achievements / insights
@@ -186,17 +187,6 @@ public struct HomeView: View {
             // title, so the inconsistency with Charts/Calendar is a
             // recognised pattern rather than a regression.
             .toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                AccountHeader(
-                    profile: profile,
-                    progresses: viewModel.progresses,
-                    celebratedIDs: viewModel.celebratedIDs,
-                    onIdentityTap: { isPresentingAccount = true },
-                    onViewAllAchievementsTap: { isPresentingAllAchievements = true },
-                    achievementsTip: currentTip as? HomeAchievementsTip,
-                    profileTip: currentTip as? HomeProfileTip
-                )
-            }
             // C72 polish v1 (Доп 11): Add Coffee CTA via
             // `safeAreaInset(.bottom)` instead of overlay. The scroll
             // content now physically ends at the top of the button —
@@ -249,6 +239,15 @@ public struct HomeView: View {
                 if let feedList {
                     FeedListView(
                         viewModel: feedList,
+                        present: { presentPost($0, now: $1) },
+                        onOpenPost: { openPost($0) }
+                    )
+                }
+            }
+            .navigationDestination(isPresented: $isPresentingMyCheers) {
+                if let myCheers {
+                    MyCheersView(
+                        viewModel: myCheers,
                         present: { presentPost($0, now: $1) },
                         onOpenPost: { openPost($0) }
                     )
@@ -384,24 +383,76 @@ public struct HomeView: View {
         if viewModel.isLoading {
             HomeLoadingPlaceholder()
         } else if viewModel.records.isEmpty {
-            VStack(alignment: .leading, spacing: AppSpacing.xl) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
                 HomeEmptyHomeCard { presentAddRecord() }
                 feedCard
             }
         } else {
-            // C141: the feed comes first, the insights scroll below it.
-            VStack(alignment: .leading, spacing: AppSpacing.xl) {
+            VStack(alignment: .leading, spacing: AppSpacing.md) {
                 feedCard
 
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
                     Text("home.portrait.title")
-                        .font(.app.title3.weight(.semibold))
+                        .font(HomeCardTitle.font)
                         .foregroundStyle(Color.app.textPrimary)
                         .accessibilityAddTraits(.isHeader)
 
                     insightGrid(viewModel.insights)
                 }
+                .padding(AppSpacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .appCard(padding: 0)
             }
+        }
+    }
+
+    // MARK: - Top row
+
+    private var awardsSummary: AchievementSummary {
+        AchievementSummary(progresses: viewModel.progresses, celebratedIDs: viewModel.celebratedIDs)
+    }
+
+    private var topRow: some View {
+        let awards = awardsSummary
+        return HomeTopRow(
+            profile: profile,
+            awards: awards,
+            hasNewAward: awards.hasNew(seen: AchievementSummary.seenSet(from: seenAwards)),
+            cheers: cheersState,
+            onProfile: { isPresentingAccount = true },
+            onAwards: {
+                seenAwards = awards.seenValue
+                isPresentingAllAchievements = true
+            },
+            onCheers: openCheers,
+            profileTip: currentTip as? HomeProfileTip,
+            awardsTip: currentTip as? HomeAchievementsTip
+        )
+        .onChange(of: awards.seenValue, initial: true) { _, value in
+            // Awards earned before this window existed are not "new".
+            if seenAwards == nil, !value.isEmpty { seenAwards = value }
+        }
+    }
+
+    private var cheersState: HomeTopRow.CheersState {
+        guard user.isPersistent else { return .guest }
+        guard let community else { return .notMember }
+        if let membership = community.sharing.membership {
+            return .member(received: membership.stats.cheers)
+        }
+        return community.sharing.hasLoadedMembership ? .notMember : .member(received: 0)
+    }
+
+    private func openCheers() {
+        switch cheersState {
+        case .guest:
+            isPresentingAccount = true
+        case .notMember:
+            isPresentingJoin = true
+        case .member:
+            guard let community else { return }
+            myCheers = MyCheersViewModel(service: community.feedService, userID: user.id)
+            isPresentingMyCheers = true
         }
     }
 
@@ -471,10 +522,12 @@ public struct HomeView: View {
     /// an odd last tile stays half-width.
     private func insightGrid(_ insights: [HomeInsight], showsTip: Bool = true) -> some View {
         let tipID = showsTip ? insights.first?.id : nil
-        let rows = stride(from: 0, to: insights.count, by: 2).map {
-            Array(insights[$0..<min($0 + 2, insights.count)])
+        // Variant C (2026-12-15): three to a row.
+        let perRow = 3
+        let rows = stride(from: 0, to: insights.count, by: perRow).map {
+            Array(insights[$0..<min($0 + perRow, insights.count)])
         }
-        return Grid(horizontalSpacing: AppSpacing.md, verticalSpacing: AppSpacing.md) {
+        return Grid(horizontalSpacing: AppSpacing.xs + 2, verticalSpacing: AppSpacing.xs + 2) {
             ForEach(rows, id: \.first?.id) { row in
                 GridRow {
                     ForEach(row) { insight in
@@ -484,7 +537,7 @@ public struct HomeView: View {
                                 arrowEdge: .top
                             )
                     }
-                    if row.count == 1 {
+                    ForEach(row.count..<perRow, id: \.self) { _ in
                         Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                     }
                 }
@@ -504,6 +557,7 @@ public struct HomeView: View {
                 drinkTypeName: { viewModel.drinkTypeName(forID: $0) },
                 placeTypeName: { viewModel.placeTypeName(forID: $0) }
             ),
+            isCompact: true,
             onTap: { selectedInsight = insight }
         )
     }

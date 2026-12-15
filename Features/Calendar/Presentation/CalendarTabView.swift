@@ -200,27 +200,31 @@ struct CalendarTabView: View {
         // canvas, and the CTA below stays put because the parent
         // VStack height is still defined by the List.
         List {
-            Section {
-                ForEach(records) { record in
-                    Button {
-                        recordForDetail = record
-                    } label: {
-                        ChartsRecordRow(
-                            record: record,
-                            catalogs: appCatalogs,
-                            customDrinkTypes: viewModel.customDrinkTypes,
-                            customDrinkSizes: viewModel.customDrinkSizes
-                        )
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            recordPendingDeletion = record
+            Group {
+                Section {
+                    ForEach(records) { record in
+                        Button {
+                            recordForDetail = record
                         } label: {
-                            Label("common.delete", systemImage: "trash")
+                            ChartsRecordRow(
+                                record: record,
+                                catalogs: appCatalogs,
+                                customDrinkTypes: viewModel.customDrinkTypes,
+                                customDrinkSizes: viewModel.customDrinkSizes
+                            )
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                recordPendingDeletion = record
+                            } label: {
+                                Label("common.delete", systemImage: "trash")
+                            }
                         }
                     }
                 }
             }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(0)

@@ -71,7 +71,7 @@ struct AddCustomDrinkTypeSheet: View {
                 .padding(.bottom, AppSpacing.xl)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.app.background.ignoresSafeArea())
+            .background(Color.app.sheetBackground.ignoresSafeArea())
             .navigationTitle("addRecord.customDrink.title")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }

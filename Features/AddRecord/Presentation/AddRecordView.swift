@@ -418,12 +418,16 @@ public struct AddRecordView: View {
     /// Photos sharing, Wallet add-card use it).
     private var stepWhatForm: some View {
         Form {
-            drinkSection
-            sizeSection
-            priceSection
-            if let topLevelError = viewModel.topLevelError {
-                errorSection(topLevelError)
+            Group {
+                drinkSection
+                sizeSection
+                priceSection
+                if let topLevelError = viewModel.topLevelError {
+                    errorSection(topLevelError)
+                }
             }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .scrollContentBackground(.hidden)
         .listSectionSpacing(.compact)
@@ -542,11 +546,15 @@ public struct AddRecordView: View {
 
     private var stepPinForm: some View {
         Form {
-            dateSection
-            placeSection
-            if let topLevelError = viewModel.topLevelError {
-                errorSection(topLevelError)
+            Group {
+                dateSection
+                placeSection
+                if let topLevelError = viewModel.topLevelError {
+                    errorSection(topLevelError)
+                }
             }
+            // Warm card rows in dark mode (2026-12-15, "Espresso").
+            .listRowBackground(Color.app.surfaceRaised)
         }
         .scrollContentBackground(.hidden)
     }
@@ -626,18 +634,22 @@ public struct AddRecordView: View {
     private var stepMakeForm: some View {
         ScrollViewReader { proxy in
             Form {
-                AddRecordPhotosSection(
-                    viewModel: viewModel,
-                    isCameraPresented: $isCameraPresented,
-                    isPhotosPickerPresented: $isPhotosPickerPresented
-                )
-                    .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
-                ratingSection
-                placeTypeSection
-                notesSection
-                if let topLevelError = viewModel.topLevelError {
-                    errorSection(topLevelError)
+                Group {
+                    AddRecordPhotosSection(
+                        viewModel: viewModel,
+                        isCameraPresented: $isCameraPresented,
+                        isPhotosPickerPresented: $isPhotosPickerPresented
+                    )
+                        .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
+                    ratingSection
+                    placeTypeSection
+                    notesSection
+                    if let topLevelError = viewModel.topLevelError {
+                        errorSection(topLevelError)
+                    }
                 }
+                // Warm card rows in dark mode (2026-12-15, "Espresso").
+                .listRowBackground(Color.app.surfaceRaised)
             }
             .scrollContentBackground(.hidden)
             .listSectionSpacing(.compact)

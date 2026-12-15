@@ -103,3 +103,33 @@ final class PostCheersModelTests: XCTestCase {
         XCTAssertEqual(p.rowContent.cheersCount, 5)
     }
 }
+
+/// Home's Cheers window → your cheered posts (2026-12-15).
+@MainActor
+final class MyCheersViewModelTests: XCTestCase {
+
+    private func post(_ id: String, author: String, cheers: Int, minutes: Double) -> FeedPost {
+        let date = Date(timeIntervalSince1970: 1_800_000_000 + minutes * 60)
+        return FeedPost(
+            id: id,
+            author: .init(userID: author, displayName: "A B.", avatarURL: nil, countryCode: nil),
+            drinkTypeID: "latte", customDrink: nil, drinkSizeID: nil, price: nil, rating: nil, review: nil,
+            place: .init(name: nil, cityName: nil, countryCode: nil, mapItemID: nil, placeTypeID: nil),
+            photoURLs: [], drankAt: date, createdAt: date, cheersCount: cheers, status: .visible
+        )
+    }
+
+    func testListsOnlyMyCheeredPostsNewestFirst() async {
+        let service = FeedServiceMock(posts: [
+            post("a1", author: "alice", cheers: 2, minutes: 1),
+            post("a2", author: "alice", cheers: 0, minutes: 2),
+            post("a3", author: "alice", cheers: 5, minutes: 3),
+            post("b1", author: "bob", cheers: 9, minutes: 4),
+        ])
+        let model = MyCheersViewModel(service: service, userID: "alice")
+        await model.load()
+        XCTAssertTrue(model.hasLoaded)
+        XCTAssertEqual(model.posts.map(\.id), ["a3", "a1"])
+        XCTAssertEqual(model.totalCheers, 7)
+    }
+}
