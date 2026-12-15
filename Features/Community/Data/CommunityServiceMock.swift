@@ -236,6 +236,8 @@ public final class FeedServiceMock: FeedService, @unchecked Sendable {
         try lock.withLock {
             if storedFailNextCheer { storedFailNextCheer = false; throw CommunityError.networkUnavailable }
             _ = cheers[postID, default: []].insert(userID)
+            saved[userID, default: []].removeAll { $0 == postID }
+            saved[userID, default: []].insert(postID, at: 0)
         }
     }
 
@@ -243,6 +245,25 @@ public final class FeedServiceMock: FeedService, @unchecked Sendable {
         try lock.withLock {
             if storedFailNextCheer { storedFailNextCheer = false; throw CommunityError.networkUnavailable }
             _ = cheers[postID]?.remove(userID)
+            saved[userID]?.removeAll { $0 == postID }
+        }
+    }
+
+    /// Saved post ids per user, newest first.
+    private var saved: [String: [String]] = [:]
+
+    public func savedPosts(userID: String, limit: Int) async throws -> [FeedPost] {
+        lock.withLock {
+            let byID = Dictionary(visible(limit: .max).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return Array((saved[userID] ?? []).compactMap { byID[$0] }.prefix(limit))
+        }
+    }
+
+    public func savedPostIDsStream(userID: String) -> AsyncStream<Set<String>> {
+        let ids = lock.withLock { Set(saved[userID] ?? []) }
+        return AsyncStream { continuation in
+            continuation.yield(ids)
+            continuation.finish()
         }
     }
 

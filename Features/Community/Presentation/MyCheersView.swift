@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// "Cheers" — your cheered posts (2026-12-15). Pushed from Home's
-/// Cheers window; a row opens the post sheet, which lists who cheered.
+/// "Want to try" — the cups you saved (2026-12-15). Pushed from Home's
+/// window; a row opens the post sheet (café → Apple Maps).
 struct MyCheersView: View {
 
     @Bindable var viewModel: MyCheersViewModel
@@ -41,7 +41,7 @@ struct MyCheersView: View {
             )
         } else {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                Text("home.top.cheers.total \(viewModel.totalCheers)")
+                Text("home.top.cheers.total \(viewModel.posts.count)")
                     .font(.app.subheadline)
                     .foregroundStyle(Color.app.textSecondary)
 

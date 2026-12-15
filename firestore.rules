@@ -72,6 +72,21 @@ service cloud.firestore {
         allow delete: if isOwner(uid);
       }
 
+      // ----- "Want to try" list (2026-12-15) -----
+      //
+      // Path: /users/{uid}/wantToTry/{postID}
+      //
+      // The saver's own list of feed posts, written in one batch with
+      // the public mark /feed/{postID}/cheers/{uid}. Only the owner
+      // reads it; nothing but the save time is stored.
+      match /wantToTry/{postID} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && isPermanentAccount()
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
+      }
+
       // ----- User drink types subcollection (C32) -----
       //
       // Path: /users/{uid}/drinkTypes/{drinkTypeID}

@@ -18,7 +18,8 @@ enum HomeCardTitle {
 struct HomeTopRow: View {
 
     enum CheersState: Equatable {
-        case member(received: Int)
+        /// Cups this member saved to try (2026-12-15).
+        case member(saved: Int)
         case notMember
         case guest
     }
@@ -158,19 +159,34 @@ struct HomeTopRow: View {
 
     // MARK: - Cheers
 
+    static var wantToTryTitleLines: [String] {
+        String(localized: "home.top.wantToTry.title").components(separatedBy: "\n")
+    }
+
     private var cheersContent: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text("feed.cheers.button")
-                .font(.app.subheadline.weight(.semibold))
-                .foregroundStyle(Color.app.textPrimary)
+            // One word group per line ("Want / to try"), each shrunk to
+            // fit rather than hyphenated.
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(Self.wantToTryTitleLines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .font(.app.subheadline.weight(.semibold))
+            .foregroundStyle(Color.app.textPrimary)
+            .padding(.trailing, AppSpacing.md)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("feed.cheers.button"))
             Spacer(minLength: 0)
             switch cheers {
-            case .member(let received):
+            case .member(let saved):
                 HStack(spacing: AppSpacing.xxs) {
-                    Image(systemName: "hands.clap.fill")
+                    Image(systemName: "bookmark.fill")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Color.app.brandPrimary)
-                    Text(verbatim: "\(received)")
+                    Text(verbatim: "\(saved)")
                         .font(.system(.title2, design: .rounded, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(Color.app.textPrimary)
@@ -183,7 +199,7 @@ struct HomeTopRow: View {
                     .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(1)
             case .notMember, .guest:
-                Image(systemName: "hands.clap")
+                Image(systemName: "bookmark")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Color.app.textTertiary)
                 Text(cheers == .guest ? "home.top.cheers.guest" : "home.top.cheers.join")

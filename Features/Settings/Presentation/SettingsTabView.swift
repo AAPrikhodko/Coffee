@@ -178,6 +178,7 @@ struct SettingsTabView: View {
                     accountSection
                     appearanceSection
                     preferencesSection
+                    feedSection
                     privacySection
                     aboutSection
 
@@ -323,24 +324,27 @@ struct SettingsTabView: View {
 
     /// The analytics switch sits next to the documents that explain it,
     /// so "what is collected" is one tap away from "turn it off".
-    private var privacySection: some View {
-        section(headerKey: "settings.section.privacy") {
-            // Guests cannot share (an account is required), so the row
-            // only appears once there is one to share from.
-            if authUser.isPersistent {
+    /// 2026-12-15: the feed has its own section. Guests cannot share
+    /// (an account is required), so it appears once there is one.
+    @ViewBuilder
+    private var feedSection: some View {
+        if authUser.isPersistent {
+            section(headerKey: "settings.section.feed") {
                 sharingToggleRow
-
-                rowDivider
 
                 // C139: the only per-post control, kept out of the
                 // record screens so they stay uncluttered.
                 if communitySharing.isSharing {
-                    clearPostsRow
-
                     rowDivider
+
+                    clearPostsRow
                 }
             }
+        }
+    }
 
+    private var privacySection: some View {
+        section(headerKey: "settings.section.privacy") {
             analyticsToggleRow
 
             rowDivider

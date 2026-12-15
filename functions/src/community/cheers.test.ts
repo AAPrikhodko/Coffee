@@ -27,6 +27,10 @@ function deps(w: World): CheersDeps {
   return {
     loadPost: async (id) => w.posts.get(id) ?? null,
     listAuthorPosts: async (uid) => [...w.posts.values()].filter((p) => p.authorID === uid),
+    // A visible post stands in for its record.
+    listAuthorRecords: async (uid) =>
+      [...w.posts.values()].filter((p) => p.authorID === uid && p.status === "visible"),
+    loadCustomDrink: async () => null,
     writeStats: async (uid, stats, postCount) => {
       w.stats.set(uid, { stats, postCount });
     },

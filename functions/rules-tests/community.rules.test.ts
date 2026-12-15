@@ -28,6 +28,7 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
   where,
 } from "firebase/firestore";
 
@@ -296,6 +297,22 @@ describe("cheers", () => {
     await seedMember(BOB, "Bob B.");
     await assertFails(setDoc(doc(member(BOB), `feed/p2/cheers/${BOB}`), { createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(member(BOB), `feed/nope/cheers/${BOB}`), { createdAt: serverTimestamp() }));
+  });
+
+  test("want to try: the cheer and the saver's own list go in one batch (2026-12-15)", async () => {
+    await seedPost("p1", ALICE);
+    await seedMember(BOB, "Bob B.");
+    const db = member(BOB);
+    const batch = writeBatch(db);
+    batch.set(doc(db, `feed/p1/cheers/${BOB}`), { createdAt: serverTimestamp() });
+    batch.set(doc(db, `users/${BOB}/wantToTry/p1`), { createdAt: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDoc(doc(db, `users/${BOB}/wantToTry/p1`)));
+    await assertFails(getDoc(doc(member(ALICE), `users/${BOB}/wantToTry/p1`)));
+    await assertFails(setDoc(doc(member(ALICE), `users/${BOB}/wantToTry/p2`), { createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, `users/${BOB}/wantToTry/p3`), { createdAt: serverTimestamp(), note: "x" }));
+    await assertFails(setDoc(doc(guest(), `users/${GUEST}/wantToTry/p1`), { createdAt: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(doc(db, `users/${BOB}/wantToTry/p1`)));
   });
 });
 

@@ -89,6 +89,7 @@ public struct HomeView: View {
     @State private var feedList: FeedListViewModel?
     @State private var myCheers: MyCheersViewModel?
     @State private var isPresentingMyCheers = false
+    @State private var savedPostIDs: Set<String> = []
     /// Comma-joined earned award ids the user has looked at; `nil`
     /// until the first launch with the Awards window (counts as seen).
     @AppStorage("home.achievements.seenEarned") private var seenAwards: String?
@@ -261,7 +262,8 @@ public struct HomeView: View {
                         guard outcome == .needsMembership || outcome == .needsAccount else { return }
                         afterPostSheet = outcome
                         selectedPost = nil
-                    }
+                    },
+                    authorProfile: authorProfile(for: post)
                 )
             }
             .sheet(isPresented: $isPresentingJoin) {
@@ -372,6 +374,7 @@ public struct HomeView: View {
             }
         }
         .environment(\.bigSpenderDisplay, viewModel.bigSpenderDisplay)
+        .environment(\.savedPostIDs, savedPostIDs)
     }
 
     // MARK: - Sections
@@ -432,15 +435,22 @@ public struct HomeView: View {
             // Awards earned before this window existed are not "new".
             if seenAwards == nil, !value.isEmpty { seenAwards = value }
         }
+        // "Want to try" count, live.
+        .task(id: user.id) {
+            guard let community, user.isPersistent else { return }
+            for await ids in community.feedService.savedPostIDsStream(userID: user.id) {
+                savedPostIDs = ids
+            }
+        }
     }
 
     private var cheersState: HomeTopRow.CheersState {
         guard user.isPersistent else { return .guest }
         guard let community else { return .notMember }
-        if let membership = community.sharing.membership {
-            return .member(received: membership.stats.cheers)
+        if community.sharing.membership != nil || !community.sharing.hasLoadedMembership {
+            return .member(saved: savedPostIDs.count)
         }
-        return community.sharing.hasLoadedMembership ? .notMember : .member(received: 0)
+        return .notMember
     }
 
     private func openCheers() {
@@ -493,6 +503,10 @@ public struct HomeView: View {
 
     private func runAfterPostSheet() {
         defer { afterPostSheet = nil; postCheers = nil }
+        // A cup may have just left the "Want to try" list.
+        if isPresentingMyCheers, let myCheers {
+            Task { await myCheers.load() }
+        }
         switch afterPostSheet {
         case .needsMembership: isPresentingJoin = true
         case .needsAccount: isPresentingAccount = true
@@ -504,6 +518,26 @@ public struct HomeView: View {
         guard user.isPersistent else { return .guest }
         if community.sharing.isSharing || !community.sharing.hasLoadedMembership { return .member }
         return .notMember
+    }
+
+    /// C143: the post author's public profile, inside the post sheet.
+    private func authorProfile(for post: FeedPost) -> (() -> PublicProfileView)? {
+        guard let community else { return nil }
+        let authorID = post.author.userID
+        let sharing = community.sharing
+        let catalogs = community.catalogs
+        let isMine = authorID == user.id
+        let viewer = isMine ? nil : ViewerCoffee(records: viewModel.records)
+        return {
+            PublicProfileView(
+                model: PublicProfileModel(userID: authorID, isMine: isMine) { id in
+                    try await sharing.profile(of: id)
+                },
+                present: { profile in
+                    PublicProfilePresentation.make(profile: profile, isMine: isMine, viewer: viewer, catalogs: catalogs)
+                }
+            )
+        }
     }
 
     private func presentPost(_ post: FeedPost, now: Date = .now) -> FeedPostPresentation {

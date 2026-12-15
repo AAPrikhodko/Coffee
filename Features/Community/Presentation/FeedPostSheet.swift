@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 
 /// One post, opened from the feed (C141; laid out 2026-12-15 as
@@ -13,6 +14,8 @@ struct FeedPostSheet: View {
     let presentation: FeedPostPresentation
     var cheers: PostCheersModel?
     var onCheersOutcome: (PostCheersModel.TapOutcome) -> Void = { _ in }
+    /// C143: the author's public profile, pushed from the author card.
+    var authorProfile: (() -> PublicProfileView)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -28,8 +31,12 @@ struct FeedPostSheet: View {
                     authorCard
                     cupCard
                     placeCard
-                    if let cheers, cheers.isMine {
-                        FeedPostCheerersCard(model: cheers)
+                    if let cheers {
+                        if cheers.isMine {
+                            FeedPostCheerersCard(model: cheers)
+                        } else if cheers.count > 0 {
+                            FeedPostWantCountCard(count: cheers.count)
+                        }
                     }
                 }
                 .padding(.horizontal, AppSpacing.lg)
@@ -63,7 +70,22 @@ struct FeedPostSheet: View {
 
     // MARK: - Author
 
+    @ViewBuilder
     private var authorCard: some View {
+        if let authorProfile {
+            NavigationLink {
+                authorProfile()
+            } label: {
+                authorCardContent(showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("feed.post.author.a11yHint"))
+        } else {
+            authorCardContent(showsChevron: false)
+        }
+    }
+
+    private func authorCardContent(showsChevron: Bool) -> some View {
         HStack(spacing: AppSpacing.md) {
             ProfileAvatarView(url: presentation.avatarURL, initials: presentation.initials, size: 40)
             VStack(alignment: .leading, spacing: 2) {
@@ -76,7 +98,14 @@ struct FeedPostSheet: View {
                     .foregroundStyle(Color.app.textSecondary)
             }
             Spacer(minLength: 0)
+            if showsChevron {
+                Image(app: .chevronRight)
+                    .font(.app.footnote.weight(.semibold))
+                    .foregroundStyle(Color.app.textTertiary)
+                    .accessibilityHidden(true)
+            }
         }
+        .contentShape(Rectangle())
         .padding(AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .appCard(padding: 0)
@@ -164,11 +193,25 @@ struct FeedPostSheet: View {
 
     // MARK: - Place
 
+    private var canOpenMaps: Bool { presentation.mapItemID != nil || presentation.mapsURL != nil }
+
+    /// The exact café by its Apple Maps id; a name search when there is
+    /// none or Maps no longer knows it.
+    private func openInMaps() async {
+        if let rawID = presentation.mapItemID,
+           let identifier = MKMapItem.Identifier(rawValue: rawID),
+           let item = try? await MKMapItemRequest(mapItemIdentifier: identifier).mapItem {
+            item.openInMaps()
+            return
+        }
+        if let url = presentation.mapsURL { openURL(url) }
+    }
+
     @ViewBuilder
     private var placeCard: some View {
-        if presentation.placeTitle != nil || presentation.placeSubtitle != nil {
+        if presentation.placeTitle != nil || presentation.placeAddress != nil || presentation.placeSubtitle != nil {
             Button {
-                if let url = presentation.mapsURL { openURL(url) }
+                Task { await openInMaps() }
             } label: {
                 HStack(spacing: AppSpacing.md) {
                     Image(systemName: "mappin.circle.fill")
@@ -176,12 +219,19 @@ struct FeedPostSheet: View {
                         .foregroundStyle(Color.app.brandPrimary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        if let title = presentation.placeTitle {
+                        if let title = presentation.placeTitle ?? presentation.placeAddress {
                             Text(verbatim: title)
                                 .font(.app.subheadline.weight(.semibold))
                                 .foregroundStyle(Color.app.textPrimary)
                         }
-                        if let subtitle = presentation.placeSubtitle {
+                        // Café name above, its address under it. The
+                        // address already names city and country, so
+                        // it replaces the "City, Country" line.
+                        if presentation.placeTitle != nil, let address = presentation.placeAddress {
+                            Text(verbatim: address)
+                                .font(.app.footnote)
+                                .foregroundStyle(Color.app.textSecondary)
+                        } else if presentation.placeAddress == nil, let subtitle = presentation.placeSubtitle {
                             Text(verbatim: subtitle)
                                 .font(.app.footnote)
                                 .foregroundStyle(Color.app.textSecondary)
@@ -189,7 +239,7 @@ struct FeedPostSheet: View {
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    if presentation.mapsURL != nil {
+                    if canOpenMaps {
                         Image(app: .chevronRight)
                             .font(.app.footnote.weight(.semibold))
                             .foregroundStyle(Color.app.textTertiary)
@@ -201,9 +251,9 @@ struct FeedPostSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(presentation.mapsURL == nil)
+            .disabled(!canOpenMaps)
             .appCard(padding: 0)
-            .accessibilityHint(presentation.mapsURL == nil ? Text(verbatim: "") : Text("feed.post.place.mapsHint"))
+            .accessibilityHint(canOpenMaps ? Text("feed.post.place.mapsHint") : Text(verbatim: ""))
         }
     }
 }

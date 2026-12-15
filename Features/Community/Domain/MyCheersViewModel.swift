@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// Home's Cheers window opens this (2026-12-15): your posts that got
-/// cheers, newest first. Opening one shows who cheered it.
+/// Home's "Want to try" window opens this (2026-12-15): the cups you
+/// saved from the feed, newest save first. Opening one shows the post,
+/// with the café one tap from Apple Maps.
 @Observable
 @MainActor
 public final class MyCheersViewModel {
@@ -21,12 +22,11 @@ public final class MyCheersViewModel {
         self.userID = userID
     }
 
-    public var totalCheers: Int { posts.reduce(0) { $0 + $1.cheersCount } }
 
+    /// After the post sheet closes: a cup may have been taken off the list.
     public func load() async {
         do {
-            posts = try await service.posts(by: userID, limit: Self.postLimit)
-                .filter { $0.cheersCount > 0 }
+            posts = try await service.savedPosts(userID: userID, limit: Self.postLimit)
             failed = false
         } catch {
             failed = true

@@ -186,6 +186,24 @@ final class CommunityFeedTests: XCTestCase {
         XCTAssertEqual(p.shortTimeText, "5 min")
         XCTAssertEqual(p.rowContent.timeText, "5 min", "rows use the short form")
         XCTAssertEqual(p.mapsURL?.absoluteString, "https://maps.apple.com/?q=Fabrika,%20Tbilisi,%20Georgia")
+        XCTAssertEqual(p.mapItemID, "m1")
+    }
+
+    /// 2026-12-15: the address is shared; a pin without a café still
+    /// opens in Maps by it.
+    func testAddressOpensMapsWhenThereIsNoCafe() {
+        let base = post("a", minutes: 0)
+        let pinOnly = FeedPost(
+            id: base.id, author: base.author, drinkTypeID: base.drinkTypeID, customDrink: nil,
+            drinkSizeID: nil, price: nil, rating: nil, review: nil,
+            place: .init(name: nil, cityName: "Tbilisi", countryCode: "GE", mapItemID: nil, placeTypeID: "other",
+                         address: "Rustaveli Ave 1, Tbilisi, Georgia"),
+            photoURLs: [], drankAt: base.drankAt, createdAt: base.createdAt, cheersCount: 0, status: .visible
+        )
+        let p = FeedPostPresentation.make(post: pinOnly, catalogs: .preview, baseCurrencyCode: nil, fxSnapshot: nil)
+        XCTAssertNil(p.placeTitle)
+        XCTAssertEqual(p.placeAddress, "Rustaveli Ave 1, Tbilisi, Georgia")
+        XCTAssertEqual(p.mapsURL?.absoluteString, "https://maps.apple.com/?q=Rustaveli%20Ave%201,%20Tbilisi,%20Georgia")
     }
 
     func testNoConversionInTheSameCurrencyOrWithoutARate() {

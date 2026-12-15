@@ -94,6 +94,11 @@ public final class CommunitySharingCoordinator {
     // MARK: - Lifecycle
 
     /// Follows the public profile until the task is cancelled.
+    /// Someone's public profile (C143); `nil` when they do not share.
+    public func profile(of userID: String) async throws -> CommunityProfile? {
+        try await service.loadProfile(for: userID)
+    }
+
     public func start() async {
         guard !hasStarted else { return }
         hasStarted = true

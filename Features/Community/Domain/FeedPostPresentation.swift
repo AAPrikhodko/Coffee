@@ -26,14 +26,21 @@ public struct FeedPostPresentation: Equatable, Sendable {
     public let convertedPriceText: String?
     public let rating: Int?
     public let placeTitle: String?
+    /// The café's or the pin's street address (2026-12-15).
+    public var placeAddress: String?
     /// "Tbilisi, Georgia 🇬🇪"
     public let placeSubtitle: String?
     public let photoURLs: [URL]
-    /// Apple Maps search for the café: "Fabrika, Tbilisi, Georgia".
+    /// Apple Maps search for the café: "Fabrika, Tbilisi, Georgia";
+    /// without a café name, the address.
     public let mapsURL: URL?
+    /// Apple Maps place id, when the café was picked from Maps: opens
+    /// exactly that café rather than a search (2026-12-15).
+    public var mapItemID: String?
     /// The viewer's own post: the row marks it "You".
     public let isMine: Bool
     public let cheersCount: Int
+    public var postID: String = ""
 
     public static func make(
         post: FeedPost,
@@ -58,6 +65,7 @@ public struct FeedPostPresentation: Equatable, Sendable {
         }
 
         let placeName = post.place.name?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        let placeAddress = post.place.address?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         let cityName = post.place.cityName?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         let placeParts = [placeName, cityName].compactMap { $0 }
         let summary = placeParts.isEmpty ? drinkName : "\(drinkName) · \(placeParts.joined(separator: ", "))"
@@ -95,11 +103,15 @@ public struct FeedPostPresentation: Equatable, Sendable {
             convertedPriceText: converted,
             rating: post.rating,
             placeTitle: placeName,
+            placeAddress: placeAddress,
             placeSubtitle: placeSubtitle,
             photoURLs: post.photoURLs,
-            mapsURL: mapsURL(place: placeName, subtitleParts: subtitleParts),
+            mapsURL: mapsURL(place: placeName, subtitleParts: placeAddress.map { [$0] } ?? subtitleParts)
+                ?? mapsURL(place: placeAddress, subtitleParts: []),
+            mapItemID: post.place.mapItemID,
             isMine: viewerID != nil && viewerID == post.author.userID,
-            cheersCount: post.cheersCount
+            cheersCount: post.cheersCount,
+            postID: post.id
         )
     }
 
@@ -113,7 +125,8 @@ public struct FeedPostPresentation: Equatable, Sendable {
             timeText: shortTimeText,
             thumbnailURL: photoURLs.first,
             isMine: isMine,
-            cheersCount: cheersCount
+            cheersCount: cheersCount,
+            postID: postID
         )
     }
 

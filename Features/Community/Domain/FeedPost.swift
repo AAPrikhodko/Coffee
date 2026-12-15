@@ -28,20 +28,27 @@ public struct FeedPost: Equatable, Sendable, Identifiable {
         }
     }
 
-    /// The public part of the record's place: no coordinates, no address.
+    /// The public part of the record's place: no coordinates. The
+    /// address is shared since 2026-12-15 (the member accepts it when
+    /// turning sharing on), so a pin without a café still opens in Maps.
     public struct Place: Equatable, Sendable {
         public let name: String?
         public let cityName: String?
         public let countryCode: String?
         public let mapItemID: String?
         public let placeTypeID: String?
+        public let address: String?
 
-        public init(name: String?, cityName: String?, countryCode: String?, mapItemID: String?, placeTypeID: String?) {
+        public init(
+            name: String?, cityName: String?, countryCode: String?, mapItemID: String?, placeTypeID: String?,
+            address: String? = nil
+        ) {
             self.name = name
             self.cityName = cityName
             self.countryCode = countryCode
             self.mapItemID = mapItemID
             self.placeTypeID = placeTypeID
+            self.address = address
         }
     }
 

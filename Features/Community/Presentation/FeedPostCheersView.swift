@@ -18,24 +18,16 @@ struct FeedPostCheersBar: View {
                 Text("feed.cheers.failed")
                     .font(.app.footnote)
                     .foregroundStyle(Color.app.error)
-            } else if !model.hasCheered {
-                Text("feed.cheers.hint")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
             }
 
             Button {
                 Task { onOutcome(await model.tap()) }
             } label: {
                 HStack(spacing: AppSpacing.sm) {
-                    Image(systemName: model.hasCheered ? "hands.clap.fill" : "hands.clap")
+                    // 2026-12-15: "Want to try" — a bookmark, not applause.
+                    Image(systemName: model.hasCheered ? "bookmark.fill" : "bookmark")
                         .symbolEffect(.bounce, value: model.hasCheered)
-                    Text("feed.cheers.button")
-                    if model.count > 0 {
-                        Text(verbatim: "· \(model.count)")
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
+                    Text(model.hasCheered ? "feed.cheers.saved" : "feed.cheers.button")
                 }
                 .font(.app.headline.weight(.semibold))
                 .foregroundStyle(model.hasCheered ? Color.app.brandPrimary : Color.app.textOnBrand)
@@ -61,6 +53,30 @@ struct FeedPostCheersBar: View {
     }
 }
 
+/// Someone else's post: how many want to try it, as one more card
+/// (2026-12-15) rather than a line crowding the button.
+struct FeedPostWantCountCard: View {
+
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: AppSpacing.xs) {
+            Image(systemName: "bookmark.fill")
+                .foregroundStyle(Color.app.brandPrimary)
+            Text("feed.cheers.a11y \(count)")
+                .font(.app.subheadline.weight(.semibold))
+                .foregroundStyle(Color.app.textPrimary)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            Spacer(minLength: 0)
+        }
+        .padding(AppSpacing.md)
+        .appCard(padding: 0)
+        .animation(.default, value: count)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// Who cheered your own post: a card in the sheet's card stack.
 struct FeedPostCheerersCard: View {
 
@@ -69,7 +85,7 @@ struct FeedPostCheerersCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AppSpacing.xs) {
-                Image(systemName: "hands.clap.fill")
+                Image(systemName: "bookmark.fill")
                     .foregroundStyle(Color.app.brandPrimary)
                 Text("feed.cheers.section \(model.count)")
                     .font(.app.subheadline.weight(.semibold))
@@ -82,12 +98,8 @@ struct FeedPostCheerersCard: View {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, AppSpacing.md)
-            } else if model.cheerers.isEmpty {
-                Text("feed.cheers.empty")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .padding([.horizontal, .bottom], AppSpacing.md)
-            } else {
+            } else if !model.cheerers.isEmpty {
+                // 2026-12-15: nobody yet → just the "· 0" header.
                 ForEach(model.cheerers) { profile in
                     Rectangle()
                         .fill(Color.app.borderStrong.opacity(0.7))

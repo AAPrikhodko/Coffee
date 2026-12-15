@@ -119,17 +119,21 @@ final class MyCheersViewModelTests: XCTestCase {
         )
     }
 
-    func testListsOnlyMyCheeredPostsNewestFirst() async {
+    func testListsMySavedPostsNewestSaveFirst() async throws {
         let service = FeedServiceMock(posts: [
             post("a1", author: "alice", cheers: 2, minutes: 1),
-            post("a2", author: "alice", cheers: 0, minutes: 2),
             post("a3", author: "alice", cheers: 5, minutes: 3),
             post("b1", author: "bob", cheers: 9, minutes: 4),
         ])
-        let model = MyCheersViewModel(service: service, userID: "alice")
+        try await service.cheer("a1", userID: "carol")
+        try await service.cheer("b1", userID: "carol")
+        try await service.cheer("a3", userID: "dave")
+        let model = MyCheersViewModel(service: service, userID: "carol")
         await model.load()
         XCTAssertTrue(model.hasLoaded)
-        XCTAssertEqual(model.posts.map(\.id), ["a3", "a1"])
-        XCTAssertEqual(model.totalCheers, 7)
+        XCTAssertEqual(model.posts.map(\.id), ["b1", "a1"])
+        try await service.removeCheer("b1", userID: "carol")
+        await model.load()
+        XCTAssertEqual(model.posts.map(\.id), ["a1"])
     }
 }

@@ -15,15 +15,25 @@ public struct CommunityProfile: Equatable, Sendable, Identifiable {
         public let places: Int
         /// Cheers on visible posts (C142).
         public let cheers: Int
+        /// C143: what the public profile says.
+        public let highlights: ProfileHighlights
 
         public static let zero = Stats(cups: 0, countries: 0, cities: 0, places: 0)
 
-        public init(cups: Int, countries: Int, cities: Int, places: Int, cheers: Int = 0) {
+        public init(
+            cups: Int,
+            countries: Int,
+            cities: Int,
+            places: Int,
+            cheers: Int = 0,
+            highlights: ProfileHighlights = .empty
+        ) {
             self.cups = cups
             self.countries = countries
             self.cities = cities
             self.places = places
             self.cheers = cheers
+            self.highlights = highlights
         }
     }
 

@@ -19,6 +19,8 @@ public struct CommunityFirestoreMapper: Sendable {
         public static let publicProfiles = "publicProfiles"
         public static let feed = "feed"
         public static let cheers = "cheers"
+        /// 2026-12-15: `users/{uid}/wantToTry/{postID}`, the saver's own list.
+        public static let wantToTry = "wantToTry"
         public static let reports = "reports"
         public static let users = "users"
         public static let blocks = "blocks"
@@ -42,6 +44,21 @@ public struct CommunityFirestoreMapper: Sendable {
         public static let cities = "cities"
         public static let places = "places"
         public static let cheers = "cheers"
+        public static let highlights = "highlights"
+    }
+
+    /// C143: `stats.highlights`, written by the server.
+    public enum HighlightsKey {
+        public static let topDrink = "topDrink"
+        public static let topCity = "topCity"
+        public static let ratingAverage = "ratingAverage"
+        public static let ratedCount = "ratedCount"
+        public static let timeOfDay = "timeOfDay"
+        public static let bestCup = "bestCup"
+        public static let countryCodes = "countryCodes"
+        public static let cityKeys = "cityKeys"
+        public static let placeKeys = "placeKeys"
+        public static let drinkTypeIDs = "drinkTypeIDs"
     }
 
     public enum PostKey {
@@ -71,6 +88,7 @@ public struct CommunityFirestoreMapper: Sendable {
         public static let countryCode = "countryCode"
         public static let mapItemID = "mapItemID"
         public static let placeTypeID = "placeTypeID"
+        public static let address = "address"
     }
 
     public enum ReportKey {
@@ -131,7 +149,8 @@ public struct CommunityFirestoreMapper: Sendable {
                 countries: Self.int(stats[StatsKey.countries]),
                 cities: Self.int(stats[StatsKey.cities]),
                 places: Self.int(stats[StatsKey.places]),
-                cheers: Self.int(stats[StatsKey.cheers])
+                cheers: Self.int(stats[StatsKey.cheers]),
+                highlights: Self.decodeHighlights(stats[StatsKey.highlights])
             ),
             postingSuspended: data[ProfileKey.postingSuspended] as? Bool ?? false
         )
@@ -176,7 +195,8 @@ public struct CommunityFirestoreMapper: Sendable {
                 cityName: Self.nonEmpty(placeData[PlaceKey.cityName]),
                 countryCode: Self.nonEmpty(placeData[PlaceKey.countryCode]),
                 mapItemID: Self.nonEmpty(placeData[PlaceKey.mapItemID]),
-                placeTypeID: Self.nonEmpty(placeData[PlaceKey.placeTypeID])
+                placeTypeID: Self.nonEmpty(placeData[PlaceKey.placeTypeID]),
+                address: Self.nonEmpty(placeData[PlaceKey.address])
             ),
             photoURLs: (data[PostKey.photoURLs] as? [String] ?? []).compactMap { Self.url($0) },
             drankAt: (data[PostKey.drankAt] as? Timestamp)?.dateValue() ?? createdAt,
@@ -211,6 +231,50 @@ public struct CommunityFirestoreMapper: Sendable {
     private static func nonEmpty(_ value: Any?) -> String? {
         guard let string = value as? String, !string.isEmpty else { return nil }
         return string
+    }
+
+    static func decodeHighlights(_ value: Any?) -> ProfileHighlights {
+        guard let data = value as? [String: Any] else { return .empty }
+        typealias K = HighlightsKey
+        func text(_ value: Any?) -> String? {
+            guard let text = value as? String, !text.isEmpty else { return nil }
+            return text
+        }
+        func drink(_ value: Any?) -> ProfileHighlights.Drink? {
+            guard let map = value as? [String: Any], let id = text(map["drinkTypeID"]) else { return nil }
+            return .init(drinkTypeID: id, name: text(map["name"]), emoji: text(map["emoji"]))
+        }
+        func strings(_ value: Any?) -> [String] {
+            (value as? [Any] ?? []).compactMap { $0 as? String }
+        }
+        let city = (data[K.topCity] as? [String: Any]).flatMap { map in
+            text(map["cityName"]).map { ProfileHighlights.City(cityName: $0, countryCode: text(map["countryCode"])) }
+        }
+        let best = (data[K.bestCup] as? [String: Any]).flatMap { map -> ProfileHighlights.BestCup? in
+            guard let postID = text(map["postID"]), let cup = drink(map["drink"]) else { return nil }
+            let rating = int(map["rating"])
+            guard (1...5).contains(rating) else { return nil }
+            return .init(
+                postID: postID,
+                drink: cup,
+                rating: rating,
+                placeName: text(map["placeName"]),
+                cityName: text(map["cityName"]),
+                countryCode: text(map["countryCode"])
+            )
+        }
+        return ProfileHighlights(
+            topDrink: drink(data[K.topDrink]),
+            topCity: city,
+            ratingAverage: (data[K.ratingAverage] as? NSNumber)?.doubleValue,
+            ratedCount: int(data[K.ratedCount]),
+            timeOfDay: text(data[K.timeOfDay]).flatMap(TimeOfDayBucket.init(rawValue:)),
+            bestCup: best,
+            countryCodes: strings(data[K.countryCodes]),
+            cityKeys: strings(data[K.cityKeys]),
+            placeKeys: strings(data[K.placeKeys]),
+            drinkTypeIDs: strings(data[K.drinkTypeIDs])
+        )
     }
 
     private static func int(_ value: Any?) -> Int {

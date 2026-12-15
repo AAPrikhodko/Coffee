@@ -53,9 +53,14 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
         }
     }
 
+    /// "Want to try": the public mark the author counts, and the
+    /// saver's private list, in one batch.
     public func cheer(_ postID: String, userID: String) async throws {
         do {
-            try await cheerRef(postID, userID).setData(["createdAt": FieldValue.serverTimestamp()])
+            let batch = firestore.batch()
+            batch.setData(["createdAt": FieldValue.serverTimestamp()], forDocument: cheerRef(postID, userID))
+            batch.setData(["createdAt": FieldValue.serverTimestamp()], forDocument: savedRef(postID, userID))
+            try await batch.commit()
         } catch {
             throw FirestoreCommunityService.translate(error)
         }
@@ -63,9 +68,45 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
 
     public func removeCheer(_ postID: String, userID: String) async throws {
         do {
-            try await cheerRef(postID, userID).delete()
+            let batch = firestore.batch()
+            batch.deleteDocument(cheerRef(postID, userID))
+            batch.deleteDocument(savedRef(postID, userID))
+            try await batch.commit()
         } catch {
             throw FirestoreCommunityService.translate(error)
+        }
+    }
+
+    public func savedPosts(userID: String, limit: Int) async throws -> [FeedPost] {
+        do {
+            let saved = try await savedCollection(userID)
+                .order(by: "createdAt", descending: true)
+                .limit(to: limit)
+                .getDocuments()
+            let ids = saved.documents.map(\.documentID)
+            var posts: [String: FeedPost] = [:]
+            // `in` takes at most 30 values.
+            for start in stride(from: 0, to: ids.count, by: 30) {
+                let chunk = Array(ids[start..<min(start + 30, ids.count)])
+                let snapshot = try await firestore.collection(C.feed)
+                    .whereField(FieldPath.documentID(), in: chunk)
+                    .getDocuments()
+                for post in Self.decode(snapshot.documents, mapper: mapper) where post.status == .visible {
+                    posts[post.id] = post
+                }
+            }
+            return ids.compactMap { posts[$0] }
+        } catch {
+            throw FirestoreCommunityService.translate(error)
+        }
+    }
+
+    public func savedPostIDsStream(userID: String) -> AsyncStream<Set<String>> {
+        AsyncStream { continuation in
+            let listener = savedCollection(userID).addSnapshotListener { snapshot, _ in
+                if let snapshot { continuation.yield(Set(snapshot.documents.map(\.documentID))) }
+            }
+            continuation.onTermination = { _ in listener.remove() }
         }
     }
 
@@ -117,6 +158,14 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
             .order(by: K.createdAt, descending: true)
             .order(by: FieldPath.documentID(), descending: true)
             .limit(to: limit)
+    }
+
+    private func savedCollection(_ userID: String) -> CollectionReference {
+        firestore.collection(C.users).document(userID).collection(C.wantToTry)
+    }
+
+    private func savedRef(_ postID: String, _ userID: String) -> DocumentReference {
+        savedCollection(userID).document(postID)
     }
 
     private func cheerRef(_ postID: String, _ userID: String) -> DocumentReference {

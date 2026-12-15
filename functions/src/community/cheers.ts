@@ -15,11 +15,12 @@
 import { logger } from "firebase-functions";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { getFirestore } from "firebase-admin/firestore";
-import { computeStats, liveDeps, type FeedDeps } from "./feedPost.js";
+import { liveDeps, refreshMemberStats, type FeedDeps } from "./feedPost.js";
 
 const REGION = "europe-west1";
 
-export interface CheersDeps extends Pick<FeedDeps, "loadPost" | "listAuthorPosts" | "writeStats"> {
+export interface CheersDeps extends Pick<FeedDeps,
+  "loadPost" | "listAuthorPosts" | "listAuthorRecords" | "loadCustomDrink" | "writeStats"> {
   readonly countCheers: (postID: string) => Promise<number>;
   readonly setCheersCount: (postID: string, count: number) => Promise<void>;
 }
@@ -33,7 +34,7 @@ export async function runSyncCheers(postID: string, deps: CheersDeps): Promise<C
   if (count !== post.cheersCount) await deps.setCheersCount(postID, count);
   const posts = (await deps.listAuthorPosts(post.authorID))
     .map((existing) => (existing.id === postID ? { ...existing, cheersCount: count } : existing));
-  await deps.writeStats(post.authorID, computeStats(posts), posts.length);
+  await refreshMemberStats(post.authorID, deps, posts);
   return "counted";
 }
 
@@ -43,6 +44,8 @@ function liveCheersDeps(): CheersDeps {
   return {
     loadPost: feed.loadPost,
     listAuthorPosts: feed.listAuthorPosts,
+    listAuthorRecords: feed.listAuthorRecords,
+    loadCustomDrink: feed.loadCustomDrink,
     writeStats: feed.writeStats,
     countCheers: async (postID) => {
       const snap = await db.collection(`feed/${postID}/cheers`).count().get();

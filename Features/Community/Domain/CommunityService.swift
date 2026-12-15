@@ -69,4 +69,11 @@ public protocol FeedService: AnyObject, Sendable {
     /// An author's visible posts, newest first (Home's Cheers window
     /// lists your cheered posts; C143's profile reads them too).
     func posts(by authorID: String, limit: Int) async throws -> [FeedPost]
+
+    /// "Want to try" (2026-12-15): the posts the user saved, newest
+    /// save first; deleted or hidden posts drop out.
+    func savedPosts(userID: String, limit: Int) async throws -> [FeedPost]
+
+    /// The ids of the posts the user has saved; live.
+    func savedPostIDsStream(userID: String) -> AsyncStream<Set<String>>
 }

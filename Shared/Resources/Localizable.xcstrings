@@ -1301,13 +1301,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Posts show the drink, café and city, photos, price and rating. Never your address, coordinates or notes"
+            "value": "Posts show the drink, the place and its address, photos, price and rating. Never your notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В постах: напиток, кофейня и город, фото, цена и оценка. Без адреса, координат и заметок"
+            "value": "В постах: напиток, место и его адрес, фото, цена и оценка. Без заметок"
           }
         }
       }
@@ -1319,13 +1319,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everyone sees your name, avatar, country and awards"
+            "value": "Everyone sees your name, avatar, country and your stats: cups, countries, cities and favourite drinks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все видят имя, аватар, страну и награды"
+            "value": "Все видят имя, аватар, страну и вашу статистику: чашки, страны, города и любимые напитки"
           }
         }
       }
@@ -1445,13 +1445,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers: %lld"
+            "value": "Want to try: %lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers: %lld"
+            "value": "Хотят попробовать: %lld"
           }
         }
       }
@@ -1463,13 +1463,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers"
+            "value": "Want to try"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers"
+            "value": "Хочу попробовать"
           }
         }
       }
@@ -1481,13 +1481,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No cheers yet"
+            "value": "No one yet"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пока без cheers"
+            "value": "Пока никто"
           }
         }
       }
@@ -1517,13 +1517,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheer a cup you like."
+            "value": "Save the cup to your list to try it later."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отметьте чашку, которая понравилась."
+            "value": "Сохраните чашку в свой список, чтобы попробовать."
+          }
+        }
+      }
+    },
+    "feed.cheers.saved": {
+      "comment": "Post sheet — the cheer button once the cup is in your Want to try list.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In your list"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В вашем списке"
           }
         }
       }
@@ -1535,13 +1553,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers · %lld"
+            "value": "Want to try · %lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers · %lld"
+            "value": "Хотят попробовать · %lld"
           }
         }
       }
@@ -1614,6 +1632,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Кофе мира"
+          }
+        }
+      }
+    },
+    "feed.post.author.a11yHint": {
+      "comment": "Post sheet — author card hint.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the profile"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает профиль"
           }
         }
       }
@@ -2313,13 +2349,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When people cheer your cups, they'll show up here."
+            "value": "Tap “Want to try” on a cup in the feed and it will be here."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Когда вашим чашкам поставят cheers, они появятся здесь."
+            "value": "Нажмите «Хочу попробовать» под чашкой в ленте — она появится здесь."
           }
         }
       }
@@ -2331,13 +2367,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No cheers yet"
+            "value": "Nothing saved yet"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пока без cheers"
+            "value": "Пока пусто"
           }
         }
       }
@@ -2385,13 +2421,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "received"
+            "value": "saved"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "получено"
+            "value": "в списке"
           }
         }
       }
@@ -2403,13 +2439,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cheers received: %lld"
+            "value": "Saved: %lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Всего получено: %lld"
+            "value": "Сохранено: %lld"
+          }
+        }
+      }
+    },
+    "home.top.wantToTry.title": {
+      "comment": "Home top row — title of the Want to try window, one line per row (keep the line break).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Want\nto try"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хочу\nпопробовать"
           }
         }
       }
@@ -2428,6 +2482,348 @@
           "stringUnit": {
             "state": "translated",
             "value": "Так вас увидят в приложении и, если решите делиться, в ленте."
+          }
+        }
+      }
+    },
+    "profile.public.cheers %lld": {
+      "comment": "Public profile — cheers received on their posts.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved by others to try: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранили, чтобы попробовать: %lld"
+          }
+        }
+      }
+    },
+    "profile.public.cities": {
+      "comment": "Public profile — label under the number of cities.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cities"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Города"
+          }
+        }
+      }
+    },
+    "profile.public.common.new": {
+      "comment": "Public profile — followed by chips of drinks and countries new for you.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New for you"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое для вас"
+          }
+        }
+      }
+    },
+    "profile.public.common.time.afternoon": {
+      "comment": "Public profile — chip: you both drink coffee in the afternoon.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afternoons"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Днём"
+          }
+        }
+      }
+    },
+    "profile.public.common.time.evening": {
+      "comment": "Public profile — chip: you both drink coffee in the evening.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evenings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По вечерам"
+          }
+        }
+      }
+    },
+    "profile.public.common.time.morning": {
+      "comment": "Public profile — chip: you both drink coffee in the morning.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mornings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По утрам"
+          }
+        }
+      }
+    },
+    "profile.public.common.title": {
+      "comment": "Public profile — card of what you share with this person.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In common with you"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общее с вами"
+          }
+        }
+      }
+    },
+    "profile.public.countries": {
+      "comment": "Public profile — label under the number of countries.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Countries"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страны"
+          }
+        }
+      }
+    },
+    "profile.public.cups": {
+      "comment": "Public profile — label under the number of cups.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cups"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чашки"
+          }
+        }
+      }
+    },
+    "profile.public.missing.message": {
+      "comment": "Public profile — empty state body.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This person no longer shares in the feed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот человек больше не делится в ленте."
+          }
+        }
+      }
+    },
+    "profile.public.missing.title": {
+      "comment": "Public profile — the person no longer shares.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile unavailable"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профиль недоступен"
+          }
+        }
+      }
+    },
+    "profile.public.rating": {
+      "comment": "Public profile — line: their average rating.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Average rating"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Средняя оценка"
+          }
+        }
+      }
+    },
+    "profile.public.time": {
+      "comment": "Public profile — line: when they usually drink.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually drinks it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычно пьёт"
+          }
+        }
+      }
+    },
+    "profile.public.time.afternoon": {
+      "comment": "Public profile — value of the time line.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the afternoon"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "днём"
+          }
+        }
+      }
+    },
+    "profile.public.time.evening": {
+      "comment": "Public profile — value of the time line.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the evening"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вечером"
+          }
+        }
+      }
+    },
+    "profile.public.time.morning": {
+      "comment": "Public profile — value of the time line.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the morning"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "утром"
+          }
+        }
+      }
+    },
+    "profile.public.title.mine": {
+      "comment": "Public profile — title on your own profile.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How others see you"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как вас видят"
+          }
+        }
+      }
+    },
+    "profile.public.topCity": {
+      "comment": "Public profile — line: the city they drink in most.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where they drink most"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где чаще всего пьёт"
+          }
+        }
+      }
+    },
+    "profile.public.topDrink": {
+      "comment": "Public profile — line: the drink they have most often.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What they drink most"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что чаще всего пьёт"
           }
         }
       }
@@ -17469,13 +17865,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All your new records will appear in the community feed under your name. You can turn this off here at any time."
+            "value": "Your new records will appear in the community feed under your name, with the place and its address, and your profile will show your overall stats: cups, countries, cities and favourite drinks. You can turn this off here at any time."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все ваши новые записи будут попадать в ленту сообщества под вашим именем. Выключить можно здесь же в любой момент."
+            "value": "Ваши новые записи будут попадать в ленту под вашим именем — с местом и его адресом, а в профиле все увидят вашу общую статистику: чашки, страны, города и любимые напитки. Выключить можно здесь же в любой момент."
           }
         }
       }
@@ -17559,13 +17955,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New records appear in the community feed under your name. Never your address or notes."
+            "value": "New records go to the feed under your name, with the place's address; your profile shows your overall stats. Never your notes."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Новые записи появляются в ленте сообщества под вашим именем. Без адреса и заметок."
+            "value": "Новые записи — в ленте под вашим именем, с адресом места; в профиле — ваша общая статистика. Без заметок."
           }
         }
       }
@@ -17617,6 +18013,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Внешний вид"
+          }
+        }
+      }
+    },
+    "settings.section.feed": {
+      "comment": "Settings — section with the community feed controls.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лента"
           }
         }
       }
@@ -18313,6 +18727,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Геостатистика"
+          }
+        }
+      }
+    },
+    "tips.profile.cheers.message": {
+      "comment": "Tip on a public profile, shown once.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How many times people saved this person's cups to try them too."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Столько раз чашки этого человека сохранили, чтобы попробовать."
+          }
+        }
+      }
+    },
+    "tips.profile.cheers.title": {
+      "comment": "Tip on a public profile, shown once.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Want to try"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хочу попробовать"
           }
         }
       }

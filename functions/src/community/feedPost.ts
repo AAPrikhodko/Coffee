@@ -7,7 +7,9 @@
  * other record has no post, and an existing one is taken down. Photos
  * are copied to `feed/` (so a post never exposes the private record
  * photo's download token) and each copy passes a SafeSearch check
- * first. Notes, the address and coordinates never leave the record.
+ * first. Notes and coordinates never leave the record; the place's
+ * address does (decided 2026-12-15: the member accepts it when they
+ * turn sharing on), so others can find the café in Maps.
  *
  * `syncAuthorPosts` follows the public profile: leaving deletes every
  * post, "Remove my posts" deletes those published before the stamp,
@@ -24,6 +26,7 @@ import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { getApp } from "firebase-admin/app";
+import { computeHighlights, type HighlightPost, type ProfileHighlights } from "./profileHighlights.js";
 
 // MARK: - Shapes
 
@@ -35,6 +38,8 @@ export interface FeedRecord {
   readonly priceCurrency: string | null;
   readonly rating: number | null;
   readonly drankAt: Date;
+  /** 0–23 on the author's phone when saved (C143); `null` on older records. */
+  readonly localHour: number | null;
   readonly createdAt: Date;
   readonly place: FeedPlace;
   /** Storage paths of the record's own photos, in order. */
@@ -49,6 +54,8 @@ export interface FeedPlace {
   readonly countryCode: string | null;
   readonly mapItemID: string | null;
   readonly placeTypeID: string | null;
+  /** The café's, or the street address of the pin (2026-12-15). */
+  readonly address?: string | null;
 }
 
 /** The parts of `/publicProfiles/{uid}` that decide and label posts. */
@@ -74,6 +81,13 @@ export interface ExistingPost {
   /** The copies in `feed/`. */
   readonly photoPaths: readonly string[];
   readonly place: FeedPlace;
+  /** C143: read for the profile highlights. */
+  readonly drinkTypeID?: string | null;
+  readonly drinkName?: string | null;
+  readonly drinkEmoji?: string | null;
+  readonly rating?: number | null;
+  readonly localHour?: number | null;
+  readonly drankAt?: Date | null;
 }
 
 export interface CustomDrink {
@@ -99,6 +113,7 @@ export interface PostFields {
   readonly photoPaths: readonly string[];
   readonly photoSources: readonly string[];
   readonly drankAt: Date;
+  readonly localHour: number | null;
   readonly recordCreatedAt: Date;
 }
 
@@ -109,6 +124,8 @@ export interface ProfileStats {
   readonly places: number;
   /** Cheers on visible posts (C142). */
   readonly cheers: number;
+  /** C143: what the public profile says, from visible posts. */
+  readonly highlights: ProfileHighlights;
 }
 
 export interface FeedDeps {
@@ -124,6 +141,8 @@ export interface FeedDeps {
   readonly isPhotoSafe: (path: string) => Promise<boolean>;
   readonly deleteFile: (path: string) => Promise<void>;
   readonly listAuthorPosts: (uid: string) => Promise<readonly ExistingPost[]>;
+  /** C143 (2026-12-15): every record of a member, for the profile stats. */
+  readonly listAuthorRecords: (uid: string) => Promise<readonly HighlightPost[]>;
   readonly writeStats: (uid: string, stats: ProfileStats, postCount: number) => Promise<void>;
   readonly updateAuthorOnPosts: (
     postIDs: readonly string[],
@@ -168,6 +187,10 @@ function str(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+function hour(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 23 ? value : null;
+}
+
 function date(value: unknown): Date | null {
   if (value instanceof Date) return value;
   if (value instanceof Timestamp) return value.toDate();
@@ -185,7 +208,16 @@ function parsePlace(value: unknown): FeedPlace {
     countryCode: str(place["countryCode"]),
     mapItemID: str(place["mapItemID"]),
     placeTypeID: str(place["placeTypeID"]),
+    address: streetAddress(place["address"]),
   };
+}
+
+/** The app falls back to "41.7151, 44.8271" when geocoding finds no
+ *  address: coordinates never leave the record. */
+export function streetAddress(value: unknown): string | null {
+  const text = str(value);
+  if (!text || /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(text)) return null;
+  return text;
 }
 
 /** `null` when the document is not a usable record. */
@@ -209,12 +241,28 @@ export function parseRecord(
     priceCurrency: str(data["priceCurrency"]),
     rating,
     drankAt: date(data["date"]) ?? createdAt,
+    localHour: hour(data["localHour"]),
     createdAt,
     place: parsePlace(data["place"]),
     photoPaths: urls
       .map((url) => (typeof url === "string" ? recordPhotoPath(url, uid, recordID) : null))
       .filter((path): path is string => path !== null),
     shareDisabled: share["enabled"] === false,
+  };
+}
+
+/** Only what the profile stats read: no price, address or notes. */
+export function recordForStats(id: string, record: FeedRecord): HighlightPost {
+  return {
+    id,
+    status: "visible",
+    drinkTypeID: record.drinkTypeID,
+    drinkName: null,
+    drinkEmoji: null,
+    rating: record.rating,
+    localHour: record.localHour,
+    drankAt: record.drankAt,
+    place: record.place,
   };
 }
 
@@ -245,6 +293,12 @@ export function parsePost(id: string, data: Record<string, unknown>): ExistingPo
     photoSources: strings(data["photoSources"]),
     photoPaths: strings(data["photoPaths"]),
     place: parsePlace(data["place"]),
+    drinkTypeID: str(data["drinkTypeID"]),
+    drinkName: str(data["drinkName"]),
+    drinkEmoji: str(data["drinkEmoji"]),
+    rating: typeof data["rating"] === "number" ? data["rating"] : null,
+    localHour: hour(data["localHour"]),
+    drankAt: date(data["drankAt"]),
   };
 }
 
@@ -273,7 +327,80 @@ export function computeStats(posts: readonly ExistingPost[]): ProfileStats {
     if (placeKey) places.add(placeKey);
   }
   const cheers = visible.reduce((sum, post) => sum + post.cheersCount, 0);
-  return { cups: visible.length, countries: countries.size, cities: cities.size, places: places.size, cheers };
+  return {
+    cups: visible.length,
+    countries: countries.size,
+    cities: cities.size,
+    places: places.size,
+    cheers,
+    highlights: computeHighlights(visible),
+  };
+}
+
+const CUSTOM_DRINK_ID = /^[0-9A-Fa-f-]{36}$/;
+
+/**
+ * C143 (decided 2026-12-15): a member's profile shows all their coffee,
+ * not only what is in the feed — joining the feed agrees to it. Counts
+ * and highlights come from every record (only the fields below: never
+ * price, address or notes); cheers from the visible posts.
+ */
+export function memberStats(records: readonly HighlightPost[], posts: readonly ExistingPost[]): ProfileStats {
+  const countries = new Set<string>();
+  const cities = new Set<string>();
+  const places = new Set<string>();
+  for (const { place } of records) {
+    if (place.countryCode) countries.add(place.countryCode);
+    if (place.cityName) cities.add(`${place.countryCode ?? ""}|${place.cityName}`);
+    const placeKey = place.mapItemID ?? (place.name ? `${place.name}|${place.cityName ?? ""}` : null);
+    if (placeKey) places.add(placeKey);
+  }
+  const cheers = posts
+    .filter((post) => post.status === "visible")
+    .reduce((sum, post) => sum + post.cheersCount, 0);
+  return {
+    cups: records.length,
+    countries: countries.size,
+    cities: cities.size,
+    places: places.size,
+    cheers,
+    highlights: computeHighlights(records),
+  };
+}
+
+/** Puts the member's own drink names on the drinks the profile names. */
+async function withCustomDrinkNames(uid: string, stats: ProfileStats, deps: FeedDeps): Promise<ProfileStats> {
+  const named = async <T extends { drinkTypeID: string; name: string | null; emoji: string | null }>(
+    drink: T,
+  ): Promise<T> => {
+    if (drink.name || !CUSTOM_DRINK_ID.test(drink.drinkTypeID)) return drink;
+    const custom = await deps.loadCustomDrink(uid, drink.drinkTypeID);
+    return custom ? { ...drink, name: custom.name, emoji: custom.emoji || null } : drink;
+  };
+  const h = stats.highlights;
+  return {
+    ...stats,
+    highlights: {
+      ...h,
+      topDrink: h.topDrink ? await named(h.topDrink) : null,
+      bestCup: h.bestCup ? { ...h.bestCup, drink: await named(h.bestCup.drink) } : null,
+      drinkTypeIDs: h.drinkTypeIDs.filter((id) => !CUSTOM_DRINK_ID.test(id)),
+    },
+  };
+}
+
+/** Recounts a member's profile; `posts` overrides the stored list. */
+export async function refreshMemberStats(
+  uid: string,
+  deps: Pick<FeedDeps, "listAuthorPosts" | "listAuthorRecords" | "loadCustomDrink" | "writeStats">,
+  posts?: readonly ExistingPost[],
+): Promise<void> {
+  const [records, list] = await Promise.all([
+    deps.listAuthorRecords(uid),
+    posts ? Promise.resolve(posts) : deps.listAuthorPosts(uid),
+  ]);
+  const stats = await withCustomDrinkNames(uid, memberStats(records, list), deps as FeedDeps);
+  await deps.writeStats(uid, stats, list.length);
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
@@ -296,8 +423,7 @@ async function deletePostAndPhotos(post: ExistingPost, deps: FeedDeps): Promise<
 }
 
 async function refreshStats(uid: string, deps: FeedDeps): Promise<void> {
-  const posts = await deps.listAuthorPosts(uid);
-  await deps.writeStats(uid, computeStats(posts), posts.length);
+  await refreshMemberStats(uid, deps);
 }
 
 /** Copies photos that pass SafeSearch; a failed check drops the photo. */
@@ -337,15 +463,15 @@ export async function runSyncFeedPost(
   const id = postID(uid, recordID);
   const record = recordData ? parseRecord(recordData, uid, recordID) : null;
   const [profile, existing] = await Promise.all([
-    record ? deps.loadProfile(uid) : Promise.resolve(null),
+    deps.loadProfile(uid),
     deps.loadPost(id),
   ]);
 
   if (!record || !profile || !isPublishable(record, profile)) {
-    if (!existing) return "skipped";
-    await deletePostAndPhotos(existing, deps);
-    await refreshStats(uid, deps);
-    return "removed";
+    if (existing) await deletePostAndPhotos(existing, deps);
+    // Every record counts in a member's profile, posted or not.
+    if (profile || existing) await refreshStats(uid, deps);
+    return existing ? "removed" : "skipped";
   }
 
   const customDrink = await deps.loadCustomDrink(uid, record.drinkTypeID);
@@ -382,6 +508,7 @@ export async function runSyncFeedPost(
     photoPaths,
     photoSources: record.photoPaths,
     drankAt: record.drankAt,
+    localHour: record.localHour,
     recordCreatedAt: record.createdAt,
   };
   await deps.writePost(id, fields, existing === null);
@@ -423,7 +550,10 @@ export async function runSyncAuthorPosts(
     for (const post of gone) await deletePostAndPhotos(post, deps);
     removed = gone.length;
     kept = posts.filter((post) => !gone.includes(post));
-    await deps.writeStats(uid, computeStats(kept), kept.length);
+    await refreshMemberStats(uid, deps, kept);
+  } else if (!before) {
+    // Just joined: the profile shows their coffee from the start.
+    await refreshMemberStats(uid, deps, kept);
   }
 
   const relabel = before !== null && (
@@ -543,6 +673,13 @@ export function liveDeps(): FeedDeps {
     listAuthorPosts: async (uid) => {
       const snap = await db.collection("feed").where("authorID", "==", uid).get();
       return snap.docs.map((doc) => parsePost(doc.id, doc.data()));
+    },
+    listAuthorRecords: async (uid) => {
+      const snap = await db.collection(`users/${uid}/records`).get();
+      return snap.docs.flatMap((doc) => {
+        const record = parseRecord(doc.data(), uid, doc.id);
+        return record ? [recordForStats(doc.id, record)] : [];
+      });
     },
     writeStats: async (uid, stats, postCount) => {
       const ref = db.doc(`publicProfiles/${uid}`);

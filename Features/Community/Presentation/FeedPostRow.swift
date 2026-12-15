@@ -22,9 +22,14 @@ struct FeedPostRow: View {
         var isMine: Bool = false
         /// Shown at the trailing edge when above zero (C142).
         var cheersCount: Int = 0
+        /// Looked up in `savedPostIDs` to mark the viewer's own saves.
+        var postID: String = ""
     }
 
     let content: Content
+    @Environment(\.savedPostIDs) private var savedPostIDs
+
+    private var isSaved: Bool { !content.postID.isEmpty && savedPostIDs.contains(content.postID) }
 
     var body: some View {
         HStack(alignment: .center, spacing: AppSpacing.md) {
@@ -83,12 +88,21 @@ struct FeedPostRow: View {
         return "\(content.displayName) \(CountryCatalog.flagEmoji(for: code))"
     }
 
-    /// "flat white · Fabrika, Tbilisi · 👏 3": cheers read as one more
-    /// fact of the post, not a separate control.
+    /// "flat white · Fabrika, Tbilisi · 🔖 3": saves read as one more
+    /// fact of the post. In your list: a filled bookmark in the brand
+    /// colour; otherwise an outline (2026-12-15).
     private var subtitle: Text {
-        guard content.cheersCount > 0 else { return Text(verbatim: content.summary) }
+        let count = isSaved ? max(content.cheersCount, 1) : content.cheersCount
+        guard count > 0 else { return Text(verbatim: content.summary) }
+        let mark = Text(Image(systemName: isSaved ? "bookmark.fill" : "bookmark"))
         return Text(verbatim: "\(content.summary) · ")
-            + Text(Image(systemName: "hands.clap.fill"))
-            + Text(verbatim: " \(content.cheersCount)")
+            + (isSaved ? mark.foregroundColor(Color.app.brandPrimary) : mark)
+            + Text(verbatim: " \(count)")
     }
+}
+
+extension EnvironmentValues {
+    /// Post ids in the viewer's "Want to try" list, set by Home from a
+    /// live listener so feed rows can mark them.
+    @Entry var savedPostIDs: Set<String> = []
 }

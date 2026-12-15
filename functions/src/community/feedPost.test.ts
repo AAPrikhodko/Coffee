@@ -8,6 +8,8 @@ import {
   runSyncFeedPost,
   type AuthorProfile,
   type ExistingPost,
+  memberStats,
+  streetAddress,
   type FeedDeps,
   type PostFields,
 } from "./feedPost.js";
@@ -129,6 +131,10 @@ function deps(w: World): FeedDeps {
     },
     listAuthorPosts: async (uid) =>
       [...w.posts.entries()].filter(([, post]) => post.authorID === uid).map(([id, post]) => asExisting(id, post)),
+    // Records stand in through the posts made from them.
+    listAuthorRecords: async (uid) =>
+      [...w.posts.entries()].filter(([, post]) => post.authorID === uid)
+        .map(([id, post]) => ({ id, status: "visible", drinkTypeID: post.drinkTypeID, place: post.place })),
     writeStats: async (uid, stats, postCount) => {
       w.stats.set(uid, { cups: stats.cups, postCount });
     },
@@ -169,13 +175,26 @@ describe("parseRecord", () => {
   test("keeps what a post shows and nothing private", () => {
     const record = parseRecord(recordData(), UID, RID);
     expect(record).not.toBeNull();
-    expect(JSON.stringify(record)).not.toMatch(/private thoughts|Rustaveli|41\.7/);
+    expect(JSON.stringify(record)).not.toMatch(/private thoughts|41\.7/);
     expect(record?.place.name).toBe("Coffeesta");
+    // 2026-12-15: the address is shared, so Maps can find the place.
+    expect(record?.place.address).toBe("1 Rustaveli Ave");
+  });
+
+  test("a coordinates fallback is never shared as an address", () => {
+    expect(streetAddress("41.7151, 44.8271")).toBeNull();
+    expect(streetAddress("-33.86,151.2")).toBeNull();
+    expect(streetAddress("Nevsky pr., 28, Saint Petersburg")).toBe("Nevsky pr., 28, Saint Petersburg");
   });
 
   test("a record without a drink or date is unusable", () => {
     expect(parseRecord(recordData({ drinkTypeID: "" }), UID, RID)).toBeNull();
     expect(parseRecord(recordData({ createdAt: null }), UID, RID)).toBeNull();
+  });
+  test("local hour is kept when valid (C143)", () => {
+    expect(parseRecord(recordData({ localHour: 9 }), UID, RID)?.localHour).toBe(9);
+    expect(parseRecord(recordData({ localHour: 24 }), UID, RID)?.localHour).toBeNull();
+    expect(parseRecord(recordData(), UID, RID)?.localHour).toBeNull();
   });
 });
 
@@ -203,6 +222,22 @@ describe("isPublishable", () => {
   });
 });
 
+describe("memberStats", () => {
+  test("counts every record, cheers only from visible posts", () => {
+    const place = (cityName: string, countryCode: string, mapItemID: string) =>
+      ({ name: "X", cityName, countryCode, mapItemID, placeTypeID: "cafe" });
+    const rec = (id: string, p: ReturnType<typeof place>) => ({ id, status: "visible", drinkTypeID: "latte", place: p });
+    const post = (id: string, cheersCount: number, status: string): ExistingPost =>
+      ({ id, authorID: UID, cheersCount, recordCreatedAt: JOINED, status, photoSources: [], photoPaths: [], place: place("Paris", "FR", "m") });
+    const stats = memberStats(
+      [rec("1", place("Tbilisi", "GE", "a")), rec("2", place("Paris", "FR", "b")), rec("3", place("Paris", "FR", "b"))],
+      [post("p1", 2, "visible"), post("p2", 5, "hidden")],
+    );
+    expect(stats).toEqual(expect.objectContaining({ cups: 3, countries: 2, cities: 2, places: 2, cheers: 2 }));
+    expect(stats.highlights.topCity).toEqual({ cityName: "Paris", countryCode: "FR" });
+  });
+});
+
 describe("computeStats", () => {
   test("counts visible posts by country, city and place", () => {
     const place = (name: string, cityName: string, countryCode: string, mapItemID: string | null) =>
@@ -216,7 +251,8 @@ describe("computeStats", () => {
       post("4", place("C", "Paris", "FR", "m3")),
       post("5", place("D", "Rome", "IT", "m4"), "hidden"),
     ]);
-    expect(stats).toEqual({ cups: 4, countries: 2, cities: 3, places: 3, cheers: 10 });
+    expect(stats).toEqual(expect.objectContaining({ cups: 4, countries: 2, cities: 3, places: 3, cheers: 10 }));
+    expect(stats.highlights.countryCodes).toEqual(["FR", "GE"]);
   });
 });
 
@@ -232,7 +268,8 @@ describe("runSyncFeedPost", () => {
     expect(post?.authorDisplayName).toBe("Alice B.");
     expect(post?.photoPaths).toEqual([`feed/${ID}_0_v1.jpg`, `feed/${ID}_1_v1.jpg`]);
     expect(post?.photoURLs).toEqual([`https://cdn/feed/${ID}_0_v1.jpg`, `https://cdn/feed/${ID}_1_v1.jpg`]);
-    expect(JSON.stringify(post)).not.toMatch(/private thoughts|Rustaveli|token=t/);
+    expect(JSON.stringify(post)).not.toMatch(/private thoughts|token=t/);
+    expect(JSON.stringify(post)).toMatch(/1 Rustaveli Ave/);
     expect(w.stats.get(UID)).toEqual({ cups: 1, postCount: 1 });
   });
 

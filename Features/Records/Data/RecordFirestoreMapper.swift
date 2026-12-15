@@ -74,7 +74,11 @@ import FirebaseFirestore
 ///   record a single-document read.
 public struct RecordFirestoreMapper: Sendable {
 
-    public init() {}
+    private let calendar: Calendar
+
+    public init(calendar: Calendar = .current) {
+        self.calendar = calendar
+    }
 
     // MARK: - Field keys (single source of truth, used by writes + queries)
 
@@ -91,6 +95,9 @@ public struct RecordFirestoreMapper: Sendable {
         public static let createdAt     = "createdAt"
         public static let updatedAt     = "updatedAt"
         public static let photoURLs     = "photoURLs"
+        /// C143: the hour on this phone when saved, so the server can
+        /// tell "morning" from "evening" without knowing time zones.
+        public static let localHour     = "localHour"
     }
 
     public enum PlaceKey {
@@ -121,6 +128,7 @@ public struct RecordFirestoreMapper: Sendable {
             FieldKey.place: encodePlace(record.place),
             FieldKey.createdAt: Timestamp(date: record.createdAt),
             FieldKey.updatedAt: Timestamp(date: record.updatedAt),
+            FieldKey.localHour: calendar.component(.hour, from: record.date),
         ]
         if let rating = record.rating { dict[FieldKey.rating] = rating }
         if let notes = record.notes { dict[FieldKey.notes] = notes }
