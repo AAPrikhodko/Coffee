@@ -98,6 +98,17 @@ public final class FirestoreCommunityService: CommunityService, @unchecked Senda
         }
     }
 
+    public func setSharingPaused(_ paused: Bool, for userID: String) async throws {
+        do {
+            try await profileRef(userID).updateData([
+                P.sharingPaused: paused,
+                P.updatedAt: FieldValue.serverTimestamp(),
+            ])
+        } catch {
+            throw Self.translate(error)
+        }
+    }
+
     public func clearPosts(for userID: String) async throws {
         do {
             try await profileRef(userID).updateData([

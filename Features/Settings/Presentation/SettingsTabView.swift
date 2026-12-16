@@ -333,9 +333,9 @@ struct SettingsTabView: View {
             if authUser.isPersistent {
                 sharingToggleRow
 
-                // C139: the only per-post control, kept out of the
-                // record screens so they stay uncluttered.
-                if communitySharing.isSharing {
+                // C139: removes the posts already out. 2026-12-16: on
+                // its own, also while sharing is off (paused).
+                if communitySharing.isMember {
                     rowDivider
 
                     clearPostsRow
@@ -455,15 +455,19 @@ struct SettingsTabView: View {
                 .frame(width: 24, alignment: .leading)
                 .accessibilityHidden(true)
 
+            // 2026-12-16: no standing subtitle — the "Share in the
+            // feed?" alert says it all; only an error shows here.
             VStack(alignment: .leading, spacing: 2) {
                 Text("settings.privacy.sharing.row")
                     .font(.app.body)
                     .foregroundStyle(Color.app.textPrimary)
-                Text(sharingSubtitle)
-                    .font(.app.caption2)
-                    .foregroundStyle(sharingSubtitleIsError ? Color.app.error : Color.app.textTertiary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let sharingError {
+                    Text(sharingError)
+                        .font(.app.caption2)
+                        .foregroundStyle(Color.app.error)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Spacer(minLength: AppSpacing.sm)
@@ -541,15 +545,13 @@ struct SettingsTabView: View {
         )
     }
 
-    private var sharingSubtitleIsError: Bool { communitySharing.failure != nil }
-
-    private var sharingSubtitle: LocalizedStringKey {
+    private var sharingError: LocalizedStringKey? {
         switch communitySharing.failure {
         case .nameMissing: "community.share.error.nameMissing"
         case .accountRequired: "community.share.error.accountRequired"
         case .network: "community.share.error.network"
         case .other: "community.share.error.other"
-        case nil: "settings.privacy.sharing.subtitle"
+        case nil: nil
         }
     }
 

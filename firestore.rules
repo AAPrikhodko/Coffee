@@ -269,7 +269,7 @@ service cloud.firestore {
     function publicProfileClientKeys() {
       return [
         'displayName', 'avatarURL', 'countryCode', 'achievementIDs',
-        'joinedAt', 'updatedAt', 'postsClearedAt'
+        'joinedAt', 'updatedAt', 'postsClearedAt', 'sharingPaused'
       ];
     }
 
@@ -289,6 +289,9 @@ service cloud.firestore {
         && data.joinedAt is timestamp
         && data.updatedAt is timestamp
         && (!('postsClearedAt' in data) || data.postsClearedAt is timestamp)
+        // 2026-12-16: "Share in the feed" off — the app saves new
+        // records as "Only me"; the profile and old posts stay.
+        && (!('sharingPaused' in data) || data.sharingPaused is bool)
         && (
           !('avatarURL' in data)
           || (

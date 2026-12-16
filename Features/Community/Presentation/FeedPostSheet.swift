@@ -18,8 +18,13 @@ struct FeedPostSheet: View {
     var authorProfile: (() -> PublicProfileView)?
     /// C144: "…" → Report / Hide author on someone else's post.
     var moderation: CommunityModeration?
+    /// 2026-12-16: "…" → Remove from feed on your own post. The record
+    /// stays in the diary; `true` when the record was marked.
+    var onRemoveFromFeed: (() async -> Bool)?
 
     @Environment(\.dismiss) private var dismiss
+    @State private var isConfirmingRemoval = false
+    @State private var removalFailed = false
     @Environment(\.openURL) private var openURL
     @State private var carouselIndex = 0
     @State private var viewerIndex = 0
@@ -70,6 +75,20 @@ struct FeedPostSheet: View {
                 onHidden: { dismiss() }
             )
             .toolbar {
+                if presentation.isMine, onRemoveFromFeed != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Button(role: .destructive) {
+                                isConfirmingRemoval = true
+                            } label: {
+                                Label("feed.remove.menu", systemImage: "eye.slash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .accessibilityLabel(Text("feed.menu.a11y"))
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         dismiss()
@@ -77,6 +96,23 @@ struct FeedPostSheet: View {
                         Text("common.done").fontWeight(.semibold)
                     }
                 }
+            }
+            .alert("feed.remove.confirm.title", isPresented: $isConfirmingRemoval) {
+                Button("common.cancel", role: .cancel) {}
+                Button("feed.remove.confirm.cta", role: .destructive) {
+                    Task {
+                        if await onRemoveFromFeed?() == true {
+                            dismiss()
+                        } else {
+                            removalFailed = true
+                        }
+                    }
+                }
+            } message: {
+                Text("feed.remove.confirm.message")
+            }
+            .alert("feed.remove.failed", isPresented: $removalFailed) {
+                Button("common.ok", role: .cancel) {}
             }
         }
         .presentationDetents([.medium, .large], selection: detent)

@@ -8,7 +8,7 @@ import PhotosUI
 ///
 /// 1. **What's in your cup?** — drink, size, price (mandatory).
 /// 2. **Pin the moment** — date, place (mandatory).
-/// 3. **Make it yours** — photos, rating, place-type, notes (optional).
+/// 3. **Add the details** — photos, rating, place-type, notes (optional).
 ///
 /// C97.1 polish — what changed
 /// ---------------------------
@@ -28,7 +28,8 @@ import PhotosUI
 ///   `Add` while invalid, a small caption under the indicator
 ///   spells out which step still needs work — so they know without
 ///   guessing.
-/// - **Centered hero** on every page (icon + question + subtitle).
+/// - **Centered hero** on every page (icon + question; Step 3 adds
+///   "Who sees it" for someone who shares).
 ///   Apple Wallet "Add Card" idiom; the rest of the page (section
 ///   headers, rows) keeps the standard left-aligned `Form` look.
 /// - **Section labels are thematic** (Your brew / How big? / How
@@ -116,14 +117,6 @@ public struct AddRecordView: View {
             case .what: return "addRecord.wizard.step1.headline"
             case .pin:  return "addRecord.wizard.step2.headline"
             case .make: return "addRecord.wizard.step3.headline"
-            }
-        }
-
-        var subtitle: LocalizedStringKey {
-            switch self {
-            case .what: return "addRecord.wizard.step1.sub"
-            case .pin:  return "addRecord.wizard.step2.sub"
-            case .make: return "addRecord.wizard.step3.sub"
             }
         }
 
@@ -392,17 +385,24 @@ public struct AddRecordView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-            Text(s.subtitle)
-                .font(.app.footnote)
-                .foregroundStyle(Color.app.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
+            if s == .make, viewModel.showsFeedChoice {
+                // 2026-12-16: who sees this record, in place of the
+                // "optional" line — at the top, so it reads as about
+                // the whole record, and never needs a scroll.
+                AddRecordFeedChoice(
+                    sharesToFeed: viewModel.draft.sharesToFeed,
+                    onChange: { viewModel.setSharesToFeed($0) }
+                )
+                .padding(.top, AppSpacing.xxs)
+            }
+            // 2026-12-16: no subtitles on any step — the fields say
+            // what they are, and the asterisks what is required.
         }
         .frame(maxWidth: .infinity, alignment: .center)
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.sm)
         .padding(.bottom, AppSpacing.xs)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: s == .make && viewModel.showsFeedChoice ? .contain : .combine)
     }
 
     // MARK: - Step 1 — What's in your cup?
@@ -451,7 +451,7 @@ public struct AddRecordView: View {
                 )
             }
         } header: {
-            sectionHeader("addRecord.section.drink", systemImage: "cup.and.saucer.fill")
+            sectionHeader("addRecord.section.drink", systemImage: "cup.and.saucer.fill", isRequired: true)
         }
     }
 
@@ -473,7 +473,7 @@ public struct AddRecordView: View {
                 )
             }
         } header: {
-            sectionHeader("addRecord.section.size", systemImage: "mug.fill")
+            sectionHeader("addRecord.section.size", systemImage: "mug.fill", isRequired: true)
         }
     }
 
@@ -493,7 +493,7 @@ public struct AddRecordView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("addRecord.priceRow")
         } header: {
-            sectionHeader("addRecord.section.price", systemImage: "creditcard.fill")
+            sectionHeader("addRecord.section.price", systemImage: "creditcard.fill", isRequired: true)
         }
     }
 
@@ -569,7 +569,7 @@ public struct AddRecordView: View {
             )
             .accessibilityIdentifier("addRecord.date")
         } header: {
-            sectionHeader("addRecord.section.date", systemImage: "calendar")
+            sectionHeader("addRecord.section.date", systemImage: "calendar", isRequired: true)
         }
     }
 
@@ -620,11 +620,11 @@ public struct AddRecordView: View {
             .listRowInsets(EdgeInsets())
             .accessibilityIdentifier("addRecord.placePicker")
         } header: {
-            sectionHeader("addRecord.section.place", systemImage: "mappin.and.ellipse")
+            sectionHeader("addRecord.section.place", systemImage: "mappin.and.ellipse", isRequired: true)
         }
     }
 
-    // MARK: - Step 3 — Make it yours
+    // MARK: - Step 3 — Add the details
 
     /// Order matters here: photos first (most visual / least typing),
     /// rating second (one tap), place-type third (mostly auto-filled
@@ -1044,13 +1044,30 @@ public struct AddRecordView: View {
     }
 
     @ViewBuilder
-    private func sectionHeader(_ titleKey: LocalizedStringKey, systemImage: String) -> some View {
+    private func sectionHeader(
+        _ titleKey: LocalizedStringKey,
+        systemImage: String,
+        isRequired: Bool = false
+    ) -> some View {
         HStack(spacing: AppSpacing.xxs) {
             Image(systemName: systemImage)
                 .foregroundStyle(Color.app.brandPrimary)
                 .imageScale(.small)
-            Text(titleKey)
+            // 2026-12-16: a required field ends with a raised red
+            // asterisk, the usual mark; the step subtitles that used
+            // to list them are gone.
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(titleKey)
+                if isRequired {
+                    Text(verbatim: "*")
+                        .foregroundStyle(Color.app.error)
+                        .baselineOffset(4)
+                        .accessibilityHidden(true)
+                }
+            }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(isRequired ? Text("addRecord.field.required.a11y") : Text(verbatim: ""))
     }
 
     private var noteCounterColor: Color {

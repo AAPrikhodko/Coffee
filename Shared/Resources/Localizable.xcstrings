@@ -633,24 +633,6 @@
         }
       }
     },
-    "account.section.signIn": {
-      "comment": "Account screen — section showing how you sign in.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign-in"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вход"
-          }
-        }
-      }
-    },
     "account.signIn.email": {
       "comment": "Account screen — row title: the account email.",
       "extractionState": "manual",
@@ -665,24 +647,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Почта"
-          }
-        }
-      }
-    },
-    "account.signIn.footer": {
-      "comment": "Account screen — under the sign-in section.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only you see this."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Это видите только вы."
           }
         }
       }
@@ -892,6 +856,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сохранить"
+          }
+        }
+      }
+    },
+    "addRecord.feed.menu.title": {
+      "comment": "Step 3 pill menu title",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who sees this record"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто увидит запись"
+          }
+        }
+      }
+    },
+    "addRecord.feed.private": {
+      "comment": "Step 3 pill: the record stays private",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only me"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только для меня"
+          }
+        }
+      }
+    },
+    "addRecord.feed.shared": {
+      "comment": "Step 3 pill: the record goes to the community feed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the community feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ленте сообщества"
+          }
+        }
+      }
+    },
+    "addRecord.field.required.a11y": {
+      "comment": "VoiceOver hint on a required form section",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обязательное поле"
           }
         }
       }
@@ -1744,6 +1780,96 @@
         }
       }
     },
+    "feed.remove.confirm.cta": {
+      "comment": "Confirm button: remove own post from the feed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать"
+          }
+        }
+      }
+    },
+    "feed.remove.confirm.message": {
+      "comment": "Confirm removing own post: the record stays",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The record stays in your diary. You can share it again when you edit it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись останется в вашем дневнике. Вернуть её в ленту можно при редактировании."
+          }
+        }
+      }
+    },
+    "feed.remove.confirm.title": {
+      "comment": "Confirm removing own post from the feed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from the feed?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из ленты?"
+          }
+        }
+      }
+    },
+    "feed.remove.failed": {
+      "comment": "Removing own post from the feed failed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove the post. Try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось убрать запись. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "feed.remove.menu": {
+      "comment": "Own post menu: take the post out of the feed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из ленты"
+          }
+        }
+      }
+    },
     "feed.report.button": {
       "comment": "Moderation menu — report a post or a profile.",
       "extractionState": "manual",
@@ -1938,6 +2064,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Насилие"
+          }
+        }
+      }
+    },
+    "feed.saved.removed": {
+      "comment": "Want to try list: a saved post that left the feed",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This post is no longer in the feed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись больше не в ленте"
+          }
+        }
+      }
+    },
+    "feed.saved.removed.forget": {
+      "comment": "Want to try list: take a gone post off the list",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать"
           }
         }
       }
@@ -6438,24 +6600,6 @@
         }
       }
     },
-    "addRecord.wizard.step1.sub": {
-      "comment": "C97.1 — Step 1 hero subtitle. Tiny inventory of the page's three rows.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drink, size, price."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Напиток, размер, цена."
-          }
-        }
-      }
-    },
     "addRecord.wizard.step2.headline": {
       "comment": "C97 — Step 2 question-style headline. Date + place page.",
       "extractionState": "manual",
@@ -6474,24 +6618,6 @@
         }
       }
     },
-    "addRecord.wizard.step2.sub": {
-      "comment": "C97.1 — Step 2 hero subtitle. Two-row inventory matching the new short style.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When and where."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Когда и где."
-          }
-        }
-      }
-    },
     "addRecord.wizard.step3.headline": {
       "comment": "C97 — Step 3 question-style headline. Optional photos + rating + notes + place-type override.",
       "extractionState": "manual",
@@ -6499,31 +6625,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Make it yours"
+            "value": "Add the details"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сделайте запись своей"
-          }
-        }
-      }
-    },
-    "addRecord.wizard.step3.sub": {
-      "comment": "C97 — Step 3 subtitle. Signals that everything on this page is optional.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional details. Skip if you like."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "По желанию. Можно пропустить."
+            "value": "Добавьте деталей"
           }
         }
       }
@@ -18153,13 +18261,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All your current posts will disappear from the community feed. Your records stay with you, and new ones will keep being shared."
+            "value": "All your current posts will disappear from the community feed. Your records stay with you. New ones go to the feed while “Share in the feed” is on."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все ваши текущие посты исчезнут из ленты сообщества. Записи останутся у вас, а новые продолжат публиковаться."
+            "value": "Все ваши текущие посты исчезнут из ленты сообщества. Записи останутся у вас. Новые будут попадать в ленту, пока включено «Делиться в ленте»."
           }
         }
       }
@@ -18249,7 +18357,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ваши новые записи будут попадать в ленту под вашим именем — с местом и его адресом, а в профиле все увидят вашу общую статистику: чашки, страны, города и любимые напитки. Выключить можно здесь же в любой момент."
+            "value": "Ваши новые записи будут попадать в ленту под вашим именем – с местом и его адресом, а в профиле все увидят вашу общую статистику: чашки, страны, города и любимые напитки. Выключить можно здесь же в любой момент."
           }
         }
       }
@@ -18297,13 +18405,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your public profile and all your posts will leave the feed. Your records stay with you."
+            "value": "Your next records won't go to the community feed; only you will see them. Posts already in the feed stay."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Публичный профиль и все ваши посты исчезнут из ленты. Записи останутся у вас."
+            "value": "Последующие записи не будут попадать в ленту сообщества, их будете видеть только вы. Уже опубликованные посты останутся."
           }
         }
       }
@@ -18322,24 +18430,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Перестать делиться?"
-          }
-        }
-      }
-    },
-    "settings.privacy.sharing.subtitle": {
-      "comment": "C138 — Settings sharing switch subtitle.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "New records go to the feed under your name, with the place's address; your profile shows your overall stats. Never your notes."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Новые записи — в ленте под вашим именем, с адресом места; в профиле — ваша общая статистика. Без заметок."
           }
         }
       }

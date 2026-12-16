@@ -27,24 +27,14 @@ final class HomeMemberSinceFormatterTests: XCTestCase {
         XCTAssertEqual(result, "April 2026")
     }
 
-    func test_format_russian_includesYearSuffix() {
-        // Russian Foundation defaults append "г." (год) when only
-        // month + year are present. We pin that contract — if Apple
-        // ever drops it, the test catches the regression and we
-        // decide explicitly whether the home screen wants the new
-        // format or a custom template.
+    /// 2026-12-16: every use reads "с …", so the month is genitive
+    /// ("С нами с апреля 2026"), with no "г.".
+    func test_format_russian_isGenitive() {
         let result = HomeMemberSinceFormatter.format(
             Self.april2026,
             locale: Locale(identifier: "ru_RU")
         )
-        XCTAssertTrue(
-            result.contains("апрель"),
-            "Expected Russian wide month name, got: \(result)"
-        )
-        XCTAssertTrue(
-            result.contains("2026"),
-            "Expected 4-digit year, got: \(result)"
-        )
+        XCTAssertEqual(result, "апреля 2026")
     }
 
     func test_format_isStable_acrossInvocations() {

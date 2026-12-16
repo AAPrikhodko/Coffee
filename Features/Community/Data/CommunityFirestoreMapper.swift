@@ -36,6 +36,8 @@ public struct CommunityFirestoreMapper: Sendable {
         public static let postsClearedAt = "postsClearedAt"
         public static let stats = "stats"
         public static let postingSuspended = "postingSuspended"
+        /// 2026-12-16: written by the owner; `true` while sharing is off.
+        public static let sharingPaused = "sharingPaused"
     }
 
     public enum StatsKey {
@@ -152,7 +154,8 @@ public struct CommunityFirestoreMapper: Sendable {
                 cheers: Self.int(stats[StatsKey.cheers]),
                 highlights: Self.decodeHighlights(stats[StatsKey.highlights])
             ),
-            postingSuspended: data[ProfileKey.postingSuspended] as? Bool ?? false
+            postingSuspended: data[ProfileKey.postingSuspended] as? Bool ?? false,
+            sharingPaused: data[ProfileKey.sharingPaused] as? Bool ?? false
         )
     }
 

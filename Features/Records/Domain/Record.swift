@@ -96,6 +96,12 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
     /// builds `URL(string:)` lazily and skips invalid entries.
     public let photoURLs: [String]
 
+    /// 2026-12-16: whether this record may go to the community feed,
+    /// for someone who shares. `false` keeps it, or takes it, out of
+    /// the feed while it stays in the diary. Stored as
+    /// `share.enabled == false`; absent means yes.
+    public let sharesToFeed: Bool
+
     public init(
         id: UUID = UUID(),
         userID: String,
@@ -108,7 +114,8 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
         notes: String? = nil,
         createdAt: Date,
         updatedAt: Date,
-        photoURLs: [String] = []
+        photoURLs: [String] = [],
+        sharesToFeed: Bool = true
     ) {
         self.id = id
         self.userID = userID
@@ -122,13 +129,14 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.photoURLs = Record.normalizedPhotoURLs(photoURLs)
+        self.sharesToFeed = sharesToFeed
     }
 
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
         case id, userID, drinkTypeID, drinkSizeID, price, date, place,
-             rating, notes, createdAt, updatedAt, photoURLs
+             rating, notes, createdAt, updatedAt, photoURLs, sharesToFeed
     }
 
     /// Custom decoder routes through `init(...)` so rating clamping
@@ -150,7 +158,8 @@ public struct Record: Identifiable, Equatable, Hashable, Sendable, Codable {
             updatedAt: try container.decode(Date.self, forKey: .updatedAt),
             // Pre-C36 records have no `photoURLs` field — decode as
             // empty so the rest of the schema stays untouched.
-            photoURLs: try container.decodeIfPresent([String].self, forKey: .photoURLs) ?? []
+            photoURLs: try container.decodeIfPresent([String].self, forKey: .photoURLs) ?? [],
+            sharesToFeed: try container.decodeIfPresent(Bool.self, forKey: .sharesToFeed) ?? true
         )
     }
 }
@@ -224,7 +233,27 @@ extension Record {
             notes: notes,
             createdAt: createdAt,
             updatedAt: updatedAt,
-            photoURLs: urls
+            photoURLs: urls,
+            sharesToFeed: sharesToFeed
+        )
+    }
+
+    /// A copy that goes to the feed or stays out of it (2026-12-16).
+    public func sharingToFeed(_ shares: Bool, now: Date = .now) -> Record {
+        Record(
+            id: id,
+            userID: userID,
+            drinkTypeID: drinkTypeID,
+            drinkSizeID: drinkSizeID,
+            price: price,
+            date: date,
+            place: place,
+            rating: rating,
+            notes: notes,
+            createdAt: createdAt,
+            updatedAt: now,
+            photoURLs: photoURLs,
+            sharesToFeed: shares
         )
     }
 }

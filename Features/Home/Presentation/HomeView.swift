@@ -266,7 +266,10 @@ public struct HomeView: View {
                         selectedPost = nil
                     },
                     authorProfile: authorProfile(for: post),
-                    moderation: community?.sharing.moderation
+                    moderation: community?.sharing.moderation,
+                    onRemoveFromFeed: post.author.userID == user.id
+                        ? { await viewModel.stopSharing(postID: post.id) }
+                        : nil
                 )
             }
             .sheet(isPresented: $isPresentingJoin) {
@@ -503,7 +506,7 @@ public struct HomeView: View {
                 service: community.feedService,
                 viewer: {
                     guard isPersistent else { return .guest }
-                    return sharing.isSharing ? .member : .notMember
+                    return sharing.isMember ? .member : .notMember
                 }
             )
         }
@@ -525,7 +528,7 @@ public struct HomeView: View {
 
     private func feedMembership(_ community: HomeCommunity) -> CommunityFeedCard.Membership {
         guard user.isPersistent else { return .guest }
-        if community.sharing.isSharing || !community.sharing.hasLoadedMembership { return .member }
+        if community.sharing.isMember || !community.sharing.hasLoadedMembership { return .member }
         return .notMember
     }
 

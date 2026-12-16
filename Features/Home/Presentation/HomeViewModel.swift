@@ -517,6 +517,31 @@ public final class HomeViewModel {
     /// Deletes a record by id. Surfaces failures through
     /// `topLevelError`; the records observer will reflect the delete
     /// automatically once the backend acknowledges it.
+    /// 2026-12-16: whether the person shares to the community feed;
+    /// set by `RootView` from the sharing coordinator. The add / edit
+    /// form shows "Who sees it" only then.
+    public var isSharingToFeed: @MainActor () -> Bool = { false }
+
+    /// 2026-12-16: a member with "Share in the feed" off. New records
+    /// are saved as "Only me" — the same as picking it on Step 3.
+    public var isFeedPaused: @MainActor () -> Bool = { false }
+
+    /// "Remove from feed" on your own post: the record stays in the
+    /// diary, marked not to share; `syncFeedPost` takes the post down.
+    /// `postID` is `{uid}_{recordID}`.
+    public func stopSharing(postID: String) async -> Bool {
+        let prefix = "\(userID)_"
+        guard postID.hasPrefix(prefix),
+              let recordID = UUID(uuidString: String(postID.dropFirst(prefix.count))),
+              let record = records.first(where: { $0.id == recordID }) else { return false }
+        do {
+            _ = try await recordRepository.update(record.sharingToFeed(false, now: clock()))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     public func deleteRecord(id: UUID) async {
         do {
             try await recordRepository.delete(id: id)
@@ -865,13 +890,16 @@ public final class HomeViewModel {
         // Smart defaults are for a blank form. An edit already has
         // every field the memory would fill, so seeding it would only
         // risk overwriting the user's own choices with their habits.
-        let seededDraft = editingRecord == nil
+        var seededDraft = editingRecord == nil
             ? AddRecordSmartDefaults.seeded(
                 base: initialDraft,
                 lastRecord: records.first,
                 fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
             )
             : initialDraft
+        if editingRecord == nil, isFeedPaused() {
+            seededDraft.sharesToFeed = false
+        }
         return AddRecordViewModel(
             userID: userID,
             registeredAt: registeredAt,
@@ -896,7 +924,8 @@ public final class HomeViewModel {
             clock: clock,
             analytics: analytics,
             analyticsSource: source,
-            recordCountBeforeSave: hasObservedRecords ? records.count : nil
+            recordCountBeforeSave: hasObservedRecords ? records.count : nil,
+            showsFeedChoice: isSharingToFeed()
         )
     }
 }

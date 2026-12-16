@@ -213,6 +213,9 @@ struct FeedLiveBadge: View {
             LiveDot(animated: !reduceMotion)
             AppBadge("home.feed.badge.live", tone: .error)
         }
+        // 2026-12-16: a toolbar slot is narrow on smaller phones and
+        // wrapped "LIVE" onto two lines; the badge keeps its own width.
+        .fixedSize()
         .accessibilityElement(children: .combine)
     }
 }

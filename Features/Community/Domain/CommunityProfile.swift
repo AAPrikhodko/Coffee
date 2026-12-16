@@ -46,6 +46,9 @@ public struct CommunityProfile: Equatable, Sendable, Identifiable {
     public let joinedAt: Date
     public let stats: Stats
     public let postingSuspended: Bool
+    /// 2026-12-16: "Share in the feed" is off. The profile and posts
+    /// already out stay; new records are saved as "Only me".
+    public let sharingPaused: Bool
 
     public var id: String { userID }
 
@@ -57,7 +60,8 @@ public struct CommunityProfile: Equatable, Sendable, Identifiable {
         achievementIDs: [String],
         joinedAt: Date,
         stats: Stats = .zero,
-        postingSuspended: Bool = false
+        postingSuspended: Bool = false,
+        sharingPaused: Bool = false
     ) {
         self.userID = userID
         self.displayName = displayName
@@ -67,6 +71,7 @@ public struct CommunityProfile: Equatable, Sendable, Identifiable {
         self.joinedAt = joinedAt
         self.stats = stats
         self.postingSuspended = postingSuspended
+        self.sharingPaused = sharingPaused
     }
 
 }
@@ -100,7 +105,8 @@ extension CommunityProfile {
         displayName: String? = nil,
         avatarURL: URL?? = nil,
         countryCode: String? = nil,
-        achievementIDs: [String]? = nil
+        achievementIDs: [String]? = nil,
+        sharingPaused: Bool? = nil
     ) -> CommunityProfile {
         CommunityProfile(
             userID: userID,
@@ -110,7 +116,8 @@ extension CommunityProfile {
             achievementIDs: achievementIDs ?? self.achievementIDs,
             joinedAt: joinedAt,
             stats: stats,
-            postingSuspended: postingSuspended
+            postingSuspended: postingSuspended,
+            sharingPaused: sharingPaused ?? self.sharingPaused
         )
     }
 }

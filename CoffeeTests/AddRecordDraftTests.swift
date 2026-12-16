@@ -336,6 +336,34 @@ final class AddRecordDraftTests: XCTestCase {
         XCTAssertFalse(draft.isFree)
     }
 
+    /// 2026-12-16: coffee at home stays out of the feed by default.
+    func test_shareDefault_homeKeepsOutOfFeed_untilLeft() {
+        var draft = validDraft()
+        draft.placeTypeID = AddRecordDraft.homePlaceTypeID
+        draft.applyShareDefault(userChoseSharing: false)
+        XCTAssertFalse(draft.sharesToFeed)
+
+        draft.placeTypeID = "cafe"
+        draft.applyShareDefault(userChoseSharing: false)
+        XCTAssertTrue(draft.sharesToFeed)
+    }
+
+    func test_shareDefault_respectsUserChoice() {
+        var draft = validDraft()
+        draft.placeTypeID = AddRecordDraft.homePlaceTypeID
+        draft.applyShareDefault(userChoseSharing: true)
+        XCTAssertTrue(draft.sharesToFeed)
+    }
+
+    func test_shareChoice_isBuiltIntoTheRecord_andSeededOnEdit() throws {
+        var draft = validDraft()
+        draft.sharesToFeed = false
+        let record = try XCTUnwrap(draft.build(userID: "u1", now: Self.now))
+        XCTAssertFalse(record.sharesToFeed)
+        XCTAssertFalse(AddRecordDraft(editing: record).sharesToFeed)
+        XCTAssertFalse(record.replacingPhotos(["https://example.com/a.jpg"]).sharesToFeed)
+    }
+
     func test_freeDefault_respectsUserChoice() {
         var draft = validDraft()
         draft.placeTypeID = AddRecordDraft.homePlaceTypeID

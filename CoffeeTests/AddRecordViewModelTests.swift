@@ -389,6 +389,37 @@ final class AddRecordViewModelTests: XCTestCase {
         XCTAssertFalse(vm.draft.isFree, "a typed price is a choice the default must not override")
     }
 
+    /// 2026-12-16: "Only me" picked by hand survives a place change.
+    func test_feedChoice_homeDefaultsToPrivate_untilChosen() {
+        let (vm, _) = makeContainer()
+        vm.setPlaceType(id: AddRecordDraft.homePlaceTypeID)
+        vm.placeTypeDidChange()
+        XCTAssertFalse(vm.draft.sharesToFeed)
+
+        vm.setSharesToFeed(true)
+        vm.setPlaceType(id: "cafe")
+        vm.placeTypeDidChange()
+        vm.setPlaceType(id: AddRecordDraft.homePlaceTypeID)
+        vm.placeTypeDidChange()
+        XCTAssertTrue(vm.draft.sharesToFeed, "a chosen answer is not overridden")
+    }
+
+    /// 2026-12-16: a record taken out of the feed opens as "Only me".
+    func test_editingAPrivateRecord_showsOnlyMe() {
+        let record = Record.fixture().sharingToFeed(false)
+        let vm = AddRecordViewModel(
+            userID: record.userID,
+            recordRepository: RecordRepositoryMock(seed: [record]),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            editingRecord: record,
+            showsFeedChoice: true
+        )
+        XCTAssertFalse(vm.draft.sharesToFeed)
+        vm.placeTypeDidChange()
+        XCTAssertFalse(vm.draft.sharesToFeed)
+    }
+
     func test_manualFree_survivesLeavingHome() {
         let (vm, _) = makeContainer()
         vm.setFree(true)

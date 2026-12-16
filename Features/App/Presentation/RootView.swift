@@ -720,10 +720,23 @@ private struct MainTabViewModels {
         // and a milestone toast ("your 50th coffee!") on an edit would
         // be a lie: no new coffee was logged.
         let makeEditRecord: @MainActor (Record) -> AddRecordViewModel = { record in
+            // 2026-12-16: the newest copy, not the one a sheet captured
+            // when it opened — "Remove from feed" may have changed it
+            // since, and the form must show "Only me".
             homeVM.makeAddRecordViewModel(
                 services: services,
-                editingRecord: record
+                editingRecord: homeVM.records.first(where: { $0.id == record.id }) ?? record
             )
+        }
+        let communitySharing = CommunitySharingCoordinator(
+            userID: user.id,
+            isPermanentAccount: user.isPersistent,
+            service: container.communityService,
+            store: container.communitySharingStore
+        )
+        homeVM.isSharingToFeed = { [weak communitySharing] in communitySharing?.isSharing == true }
+        homeVM.isFeedPaused = { [weak communitySharing] in
+            communitySharing.map { $0.isMember && !$0.isSharing } ?? false
         }
         return MainTabViewModels(
             homeVM: homeVM,
@@ -737,12 +750,7 @@ private struct MainTabViewModels {
             saveCelebrationCoordinator: saveCelebrationCoordinator,
             guestPromptCoordinator: guestPromptCoordinator,
             promptLinkVM: LinkAccountViewModel(services: guestUpgradeServices),
-            communitySharing: CommunitySharingCoordinator(
-                userID: user.id,
-                isPermanentAccount: user.isPersistent,
-                service: container.communityService,
-                store: container.communitySharingStore
-            ),
+            communitySharing: communitySharing,
             liveFeed: LiveFeedViewModel(service: container.feedService)
         )
     }

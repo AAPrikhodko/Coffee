@@ -182,9 +182,6 @@ public struct AccountView: View {
             Group {
                 identitySection
                 regionSection
-                if !authUser.isAnonymous {
-                    signInSection
-                }
                 sessionSection
             }
             .listRowBackground(Color.app.surfaceRaised)
@@ -574,11 +571,12 @@ public struct AccountView: View {
         .padding(.vertical, AppSpacing.xxs)
     }
 
-    // MARK: - Sign-in section
+    // MARK: - Sign-in rows
 
-    /// How this account signs in (2026-12-15): read-only, only you see it.
-    private var signInSection: some View {
-        Section {
+    /// How this account signs in (2026-12-15): read-only. 2026-12-16:
+    /// moved into Session, above Sign out; the email cuts at its end.
+    @ViewBuilder
+    private var signInRows: some View {
             if let method = AccountSignInInfo.methodKey(for: authUser.providers) {
                 LabeledContent {
                     Text(method)
@@ -598,23 +596,21 @@ public struct AccountView: View {
                     }
                     .foregroundStyle(Color.app.textSecondary)
                     .lineLimit(1)
-                    .truncationMode(.middle)
+                    .truncationMode(.tail)
                     .textSelection(.enabled)
                 } label: {
                     rowLabel(titleKey: "account.signIn.email", systemImage: "envelope")
                 }
             }
-        } header: {
-            Text("account.section.signIn")
-        } footer: {
-            Text("account.signIn.footer")
-        }
     }
 
     // MARK: - Session section
 
     private var sessionSection: some View {
         Section {
+            if !authUser.isAnonymous {
+                signInRows
+            }
             Button(role: .destructive) {
                 if authUser.isAnonymous {
                     isPresentingGuestSignOutConfirm = true

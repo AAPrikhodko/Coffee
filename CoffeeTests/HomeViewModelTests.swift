@@ -412,6 +412,45 @@ final class HomeViewModelTests: XCTestCase {
 
     // MARK: - Mutations
 
+    /// 2026-12-16: "Remove from feed" marks the record, keeps it.
+    func test_stopSharing_marksTheRecord() async throws {
+        let record = Record.fixture(userID: "u1")
+        let (vm, repo, _) = makeViewModel(records: [record])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        let removed = await vm.stopSharing(postID: "u1_\(record.id.uuidString)")
+        XCTAssertTrue(removed)
+        let stored = try await repo.fetch(id: record.id)
+        XCTAssertFalse(stored.sharesToFeed)
+
+        let foreign = await vm.stopSharing(postID: "u2_\(record.id.uuidString)")
+        XCTAssertFalse(foreign, "someone else's post is not ours to change")
+    }
+
+    /// 2026-12-16: with sharing paused a new record is "Only me";
+    /// an edit keeps what the record had.
+    func test_pausedFeed_savesNewRecordsAsOnlyMe() {
+        let record = Record.fixture(userID: "u1")
+        let (vm, _, _) = makeViewModel(records: [record])
+        vm.isFeedPaused = { true }
+        let services = HomeAddRecordServices(
+            geocodingService: Location.GeocodingServiceMock(),
+            currentLocationProvider: Location.CurrentLocationProviderMock(),
+            placeSearchService: Location.PlaceSearchServiceMock(),
+            nearbyPOIService: Location.NearbyPOIServiceMock(),
+            recentPlacesRepository: Location.InMemoryRecentPlacesRepository(),
+            fallbackCoordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            entitlementsService: FreeEntitlementsService(),
+            photoUploadService: PhotoUploadServiceMock()
+        )
+        XCTAssertFalse(vm.makeAddRecordViewModel(services: services).draft.sharesToFeed)
+        XCTAssertTrue(vm.makeAddRecordViewModel(services: services, editingRecord: record).draft.sharesToFeed)
+        vm.isFeedPaused = { false }
+        XCTAssertTrue(vm.makeAddRecordViewModel(services: services).draft.sharesToFeed)
+    }
+
     func test_deleteRecord_propagatesError() async {
         // Create a repo whose delete swallows silently (mock idempotent),
         // so we test the success path: no error after delete.

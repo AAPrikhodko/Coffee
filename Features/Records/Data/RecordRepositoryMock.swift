@@ -57,7 +57,8 @@ public final class RecordRepositoryMock: RecordRepository, @unchecked Sendable {
             notes: record.notes,
             createdAt: now,
             updatedAt: now,
-            photoURLs: record.photoURLs
+            photoURLs: record.photoURLs,
+            sharesToFeed: record.sharesToFeed
         )
         return mutate { storage in
             storage[stamped.id] = stamped
@@ -83,7 +84,8 @@ public final class RecordRepositoryMock: RecordRepository, @unchecked Sendable {
                 notes: record.notes,
                 createdAt: existing.createdAt,
                 updatedAt: now,
-                photoURLs: record.photoURLs
+                photoURLs: record.photoURLs,
+                sharesToFeed: record.sharesToFeed
             )
             storage[stamped.id] = stamped
             return stamped

@@ -219,6 +219,27 @@ describe("public profiles", () => {
     }));
   });
 
+  // 2026-12-16: "Share in the feed" off is a pause on the profile.
+  test("the owner pauses and resumes sharing with a boolean", async () => {
+    await seedMember(ALICE);
+    await assertSucceeds(updateDoc(doc(member(ALICE), `publicProfiles/${ALICE}`), {
+      sharingPaused: true,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(member(ALICE), `publicProfiles/${ALICE}`), {
+      sharingPaused: false,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(member(ALICE), `publicProfiles/${ALICE}`), {
+      sharingPaused: "yes",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(member(BOB), `publicProfiles/${ALICE}`), {
+      sharingPaused: true,
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
   test("leaving deletes the profile; only its owner can", async () => {
     await seedMember(ALICE);
     await assertFails(deleteDoc(doc(member(BOB), `publicProfiles/${ALICE}`)));

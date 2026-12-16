@@ -120,3 +120,27 @@ describe("runUserDeleted", () => {
     expect(harness.deletedPaths).toEqual(["users/u1/records/r1/photo_0.jpg"]);
   });
 });
+
+describe("runUserDeleted with the community step (C145)", () => {
+  test("erases community traces before the user tree", async () => {
+    const order: string[] = [];
+    await runUserDeleted("u1", {
+      eraseCommunity: async () => { order.push("community"); },
+      deleteFirestoreTree: async () => { order.push("tree"); },
+      listFiles: async () => [],
+      deleteFile: async () => {},
+    });
+    expect(order).toEqual(["community", "tree"]);
+  });
+
+  test("a failed community step still deletes the tree, then rethrows", async () => {
+    const order: string[] = [];
+    await expect(runUserDeleted("u1", {
+      eraseCommunity: async () => { throw new Error("community down"); },
+      deleteFirestoreTree: async () => { order.push("tree"); },
+      listFiles: async () => ["users/u1/a.jpg"],
+      deleteFile: async (path) => { order.push(path); },
+    })).rejects.toThrow("community down");
+    expect(order).toEqual(["tree", "users/u1/a.jpg"]);
+  });
+});

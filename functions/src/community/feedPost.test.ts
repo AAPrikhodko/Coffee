@@ -273,6 +273,28 @@ describe("runSyncFeedPost", () => {
     expect(w.stats.get(UID)).toEqual({ cups: 1, postCount: 1 });
   });
 
+  // 2026-12-16: "Only me" on a record, or "Remove from feed" on a post.
+  test("a record marked not to share is taken down, with its photos, and comes back", async () => {
+    const w = world();
+    const photos = { photoURLs: [photoURL(UID, RID, "photo_1.jpg")] };
+    await runSyncFeedPost(UID, RID, recordData(photos), deps(w));
+    expect(w.posts.has(ID)).toBe(true);
+
+    expect(await runSyncFeedPost(UID, RID, recordData({ ...photos, share: { enabled: false } }), deps(w))).toBe("removed");
+    expect(w.posts.has(ID)).toBe(false);
+    expect([...w.files].some((path) => path.startsWith("feed/"))).toBe(false);
+    expect(w.stats.get(UID)?.postCount).toBe(0);
+
+    expect(await runSyncFeedPost(UID, RID, recordData(photos), deps(w))).toBe("published");
+    expect(w.posts.has(ID)).toBe(true);
+  });
+
+  test("a new record marked not to share never goes out", async () => {
+    const w = world();
+    expect(await runSyncFeedPost(UID, RID, recordData({ share: { enabled: false } }), deps(w))).toBe("skipped");
+    expect(w.posts.has(ID)).toBe(false);
+  });
+
   test("a custom drink carries its name and emoji", async () => {
     const w = world();
     await runSyncFeedPost(UID, RID, recordData({ drinkTypeID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }), deps(w));

@@ -220,8 +220,10 @@ public final class AddRecordViewModel {
         clock: @escaping @Sendable () -> Date = Date.init,
         analytics: AnalyticsService = NoopAnalyticsService(),
         analyticsSource: AnalyticsRecordSource = .home,
-        recordCountBeforeSave: Int? = nil
+        recordCountBeforeSave: Int? = nil,
+        showsFeedChoice: Bool = false
     ) {
+        self.showsFeedChoice = showsFeedChoice
         self.analytics = analytics
         self.analyticsSource = analyticsSource
         self.recordCountBeforeSave = recordCountBeforeSave
@@ -265,6 +267,20 @@ public final class AddRecordViewModel {
             .map { DraftPhoto(source: .remote(url: $0)) }
         self.hasUserChosenPrice = editingRecord != nil || !self.draft.priceAmountText.isEmpty
         draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
+        self.hasUserChosenSharing = editingRecord != nil
+        draft.applyShareDefault(userChoseSharing: hasUserChosenSharing)
+    }
+
+    /// 2026-12-16: Step 3 shows "Who sees it" — only for someone who
+    /// shares to the feed; for anyone else the choice means nothing.
+    public let showsFeedChoice: Bool
+
+    private var hasUserChosenSharing: Bool = false
+
+    public func setSharesToFeed(_ shares: Bool) {
+        draft.sharesToFeed = shares
+        draft.sharesToFeedSetAutomatically = false
+        hasUserChosenSharing = true
     }
 
     /// Captured prefill (C100a). The VM uses two signals from it:
@@ -817,6 +833,7 @@ public final class AddRecordViewModel {
     /// the view calls this on every change instead of each writer.
     public func placeTypeDidChange() {
         draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
+        draft.applyShareDefault(userChoseSharing: hasUserChosenSharing)
     }
 
     public func setDrinkType(id: String) {

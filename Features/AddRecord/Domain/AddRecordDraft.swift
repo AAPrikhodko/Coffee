@@ -89,6 +89,14 @@ public struct AddRecordDraft: Equatable, Sendable {
     /// for a future UI surface.
     public var notes: String
 
+    /// 2026-12-16: this record goes to the feed (for someone who
+    /// shares). Off by default at "home", see `applyShareDefault`.
+    public var sharesToFeed: Bool
+
+    /// `true` when `sharesToFeed` was switched off by the "home"
+    /// default, so leaving "home" can undo it.
+    public var sharesToFeedSetAutomatically: Bool
+
     public init(
         drinkTypeID: String? = nil,
         drinkSizeID: String? = nil,
@@ -99,7 +107,8 @@ public struct AddRecordDraft: Equatable, Sendable {
         placeTypeID: String? = nil,
         place: Location.Place? = nil,
         rating: Int? = nil,
-        notes: String = ""
+        notes: String = "",
+        sharesToFeed: Bool = true
     ) {
         self.drinkTypeID = drinkTypeID
         self.drinkSizeID = drinkSizeID
@@ -112,6 +121,8 @@ public struct AddRecordDraft: Equatable, Sendable {
         self.place = place
         self.rating = rating
         self.notes = notes
+        self.sharesToFeed = sharesToFeed
+        self.sharesToFeedSetAutomatically = false
     }
 }
 
@@ -386,7 +397,8 @@ extension AddRecordDraft {
             notes: normalizedNotes,
             createdAt: createdAt,
             updatedAt: now,
-            photoURLs: photoURLs
+            photoURLs: photoURLs,
+            sharesToFeed: sharesToFeed
         )
     }
 }
@@ -415,6 +427,27 @@ extension AddRecordDraft {
     }
 }
 
+// MARK: - Feed default (2026-12-16)
+
+extension AddRecordDraft {
+
+    /// Coffee at home stays out of the feed unless asked: picking
+    /// "home" switches sharing off, leaving "home" switches it back
+    /// on — only while the user hasn't chosen themselves (or is
+    /// editing a saved record).
+    public mutating func applyShareDefault(userChoseSharing: Bool) {
+        guard !userChoseSharing else { return }
+        if placeTypeID == Self.homePlaceTypeID {
+            guard sharesToFeed else { return }
+            sharesToFeed = false
+            sharesToFeedSetAutomatically = true
+        } else if !sharesToFeed, sharesToFeedSetAutomatically {
+            sharesToFeed = true
+            sharesToFeedSetAutomatically = false
+        }
+    }
+}
+
 // MARK: - Seeding from an existing record
 
 extension AddRecordDraft {
@@ -439,7 +472,8 @@ extension AddRecordDraft {
             placeTypeID: record.place.placeTypeID,
             place: record.place,
             rating: record.rating,
-            notes: record.notes ?? ""
+            notes: record.notes ?? "",
+            sharesToFeed: record.sharesToFeed
         )
     }
 

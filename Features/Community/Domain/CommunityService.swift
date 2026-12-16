@@ -41,6 +41,9 @@ public protocol CommunityService: AnyObject, Sendable {
     /// and sharing of new records carry on.
     func clearPosts(for userID: String) async throws
 
+    /// 2026-12-16: "Share in the feed" off (`true`) or back on.
+    func setSharingPaused(_ paused: Bool, for userID: String) async throws
+
     func blockedUserIDsStream(for userID: String) -> AsyncStream<Set<String>>
     func block(_ blockedID: String, by userID: String) async throws
     func unblock(_ blockedID: String, by userID: String) async throws
@@ -71,9 +74,23 @@ public protocol FeedService: AnyObject, Sendable {
     func posts(by authorID: String, limit: Int) async throws -> [FeedPost]
 
     /// "Want to try" (2026-12-15): the posts the user saved, newest
-    /// save first; deleted or hidden posts drop out.
-    func savedPosts(userID: String, limit: Int) async throws -> [FeedPost]
+    /// save first. 2026-12-16: a post that left the feed (deleted,
+    /// removed by its author, hidden) stays as an entry with no post,
+    /// so the list says so instead of a cup silently vanishing.
+    func savedPosts(userID: String, limit: Int) async throws -> [SavedFeedEntry]
 
     /// The ids of the posts the user has saved; live.
     func savedPostIDsStream(userID: String) -> AsyncStream<Set<String>>
+}
+
+/// One line of the "Want to try" list (2026-12-16).
+public struct SavedFeedEntry: Equatable, Sendable, Identifiable {
+    public let id: String
+    /// `nil` once the post has left the feed.
+    public let post: FeedPost?
+
+    public init(id: String, post: FeedPost?) {
+        self.id = id
+        self.post = post
+    }
 }

@@ -19,15 +19,13 @@ public enum HomeMemberSinceFormatter {
     /// Formats the given date as a localised wide month + 4-digit
     /// year. Examples:
     /// - `en_US` → "April 2026"
-    /// - `ru_RU` → "апрель 2026 г."
-    /// - `es_ES` → "abril de 2026"
-    /// - `ja_JP` → "2026年4月"
+    /// - `ru_RU` → "апреля 2026" — 2026-12-16: the month in the
+    ///   genitive, because every use reads "с …" ("С нами с апреля
+    ///   2026"); the standalone "апрель 2026 г." read wrong there.
     public static func format(_ date: Date, locale: Locale = .current) -> String {
-        date.formatted(
-            Date.FormatStyle(date: .omitted, time: .omitted)
-                .locale(locale)
-                .year()
-                .month(.wide)
-        )
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.dateFormat = "MMMM yyyy"
+        return formatter.string(from: date)
     }
 }

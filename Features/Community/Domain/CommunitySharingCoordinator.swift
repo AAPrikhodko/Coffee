@@ -86,7 +86,11 @@ public final class CommunitySharingCoordinator {
 
     // MARK: - Derived
 
-    public var isSharing: Bool { membership != nil }
+    /// Has a public profile: can save cups, and has posts to remove.
+    public var isMember: Bool { membership != nil }
+
+    /// New records go to the feed. 2026-12-16: a member can pause it.
+    public var isSharing: Bool { membership.map { !$0.sharingPaused } ?? false }
 
     /// The one-time question is due. Waits for the first server answer
     /// so a member on a fresh install is not asked again.
@@ -116,9 +120,13 @@ public final class CommunitySharingCoordinator {
 
     // MARK: - Intents
 
-    /// "Share": creates the public profile. Returns `true` on success.
+    /// "Share": creates the public profile, or lifts the pause.
+    /// Returns `true` on success.
     @discardableResult
     public func share(_ details: CommunityPublicDetails) async -> Bool {
+        if let membership, membership.sharingPaused {
+            return await setPaused(false)
+        }
         guard isPermanentAccount else {
             failure = .accountRequired
             return false
@@ -152,19 +160,27 @@ public final class CommunitySharingCoordinator {
         remember(.declined)
     }
 
-    /// Settings switch off: the public profile goes, posts follow it
-    /// server-side. Records stay private and untouched.
+    /// Settings switch off (2026-12-16): a pause. New records stay
+    /// "Only me" until it is back on; the profile and the posts already
+    /// out stay — "Remove my posts" takes those down on its own.
     public func stopSharing() async {
-        guard let membership else { return }
+        guard membership != nil else { return }
+        await setPaused(true)
+    }
+
+    @discardableResult
+    private func setPaused(_ paused: Bool) async -> Bool {
+        guard let membership else { return false }
         isWorking = true
         defer { isWorking = false }
         do {
-            try await service.leave(membership)
-            self.membership = nil
-            remember(.declined)
+            try await service.setSharingPaused(paused, for: userID)
+            self.membership = membership.replacing(sharingPaused: paused)
             failure = nil
+            return true
         } catch {
             failure = Self.failure(for: error)
+            return false
         }
     }
 

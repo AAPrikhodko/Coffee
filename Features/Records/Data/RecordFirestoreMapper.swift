@@ -98,6 +98,11 @@ public struct RecordFirestoreMapper: Sendable {
         /// C143: the hour on this phone when saved, so the server can
         /// tell "morning" from "evening" without knowing time zones.
         public static let localHour     = "localHour"
+        /// C136 / 2026-12-16: `{enabled: false}` keeps the record out
+        /// of the feed. Written only then, so other records keep their
+        /// shape.
+        public static let share         = "share"
+        public static let shareEnabled  = "enabled"
     }
 
     public enum PlaceKey {
@@ -136,6 +141,7 @@ public struct RecordFirestoreMapper: Sendable {
         // the on-the-wire shape of pre-C36 records unchanged for
         // any record that has no photos (the vast majority on Free).
         if !record.photoURLs.isEmpty { dict[FieldKey.photoURLs] = record.photoURLs }
+        if !record.sharesToFeed { dict[FieldKey.share] = [FieldKey.shareEnabled: false] }
         return dict
     }
 
@@ -200,6 +206,8 @@ public struct RecordFirestoreMapper: Sendable {
         // older `[Any]` boxing by filtering to strings, so a stray
         // bad entry never blocks the whole record decode.
         let photoURLs: [String] = (data[FieldKey.photoURLs] as? [Any])?.compactMap { $0 as? String } ?? []
+        let share = data[FieldKey.share] as? [String: Any]
+        let sharesToFeed = (share?[FieldKey.shareEnabled] as? Bool) != false
 
         return Record(
             id: recordID,
@@ -213,7 +221,8 @@ public struct RecordFirestoreMapper: Sendable {
             notes: notes,
             createdAt: createdAt,
             updatedAt: updatedAt,
-            photoURLs: photoURLs
+            photoURLs: photoURLs,
+            sharesToFeed: sharesToFeed
         )
     }
 

@@ -11,7 +11,11 @@ struct MyCheersView: View {
     /// C144: posts of authors the viewer hid never show.
     @Environment(\.hiddenAuthorIDs) private var hiddenAuthorIDs
 
-    private var posts: [FeedPost] { viewModel.posts.filter { !hiddenAuthorIDs.contains($0.author.userID) } }
+    private var entries: [SavedFeedEntry] {
+        viewModel.entries.filter { entry in
+            entry.post.map { !hiddenAuthorIDs.contains($0.author.userID) } ?? true
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -38,7 +42,7 @@ struct MyCheersView: View {
                 description: "feed.list.error.message",
                 icon: .people
             )
-        } else if posts.isEmpty {
+        } else if entries.isEmpty {
             EmptyState(
                 "home.top.cheers.empty.title",
                 description: "home.top.cheers.empty.message",
@@ -46,33 +50,63 @@ struct MyCheersView: View {
             )
         } else {
             VStack(alignment: .leading, spacing: AppSpacing.md) {
-                Text("home.top.cheers.total \(posts.count)")
+                Text("home.top.cheers.total \(entries.count)")
                     .font(.app.subheadline)
                     .foregroundStyle(Color.app.textSecondary)
 
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     VStack(spacing: 0) {
-                        ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index > 0 {
                                 Rectangle()
                                     .fill(Color.app.borderStrong.opacity(0.7))
                                     .frame(height: 0.5)
                                     .padding(.leading, AppSpacing.md + 32 + AppSpacing.md)
                             }
-                            Button {
-                                onOpenPost(post)
-                            } label: {
-                                FeedPostRow(content: present(post, context.date).rowContent)
-                                    .padding(.horizontal, AppSpacing.md)
-                                    .padding(.vertical, AppSpacing.sm)
-                                    .contentShape(Rectangle())
+                            if let post = entry.post {
+                                Button {
+                                    onOpenPost(post)
+                                } label: {
+                                    FeedPostRow(content: present(post, context.date).rowContent)
+                                        .padding(.horizontal, AppSpacing.md)
+                                        .padding(.vertical, AppSpacing.sm)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                removedRow(entry)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .appCard(padding: 0)
                 }
             }
         }
+    }
+
+    /// 2026-12-16: a saved cup that left the feed — said, not hidden,
+    /// with a way to take it off the list.
+    private func removedRow(_ entry: SavedFeedEntry) -> some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: "bookmark.slash")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.app.textTertiary)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(Color.app.backgroundSecondary))
+                .accessibilityHidden(true)
+            Text("feed.saved.removed")
+                .font(.app.subheadline)
+                .foregroundStyle(Color.app.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("feed.saved.removed.forget") {
+                Task { await viewModel.forget(entry) }
+            }
+            .font(.app.subheadline.weight(.semibold))
+            .foregroundStyle(Color.app.brandPrimary)
+            .buttonStyle(.borderless)
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm)
+        .frame(minHeight: 48)
     }
 }

@@ -77,25 +77,44 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
         }
     }
 
-    public func savedPosts(userID: String, limit: Int) async throws -> [FeedPost] {
+    public func savedPosts(userID: String, limit: Int) async throws -> [SavedFeedEntry] {
         do {
             let saved = try await savedCollection(userID)
                 .order(by: "createdAt", descending: true)
                 .limit(to: limit)
                 .getDocuments()
             let ids = saved.documents.map(\.documentID)
-            var posts: [String: FeedPost] = [:]
-            // `in` takes at most 30 values.
-            for start in stride(from: 0, to: ids.count, by: 30) {
-                let chunk = Array(ids[start..<min(start + 30, ids.count)])
-                let snapshot = try await firestore.collection(C.feed)
-                    .whereField(FieldPath.documentID(), in: chunk)
-                    .getDocuments()
-                for post in Self.decode(snapshot.documents, mapper: mapper) where post.status == .visible {
-                    posts[post.id] = post
+            // 2026-12-16: one read per post, each allowed to fail. A
+            // query by ids is checked post by post too, so one deleted
+            // or hidden post failed the whole list; now it is just an
+            // entry with no post.
+            let firestore = firestore
+            let mapper = mapper
+            // Gone (no document) and hidden (the rules refuse) both
+            // mean "left the feed"; any other failure fails the list,
+            // so a lost connection never reads as removed posts.
+            let posts = try await withThrowingTaskGroup(of: (String, FeedPost?).self) { group in
+                for id in ids {
+                    group.addTask {
+                        let snapshot: DocumentSnapshot
+                        do {
+                            snapshot = try await firestore.collection(C.feed).document(id).getDocument()
+                        } catch let error as NSError
+                            where error.domain == FirestoreErrorDomain
+                            && error.code == FirestoreErrorCode.permissionDenied.rawValue {
+                            return (id, nil)
+                        }
+                        guard let data = snapshot.data(with: .estimate),
+                              let post = try? mapper.decodePost(data, documentID: id),
+                              post.status == .visible else { return (id, nil) }
+                        return (id, post)
+                    }
                 }
+                var byID: [String: FeedPost] = [:]
+                for try await (id, post) in group { byID[id] = post }
+                return byID
             }
-            return ids.compactMap { posts[$0] }
+            return ids.map { SavedFeedEntry(id: $0, post: posts[$0]) }
         } catch {
             throw FirestoreCommunityService.translate(error)
         }

@@ -39,7 +39,6 @@ struct FeedPostCheersBar: View {
                 .animation(.default, value: model.count)
             }
             .buttonStyle(.plain)
-            .disabled(!model.hasLoaded)
             .sensoryFeedback(.impact(weight: .light), trigger: model.hasCheered)
             .accessibilityLabel(Text("feed.cheers.a11y \(model.count)"))
             .accessibilityAddTraits(model.hasCheered ? .isSelected : [])

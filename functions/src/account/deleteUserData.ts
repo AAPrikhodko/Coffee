@@ -8,6 +8,9 @@
  * - Firestore: `/users/{uid}` plus the `records`, `drinkTypes`,
  *   `drinkSizes`, `placeTypes` and `recentPlaces` subcollections.
  * - Storage: every blob under `users/{uid}/`.
+ * - Community (C145): the public profile (and with it every post and
+ *   feed photo), "Want to try" marks on others' posts, and reports by
+ *   or about the person — see `community/erasure.ts`.
  *
  * Left alone, those become unreachable orphans — no client can read
  * them any more because the security rules key off `request.auth.uid`,
@@ -36,6 +39,7 @@ import * as functionsV1 from "firebase-functions/v1";
 import { logger } from "firebase-functions";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import { liveCommunityErasureDeps, runEraseCommunity } from "../community/erasure.js";
 
 // MARK: - Pure deps
 
@@ -51,6 +55,12 @@ export interface UserDeletedDeps {
   readonly listFiles: (prefix: string) => Promise<readonly string[]>;
   /** Deletes a single Storage path. Must tolerate a missing object. */
   readonly deleteFile: (path: string) => Promise<void>;
+  /**
+   * C145: erases the person's community traces. Runs first: it finds
+   * their marks through `users/{uid}/wantToTry`, which the tree
+   * deletion removes.
+   */
+  readonly eraseCommunity?: (uid: string) => Promise<void>;
 }
 
 // MARK: - Path layout
@@ -96,10 +106,21 @@ export async function runUserDeleted(
   deps: UserDeletedDeps,
 ): Promise<UserDeletedResult> {
   let firestoreError: unknown;
+  if (deps.eraseCommunity) {
+    try {
+      await deps.eraseCommunity(uid);
+    } catch (error) {
+      firestoreError = error;
+      logger.error("userDeleted: community erasure failed", {
+        uid,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
   try {
     await deps.deleteFirestoreTree(uid);
   } catch (error) {
-    firestoreError = error;
+    firestoreError ??= error;
     logger.error("userDeleted: Firestore cascade failed", {
       uid,
       error: error instanceof Error ? error.message : String(error),
@@ -127,6 +148,31 @@ export async function runUserDeleted(
   return { blobsDeleted, blobsAttempted: paths.length };
 }
 
+// MARK: - Live deps
+
+/** Shared by `userDeleted` and the guest reaper. */
+export function liveUserDeletedDeps(
+  firestore: ReturnType<typeof getFirestore>,
+  bucket: ReturnType<ReturnType<typeof getStorage>["bucket"]>,
+): UserDeletedDeps {
+  return {
+    eraseCommunity: async (id) => {
+      await runEraseCommunity(id, liveCommunityErasureDeps());
+    },
+    deleteFirestoreTree: async (id) => {
+      await firestore.recursiveDelete(firestore.doc(`users/${id}`));
+    },
+    listFiles: async (prefix) => {
+      const [files] = await bucket.getFiles({ prefix });
+      return files.map((f) => f.name);
+    },
+    deleteFile: async (path) => {
+      // `recordDeleted` may have removed the same blob moments ago.
+      await bucket.file(path).delete({ ignoreNotFound: true });
+    },
+  };
+}
+
 // MARK: - Trigger
 
 /**
@@ -142,22 +188,7 @@ export const userDeleted = functionsV1
     const bucket = getStorage().bucket();
     const firestore = getFirestore();
 
-    const result = await runUserDeleted(uid, {
-      deleteFirestoreTree: async (id) => {
-        await firestore.recursiveDelete(firestore.doc(`users/${id}`));
-        // C140: the public profile lives outside `/users`; deleting it
-        // makes `syncAuthorPosts` take every post and feed photo down.
-        await firestore.doc(`publicProfiles/${id}`).delete();
-      },
-      listFiles: async (prefix) => {
-        const [files] = await bucket.getFiles({ prefix });
-        return files.map((f) => f.name);
-      },
-      deleteFile: async (path) => {
-        // `recordDeleted` may have removed the same blob moments ago.
-        await bucket.file(path).delete({ ignoreNotFound: true });
-      },
-    });
+    const result = await runUserDeleted(uid, liveUserDeletedDeps(firestore, bucket));
 
     logger.info("userDeleted: cascade complete", { uid, ...result });
   });

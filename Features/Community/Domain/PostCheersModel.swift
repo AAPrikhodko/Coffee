@@ -41,6 +41,8 @@ public final class PostCheersModel {
     private let service: any FeedService
     private let userID: String
     private let viewer: () -> Viewer
+    /// One read per sheet, shared by `load()` and an early tap.
+    private var loadTask: Task<Void, Never>?
 
     public init(post: FeedPost, userID: String, service: any FeedService, viewer: @escaping () -> Viewer) {
         self.post = post
@@ -53,7 +55,18 @@ public final class PostCheersModel {
 
     /// Own post: who cheered. Someone else's: whether I did. Guests
     /// and non-members cannot have cheered, so nothing is read.
+    ///
+    /// 2026-12-16: the button no longer waits for this. The read goes
+    /// to the server and, when the connection is waking up, took
+    /// seconds — the button sat disabled until the sheet was reopened.
     public func load() async {
+        if loadTask == nil {
+            loadTask = Task { await performLoad() }
+        }
+        await loadTask?.value
+    }
+
+    private func performLoad() async {
         defer { hasLoaded = true }
         if isMine {
             cheerers = (try? await service.cheerers(of: post.id, limit: Self.cheererLimit)) ?? []
@@ -70,6 +83,15 @@ public final class PostCheersModel {
         case .guest: return .needsAccount
         case .notMember: return .needsMembership
         case .member: break
+        }
+        // A tap before the read: act on what the button showed. If the
+        // cup turns out to be saved already, that is what was asked.
+        let wanted = !hasCheered
+        if !hasLoaded {
+            isWorking = true
+            await load()
+            isWorking = false
+            if hasCheered == wanted { return .toggled }
         }
         let adding = !hasCheered
         hasCheered = adding

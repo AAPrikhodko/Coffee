@@ -61,6 +61,24 @@ final class RecordFirestoreMapperEncodeTests: XCTestCase {
 
     // MARK: - Photo URLs (C36)
 
+    // MARK: - Feed choice (2026-12-16)
+
+    func test_encode_writesShareOnlyWhenKeptOutOfTheFeed() {
+        XCTAssertNil(mapper.encode(Record.fixture())["share"])
+        let kept = Record.fixture().sharingToFeed(false)
+        XCTAssertEqual((mapper.encode(kept)["share"] as? [String: Any])?["enabled"] as? Bool, false)
+    }
+
+    func test_decode_readsTheFeedChoice() throws {
+        let record = Record.fixture()
+        var dict = mapper.encode(record)
+        XCTAssertTrue(try mapper.decode(dict, id: record.id.uuidString).sharesToFeed)
+        dict["share"] = ["enabled": false]
+        XCTAssertFalse(try mapper.decode(dict, id: record.id.uuidString).sharesToFeed)
+        dict["share"] = ["enabled": true]
+        XCTAssertTrue(try mapper.decode(dict, id: record.id.uuidString).sharesToFeed)
+    }
+
     func test_encode_omitsPhotoURLsWhenEmpty() {
         let record = Record.fixture(photoURLs: [])
         let dict = mapper.encode(record)

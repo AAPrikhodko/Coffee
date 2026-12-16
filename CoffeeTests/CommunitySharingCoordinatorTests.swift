@@ -98,7 +98,9 @@ final class CommunitySharingCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.failure, .accountRequired)
     }
 
-    func testStopSharingLeavesAndRemembersTheAnswer() async throws {
+    /// 2026-12-16: off is a pause — the profile (and the posts) stay,
+    /// new records stop; on again lifts it without a second profile.
+    func testStopSharingPausesAndShareResumes() async throws {
         let service = CommunityServiceMock()
         let store = InMemoryCommunitySharingDecisionStore()
         let coordinator = makeCoordinator(service: service, store: store)
@@ -107,9 +109,26 @@ final class CommunitySharingCoordinatorTests: XCTestCase {
 
         await coordinator.stopSharing()
         XCTAssertFalse(coordinator.isSharing)
-        XCTAssertEqual(store.decision(for: "u1"), .declined)
+        XCTAssertTrue(coordinator.isMember)
+        let paused = try await service.loadProfile(for: "u1")
+        XCTAssertEqual(paused?.sharingPaused, true)
+
+        let resumed = await coordinator.share(details)
+        XCTAssertTrue(resumed)
+        XCTAssertTrue(coordinator.isSharing)
         let profile = try await service.loadProfile(for: "u1")
-        XCTAssertNil(profile)
+        XCTAssertEqual(profile?.sharingPaused, false)
+        XCTAssertEqual(store.decision(for: "u1"), .shared)
+    }
+
+    func testClearPostsWorksWhilePaused() async {
+        let service = CommunityServiceMock()
+        let coordinator = makeCoordinator(service: service)
+        await load(coordinator)
+        await coordinator.share(details)
+        await coordinator.stopSharing()
+        let cleared = await coordinator.clearPosts()
+        XCTAssertTrue(cleared)
     }
 
     func testClearPostsKeepsSharingOn() async {

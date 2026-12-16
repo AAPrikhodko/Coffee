@@ -60,6 +60,32 @@ final class PostCheersModelTests: XCTestCase {
         XCTAssertTrue(model.hasCheered)
     }
 
+    /// 2026-12-16: the button works before the read lands.
+    func testATapBeforeTheReadSaves() async throws {
+        let service = FeedServiceMock()
+        let model = PostCheersModel(post: post(), userID: "bob", service: service, viewer: { .member })
+        let outcome = await model.tap()
+        XCTAssertEqual(outcome, .toggled)
+        XCTAssertTrue(model.hasCheered)
+        XCTAssertEqual(model.count, 3)
+        let stored = try await service.hasCheered("alice_r1", userID: "bob")
+        XCTAssertTrue(stored)
+    }
+
+    /// Saved earlier, tapped before the read: the cup stays saved and
+    /// is not counted twice.
+    func testATapBeforeTheReadKeepsAnEarlierSave() async throws {
+        let service = FeedServiceMock()
+        try await service.cheer("alice_r1", userID: "bob")
+        let model = PostCheersModel(post: post(cheers: 3), userID: "bob", service: service, viewer: { .member })
+        let outcome = await model.tap()
+        XCTAssertEqual(outcome, .toggled)
+        XCTAssertTrue(model.hasCheered)
+        XCTAssertEqual(model.count, 3)
+        let stored = try await service.hasCheered("alice_r1", userID: "bob")
+        XCTAssertTrue(stored)
+    }
+
     func testAFailedCheerRollsBack() async {
         let service = FeedServiceMock()
         service.failNextCheer = true
@@ -135,5 +161,24 @@ final class MyCheersViewModelTests: XCTestCase {
         try await service.removeCheer("b1", userID: "carol")
         await model.load()
         XCTAssertEqual(model.posts.map(\.id), ["a1"])
+    }
+
+    /// 2026-12-16: a saved post that left the feed stays as a line
+    /// saying so, until it is taken off the list.
+    func testAPostThatLeftTheFeedStaysAsAnEmptyLine() async throws {
+        let service = FeedServiceMock(posts: [post("a1", author: "alice", cheers: 1, minutes: 1)])
+        try await service.cheer("a1", userID: "carol")
+        try await service.cheer("gone", userID: "carol")
+        let model = MyCheersViewModel(service: service, userID: "carol")
+        await model.load()
+        XCTAssertFalse(model.failed)
+        XCTAssertEqual(model.entries.map(\.id), ["gone", "a1"])
+        XCTAssertNil(model.entries.first?.post)
+        XCTAssertEqual(model.posts.map(\.id), ["a1"])
+
+        let gone = try XCTUnwrap(model.entries.first)
+        await model.forget(gone)
+        await model.load()
+        XCTAssertEqual(model.entries.map(\.id), ["a1"])
     }
 }

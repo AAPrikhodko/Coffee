@@ -48,25 +48,29 @@ public struct HomeInsightTile: View {
     /// Variant C (2026-12-15): three to a row in the portrait card, a
     /// soft brand tint so the filled "Add coffee" stays the only loud
     /// thing on the screen.
+    ///
+    /// 2026-12-16: every tile is at least three lines tall — eyebrow
+    /// plus two value lines — and every tile uses the same two fonts
+    /// with no shrinking. The eyebrow sits on top, the value at the
+    /// bottom, the middle stays empty. A long eyebrow ("Последний
+    /// кофе") wraps instead of shrinking; the Grid then raises the
+    /// whole row, so a row stays even.
     private var compactBody: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(content.title)
-                    .font(.app.caption2.weight(.semibold))
-                    .foregroundStyle(Color.app.brandSecondary)
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            ZStack(alignment: .topLeading) {
+                // The least height: an eyebrow line and two value lines.
+                VStack(alignment: .leading, spacing: 2) {
+                    compactEyebrow(Text(verbatim: "A"))
+                    compactValue(Text(verbatim: "A\nA"))
+                }
+                .hidden()
 
-                // Long names ("Раф лавандовый", "Санкт-Петербург")
-                // shrink a little, then wrap to a second line; the
-                // Grid stretches the whole row to match.
-                styledNumeric(content.primary, isNumeric: content.primaryIsNumeric)
-                    .font(.system(.subheadline, design: .rounded).weight(.bold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    compactEyebrow(Text(content.title))
+                    Spacer(minLength: 0)
+                    compactValue(styledNumeric(content.primary, isNumeric: content.primaryIsNumeric))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .multilineTextAlignment(.leading)
             .padding(.horizontal, AppSpacing.sm)
@@ -132,6 +136,23 @@ public struct HomeInsightTile: View {
     }
 
     // MARK: - Subviews
+
+    private func compactEyebrow(_ text: some View) -> some View {
+        text
+            .font(.app.caption2.weight(.semibold))
+            .foregroundStyle(Color.app.brandSecondary)
+            .textCase(.uppercase)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func compactValue(_ text: some View) -> some View {
+        text
+            .font(.system(.footnote, design: .rounded).weight(.bold))
+            .foregroundStyle(Color.app.textPrimary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     private var iconRow: some View {
         HStack(alignment: .top, spacing: 0) {

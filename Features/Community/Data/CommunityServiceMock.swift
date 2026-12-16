@@ -104,6 +104,15 @@ public final class CommunityServiceMock: CommunityService, @unchecked Sendable {
     /// Times `clearPosts` was called per user.
     public private(set) var clearedPostsCount: [String: Int] = [:]
 
+    public func setSharingPaused(_ paused: Bool, for userID: String) async throws {
+        try throwIfFailing()
+        try lock.withLock {
+            guard let p = profiles[userID] else { throw CommunityError.permissionDenied }
+            profiles[userID] = p.replacing(sharingPaused: paused)
+            broadcastProfile(userID)
+        }
+    }
+
     public func clearPosts(for userID: String) async throws {
         try throwIfFailing()
         try lock.withLock {
@@ -252,10 +261,10 @@ public final class FeedServiceMock: FeedService, @unchecked Sendable {
     /// Saved post ids per user, newest first.
     private var saved: [String: [String]] = [:]
 
-    public func savedPosts(userID: String, limit: Int) async throws -> [FeedPost] {
+    public func savedPosts(userID: String, limit: Int) async throws -> [SavedFeedEntry] {
         lock.withLock {
             let byID = Dictionary(visible(limit: .max).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return Array((saved[userID] ?? []).compactMap { byID[$0] }.prefix(limit))
+            return Array((saved[userID] ?? []).map { SavedFeedEntry(id: $0, post: byID[$0]) }.prefix(limit))
         }
     }
 

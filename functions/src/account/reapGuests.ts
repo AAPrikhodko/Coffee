@@ -50,7 +50,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 
-import { runUserDeleted } from "./deleteUserData.js";
+import { liveUserDeletedDeps, runUserDeleted } from "./deleteUserData.js";
 
 // MARK: - Tuning
 
@@ -328,18 +328,9 @@ export const guestAccountReaper = onSchedule(
           };
         },
         eraseUserData: async (uid) => {
-          await runUserDeleted(uid, {
-            deleteFirestoreTree: async (id) => {
-              await firestore.recursiveDelete(firestore.doc(`users/${id}`));
-            },
-            listFiles: async (prefix) => {
-              const [files] = await bucket.getFiles({ prefix });
-              return files.map((f) => f.name);
-            },
-            deleteFile: async (path) => {
-              await bucket.file(path).delete({ ignoreNotFound: true });
-            },
-          });
+          // C145: same cascade as `userDeleted`, community included
+          // (a guest may have reported or hidden someone).
+          await runUserDeleted(uid, liveUserDeletedDeps(firestore, bucket));
         },
         // One at a time, not `deleteUsers()`: bulk deletion skips the
         // `userDeleted` trigger by design, and while this function no
