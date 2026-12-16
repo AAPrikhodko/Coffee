@@ -88,6 +88,12 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case login(method: AnalyticsAuthMethod)
     case guestUpgraded(method: AnalyticsAuthMethod)
     case accountDeleted
+    /// C146: the community. Never the content: no names, places,
+    /// photos or report text.
+    case communityJoined
+    case postShared(photoCount: Int, countryCode: String?)
+    case cheersGiven
+    case postReported(target: String, reason: String)
 
     public var name: String {
         switch self {
@@ -100,6 +106,10 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .login: return "login"
         case .guestUpgraded: return "guest_upgraded"
         case .accountDeleted: return "account_deleted"
+        case .communityJoined: return "community_joined"
+        case .postShared: return "post_shared"
+        case .cheersGiven: return "cheers_given"
+        case .postReported: return "post_reported"
         }
     }
 
@@ -125,7 +135,13 @@ public enum AnalyticsEvent: Equatable, Sendable {
             return ["record_count": .int(count)]
         case .signUp(let method), .login(let method), .guestUpgraded(let method):
             return ["method": .string(method.rawValue)]
-        case .recordEdited, .recordDeleted, .accountDeleted:
+        case let .postShared(photoCount, countryCode):
+            var params: [String: AnalyticsValue] = ["photo_count": .int(photoCount)]
+            if let countryCode { params["country"] = .string(countryCode) }
+            return params
+        case let .postReported(target, reason):
+            return ["target": .string(target), "reason": .string(reason)]
+        case .recordEdited, .recordDeleted, .accountDeleted, .communityJoined, .cheersGiven:
             return [:]
         }
     }

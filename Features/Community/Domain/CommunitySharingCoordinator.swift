@@ -68,21 +68,27 @@ public final class CommunitySharingCoordinator {
 
     private let service: any CommunityService
     private let store: any CommunitySharingDecisionStore
+    private let analytics: any AnalyticsService
     private var hasStarted = false
 
     public init(
         userID: String,
         isPermanentAccount: Bool,
         service: any CommunityService,
-        store: any CommunitySharingDecisionStore
+        store: any CommunitySharingDecisionStore,
+        analytics: any AnalyticsService = NoopAnalyticsService()
     ) {
         self.userID = userID
         self.isPermanentAccount = isPermanentAccount
         self.service = service
         self.store = store
+        self.analytics = analytics
         self.decision = store.decision(for: userID)
-        self.moderation = CommunityModeration(userID: userID, service: service)
+        self.moderation = CommunityModeration(userID: userID, service: service, analytics: analytics)
     }
+
+    /// For the models the screens build per post (C146).
+    public var analyticsService: any AnalyticsService { analytics }
 
     // MARK: - Derived
 
@@ -145,6 +151,7 @@ public final class CommunitySharingCoordinator {
                 countryCode: details.countryCode,
                 achievementIDs: details.achievementIDs
             ))
+            analytics.log(.communityJoined)
             remember(.shared)
             failure = nil
             return true

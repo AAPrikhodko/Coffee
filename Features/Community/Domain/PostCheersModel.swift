@@ -41,10 +41,18 @@ public final class PostCheersModel {
     private let service: any FeedService
     private let userID: String
     private let viewer: () -> Viewer
+    private let analytics: any AnalyticsService
     /// One read per sheet, shared by `load()` and an early tap.
     private var loadTask: Task<Void, Never>?
 
-    public init(post: FeedPost, userID: String, service: any FeedService, viewer: @escaping () -> Viewer) {
+    public init(
+        post: FeedPost,
+        userID: String,
+        service: any FeedService,
+        analytics: any AnalyticsService = NoopAnalyticsService(),
+        viewer: @escaping () -> Viewer
+    ) {
+        self.analytics = analytics
         self.post = post
         self.userID = userID
         self.service = service
@@ -102,6 +110,7 @@ public final class PostCheersModel {
         do {
             if adding {
                 try await service.cheer(post.id, userID: userID)
+                analytics.log(.cheersGiven)
             } else {
                 try await service.removeCheer(post.id, userID: userID)
             }

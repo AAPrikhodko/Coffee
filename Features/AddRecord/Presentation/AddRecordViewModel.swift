@@ -1289,6 +1289,11 @@ public final class AddRecordViewModel {
                     source: analyticsSource,
                     totalRecords: recordCountBeforeSave.map { $0 + 1 }
                 ))
+                // C146: goes to the feed (the server may still hold it
+                // back: a suspension, a photo SafeSearch drops).
+                if showsFeedChoice, saved.sharesToFeed {
+                    analytics.log(.postShared(photoCount: saved.photoURLs.count, countryCode: saved.place.countryCode))
+                }
             } else {
                 analytics.log(.recordEdited)
             }

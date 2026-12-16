@@ -121,6 +121,20 @@ final class CommunitySharingCoordinatorTests: XCTestCase {
         XCTAssertEqual(store.decision(for: "u1"), .shared)
     }
 
+    /// C146: joining is logged once; resuming a pause is not a join.
+    func testJoiningIsLogged() async {
+        let analytics = AnalyticsServiceMock()
+        let coordinator = CommunitySharingCoordinator(
+            userID: "u1", isPermanentAccount: true, service: CommunityServiceMock(),
+            store: InMemoryCommunitySharingDecisionStore(), analytics: analytics
+        )
+        await load(coordinator)
+        await coordinator.share(details)
+        await coordinator.stopSharing()
+        await coordinator.share(details)
+        XCTAssertEqual(analytics.events.map(\.name), ["community_joined"])
+    }
+
     func testClearPostsWorksWhilePaused() async {
         let service = CommunityServiceMock()
         let coordinator = makeCoordinator(service: service)

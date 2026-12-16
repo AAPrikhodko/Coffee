@@ -16,7 +16,7 @@
 <main>
 
 <h1>Privacy Policy</h1>
-<p class="updated">Last updated 8 December 2026</p>
+<p class="updated">Last updated 16 December 2026</p>
 
 <p class="lede">GeoLoCoffee is a diary of the coffee you drink. To do that it stores what you log — the drink, the price, the place, and anything you attach to it — and syncs it so you don't lose it when you change phones. This page explains exactly what that means, in the order you'd probably ask.</p>
 
@@ -36,12 +36,21 @@
 <h3>Where the location comes from</h3>
 <p>GeoLoCoffee asks for your location only while you are using it, and only to save you typing: it reads the device's position once to suggest nearby cafés when you start a new record. You can refuse, and everything still works — you pick the place on the map by hand instead. The coordinates that end up saved are those of the <em>place you chose</em>, not a trail of where you have been. GeoLoCoffee does not track you in the background and has no idea where you are when it is closed.</p>
 
+<h3>The community feed — only if you turn it on</h3>
+<p>GeoLoCoffee has an optional community feed where people see each other's coffee. It is off until you turn on <strong>Settings → Feed → Share in the feed</strong> and confirm; a guest account cannot share. Everything in this section applies only once you have done that.</p>
+<p><strong>Your public profile.</strong> When you start sharing, GeoLoCoffee creates a public profile that any signed-in user of the app can see: your first name and the initial of your last name, your profile photo if you have one, your home country, the achievements you have unlocked, and the month you joined. It also shows overall figures calculated from <em>all</em> your records — including ones you kept to yourself and ones from before you joined: how many coffees, countries, cities and places, your most frequent drink, your main city, your average rating, the time of day you usually drink coffee, and how many people saved your cups. Your email address is never shown.</p>
+<p><strong>Your posts.</strong> While sharing is on, each new record becomes a post that any signed-in user can see, unless you mark that record <strong>Only me</strong>. A post shows your public name, photo and country, the drink and size, the price, your rating, the date and time, and the place: its name, street address, city, country, and Apple Maps identifier, so others can open it in Maps. Photos you attached are copied into the post. <strong>Your notes are never published.</strong> Because the address is published, think twice before sharing a coffee at home or anywhere else you would not want strangers to know about; records at a place you marked as home default to Only me.</p>
+<p><strong>Photo checks.</strong> Before a photo appears in the feed it is checked by Google Cloud Vision SafeSearch for explicit or violent content. A photo that fails the check, or cannot be checked, is left out of the post; the record keeps it.</p>
+<p><strong>"Want to try".</strong> When you save someone else's post, its author can see your public name and photo among the people who saved it. Your own list of saved posts is private.</p>
+<p><strong>Reports and hidden authors.</strong> If you report a post or a profile, GeoLoCoffee stores who reported what, when, and the reason you picked, so the report can be reviewed. A post reported by three different people is hidden automatically until it is reviewed, and an author with several hidden posts can lose the ability to post. When you hide an author, that choice is stored in your account and seen by no one else.</p>
+<p><strong>Stopping.</strong> Turning <strong>Share in the feed</strong> off stops your new records from being posted; what is already in the feed stays until you remove it. <strong>Remove from feed</strong> on a post, <strong>Remove my posts from the feed</strong> in Settings, or deleting the record takes posts down, with their photo copies. Deleting your account removes your public profile, every post, the "Want to try" marks you left on other people's posts, and the reports you sent or that concern you.</p>
+
 <h3>Things that never leave your phone</h3>
 <p>Which achievements you have unlocked, which celebrations you have already seen, your appearance setting, and whether you have finished the welcome screens are kept in local storage on the device. They are not uploaded and they disappear when you delete the app.</p>
 
 <h3>Diagnostics and usage</h3>
 <p>GeoLoCoffee uses Google's Firebase Crashlytics to learn about crashes. A crash report contains the technical state of the app at the moment it failed, your device model and system version, and an installation identifier — not your name and not your records.</p>
-<p>GeoLoCoffee also uses Google Analytics for Firebase to understand how the app is used: which screens are opened, how often people come back, roughly which country they are in (estimated from the network address, not from GPS), what device and language they use, and which in-app actions happen — for example that a coffee was logged, with its drink type, size, currency, country and whether it had a photo or a rating, but never the place's name, address, coordinates or your notes. These events are linked to your account's internal identifier — a random string, not your name or email address — so that usage can be counted per person rather than per device. In the European Economic Area and the United Kingdom this analytics is switched off unless you agree to it, and you can change your mind at any time in the app's settings.</p>
+<p>GeoLoCoffee also uses Google Analytics for Firebase to understand how the app is used: which screens are opened, how often people come back, roughly which country they are in (estimated from the network address, not from GPS), what device and language they use, and which in-app actions happen — for example that a coffee was logged, with its drink type, size, currency, country and whether it had a photo or a rating, but never the place's name, address, coordinates or your notes. In the community feed it counts that you joined, shared a post (with how many photos and the country), saved someone's post, or sent a report (with the reason you picked) — never whose post it was or what it said. These events are linked to your account's internal identifier — a random string, not your name or email address — so that usage can be counted per person rather than per device. In the European Economic Area and the United Kingdom this analytics is switched off unless you agree to it, and you can change your mind at any time in the app's settings.</p>
 
 <h3>Anonymous statistics from all records</h3>
 <p>From everyone's records together, GeoLoCoffee calculates aggregate figures — for example how many coffees are logged in a country, which drinks are most popular there, or what a cappuccino typically costs in a city. These figures are used to improve the app and may in future be shown to its users. They never identify anyone: no individual record, name or place visit is shown, and a figure for a country, city or drink is only shown when it is based on at least ten different people.</p>
@@ -52,6 +61,8 @@
   <tr><th>What</th><th>Why it is lawful</th></tr>
   <tr><td>Account, records, places, photos, custom catalogues</td><td>Performance of a contract — this <em>is</em> the app; without them there is nothing to show you.</td></tr>
   <tr><td>Reading your device location, and access to your camera and photo library</td><td>Your consent, given through the iOS permission prompt, withdrawable in iOS Settings.</td></tr>
+  <tr><td>Your public profile and posts in the community feed</td><td>Your consent, given when you turn on Share in the feed. You can stop new posts at any time and remove what is already published.</td></tr>
+  <tr><td>Photo checks, reports, automatic hiding and posting limits</td><td>Legitimate interest in keeping the feed safe for everyone in it, and the App Store's requirement that apps with user content moderate it.</td></tr>
   <tr><td>Usage analytics</td><td>Your consent in the EEA and the UK. Elsewhere, legitimate interest in understanding how the app is used.</td></tr>
   <tr><td>Anonymous aggregate statistics</td><td>Legitimate interest in improving the app and showing its users how coffee habits compare, using figures that identify no one.</td></tr>
   <tr><td>Crash diagnostics</td><td>Legitimate interest in the app not being broken.</td></tr>
@@ -64,6 +75,8 @@
 
 <ul>
   <li><strong>Google (Firebase)</strong> stores the accounts, records and photos, and runs the maintenance jobs described below. The database and the photo storage are hosted in the European Union. Analytics and crash reporting are processed by Google, which may involve transfers outside the EU under the European Commission's standard contractual clauses.</li>
+  <li><strong>Other people using GeoLoCoffee</strong> see your public profile and posts if, and only while, you share in the community feed, as described above.</li>
+  <li><strong>Google Cloud Vision</strong> checks photos before they are published in the feed. Google processes them only to return the check and does not keep them for its own purposes.</li>
   <li><strong>Apple</strong> receives map, address-lookup and place-search requests when you are choosing a place, and handles Sign in with Apple if you use it. Apple states that it does not associate these map requests with your Apple Account.</li>
   <li><strong>jsDelivr and Cloudflare</strong> serve the daily currency exchange rates. These requests contain no personal data — just which currency you want rates for — though, like any web request, the provider sees the network address it came from.</li>
 </ul>
@@ -71,19 +84,20 @@
 <h2>How long it is kept</h2>
 
 <p>Records stay until you delete them or delete your account. Deleting a record also deletes its photos.</p>
+<p>Posts stay in the community feed until you remove them, delete the record, or delete your account. Your public profile stays while you have an account; turning sharing off pauses it rather than deleting it — write in, or delete your account, if you want it gone. Reports are kept for as long as they are needed to review them and to deal with repeated abuse, and are deleted with the account of the person who sent them or whom they concern.</p>
 <p>Deleting your account removes everything: the profile, every record, every custom catalogue entry, and every photo file. This runs automatically, server-side, and is not reversible — so export first if you want a copy.</p>
 <p>Guest accounts that have not been opened for twelve months are deleted automatically, along with their data. If you would like to keep what you have logged, turn your guest account into a real one in Settings.</p>
 
 <h2>What you can ask for</h2>
 
 <p>Wherever you live, you can ask for a copy of your data, ask for it to be corrected, or ask for it to be deleted. If you are in the EEA or the UK, the GDPR also gives you the right to restrict or object to certain processing, to receive your data in a portable form, to withdraw a consent you have given, and to complain to your national data protection authority.</p>
-<p>Two of these you can exercise yourself, immediately, without asking anyone: <strong>Charts → export</strong> gives you your records as a CSV file, and <strong>Settings → Account → Delete account</strong> erases everything. For anything else, write to <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a> and expect a reply within 30 days.</p>
+<p>Several of these you can exercise yourself, immediately, without asking anyone: <strong>Settings → Feed</strong> stops sharing and removes your posts from the feed, <strong>Charts → export</strong> gives you your records as a CSV file, and <strong>Settings → Account → Delete account</strong> erases everything. For anything else, write to <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a> and expect a reply within 30 days.</p>
 
 <h2>Children</h2>
 <p>GeoLoCoffee is not designed for, or directed at, children under 13, and it does not knowingly collect their data. If you believe a child has created an account, write in and it will be removed.</p>
 
 <h2>Security</h2>
-<p>Everything travels over encrypted connections and is stored encrypted at rest by Google. Access rules on the server allow each account to read and write only its own data — including its own photo files. No system is perfect, but nothing is stored in the clear and nothing is readable by another user.</p>
+<p>Everything travels over encrypted connections and is stored encrypted at rest by Google. Access rules on the server allow each account to read and write only its own data — including its own photo files. The only exception is what you choose to publish in the community feed: your public profile and posts are readable by other signed-in users, and nothing else is. No system is perfect, but nothing is stored in the clear.</p>
 
 <h2>Changes</h2>
 <p>If this policy changes in a way that affects you, the date at the top changes and the app will say so before the change takes effect. Older versions are available on request.</p>

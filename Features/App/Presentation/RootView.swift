@@ -732,7 +732,8 @@ private struct MainTabViewModels {
             userID: user.id,
             isPermanentAccount: user.isPersistent,
             service: container.communityService,
-            store: container.communitySharingStore
+            store: container.communitySharingStore,
+            analytics: container.analytics
         )
         homeVM.isSharingToFeed = { [weak communitySharing] in communitySharing?.isSharing == true }
         homeVM.isFeedPaused = { [weak communitySharing] in

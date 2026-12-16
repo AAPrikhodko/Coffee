@@ -504,6 +504,7 @@ public struct HomeView: View {
                 post: post,
                 userID: user.id,
                 service: community.feedService,
+                analytics: sharing.analyticsService,
                 viewer: {
                     guard isPersistent else { return .guest }
                     return sharing.isMember ? .member : .notMember

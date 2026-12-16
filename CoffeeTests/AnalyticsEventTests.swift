@@ -91,6 +91,18 @@ final class AnalyticsEventTests: XCTestCase {
         XCTAssertEqual(AnalyticsEvent.login(method: .google).parameters, ["method": .string("google")])
     }
 
+    /// C146: community events carry no content.
+    func test_communityEvents() {
+        XCTAssertEqual(AnalyticsEvent.communityJoined.name, "community_joined")
+        XCTAssertEqual(AnalyticsEvent.cheersGiven.name, "cheers_given")
+        let shared = AnalyticsEvent.postShared(photoCount: 1, countryCode: "GE")
+        XCTAssertEqual(shared.name, "post_shared")
+        XCTAssertEqual(shared.parameters, ["photo_count": .int(1), "country": .string("GE")])
+        let reported = AnalyticsEvent.postReported(target: "post", reason: "spam")
+        XCTAssertEqual(reported.name, "post_reported")
+        XCTAssertEqual(reported.parameters, ["target": .string("post"), "reason": .string("spam")])
+    }
+
     func test_stringValuesAreTruncatedTo100Characters() {
         let long = String(repeating: "x", count: 150)
         XCTAssertEqual((AnalyticsValue.string(long).rawValue as? String)?.count, 100)

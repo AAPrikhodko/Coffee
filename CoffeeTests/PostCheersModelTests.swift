@@ -86,6 +86,16 @@ final class PostCheersModelTests: XCTestCase {
         XCTAssertTrue(stored)
     }
 
+    /// C146: a saved cup is logged; taking it back is not.
+    func testACheerIsLogged() async {
+        let analytics = AnalyticsServiceMock()
+        let model = PostCheersModel(post: post(), userID: "bob", service: FeedServiceMock(), analytics: analytics, viewer: { .member })
+        await model.load()
+        await model.tap()
+        await model.tap()
+        XCTAssertEqual(analytics.events.map(\.name), ["cheers_given"])
+    }
+
     func testAFailedCheerRollsBack() async {
         let service = FeedServiceMock()
         service.failNextCheer = true

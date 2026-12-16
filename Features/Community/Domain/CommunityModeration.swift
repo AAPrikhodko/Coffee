@@ -29,10 +29,12 @@ public final class CommunityModeration {
     public let userID: String
 
     private let service: any CommunityService
+    private let analytics: any AnalyticsService
 
-    public init(userID: String, service: any CommunityService) {
+    public init(userID: String, service: any CommunityService, analytics: any AnalyticsService = NoopAnalyticsService()) {
         self.userID = userID
         self.service = service
+        self.analytics = analytics
     }
 
     /// Follows the hidden list until the task is cancelled.
@@ -51,6 +53,7 @@ public final class CommunityModeration {
         guard canModerate(authorID: target.authorID) else { return .failed }
         do {
             try await service.report(target, reason: reason, by: userID)
+            analytics.log(.postReported(target: target.typeName, reason: reason.rawValue))
             return .sent
         } catch CommunityError.alreadyReported {
             return .alreadySent
