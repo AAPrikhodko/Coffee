@@ -19733,6 +19733,150 @@
           }
         }
       }
+    },
+    "settings.feed.push.row": {
+      "comment": "Settings → Feed — switch for “Want to try” pushes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомления"
+          }
+        }
+      }
+    },
+    "settings.feed.push.blocked": {
+      "comment": "Settings → Feed — notifications are off for the app in iOS Settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turned off in iPhone Settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключены в настройках iPhone"
+          }
+        }
+      }
+    },
+    "settings.feed.push.start.title": {
+      "comment": "Settings → Feed → Notifications: alert title before turning pushes on.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on notifications?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить уведомления?"
+          }
+        }
+      }
+    },
+    "settings.feed.push.start.message": {
+      "comment": "Settings → Feed → Notifications: what the pushes are.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We'll let you know when someone wants to try your cup – at most once every 15 minutes. You can turn this off here at any time."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщим, когда кто-то захочет попробовать вашу чашку, – не чаще раза в 15 минут. Выключить можно здесь же в любой момент."
+          }
+        }
+      }
+    },
+    "settings.feed.push.start.confirm": {
+      "comment": "Settings → Feed → Notifications: confirm button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включить"
+          }
+        }
+      }
+    },
+    "push.cheers.title": {
+      "comment": "Push title (title-loc-key from the server); %@ is the public name of who saved your post.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "☕ %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "☕ %@"
+          }
+        }
+      }
+    },
+    "push.cheers.body": {
+      "comment": "Push body (loc-key from the server), under the name; %@ is the café's name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wants to try your cup from %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "хочет попробовать вашу чашку из %@"
+          }
+        }
+      }
+    },
+    "push.cheers.body.noPlace": {
+      "comment": "Push body (loc-key from the server) when the post has no place name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wants to try your cup"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "хочет попробовать вашу чашку"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

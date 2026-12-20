@@ -12,6 +12,8 @@ import GoogleSignIn
 
 @main
 struct CoffeeApp: App {
+    // C146a: APNs token for FCM, pushes shown while the app is open.
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @State private var container: ServiceContainer
     @State private var router: AppRouter
     private let appleCoordinator: SignInWithAppleCoordinator

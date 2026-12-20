@@ -200,6 +200,8 @@ public struct HomeView: View {
             }
             .overlay(alignment: .top) { errorBanner }
             .task { await viewModel.start() }
+            // 2026-12-20: a tapped "Want to try" push opens its post.
+            .task(id: PushRouter.shared.pendingPostID) { await openPushedPost() }
             // C68 polish v1: push profile-driven base-currency changes
             // (from `AccountView` — formerly `EditProfileSheet`) into
             // the view-model. The VM recomputes lifetime + rolling
@@ -266,6 +268,7 @@ public struct HomeView: View {
                         selectedPost = nil
                     },
                     authorProfile: authorProfile(for: post),
+                    cheererProfile: community.map { _ in { id in publicProfile(of: id, onHidden: {}) } },
                     moderation: community?.sharing.moderation,
                     onRemoveFromFeed: post.author.userID == user.id
                         ? { await viewModel.stopSharing(postID: post.id) }
@@ -495,6 +498,17 @@ public struct HomeView: View {
         }
     }
 
+    private func openPushedPost() async {
+        let router = PushRouter.shared
+        guard let postID = router.pendingPostID, let community else { return }
+        router.pendingPostID = nil
+        // Left the feed meanwhile: Home is where we stay.
+        guard let post = try? await community.feedService.post(id: postID) else { return }
+        isPresentingFeed = false
+        isPresentingMyCheers = false
+        openPost(post)
+    }
+
     private func openPost(_ post: FeedPost) {
         var cheers: PostCheersModel?
         if let community {
@@ -535,24 +549,29 @@ public struct HomeView: View {
 
     /// C143: the post author's public profile, inside the post sheet.
     private func authorProfile(for post: FeedPost) -> (() -> PublicProfileView)? {
-        guard let community else { return nil }
+        guard community != nil else { return nil }
         let authorID = post.author.userID
-        let sharing = community.sharing
-        let catalogs = community.catalogs
-        let isMine = authorID == user.id
+        return { publicProfile(of: authorID, onHidden: { selectedPost = nil }) }
+    }
+
+    /// Anyone's public profile: a post's author, or (2026-12-20) one of
+    /// the people who want to try your cup.
+    private func publicProfile(of userID: String, onHidden: @escaping () -> Void) -> PublicProfileView {
+        let sharing = community?.sharing
+        let catalogs = community?.catalogs ?? .preview
+        let isMine = userID == user.id
         let viewer = isMine ? nil : ViewerCoffee(records: viewModel.records)
-        return {
-            PublicProfileView(
-                model: PublicProfileModel(userID: authorID, isMine: isMine) { id in
-                    try await sharing.profile(of: id)
-                },
-                moderation: sharing.moderation,
-                onHidden: { selectedPost = nil },
-                present: { profile in
-                    PublicProfilePresentation.make(profile: profile, isMine: isMine, viewer: viewer, catalogs: catalogs)
-                }
-            )
-        }
+        return PublicProfileView(
+            model: PublicProfileModel(userID: userID, isMine: isMine) { id in
+                guard let sharing else { throw CancellationError() }
+                return try await sharing.profile(of: id)
+            },
+            moderation: sharing?.moderation,
+            onHidden: onHidden,
+            present: { profile in
+                PublicProfilePresentation.make(profile: profile, isMine: isMine, viewer: viewer, catalogs: catalogs)
+            }
+        )
     }
 
     private func presentPost(_ post: FeedPost, now: Date = .now) -> FeedPostPresentation {

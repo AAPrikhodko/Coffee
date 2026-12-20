@@ -67,7 +67,9 @@ export function liveCommunityErasureDeps(): CommunityErasureDeps {
       await db.doc(`reports/${reportID}`).delete();
     },
     deleteProfile: async (uid) => {
+      // C146a: the push throttle goes with the profile.
       await db.doc(`publicProfiles/${uid}`).delete();
+      await db.doc(`pushState/${uid}`).delete();
     },
   };
 }

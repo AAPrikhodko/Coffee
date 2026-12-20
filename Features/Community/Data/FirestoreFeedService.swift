@@ -96,18 +96,7 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
             let posts = try await withThrowingTaskGroup(of: (String, FeedPost?).self) { group in
                 for id in ids {
                     group.addTask {
-                        let snapshot: DocumentSnapshot
-                        do {
-                            snapshot = try await firestore.collection(C.feed).document(id).getDocument()
-                        } catch let error as NSError
-                            where error.domain == FirestoreErrorDomain
-                            && error.code == FirestoreErrorCode.permissionDenied.rawValue {
-                            return (id, nil)
-                        }
-                        guard let data = snapshot.data(with: .estimate),
-                              let post = try? mapper.decodePost(data, documentID: id),
-                              post.status == .visible else { return (id, nil) }
-                        return (id, post)
+                        (id, try await Self.visiblePost(id, firestore: firestore, mapper: mapper))
                     }
                 }
                 var byID: [String: FeedPost] = [:]
@@ -118,6 +107,35 @@ public final class FirestoreFeedService: FeedService, @unchecked Sendable {
         } catch {
             throw FirestoreCommunityService.translate(error)
         }
+    }
+
+    public func post(id: String) async throws -> FeedPost? {
+        do {
+            return try await Self.visiblePost(id, firestore: firestore, mapper: mapper)
+        } catch {
+            throw FirestoreCommunityService.translate(error)
+        }
+    }
+
+    /// Gone (no document) and hidden (the rules refuse) both mean "left
+    /// the feed"; any other failure throws.
+    private static func visiblePost(
+        _ id: String,
+        firestore: Firestore,
+        mapper: CommunityFirestoreMapper
+    ) async throws -> FeedPost? {
+        let snapshot: DocumentSnapshot
+        do {
+            snapshot = try await firestore.collection(C.feed).document(id).getDocument()
+        } catch let error as NSError
+            where error.domain == FirestoreErrorDomain
+            && error.code == FirestoreErrorCode.permissionDenied.rawValue {
+            return nil
+        }
+        guard let data = snapshot.data(with: .estimate),
+              let post = try? mapper.decodePost(data, documentID: id),
+              post.status == .visible else { return nil }
+        return post
     }
 
     public func savedPostIDsStream(userID: String) -> AsyncStream<Set<String>> {

@@ -335,6 +335,18 @@ describe("cheers", () => {
     await assertFails(setDoc(doc(guest(), `users/${GUEST}/wantToTry/p1`), { createdAt: serverTimestamp() }));
     await assertSucceeds(deleteDoc(doc(db, `users/${BOB}/wantToTry/p1`)));
   });
+
+  test("push devices: the owner registers a token; nobody else, no guests, no extras (C146a)", async () => {
+    const db = member(BOB);
+    await assertSucceeds(setDoc(doc(db, `users/${BOB}/devices/tok1`), { platform: "ios", updatedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(db, `users/${BOB}/devices/tok1`)));
+    await assertFails(getDoc(doc(member(ALICE), `users/${BOB}/devices/tok1`)));
+    await assertFails(setDoc(doc(member(ALICE), `users/${BOB}/devices/tok2`), { platform: "ios", updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, `users/${BOB}/devices/tok3`), { platform: "ios", updatedAt: serverTimestamp(), name: "x" }));
+    await assertFails(setDoc(doc(guest(), `users/${GUEST}/devices/tok1`), { platform: "ios", updatedAt: serverTimestamp() }));
+    await assertFails(getDoc(doc(db, `pushState/${BOB}`)));
+    await assertSucceeds(deleteDoc(doc(db, `users/${BOB}/devices/tok1`)));
+  });
 });
 
 // MARK: - Reports

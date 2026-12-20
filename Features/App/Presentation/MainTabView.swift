@@ -56,6 +56,8 @@ struct MainTabView: View {
     let analyticsConsent: AnalyticsConsentCoordinator
     /// C138: Settings → "Share in the feed".
     let communitySharing: CommunitySharingCoordinator
+    /// C146a: Settings → Feed → Notifications.
+    let pushNotifications: PushNotificationsCoordinator
     let communityDetails: CommunityPublicDetails
     /// C141: Home's live feed card and "All posts".
     let liveFeed: LiveFeedViewModel
@@ -119,6 +121,7 @@ struct MainTabView: View {
         guestUpgradeServices: GuestUpgradeServices,
         analyticsConsent: AnalyticsConsentCoordinator,
         communitySharing: CommunitySharingCoordinator,
+        pushNotifications: PushNotificationsCoordinator,
         communityDetails: CommunityPublicDetails,
         liveFeed: LiveFeedViewModel,
         feedService: any FeedService,
@@ -147,6 +150,7 @@ struct MainTabView: View {
         self.guestUpgradeServices = guestUpgradeServices
         self.analyticsConsent = analyticsConsent
         self.communitySharing = communitySharing
+        self.pushNotifications = pushNotifications
         self.communityDetails = communityDetails
         self.liveFeed = liveFeed
         self.feedService = feedService
@@ -162,6 +166,7 @@ struct MainTabView: View {
     }
 
     var body: some View {
+        let pushRouter = PushRouter.shared
         TabView(selection: $selection) {
             HomeView(
                 viewModel: homeViewModel,
@@ -241,6 +246,7 @@ struct MainTabView: View {
                 appCatalogs: appCatalogs,
                 analyticsConsent: analyticsConsent,
                 communitySharing: communitySharing,
+                pushNotifications: pushNotifications,
                 communityDetails: communityDetails
             )
             .analyticsScreen(.settings)  // C103c
@@ -250,5 +256,9 @@ struct MainTabView: View {
             .tag(Tab.settings)
         }
         .tint(Color.app.brandPrimary)
+        // 2026-12-20: a tapped push opens its post on Home.
+        .onChange(of: pushRouter.pendingPostID, initial: true) { _, postID in
+            if postID != nil { selection = .home }
+        }
     }
 }

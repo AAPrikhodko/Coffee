@@ -16,6 +16,8 @@ struct FeedPostSheet: View {
     var onCheersOutcome: (PostCheersModel.TapOutcome) -> Void = { _ in }
     /// C143: the author's public profile, pushed from the author card.
     var authorProfile: (() -> PublicProfileView)?
+    /// 2026-12-20: a cheerer's public profile, from the "Want to try" list.
+    var cheererProfile: ((String) -> PublicProfileView)?
     /// C144: "…" → Report / Hide author on someone else's post.
     var moderation: CommunityModeration?
     /// 2026-12-16: "…" → Remove from feed on your own post. The record
@@ -51,7 +53,7 @@ struct FeedPostSheet: View {
                     placeCard
                     if let cheers {
                         if cheers.isMine {
-                            FeedPostCheerersCard(model: cheers)
+                            FeedPostCheerersCard(model: cheers, profile: cheererProfile)
                         } else if cheers.count > 0 {
                             FeedPostWantCountCard(count: cheers.count)
                         }

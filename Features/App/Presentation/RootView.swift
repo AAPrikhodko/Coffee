@@ -312,13 +312,20 @@ private struct MainAuthenticatedShell: View {
             guestUpgradeServices: guestUpgradeServices,
             analyticsConsent: container.analyticsConsent,
             communitySharing: vms.communitySharing,
+            pushNotifications: vms.pushNotifications,
             communityDetails: communityDetails,
             liveFeed: vms.liveFeed,
             feedService: container.feedService,
             makeCalendarAddRecord: vms.makeCalendarAddRecord,
             makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
             makeEditRecord: vms.makeEditRecord,
-            onSignOut: onSignOut,
+            // C146a: the device stops getting this account's pushes.
+            onSignOut: { [pushNotifications = vms.pushNotifications] in
+                Task {
+                    await pushNotifications.forgetDevice()
+                    onSignOut()
+                }
+            },
             onDeleteAccount: onDeleteAccount,
             userDrinkTypeRepository: container.userDrinkTypeRepository,
             userDrinkSizeRepository: container.userDrinkSizeRepository,
@@ -410,6 +417,7 @@ private struct MainAuthenticatedShell: View {
             )
         }
         .task { await vms.communitySharing.start() }
+        .task { if user.isPersistent { await vms.pushNotifications.start() } }
         // C144: hidden authors, live, for the feed and Settings.
         .task { await vms.communitySharing.moderation.follow() }
         .onChange(of: user.isPersistent) { _, persistent in
@@ -524,6 +532,8 @@ private struct MainTabViewModels {
     let communitySharing: CommunitySharingCoordinator
     /// C141: Home's three newest posts; listens only while on screen.
     let liveFeed: LiveFeedViewModel
+    /// C146a: "Want to try" pushes for this account on this device.
+    let pushNotifications: PushNotificationsCoordinator
 
     static func make(
         user: AuthUser,
@@ -735,6 +745,15 @@ private struct MainTabViewModels {
             store: container.communitySharingStore,
             analytics: container.analytics
         )
+        let pushNotifications = PushNotificationsCoordinator(
+            userID: user.id,
+            permission: container.notificationPermissionService,
+            devices: container.pushDevices,
+            store: container.pushPreferences
+        )
+        communitySharing.onJoined = { [weak pushNotifications] in
+            await pushNotifications?.offerAfterJoining()
+        }
         homeVM.isSharingToFeed = { [weak communitySharing] in communitySharing?.isSharing == true }
         homeVM.isFeedPaused = { [weak communitySharing] in
             communitySharing.map { $0.isMember && !$0.isSharing } ?? false
@@ -752,7 +771,8 @@ private struct MainTabViewModels {
             guestPromptCoordinator: guestPromptCoordinator,
             promptLinkVM: LinkAccountViewModel(services: guestUpgradeServices),
             communitySharing: communitySharing,
-            liveFeed: LiveFeedViewModel(service: container.feedService)
+            liveFeed: LiveFeedViewModel(service: container.feedService),
+            pushNotifications: pushNotifications
         )
     }
 }

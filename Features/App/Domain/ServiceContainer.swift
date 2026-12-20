@@ -121,6 +121,9 @@ public final class ServiceContainer {
     public let communityService: any CommunityService
     public let feedService: any FeedService
     public let communitySharingStore: any CommunitySharingDecisionStore
+    /// C146a: "Want to try" pushes.
+    public let pushDevices: any PushDeviceService
+    public let pushPreferences: any PushPreferenceStore
 
     // MARK: - Init
 
@@ -154,7 +157,9 @@ public final class ServiceContainer {
         analytics: AnalyticsService = NoopAnalyticsService(),
         communityService: any CommunityService = CommunityServiceMock(),
         feedService: any FeedService = FeedServiceMock(),
-        communitySharingStore: any CommunitySharingDecisionStore = InMemoryCommunitySharingDecisionStore()
+        communitySharingStore: any CommunitySharingDecisionStore = InMemoryCommunitySharingDecisionStore(),
+        pushDevices: any PushDeviceService = PushDeviceServiceMock(),
+        pushPreferences: any PushPreferenceStore = InMemoryPushPreferenceStore()
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -187,6 +192,8 @@ public final class ServiceContainer {
         self.communityService = communityService
         self.feedService = feedService
         self.communitySharingStore = communitySharingStore
+        self.pushDevices = pushDevices
+        self.pushPreferences = pushPreferences
     }
 
     // MARK: - Factories
@@ -258,7 +265,9 @@ public final class ServiceContainer {
             analytics: analytics,
             communityService: FirestoreCommunityService(),
             feedService: FirestoreFeedService(),
-            communitySharingStore: UserDefaultsCommunitySharingDecisionStore()
+            communitySharingStore: UserDefaultsCommunitySharingDecisionStore(),
+            pushDevices: FirebasePushDeviceService(),
+            pushPreferences: UserDefaultsPushPreferenceStore()
         )
     }
 

@@ -77,11 +77,30 @@ struct FeedPostWantCountCard: View {
 }
 
 /// Who cheered your own post: a card in the sheet's card stack.
+/// 2026-12-20: just the count and a chevron; the names are on the
+/// full list, where each person opens their public profile.
 struct FeedPostCheerersCard: View {
 
     @Bindable var model: PostCheersModel
+    var profile: ((String) -> PublicProfileView)?
 
     var body: some View {
+        Group {
+            if model.count > 0 {
+                NavigationLink {
+                    FeedPostCheerersList(model: model, profile: profile)
+                } label: {
+                    content(showsChevron: true)
+                }
+                .buttonStyle(.plain)
+            } else {
+                content(showsChevron: false)
+            }
+        }
+        .task { await model.load() }
+    }
+
+    private func content(showsChevron: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: AppSpacing.xs) {
                 Image(systemName: "bookmark.fill")
@@ -89,31 +108,72 @@ struct FeedPostCheerersCard: View {
                 Text("feed.cheers.section \(model.count)")
                     .font(.app.subheadline.weight(.semibold))
                     .foregroundStyle(Color.app.textPrimary)
+                Spacer(minLength: 0)
+                if showsChevron {
+                    Image(app: .chevronRight)
+                        .font(.app.footnote.weight(.semibold))
+                        .foregroundStyle(Color.app.textTertiary)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(AppSpacing.md)
             .accessibilityAddTraits(.isHeader)
-
-            if !model.hasLoaded {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, AppSpacing.md)
-            } else if !model.cheerers.isEmpty {
-                // 2026-12-15: nobody yet → just the "· 0" header.
-                ForEach(model.cheerers) { profile in
-                    Rectangle()
-                        .fill(Color.app.borderStrong.opacity(0.7))
-                        .frame(height: 0.5)
-                        .padding(.leading, AppSpacing.md)
-                    cheererRow(profile)
-                }
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .appCard(padding: 0)
+    }
+}
+
+/// 2026-12-20: everyone who wants to try your cup; a row opens their
+/// public profile.
+struct FeedPostCheerersList: View {
+
+    @Bindable var model: PostCheersModel
+    var profile: ((String) -> PublicProfileView)?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(Array(model.cheerers.enumerated()), id: \.element.id) { index, cheerer in
+                    if index > 0 { FeedPostCheererRow.divider }
+                    if let profile {
+                        NavigationLink {
+                            profile(cheerer.userID)
+                        } label: {
+                            FeedPostCheererRow(profile: cheerer, showsChevron: true)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        FeedPostCheererRow(profile: cheerer, showsChevron: false)
+                    }
+                }
+            }
+            .appCard(padding: 0)
+            .padding(.horizontal, AppSpacing.lg)
+            .padding(.vertical, AppSpacing.md)
+        }
+        .background(Color.app.sheetBackgroundSecondary)
+        .navigationTitle(Text("feed.cheers.section \(model.count)"))
+        .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
     }
+}
 
-    private func cheererRow(_ profile: CommunityProfile) -> some View {
+private struct FeedPostCheererRow: View {
+
+    let profile: CommunityProfile
+    let showsChevron: Bool
+
+    static var divider: some View {
+        Rectangle()
+            .fill(Color.app.borderStrong.opacity(0.7))
+            .frame(height: 0.5)
+            .padding(.leading, AppSpacing.md)
+    }
+
+    var body: some View {
         HStack(spacing: AppSpacing.sm) {
             ProfileAvatarView(
                 url: profile.avatarURL,
@@ -127,6 +187,12 @@ struct FeedPostCheerersCard: View {
                 .foregroundStyle(Color.app.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            if showsChevron {
+                Image(app: .chevronRight)
+                    .font(.app.footnote.weight(.semibold))
+                    .foregroundStyle(Color.app.textTertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.sm)

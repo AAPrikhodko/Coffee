@@ -87,6 +87,24 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
       }
 
+      // ----- Push devices (C146a, 2026-12-20) -----
+      //
+      // Path: /users/{uid}/devices/{fcmToken}
+      //
+      // One doc per device that agreed to "Want to try" pushes. The
+      // id is the FCM token; the server sends to it and deletes it
+      // when FCM says it is gone. Permanent accounts only, like the
+      // feed itself.
+      match /devices/{token} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && isPermanentAccount()
+          && token.size() <= 512
+          && request.resource.data.keys().hasOnly(['platform', 'updatedAt'])
+          && request.resource.data.platform == 'ios'
+          && request.resource.data.updatedAt == request.time;
+      }
+
       // ----- User drink types subcollection (C32) -----
       //
       // Path: /users/{uid}/drinkTypes/{drinkTypeID}

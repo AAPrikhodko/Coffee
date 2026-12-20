@@ -294,6 +294,10 @@ public final class FeedServiceMock: FeedService, @unchecked Sendable {
         lock.withLock { Array((storedCheerers[postID] ?? []).prefix(limit)) }
     }
 
+    public func post(id: String) async throws -> FeedPost? {
+        lock.withLock { visible(limit: .max).first { $0.id == id } }
+    }
+
     public func posts(by authorID: String, limit: Int) async throws -> [FeedPost] {
         lock.withLock { Array(visible(limit: .max).filter { $0.author.userID == authorID }.prefix(limit)) }
     }

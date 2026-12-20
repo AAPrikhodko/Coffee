@@ -138,11 +138,16 @@ struct SettingsTabView: View {
     /// C138: "Share in the feed" — the standing switch behind the
     /// one-time question. On joins the community, off leaves it.
     let communitySharing: CommunitySharingCoordinator
+    /// C146a: "Want to try" pushes, for members.
+    let pushNotifications: PushNotificationsCoordinator
     let communityDetails: CommunityPublicDetails
 
     /// C138: both directions ask first. Turning on says that every new
     /// record will be shared from now on; turning off removes every post.
     @State private var confirmsStartSharing = false
+    /// 2026-12-20: what the pushes are, in an alert rather than a
+    /// standing subtitle — room for more kinds later.
+    @State private var confirmsPush = false
     @State private var confirmsStopSharing = false
     @State private var confirmsClearPosts = false
     @State private var showsPostsCleared = false
@@ -338,6 +343,10 @@ struct SettingsTabView: View {
                 if communitySharing.isMember {
                     rowDivider
 
+                    pushToggleRow
+
+                    rowDivider
+
                     clearPostsRow
                 }
 
@@ -501,6 +510,76 @@ struct SettingsTabView: View {
         } message: {
             Text("settings.privacy.sharing.stop.message")
         }
+    }
+
+    /// C146a: "Someone wants to try your cup". Blocked in iOS →
+    /// the switch opens the app's page in Settings.
+    private var pushToggleRow: some View {
+        HStack(spacing: AppSpacing.md) {
+            Image(systemName: "bell.fill")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.app.brandPrimary)
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 24, alignment: .leading)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("settings.feed.push.row")
+                    .font(.app.body)
+                    .foregroundStyle(Color.app.textPrimary)
+                if pushNotifications.isBlockedBySystem {
+                    Text("settings.feed.push.blocked")
+                        .font(.app.caption2)
+                        .foregroundStyle(Color.app.textTertiary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: AppSpacing.sm)
+
+            if pushNotifications.isWorking {
+                ProgressView()
+            } else {
+                Toggle("", isOn: pushBinding)
+                    .labelsHidden()
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.md)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .alert("settings.feed.push.start.title", isPresented: $confirmsPush) {
+            Button("settings.feed.push.start.confirm") {
+                Task { await pushNotifications.enable() }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.feed.push.start.message")
+        }
+        // Back from iOS Settings: the switch follows what was allowed there.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await pushNotifications.start() }
+        }
+    }
+
+    private var pushBinding: Binding<Bool> {
+        Binding(
+            get: { pushNotifications.isEnabled },
+            set: { wantsOn in
+                if wantsOn, pushNotifications.isBlockedBySystem,
+                   let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                    return
+                }
+                if wantsOn {
+                    confirmsPush = true
+                } else {
+                    Task { await pushNotifications.disable() }
+                }
+            }
+        )
     }
 
     /// C139: removes every current post; new records keep being shared.
@@ -1128,6 +1207,12 @@ private struct SettingsFooterView: View {
             isPermanentAccount: true,
             service: CommunityServiceMock(),
             store: InMemoryCommunitySharingDecisionStore()
+        ),
+        pushNotifications: PushNotificationsCoordinator(
+            userID: "preview",
+            permission: NotificationPermissionServiceMock(),
+            devices: PushDeviceServiceMock(),
+            store: InMemoryPushPreferenceStore()
         ),
         communityDetails: CommunityPublicDetails(
             displayName: "Andrei P.", avatarURL: nil, countryCode: "GE", achievementIDs: []

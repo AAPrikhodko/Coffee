@@ -79,6 +79,10 @@ public protocol FeedService: AnyObject, Sendable {
     /// so the list says so instead of a cup silently vanishing.
     func savedPosts(userID: String, limit: Int) async throws -> [SavedFeedEntry]
 
+    /// One visible post, or `nil` once it left the feed (2026-12-20:
+    /// a push opens the post it is about).
+    func post(id: String) async throws -> FeedPost?
+
     /// The ids of the posts the user has saved; live.
     func savedPostIDsStream(userID: String) -> AsyncStream<Set<String>>
 }

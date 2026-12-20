@@ -90,6 +90,10 @@ public final class CommunitySharingCoordinator {
     /// For the models the screens build per post (C146).
     public var analyticsService: any AnalyticsService { analytics }
 
+    /// C146a: runs once the profile is created — the moment to offer
+    /// "Want to try" pushes. Not on resuming a pause.
+    public var onJoined: (@MainActor () async -> Void)?
+
     // MARK: - Derived
 
     /// Has a public profile: can save cups, and has posts to remove.
@@ -154,6 +158,7 @@ public final class CommunitySharingCoordinator {
             analytics.log(.communityJoined)
             remember(.shared)
             failure = nil
+            await onJoined?()
             return true
         } catch {
             failure = Self.failure(for: error)

@@ -16,6 +16,7 @@ import { logger } from "firebase-functions";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import { getFirestore } from "firebase-admin/firestore";
 import { liveDeps, refreshMemberStats, type FeedDeps } from "./feedPost.js";
+import { liveCheersPushDeps, runCheersPush } from "./cheersPush.js";
 
 const REGION = "europe-west1";
 
@@ -69,5 +70,15 @@ export const syncCheers = onDocumentWritten(
     if (event.data?.before?.exists === event.data?.after?.exists) return;
     const outcome = await runSyncCheers(postID, liveCheersDeps());
     if (outcome === "counted") logger.info("syncCheers", { postID });
+
+    // C146a: a new save pings the author; a push failure never fails the count.
+    const uid = event.params["uid"];
+    if (!event.data?.after?.exists || typeof uid !== "string") return;
+    try {
+      const push = await runCheersPush(postID, uid, liveCheersPushDeps());
+      logger.info("cheersPush", { postID, outcome: push });
+    } catch (error) {
+      logger.error("cheersPush failed", { postID, error: String(error) });
+    }
   },
 );
