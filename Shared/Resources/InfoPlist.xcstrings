@@ -44,13 +44,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Snap your cup and attach the photo to the record."
+            "value" : "Snap your cup and attach the photo to the record"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы сфотографировать чашку и прикрепить снимок к записи."
+            "value" : "Чтобы сфотографировать чашку и прикрепить снимок к записи"
           }
         }
       }
@@ -62,13 +62,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Suggests cafés nearby and puts every cup on your map, so you never have to type an address."
+            "value" : "Suggests cafés nearby and puts every cup on your map, so you never have to type an address"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы подсказать кафе рядом и отметить каждую чашку на карте без ручного ввода адреса."
+            "value" : "Чтобы подсказать кафе рядом и отметить каждую чашку на карте без ручного ввода адреса"
           }
         }
       }
@@ -80,13 +80,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a photo of your coffee to attach to the record."
+            "value" : "Pick a photo of your coffee to attach to the record"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы выбрать снимок кофе и прикрепить его к записи."
+            "value" : "Чтобы выбрать снимок кофе и прикрепить его к записи"
           }
         }
       }

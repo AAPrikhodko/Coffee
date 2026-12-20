@@ -176,7 +176,7 @@ final class ChartsPDFReportTests: XCTestCase {
         // Medium date style en_US_POSIX → "Apr 1, 2026 — Apr 15, 2026"
         XCTAssertTrue(report.periodTitle.contains("Apr 1, 2026"))
         XCTAssertTrue(report.periodTitle.contains("Apr 15, 2026"))
-        XCTAssertTrue(report.periodTitle.contains("—"))
+        XCTAssertTrue(report.periodTitle.contains("–"))
     }
 
     func test_activeFilterTexts_isPassedThroughInOrder() {

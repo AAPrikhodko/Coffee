@@ -390,7 +390,7 @@ public extension ChartsPDFReport {
         let startString = formatter.string(from: start)
         let endString = formatter.string(from: end)
         if startString == endString { return startString }
-        return "\(startString) — \(endString)"
+        return "\(startString) – \(endString)"
     }
 
     private static func formatMonthYear(

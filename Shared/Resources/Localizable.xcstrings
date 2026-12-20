@@ -379,7 +379,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сейчас они хранятся только на этом iPhone. Добавьте способ входа — и они будут ждать вас на любом устройстве."
+            "value" : "Сейчас они хранятся только на этом iPhone. Добавьте способ входа – и они будут ждать вас на любом устройстве."
           }
         }
       }
@@ -390,13 +390,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nice work — let's keep it"
+            "value" : "Nice work – let's keep it"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отличная работа — сохраним её?"
+            "value" : "Отличная работа – сохраним её?"
           }
         }
       }
@@ -526,13 +526,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your records stay exactly where they are — you're adding a way to sign back in, not starting over."
+            "value" : "Your records stay exactly where they are – you're adding a way to sign back in, not starting over"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записи останутся на месте — вы добавляете способ входа, а не начинаете заново."
+            "value" : "Записи останутся на месте – вы добавляете способ входа, а не начинаете заново"
           }
         }
       }
@@ -560,7 +560,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That account already exists. Sign in to it from the welcome screen — but note your guest records won't move across yet."
+            "value" : "That account already exists. Sign in to it from the welcome screen – but note your guest records won't move across yet."
           }
         },
         "ru" : {
@@ -944,13 +944,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow camera access in Settings to photograph your coffee."
+            "value" : "Allow camera access in Settings to photograph your coffee"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Разреши доступ к камере в Настройках, чтобы фотографировать кофе."
+            "value" : "Разреши доступ к камере в Настройках, чтобы фотографировать кофе"
           }
         }
       }
@@ -1063,13 +1063,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Step %1$lld: add %2$@."
+            "value" : "Step %1$lld: add %2$@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Шаг %1$lld: укажи %2$@."
+            "value" : "Шаг %1$lld: укажи %2$@"
           }
         }
       }
@@ -1649,13 +1649,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check your connection and try again."
+            "value" : "Check your connection and try again"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Проверьте подключение и попробуйте ещё раз."
+            "value" : "Проверьте подключение и попробуйте ещё раз"
           }
         }
       }
@@ -1937,13 +1937,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check your connection and try again."
+            "value" : "Check your connection and try again"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Проверьте интернет и попробуйте ещё раз."
+            "value" : "Проверьте интернет и попробуйте ещё раз"
           }
         }
       }
@@ -2291,13 +2291,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log a cup in your country and its city will appear on the map."
+            "value" : "Log a cup in your country and its city will appear on the map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отметь чашку в своей стране, и её город появится на карте."
+            "value" : "Отметь чашку в своей стране, и её город появится на карте"
           }
         }
       }
@@ -2574,13 +2574,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cups shared by the community will appear here."
+            "value" : "Cups shared by the community will appear here"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Здесь появятся чашки, которыми делится сообщество."
+            "value" : "Здесь появятся чашки, которыми делится сообщество"
           }
         }
       }
@@ -2769,13 +2769,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap “Want to try” on a cup in the feed and it will be here."
+            "value" : "Tap “Want to try” on a cup in the feed and it will be here"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажмите «Хочу попробовать» под чашкой в ленте — она появится здесь."
+            "value" : "Нажмите «Хочу попробовать» под чашкой в ленте – она появится здесь"
           }
         }
       }
@@ -2895,13 +2895,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This is how the app shows you — and the feed, if you choose to share."
+            "value" : "This is how the app shows you – and the feed, if you choose to share"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Так вас увидят в приложении и, если решите делиться, в ленте."
+            "value" : "Так вас увидят в приложении и, если решите делиться, в ленте"
           }
         }
       }
@@ -3057,13 +3057,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This person no longer shares in the feed."
+            "value" : "This person no longer shares in the feed"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот человек больше не делится в ленте."
+            "value" : "Этот человек больше не делится в ленте"
           }
         }
       }
@@ -3539,7 +3539,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Аккаунт будет удалён без возможности восстановления, и вы выйдете из приложения."
+            "value" : "Аккаунт будет удалён без возможности восстановления, и вы выйдете из приложения"
           }
         }
       }
@@ -3584,13 +3584,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For your security, please sign out and sign back in, then try deleting your account again."
+            "value" : "For your security, please sign out and sign back in, then try deleting your account again"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В целях безопасности выйдите и снова войдите в аккаунт, затем повторите попытку удаления."
+            "value" : "В целях безопасности выйдите и снова войдите в аккаунт, затем повторите попытку удаления"
           }
         }
       }
@@ -3737,13 +3737,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You don't have permission to edit this profile."
+            "value" : "You don't have permission to edit this profile"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У вас нет прав на редактирование этого профиля."
+            "value" : "У вас нет прав на редактирование этого профиля"
           }
         }
       }
@@ -4175,13 +4175,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens the award details."
+            "value" : "Opens the award details"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает подробности награды."
+            "value" : "Открывает подробности награды"
           }
         }
       }
@@ -4935,13 +4935,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a single emoji from your keyboard."
+            "value" : "Pick a single emoji from your keyboard"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выберите один эмодзи на клавиатуре."
+            "value" : "Выберите один эмодзи на клавиатуре"
           }
         }
       }
@@ -4952,13 +4952,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Give your drink a name."
+            "value" : "Give your drink a name"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дайте напитку название."
+            "value" : "Дайте напитку название"
           }
         }
       }
@@ -4969,13 +4969,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Names are limited to %lld characters."
+            "value" : "Names are limited to %lld characters"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Название не длиннее %lld символов."
+            "value" : "Название не длиннее %lld символов"
           }
         }
       }
@@ -5003,13 +5003,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in again to add a custom drink."
+            "value" : "Sign in again to add a custom drink"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войдите снова, чтобы добавить свой напиток."
+            "value" : "Войдите снова, чтобы добавить свой напиток"
           }
         }
       }
@@ -5122,13 +5122,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Up to %lld characters."
+            "value" : "Up to %lld characters"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не больше %lld символов."
+            "value" : "Не больше %lld символов"
           }
         }
       }
@@ -5207,13 +5207,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pick a single emoji for the icon."
+            "value" : "Pick a single emoji for the icon"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выберите одну эмодзи в качестве иконки."
+            "value" : "Выберите одну эмодзи в качестве иконки"
           }
         }
       }
@@ -5224,13 +5224,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Give the place a name."
+            "value" : "Give the place a name"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введите название места."
+            "value" : "Введите название места"
           }
         }
       }
@@ -5241,13 +5241,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep the name to %lld characters or fewer."
+            "value" : "Keep the name to %lld characters or fewer"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не больше %lld символов в названии."
+            "value" : "Не больше %lld символов в названии"
           }
         }
       }
@@ -5275,13 +5275,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in again to add a custom place."
+            "value" : "Sign in again to add a custom place"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войдите снова, чтобы добавить своё место."
+            "value" : "Войдите снова, чтобы добавить своё место"
           }
         }
       }
@@ -5343,13 +5343,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap an emoji or pick your own, then give the place a name."
+            "value" : "Tap an emoji or pick your own, then give the place a name"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выберите эмодзи и введите название места."
+            "value" : "Выберите эмодзи и введите название места"
           }
         }
       }
@@ -5394,13 +5394,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep the name to %lld characters or fewer."
+            "value" : "Keep the name to %lld characters or fewer"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не больше %lld символов в названии."
+            "value" : "Не больше %lld символов в названии"
           }
         }
       }
@@ -5496,13 +5496,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in again to add a custom size."
+            "value" : "Sign in again to add a custom size"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войдите снова, чтобы добавить свой размер."
+            "value" : "Войдите снова, чтобы добавить свой размер"
           }
         }
       }
@@ -5530,13 +5530,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Volume must be between %1$lld and %2$lld ml."
+            "value" : "Volume must be between %1$lld and %2$lld ml"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Объём должен быть от %1$lld до %2$lld мл."
+            "value" : "Объём должен быть от %1$lld до %2$lld мл"
           }
         }
       }
@@ -5581,13 +5581,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type the volume in millilitres."
+            "value" : "Type the volume in millilitres"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введи объём в миллилитрах."
+            "value" : "Введи объём в миллилитрах"
           }
         }
       }
@@ -5770,13 +5770,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Please complete all required fields."
+            "value" : "Please complete all required fields"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Заполните все обязательные поля."
+            "value" : "Заполните все обязательные поля"
           }
         }
       }
@@ -5804,13 +5804,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saving is not allowed for this account."
+            "value" : "Saving is not allowed for this account"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сохранение недоступно для этого аккаунта."
+            "value" : "Сохранение недоступно для этого аккаунта"
           }
         }
       }
@@ -5821,13 +5821,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't upload photos — you're offline. Reconnect and try again."
+            "value" : "Couldn't upload photos – you're offline. Reconnect and try again."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось загрузить фото — нет соединения. Подключитесь и попробуйте снова."
+            "value" : "Не удалось загрузить фото – нет соединения. Подключитесь и попробуйте снова."
           }
         }
       }
@@ -5855,13 +5855,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "One of the photos is too large to upload."
+            "value" : "One of the photos is too large to upload"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Одно из фото слишком большое для загрузки."
+            "value" : "Одно из фото слишком большое для загрузки"
           }
         }
       }
@@ -5872,13 +5872,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enable Firebase Storage in the console (Storage → Get started), then deploy storage.rules from this project."
+            "value" : "Enable Firebase Storage in the console (Storage → Get started), then deploy storage.rules from this project"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Включите Firebase Storage в консоли (Хранилище → Начать), затем задеплойте storage.rules из этого проекта."
+            "value" : "Включите Firebase Storage в консоли (Хранилище → Начать), затем задеплойте storage.rules из этого проекта"
           }
         }
       }
@@ -6684,13 +6684,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your coffee, mapped."
+            "value" : "Your coffee, mapped"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Твой кофе на карте."
+            "value" : "Твой кофе на карте"
           }
         }
       }
@@ -6985,13 +6985,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "By continuing you agree to our [Terms of Service](%1$@) and [Privacy Policy](%2$@)."
+            "value" : "By continuing you agree to our [Terms of Service](%1$@) and [Privacy Policy](%2$@)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Продолжая, ты соглашаешься с [Условиями использования](%1$@) и [Политикой конфиденциальности](%2$@)."
+            "value" : "Продолжая, ты соглашаешься с [Условиями использования](%1$@) и [Политикой конфиденциальности](%2$@)"
           }
         }
       }
@@ -7003,13 +7003,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in or create an account — keep your coffee story with you."
+            "value" : "Sign in or create an account – keep your coffee story with you"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войти или создать аккаунт — кофейная история всегда с тобой."
+            "value" : "Войти или создать аккаунт – кофейная история всегда с тобой"
           }
         }
       }
@@ -7037,13 +7037,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This account has been disabled."
+            "value" : "This account has been disabled"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Аккаунт заблокирован."
+            "value" : "Аккаунт заблокирован"
           }
         }
       }
@@ -7054,13 +7054,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An account with this email uses a different sign-in method."
+            "value" : "An account with this email uses a different sign-in method"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "С этим email уже связан другой способ входа."
+            "value" : "С этим email уже связан другой способ входа"
           }
         }
       }
@@ -7071,13 +7071,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This email is already registered."
+            "value" : "This email is already registered"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот email уже зарегистрирован."
+            "value" : "Этот email уже зарегистрирован"
           }
         }
       }
@@ -7088,13 +7088,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Email address looks invalid."
+            "value" : "Email address looks invalid"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Похоже, email введён неверно."
+            "value" : "Похоже, email введён неверно"
           }
         }
       }
@@ -7105,13 +7105,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Invalid verification code."
+            "value" : "Invalid verification code"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Неверный код подтверждения."
+            "value" : "Неверный код подтверждения"
           }
         }
       }
@@ -7122,13 +7122,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign-in information is missing."
+            "value" : "Sign-in information is missing"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не хватает данных для входа."
+            "value" : "Не хватает данных для входа"
           }
         }
       }
@@ -7139,13 +7139,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No internet connection."
+            "value" : "No internet connection"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет подключения к интернету."
+            "value" : "Нет подключения к интернету"
           }
         }
       }
@@ -7156,13 +7156,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This provider is not available right now."
+            "value" : "This provider is not available right now"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот способ входа сейчас недоступен."
+            "value" : "Этот способ входа сейчас недоступен"
           }
         }
       }
@@ -7173,13 +7173,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Please sign in again to continue."
+            "value" : "Please sign in again to continue"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пожалуйста, войдите заново, чтобы продолжить."
+            "value" : "Пожалуйста, войдите заново, чтобы продолжить"
           }
         }
       }
@@ -7224,13 +7224,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign-in was cancelled."
+            "value" : "Sign-in was cancelled"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вход отменён."
+            "value" : "Вход отменён"
           }
         }
       }
@@ -7241,13 +7241,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No account matches this email."
+            "value" : "No account matches this email"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Аккаунт с таким email не найден."
+            "value" : "Аккаунт с таким email не найден"
           }
         }
       }
@@ -7343,13 +7343,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use 8+ characters, including a letter and a number."
+            "value" : "Use 8+ characters, including a letter and a number"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Минимум 8 символов, должны быть буква и цифра."
+            "value" : "Минимум 8 символов, должны быть буква и цифра"
           }
         }
       }
@@ -7446,13 +7446,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weak password — easy to guess. We recommend using a longer one with letters and digits."
+            "value" : "Weak password – easy to guess. We recommend using a longer one with letters and digits."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Слабый пароль — легко подобрать. Рекомендуем длиннее, с буквами и цифрами."
+            "value" : "Слабый пароль – легко подобрать. Рекомендуем длиннее, с буквами и цифрами."
           }
         }
       }
@@ -7534,13 +7534,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter the email tied to your account and we'll send you a link to set a new password."
+            "value" : "Enter the email tied to your account and we'll send you a link to set a new password"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введи email, привязанный к аккаунту — отправим ссылку для нового пароля."
+            "value" : "Введи email, привязанный к аккаунту – отправим ссылку для нового пароля"
           }
         }
       }
@@ -7569,13 +7569,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log in to pick up where you left off."
+            "value" : "Log in to pick up where you left off"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Войди, чтобы продолжить с того места, где остановился."
+            "value" : "Войди, чтобы продолжить с того места, где остановился"
           }
         }
       }
@@ -7603,13 +7603,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start your coffee diary in under a minute."
+            "value" : "Start your coffee diary in under a minute"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Начни кофейный дневник за минуту."
+            "value" : "Начни кофейный дневник за минуту"
           }
         }
       }
@@ -7695,13 +7695,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Double-tap to change month or year."
+            "value" : "Double-tap to change month or year"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Двойное нажатие — выбрать месяц или год."
+            "value" : "Двойное нажатие – выбрать месяц или год"
           }
         }
       }
@@ -8158,13 +8158,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activate the button to continue."
+            "value" : "Activate the button to continue"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажми кнопку, чтобы продолжить."
+            "value" : "Нажми кнопку, чтобы продолжить"
           }
         }
       }
@@ -8365,13 +8365,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Showing how the value changed between the selected period and the previous one."
+            "value" : "Showing how the value changed between the selected period and the previous one"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показываем как изменилось значение между выбранным периодом и предыдущим."
+            "value" : "Показываем как изменилось значение между выбранным периодом и предыдущим"
           }
         }
       }
@@ -9682,13 +9682,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Detailed analytics with filters, donut and bar charts will be here in this phase."
+            "value" : "Detailed analytics with filters, donut and bar charts will be here in this phase"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подробная аналитика с фильтрами, donut- и bar-графиками появится здесь в этой фазе."
+            "value" : "Подробная аналитика с фильтрами, donut- и bar-графиками появится здесь в этой фазе"
           }
         }
       }
@@ -9833,7 +9833,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запись будет удалена без возможности восстановления."
+            "value" : "Запись будет удалена без возможности восстановления"
           }
         }
       }
@@ -9861,13 +9861,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Try a different period or remove a filter."
+            "value" : "Try a different period or remove a filter"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Попробуйте другой период или снимите фильтр."
+            "value" : "Попробуйте другой период или снимите фильтр"
           }
         }
       }
@@ -10390,13 +10390,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens the new record form."
+            "value" : "Opens the new record form"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает форму новой записи."
+            "value" : "Открывает форму новой записи"
           }
         }
       }
@@ -10702,13 +10702,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Track a coffee here to add this country to your map."
+            "value" : "Track a coffee here to add this country to your map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте кофе, чтобы отметить эту страну на карте."
+            "value" : "Добавьте кофе, чтобы отметить эту страну на карте"
           }
         }
       }
@@ -10838,13 +10838,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Places where you've enjoyed coffee will appear here on a beautiful map."
+            "value" : "Places where you've enjoyed coffee will appear here on a beautiful map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Места, где вы пили кофе, появятся здесь на красивой карте."
+            "value" : "Места, где вы пили кофе, появятся здесь на красивой карте"
           }
         }
       }
@@ -10872,13 +10872,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your stats by city and country will appear here once you log a coffee with a location."
+            "value" : "Your stats by city and country will appear here once you log a coffee with a location"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Здесь будет отображаться ваша статистика по городам и странам."
+            "value" : "Здесь будет отображаться ваша статистика по городам и странам"
           }
         }
       }
@@ -10889,13 +10889,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No cities to rank yet — add a record with a city to see your top."
+            "value" : "No cities to rank yet – add a record with a city to see your top"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пока нет городов в рейтинге — добавьте запись с городом, чтобы увидеть топ."
+            "value" : "Пока нет городов в рейтинге – добавьте запись с городом, чтобы увидеть топ"
           }
         }
       }
@@ -10906,13 +10906,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No countries to rank yet — add a record with a location to see your top."
+            "value" : "No countries to rank yet – add a record with a location to see your top"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пока нет стран в рейтинге — добавьте запись с местом, чтобы увидеть топ."
+            "value" : "Пока нет стран в рейтинге – добавьте запись с местом, чтобы увидеть топ"
           }
         }
       }
@@ -11254,13 +11254,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens the full list of awards."
+            "value" : "Opens the full list of awards"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает полный список наград."
+            "value" : "Открывает полный список наград"
           }
         }
       }
@@ -11341,13 +11341,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log your first coffee to see your patterns and awards here."
+            "value" : "Log your first coffee to see your patterns and awards here"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запишите первую чашку — здесь появятся ваши привычки и награды."
+            "value" : "Запишите первую чашку – здесь появятся ваши привычки и награды"
           }
         }
       }
@@ -11461,13 +11461,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens a sheet where you can change your name, country, and base currency."
+            "value" : "Opens a sheet where you can change your name, country, and base currency"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает шторку, где можно изменить имя, страну и основную валюту."
+            "value" : "Открывает шторку, где можно изменить имя, страну и основную валюту"
           }
         }
       }
@@ -11514,13 +11514,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens your profile editor."
+            "value" : "Opens your profile editor"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает редактор профиля."
+            "value" : "Открывает редактор профиля"
           }
         }
       }
@@ -11568,13 +11568,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Highest average among drinks you rated 3+ times."
+            "value" : "Highest average among drinks you rated 3+ times"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Лучший средний балл среди напитков с 3+ оценками."
+            "value" : "Лучший средний балл среди напитков с 3+ оценками"
           }
         }
       }
@@ -11604,13 +11604,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ — your top rated"
+            "value" : "%@ – your top rated"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ — ваш топ по оценкам"
+            "value" : "%@ – ваш топ по оценкам"
           }
         }
       }
@@ -11694,13 +11694,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your most expensive cup, in base currency."
+            "value" : "Your most expensive cup, in base currency"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Самая дорогая чашка в базовой валюте."
+            "value" : "Самая дорогая чашка в базовой валюте"
           }
         }
       }
@@ -11718,7 +11718,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ в %2$@ — %3$@"
+            "value" : "%1$@ в %2$@ – %3$@"
           }
         }
       }
@@ -11801,13 +11801,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activity over the last %1$lld days: %2$lld active days, %3$lld of them with multiple cups."
+            "value" : "Activity over the last %1$lld days: %2$lld active days, %3$lld of them with multiple cups"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Активность за последние %1$lld дней: %2$lld дней с записями, %3$lld из них — две или больше чашек."
+            "value" : "Активность за последние %1$lld дней: %2$lld дней с записями, %3$lld из них – две или больше чашек"
           }
         }
       }
@@ -11819,13 +11819,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Time of day distribution: %1$lld in the morning, %2$lld in the afternoon, %3$lld in the evening."
+            "value" : "Time of day distribution: %1$lld in the morning, %2$lld in the afternoon, %3$lld in the evening"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Распределение по времени суток: %1$lld утром, %2$lld днём, %3$lld вечером."
+            "value" : "Распределение по времени суток: %1$lld утром, %2$lld днём, %3$lld вечером"
           }
         }
       }
@@ -12125,13 +12125,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cups per month over the last %1$lld months: %2$lld total, peak month %3$lld cups."
+            "value" : "Cups per month over the last %1$lld months: %2$lld total, peak month %3$lld cups"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чашек по месяцам за последние %1$lld месяцев: всего %2$lld, пик — %3$lld чашек."
+            "value" : "Чашек по месяцам за последние %1$lld месяцев: всего %2$lld, пик – %3$lld чашек"
           }
         }
       }
@@ -12377,13 +12377,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A streak counts calendar days with at least one logged cup. It stays active only if your last cup was today or yesterday — a two-day gap ends it. Your personal best is the longest run you've ever had, even if you're not on it now."
+            "value" : "A streak counts calendar days with at least one logged cup. It stays active only if your last cup was today or yesterday – a two-day gap ends it. Your personal best is the longest run you've ever had, even if you're not on it now."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Серия — это календарные дни хотя бы с одной чашкой. Она активна, только если последняя запись была сегодня или вчера; пауза в два дня обнуляет текущую серию. Личный рекорд — самая длинная серия за всё время, даже если сейчас вы на другой."
+            "value" : "Серия – это календарные дни хотя бы с одной чашкой. Она активна, только если последняя запись была сегодня или вчера; пауза в два дня обнуляет текущую серию. Личный рекорд – самая длинная серия за всё время, даже если сейчас вы на другой."
           }
         }
       }
@@ -12395,13 +12395,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Days in a row you've logged coffee."
+            "value" : "Days in a row you've logged coffee"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дни подряд с записью кофе."
+            "value" : "Дни подряд с записью кофе"
           }
         }
       }
@@ -12633,7 +12633,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ — ваш кофейный хаб"
+            "value" : "%@ – ваш кофейный хаб"
           }
         }
       }
@@ -12741,7 +12741,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ — ваш фаворит"
+            "value" : "%@ – ваш фаворит"
           }
         }
       }
@@ -12788,13 +12788,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The kind of place where you most often have coffee."
+            "value" : "The kind of place where you most often have coffee"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Тип места, в котором вы чаще всего пьёте кофе."
+            "value" : "Тип места, в котором вы чаще всего пьёте кофе"
           }
         }
       }
@@ -12830,7 +12830,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чаще всего — в %@"
+            "value" : "Чаще всего – в %@"
           }
         }
       }
@@ -13888,7 +13888,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld из %2$lld чашек — с 11:00 до 17:00"
+            "value" : "%1$lld из %2$lld чашек – с 11:00 до 17:00"
           }
         }
       }
@@ -13906,7 +13906,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld из %2$lld чашек — после 17:00"
+            "value" : "%1$lld из %2$lld чашек – после 17:00"
           }
         }
       }
@@ -13924,7 +13924,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$lld из %2$lld чашек — до 11:00"
+            "value" : "%1$lld из %2$lld чашек – до 11:00"
           }
         }
       }
@@ -13941,7 +13941,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваше время — день"
+            "value" : "Ваше время – день"
           }
         }
       }
@@ -13958,7 +13958,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваше время — вечер"
+            "value" : "Ваше время – вечер"
           }
         }
       }
@@ -13975,7 +13975,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваше время — утро"
+            "value" : "Ваше время – утро"
           }
         }
       }
@@ -14142,13 +14142,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some records couldn't be converted — total may be lower than actual."
+            "value" : "Some records couldn't be converted – total may be lower than actual"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Часть записей не удалось пересчитать — итог может быть меньше реального."
+            "value" : "Часть записей не удалось пересчитать – итог может быть меньше реального"
           }
         }
       }
@@ -14554,13 +14554,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No internet connection."
+            "value" : "No internet connection"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет соединения с интернетом."
+            "value" : "Нет соединения с интернетом"
           }
         }
       }
@@ -14622,13 +14622,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Location request timed out."
+            "value" : "Location request timed out"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Превышено время ожидания геопозиции."
+            "value" : "Превышено время ожидания геопозиции"
           }
         }
       }
@@ -14673,13 +14673,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Something went wrong."
+            "value" : "Something went wrong"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Что-то пошло не так."
+            "value" : "Что-то пошло не так"
           }
         }
       }
@@ -14707,13 +14707,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No places found."
+            "value" : "No places found"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ничего не найдено."
+            "value" : "Ничего не найдено"
           }
         }
       }
@@ -14741,13 +14741,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type at least 2 characters to search."
+            "value" : "Type at least 2 characters to search"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введите минимум 2 символа для поиска."
+            "value" : "Введите минимум 2 символа для поиска"
           }
         }
       }
@@ -14846,13 +14846,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your coffee log, map, and insights arrive in the next update. Your account is already set up — nothing to do here for now."
+            "value" : "Your coffee log, map, and insights arrive in the next update. Your account is already set up – nothing to do here for now."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Журнал кофе, карта и аналитика появятся в следующем обновлении. Аккаунт уже настроен — пока дополнительных действий не требуется."
+            "value" : "Журнал кофе, карта и аналитика появятся в следующем обновлении. Аккаунт уже настроен – пока дополнительных действий не требуется."
           }
         }
       }
@@ -14918,13 +14918,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld of %lld custom sizes used."
+            "value" : "%lld of %lld custom sizes used"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использовано %lld из %lld своих размеров."
+            "value" : "Использовано %lld из %lld своих размеров"
           }
         }
       }
@@ -14935,13 +14935,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld of %lld custom drinks used."
+            "value" : "%lld of %lld custom drinks used"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использовано %lld из %lld своих напитков."
+            "value" : "Использовано %lld из %lld своих напитков"
           }
         }
       }
@@ -14952,13 +14952,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld of %lld photos used for this record."
+            "value" : "%lld of %lld photos used for this record"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использовано %lld из %lld фото для этой записи."
+            "value" : "Использовано %lld из %lld фото для этой записи"
           }
         }
       }
@@ -14969,13 +14969,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld of %lld custom places used."
+            "value" : "%lld of %lld custom places used"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Использовано %lld из %lld своих мест."
+            "value" : "Использовано %lld из %lld своих мест"
           }
         }
       }
@@ -14986,13 +14986,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Branded PDF reports are a Premium feature."
+            "value" : "Branded PDF reports are a Premium feature"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Брендированные PDF-отчёты доступны в Premium."
+            "value" : "Брендированные PDF-отчёты доступны в Premium"
           }
         }
       }
@@ -15105,13 +15105,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlock the full coffee log."
+            "value" : "Unlock the full coffee log"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Откройте все возможности дневника."
+            "value" : "Откройте все возможности дневника"
           }
         }
       }
@@ -15190,13 +15190,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "See every cup you've had on a world map."
+            "value" : "See every cup you've had on a world map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Покажем каждую чашку на карте мира."
+            "value" : "Покажем каждую чашку на карте мира"
           }
         }
       }
@@ -15207,13 +15207,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tag the café automatically when you add a record."
+            "value" : "Tag the café automatically when you add a record"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Автоматически определим кафе при добавлении записи."
+            "value" : "Автоматически определим кафе при добавлении записи"
           }
         }
       }
@@ -15224,13 +15224,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlock travel stats — countries, cities, favourites."
+            "value" : "Unlock travel stats – countries, cities, favourites"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Откроем путешественнические статистики — страны, города, любимые места."
+            "value" : "Откроем путешественнические статистики – страны, города, любимые места"
           }
         }
       }
@@ -15241,13 +15241,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We use your location only when you add a record — never in the background."
+            "value" : "We use your location only when you add a record – never in the background"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мы используем геолокацию только при добавлении записи — никогда в фоне."
+            "value" : "Мы используем геолокацию только при добавлении записи – никогда в фоне"
           }
         }
       }
@@ -15275,13 +15275,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Weekly digest of your coffee habits."
+            "value" : "Weekly digest of your coffee habits"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Еженедельная сводка о ваших привычках."
+            "value" : "Еженедельная сводка о ваших привычках"
           }
         }
       }
@@ -15292,13 +15292,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Friendly reminders so you never forget to log a cup."
+            "value" : "Friendly reminders so you never forget to log a cup"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ненавязчивые напоминания, чтобы не забыть записать кофе."
+            "value" : "Ненавязчивые напоминания, чтобы не забыть записать кофе"
           }
         }
       }
@@ -15309,13 +15309,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep your streak alive with a gentle daily nudge."
+            "value" : "Keep your streak alive with a gentle daily nudge"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сохраните серию с мягким ежедневным напоминанием."
+            "value" : "Сохраните серию с мягким ежедневным напоминанием"
           }
         }
       }
@@ -15377,13 +15377,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Already allowed — thank you."
+            "value" : "Already allowed – thank you"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уже разрешено — спасибо."
+            "value" : "Уже разрешено – спасибо"
           }
         }
       }
@@ -15394,13 +15394,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restricted by your device settings."
+            "value" : "Restricted by your device settings"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ограничено настройками устройства."
+            "value" : "Ограничено настройками устройства"
           }
         }
       }
@@ -15482,13 +15482,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prices are shown in your base currency, converted when needed."
+            "value" : "Prices are shown in your base currency, converted when needed"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цены отображаются в базовой валюте с автоматической конвертацией."
+            "value" : "Цены отображаются в базовой валюте с автоматической конвертацией"
           }
         }
       }
@@ -15499,13 +15499,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Location is used only when you add a record."
+            "value" : "Location is used only when you add a record"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Местоположение используется только при добавлении записи."
+            "value" : "Местоположение используется только при добавлении записи"
           }
         }
       }
@@ -15516,13 +15516,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your coffee records are stored securely in your account."
+            "value" : "Your coffee records are stored securely in your account"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записи о кофе надёжно хранятся в вашем аккаунте."
+            "value" : "Записи о кофе надёжно хранятся в вашем аккаунте"
           }
         }
       }
@@ -15534,13 +15534,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I agree to the [Terms of Service](%1$@) and [Privacy Policy](%2$@)."
+            "value" : "I agree to the [Terms of Service](%1$@) and [Privacy Policy](%2$@)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Я принимаю [Условия использования](%1$@) и [Политику конфиденциальности](%2$@)."
+            "value" : "Я принимаю [Условия использования](%1$@) и [Политику конфиденциальности](%2$@)"
           }
         }
       }
@@ -15602,13 +15602,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can change these later in Settings."
+            "value" : "You can change these later in Settings"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Это можно изменить позже в настройках."
+            "value" : "Это можно изменить позже в настройках"
           }
         }
       }
@@ -15721,13 +15721,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Profile not found."
+            "value" : "Profile not found"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Профиль не найден."
+            "value" : "Профиль не найден"
           }
         }
       }
@@ -15738,13 +15738,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Access denied."
+            "value" : "Access denied"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Доступ запрещён."
+            "value" : "Доступ запрещён"
           }
         }
       }
@@ -15806,13 +15806,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shown only on your profile."
+            "value" : "Shown only on your profile"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отображается только в вашем профиле."
+            "value" : "Отображается только в вашем профиле"
           }
         }
       }
@@ -15857,13 +15857,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your name is visible only to you."
+            "value" : "Your name is visible only to you"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваше имя видно только вам."
+            "value" : "Ваше имя видно только вам"
           }
         }
       }
@@ -15874,13 +15874,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add a photo and tell us what to call you."
+            "value" : "Add a photo and tell us what to call you"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте фото и укажите, как к вам обращаться."
+            "value" : "Добавьте фото и укажите, как к вам обращаться"
           }
         }
       }
@@ -15908,13 +15908,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A short recap of how we handle your data."
+            "value" : "A short recap of how we handle your data"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Коротко о том, как мы используем ваши данные."
+            "value" : "Коротко о том, как мы используем ваши данные"
           }
         }
       }
@@ -15942,13 +15942,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "So we can show prices in your currency and keep your travel stats accurate."
+            "value" : "So we can show prices in your currency and keep your travel stats accurate"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чтобы показывать цены в вашей валюте и точно считать путешествия."
+            "value" : "Чтобы показывать цены в вашей валюте и точно считать путешествия"
           }
         }
       }
@@ -16015,13 +16015,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld countries on your map."
+            "value" : "%lld countries on your map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld стран на карте."
+            "value" : "%lld стран на карте"
           }
         }
       }
@@ -16051,13 +16051,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld cups and counting."
+            "value" : "%lld cups and counting"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld чашек и считаем."
+            "value" : "%lld чашек и считаем"
           }
         }
       }
@@ -16087,13 +16087,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld currencies in your log."
+            "value" : "%lld currencies in your log"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld валют в журнале."
+            "value" : "%lld валют в журнале"
           }
         }
       }
@@ -16159,13 +16159,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Welcome to your coffee journey."
+            "value" : "Welcome to your coffee journey"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добро пожаловать в кофейное путешествие."
+            "value" : "Добро пожаловать в кофейное путешествие"
           }
         }
       }
@@ -16195,13 +16195,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ joined your map."
+            "value" : "%@ joined your map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ теперь на вашей карте."
+            "value" : "%@ теперь на вашей карте"
           }
         }
       }
@@ -16231,13 +16231,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld days in a row."
+            "value" : "%lld days in a row"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld дней подряд."
+            "value" : "%lld дней подряд"
           }
         }
       }
@@ -16285,13 +16285,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Removed."
+            "value" : "Removed"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Удалено."
+            "value" : "Удалено"
           }
         }
       }
@@ -16321,13 +16321,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sip logged."
+            "value" : "Sip logged"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записал."
+            "value" : "Записал"
           }
         }
       }
@@ -16339,13 +16339,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cup #%lld."
+            "value" : "Cup #%lld"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чашка №%lld."
+            "value" : "Чашка №%lld"
           }
         }
       }
@@ -16357,13 +16357,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "+1 cup."
+            "value" : "+1 cup"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "+1 чашка."
+            "value" : "+1 чашка"
           }
         }
       }
@@ -16375,13 +16375,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cup #%lld in the books."
+            "value" : "Cup #%lld in the books"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Чашка №%lld в копилке."
+            "value" : "Чашка №%lld в копилке"
           }
         }
       }
@@ -16393,13 +16393,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brew counted."
+            "value" : "Brew counted"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Учтено."
+            "value" : "Учтено"
           }
         }
       }
@@ -16411,13 +16411,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That's %lld now."
+            "value" : "That's %lld now"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уже %lld."
+            "value" : "Уже %lld"
           }
         }
       }
@@ -16429,13 +16429,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saved."
+            "value" : "Saved"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Готово."
+            "value" : "Готово"
           }
         }
       }
@@ -16447,13 +16447,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cup #%lld locked in."
+            "value" : "Cup #%lld locked in"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "№%lld в журнале."
+            "value" : "№%lld в журнале"
           }
         }
       }
@@ -16604,13 +16604,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Match your device or pick a fixed look."
+            "value" : "Match your device or pick a fixed look"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Совпадает с системой или фиксированный вид."
+            "value" : "Совпадает с системой или фиксированный вид"
           }
         }
       }
@@ -16690,13 +16690,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This screen lands in an upcoming update."
+            "value" : "This screen lands in an upcoming update"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот раздел появится в следующем обновлении."
+            "value" : "Этот раздел появится в следующем обновлении"
           }
         }
       }
@@ -16726,13 +16726,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bug, idea, or just hello — we'd love to hear from you."
+            "value" : "Bug, idea, or just hello – we'd love to hear from you"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Баг, идея или просто привет: нам важно тебя услышать."
+            "value" : "Баг, идея или просто привет: нам важно тебя услышать"
           }
         }
       }
@@ -17032,13 +17032,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quit and reopen the app to run onboarding again."
+            "value" : "Quit and reopen the app to run onboarding again"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Закрой и открой приложение, чтобы пройти онбординг заново."
+            "value" : "Закрой и открой приложение, чтобы пройти онбординг заново"
           }
         }
       }
@@ -17086,13 +17086,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Replay the welcome pager, permission cards and analytics question."
+            "value" : "Replay the welcome pager, permission cards and analytics question"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пройти заново приветствие, карточки разрешений и вопрос об аналитике."
+            "value" : "Пройти заново приветствие, карточки разрешений и вопрос об аналитике"
           }
         }
       }
@@ -17104,13 +17104,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Authors you hide from the feed appear here."
+            "value" : "Authors you hide from the feed appear here"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Здесь появятся авторы, которых вы скрыли из ленты."
+            "value" : "Здесь появятся авторы, которых вы скрыли из ленты"
           }
         }
       }
@@ -17230,13 +17230,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You already have %@ in your sizes."
+            "value" : "You already have %@ in your sizes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ уже есть в твоих размерах."
+            "value" : "%@ уже есть в твоих размерах"
           }
         }
       }
@@ -17248,13 +17248,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is already a standard size, no need to add your own."
+            "value" : "%@ is already a standard size, no need to add your own"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ уже есть в стандартных размерах, свой добавлять не нужно."
+            "value" : "%@ уже есть в стандартных размерах, свой добавлять не нужно"
           }
         }
       }
@@ -17266,13 +17266,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type a volume in milliliters."
+            "value" : "Type a volume in milliliters"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введи объём в миллилитрах."
+            "value" : "Введи объём в миллилитрах"
           }
         }
       }
@@ -17283,13 +17283,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Volume must be between %1$lld and %2$lld ml."
+            "value" : "Volume must be between %1$lld and %2$lld ml"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Объём должен быть от %1$lld до %2$lld мл."
+            "value" : "Объём должен быть от %1$lld до %2$lld мл"
           }
         }
       }
@@ -17445,13 +17445,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Make it yours — your daily order, your dalgona, your grandma's mocha. Add the drinks you actually have."
+            "value" : "Make it yours – your daily order, your dalgona, your grandma's mocha. Add the drinks you actually have."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сделайте каталог своим — раф «как обычно», бабушкин мокко, домашний дальгона. Добавьте напитки, которые правда пьёте."
+            "value" : "Сделайте каталог своим – раф «как обычно», бабушкин мокко, домашний дальгона. Добавьте напитки, которые правда пьёте."
           }
         }
       }
@@ -17481,13 +17481,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipe a row to edit or delete."
+            "value" : "Swipe a row to edit or delete"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Свайп по строке — редактировать или удалить."
+            "value" : "Свайп по строке – редактировать или удалить"
           }
         }
       }
@@ -17499,13 +17499,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your personal drink shelf. Add the drinks that don't fit a standard catalog — single-origin pour-overs, family recipes, the way your barista makes it."
+            "value" : "Your personal drink shelf. Add the drinks that don't fit a standard catalog – single-origin pour-overs, family recipes, the way your barista makes it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваша полка с напитками. Добавляйте то, что не вмещается в стандартный каталог — раф «как обычно», семейный мокко, домашний дальгона."
+            "value" : "Ваша полка с напитками. Добавляйте то, что не вмещается в стандартный каталог – раф «как обычно», семейный мокко, домашний дальгона."
           }
         }
       }
@@ -17823,13 +17823,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Manage drinks, sizes, and places you've added on top of the bundled catalog."
+            "value" : "Manage drinks, sizes, and places you've added on top of the bundled catalog"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Управляйте напитками, размерами и местами, добавленными вами поверх встроенного каталога."
+            "value" : "Управляйте напитками, размерами и местами, добавленными вами поверх встроенного каталога"
           }
         }
       }
@@ -17931,13 +17931,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swipe a row to edit or delete."
+            "value" : "Swipe a row to edit or delete"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Свайп по строке — редактировать или удалить."
+            "value" : "Свайп по строке – редактировать или удалить"
           }
         }
       }
@@ -17955,7 +17955,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Делайте список мест настолько подробным, насколько помнит память. «Кофейня» работает; «Кофейня, где я перечитывал Мураками» — работает лучше."
+            "value" : "Делайте список мест настолько подробным, насколько помнит память. «Кофейня» работает; «Кофейня, где я перечитывал Мураками» – работает лучше."
           }
         }
       }
@@ -18129,13 +18129,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sizes can't be edited — to change a volume, delete and re-add. Keeps your record history honest."
+            "value" : "Sizes can't be edited – to change a volume, delete and re-add. Keeps your record history honest."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Размеры не редактируются — чтобы изменить объём, удалите и добавьте заново. Так история записей остаётся честной."
+            "value" : "Размеры не редактируются – чтобы изменить объём, удалите и добавьте заново. Так история записей остаётся честной."
           }
         }
       }
@@ -18147,13 +18147,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your favourite volumes. Espresso shots, that 18 oz to-go cup, the chipped mug that holds exactly 320 ml — add the sizes you actually drink."
+            "value" : "Your favourite volumes. Espresso shots, that 18 oz to-go cup, the chipped mug that holds exactly 320 ml – add the sizes you actually drink."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваши любимые объёмы. Ристретто, бумажный 450-мл стакан, та самая чашка с трещиной на 320 мл — добавляйте то, что встречается."
+            "value" : "Ваши любимые объёмы. Ристретто, бумажный 450-мл стакан, та самая чашка с трещиной на 320 мл – добавляйте то, что встречается."
           }
         }
       }
@@ -18237,13 +18237,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opens iOS Settings to change the app language."
+            "value" : "Opens iOS Settings to change the app language"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открывает Настройки iOS для смены языка приложения."
+            "value" : "Открывает Настройки iOS для смены языка приложения"
           }
         }
       }
@@ -18290,13 +18290,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They'll appear again on Home, Charts and Map."
+            "value" : "They'll appear again on Home, Charts and Map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Они снова появятся на Главной, в Аналитике и на Карте."
+            "value" : "Они снова появятся на Главной, в Аналитике и на Карте"
           }
         }
       }
@@ -18679,13 +18679,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Each update will list what changed and what's new."
+            "value" : "Each update will list what changed and what's new"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "С каждым обновлением мы будем рассказывать, что изменилось и что нового."
+            "value" : "С каждым обновлением мы будем рассказывать, что изменилось и что нового"
           }
         }
       }
@@ -18714,13 +18714,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Earn achievements for streaks, new drinks, places and countries."
+            "value" : "Earn achievements for streaks, new drinks, places and countries"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Получай ачивки за серии, новые напитки, места и страны."
+            "value" : "Получай ачивки за серии, новые напитки, места и страны"
           }
         }
       }
@@ -18732,13 +18732,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your history day by day in Calendar, and all your places and countries on the Map."
+            "value" : "Your history day by day in Calendar, and all your places and countries on the Map"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "История по дням в «Календаре», а все твои места и страны – на «Карте»."
+            "value" : "История по дням в «Календаре», а все твои места и страны – на «Карте»"
           }
         }
       }
@@ -18750,13 +18750,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Build your own drinks, sizes, and places — your taste, your way."
+            "value" : "Build your own drinks, sizes, and places – your taste, your way"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Создавай свои напитки, объёмы и места на свой вкус."
+            "value" : "Создавай свои напитки, объёмы и места на свой вкус"
           }
         }
       }
@@ -18768,13 +18768,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "See your habits in charts: spend, drinks, places, time of day."
+            "value" : "See your habits in charts: spend, drinks, places, time of day"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Смотри на свои привычки в графиках: расходы, напитки, места, время дня."
+            "value" : "Смотри на свои привычки в графиках: расходы, напитки, места, время дня"
           }
         }
       }
@@ -18786,13 +18786,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Track every sip — drink, size, place, rating, photo, and notes."
+            "value" : "Track every sip – drink, size, place, rating, photo, and notes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сохраняй каждую чашку: напиток, объём, место, оценку, фото и заметки."
+            "value" : "Сохраняй каждую чашку: напиток, объём, место, оценку, фото и заметки"
           }
         }
       }
@@ -19031,13 +19031,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Week, month, year or a custom range."
+            "value" : "Week, month, year or a custom range"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Неделя, месяц, год или свой диапазон."
+            "value" : "Неделя, месяц, год или свой диапазон"
           }
         }
       }
@@ -19065,13 +19065,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Money, cups or volume; a donut or bars."
+            "value" : "Money, cups or volume; a donut or bars"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Деньги, чашки или объём; круговая диаграмма или столбцы."
+            "value" : "Деньги, чашки или объём; круговая диаграмма или столбцы"
           }
         }
       }
@@ -19168,13 +19168,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap here to change your name, photo and base currency."
+            "value" : "Tap here to change your name, photo and base currency"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажми, чтобы изменить имя, фото и базовую валюту."
+            "value" : "Нажми, чтобы изменить имя, фото и базовую валюту"
           }
         }
       }
@@ -19202,13 +19202,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tap + or press and hold anywhere on the map, and the place fills in by itself."
+            "value" : "Tap + or press and hold anywhere on the map, and the place fills in by itself"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажми «+» или удерживай палец на любом месте карты, и место подставится само."
+            "value" : "Нажми «+» или удерживай палец на любом месте карты, и место подставится само"
           }
         }
       }
@@ -19236,13 +19236,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In countries mode, tap a country to see every cup you had there."
+            "value" : "In countries mode, tap a country to see every cup you had there"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В режиме стран нажми на страну, чтобы увидеть все чашки, выпитые там."
+            "value" : "В режиме стран нажми на страну, чтобы увидеть все чашки, выпитые там"
           }
         }
       }
@@ -19270,13 +19270,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your countries, cities and top spots."
+            "value" : "Your countries, cities and top spots"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Страны, города и твои топы."
+            "value" : "Страны, города и твои топы"
           }
         }
       }
@@ -19304,13 +19304,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Please enter your email."
+            "value" : "Please enter your email"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введите email."
+            "value" : "Введите email"
           }
         }
       }
@@ -19321,13 +19321,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That does not look like a valid email."
+            "value" : "That does not look like a valid email"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Похоже, это не email."
+            "value" : "Похоже, это не email"
           }
         }
       }
@@ -19338,13 +19338,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwords do not match."
+            "value" : "Passwords do not match"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пароли не совпадают."
+            "value" : "Пароли не совпадают"
           }
         }
       }
@@ -19355,13 +19355,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Please enter your password."
+            "value" : "Please enter your password"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введите пароль."
+            "value" : "Введите пароль"
           }
         }
       }
@@ -19372,13 +19372,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Include at least one digit."
+            "value" : "Include at least one digit"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте хотя бы одну цифру."
+            "value" : "Добавьте хотя бы одну цифру"
           }
         }
       }
@@ -19389,13 +19389,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Include at least one letter."
+            "value" : "Include at least one letter"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавьте хотя бы одну букву."
+            "value" : "Добавьте хотя бы одну букву"
           }
         }
       }
@@ -19406,13 +19406,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use at least 8 characters."
+            "value" : "Use at least 8 characters"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Используйте не менее 8 символов."
+            "value" : "Используйте не менее 8 символов"
           }
         }
       }
@@ -19479,13 +19479,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Log every cup — where, what, and how much. Watch your coffee story write itself, one sip at a time."
+            "value" : "Log every cup – where, what, and how much. Watch your coffee story write itself, one sip at a time."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Записывай каждую чашку — где, что и за сколько. Твоя кофейная история пишется сама — глоток за глотком."
+            "value" : "Записывай каждую чашку – где, что и за сколько. Твоя кофейная история пишется сама – глоток за глотком."
           }
         }
       }
@@ -19497,13 +19497,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your coffee, captured."
+            "value" : "Your coffee, captured"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Каждая чашка на учёте."
+            "value" : "Каждая чашка на учёте"
           }
         }
       }
@@ -19515,13 +19515,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watch your favourites bloom into patterns. Drinks, sizes, prices, and times — all gently mapped over weeks and months."
+            "value" : "Watch your favourites bloom into patterns. Drinks, sizes, prices, and times – all gently mapped over weeks and months."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Любимое выкристаллизовывается в привычки. Напитки, размеры, цены, время — всё бережно складывается в неделях и месяцах."
+            "value" : "Любимое выкристаллизовывается в привычки. Напитки, размеры, цены, время – всё бережно складывается в неделях и месяцах."
           }
         }
       }
@@ -19533,13 +19533,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Discover your taste."
+            "value" : "Discover your taste"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Открой свой вкус."
+            "value" : "Открой свой вкус"
           }
         }
       }
@@ -19569,13 +19569,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coffee, around the world."
+            "value" : "Coffee, around the world"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кофе по всему миру."
+            "value" : "Кофе по всему миру"
           }
         }
       }
@@ -19587,13 +19587,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Streaks, milestones, hidden corners — earn quiet little wins for the rituals you already love."
+            "value" : "Streaks, milestones, hidden corners – earn quiet little wins for the rituals you already love"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Стрики, рубежи, скрытые уголки — собирай тихие победы за ритуалы, которые ты и так любишь."
+            "value" : "Стрики, рубежи, скрытые уголки – собирай тихие победы за ритуалы, которые ты и так любишь"
           }
         }
       }
@@ -19605,13 +19605,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Earn moments worth keeping."
+            "value" : "Earn moments worth keeping"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Собирай важные моменты."
+            "value" : "Собирай важные моменты"
           }
         }
       }
@@ -19629,7 +19629,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Твои записи — только твои. Хранятся под защитой, никогда не продаются и не используются для рекламы."
+            "value" : "Твои записи – только твои. Хранятся под защитой, никогда не продаются и не используются для рекламы."
           }
         }
       }
@@ -19641,13 +19641,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your coffee, your data."
+            "value" : "Your coffee, your data"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Твой кофе, твои данные."
+            "value" : "Твой кофе, твои данные"
           }
         }
       }
@@ -19708,7 +19708,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Можно собирать статистику использования? Она привязана к внутреннему номеру аккаунта, а не к имени или почте. Решение полностью за вами — на работу приложения оно не влияет."
+            "value" : "Можно собирать статистику использования? Она привязана к внутреннему номеру аккаунта, а не к имени или почте. Решение полностью за вами – на работу приложения оно не влияет."
           }
         }
       }
@@ -19742,7 +19742,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Никогда — названия мест, адреса, фото и заметки"
+            "value" : "Никогда – названия мест, адреса, фото и заметки"
           }
         }
       }
@@ -19969,13 +19969,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "See what others are drinking in the community feed – and share your own cups if you like."
+            "value" : "See what others are drinking in the community feed – and share your own cups if you like"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Смотри, что пьют другие, в ленте сообщества – и делись своими чашками, если захочешь."
+            "value" : "Смотри, что пьют другие, в ленте сообщества – и делись своими чашками, если захочешь"
           }
         }
       }
@@ -19987,13 +19987,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save the cups you want to try, and find out when someone wants to try yours."
+            "value" : "Save the cups you want to try, and find out when someone wants to try yours"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сохраняй чашки, которые хочешь попробовать, и узнавай, когда кто-то хочет попробовать твою."
+            "value" : "Сохраняй чашки, которые хочешь попробовать, и узнавай, когда кто-то хочет попробовать твою"
           }
         }
       }
@@ -20005,13 +20005,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "My coffee in numbers on Home: your drink, city, place, streak and more."
+            "value" : "My coffee in numbers on Home: your drink, city, place, streak and more"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мой кофе в цифрах на Главной: любимый напиток, город, место, серия и не только."
+            "value" : "Мой кофе в цифрах на Главной: любимый напиток, город, место, серия и не только"
           }
         }
       }
@@ -20923,13 +20923,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Morning is 5:00–11:00, day 11:00–18:00, evening 18:00–5:00."
+            "value" : "Morning is 5:00–11:00, day 11:00–18:00, evening 18:00–5:00"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Утро – с 5:00 до 11:00, день – с 11:00 до 18:00, вечер – с 18:00 до 5:00."
+            "value" : "Утро – с 5:00 до 11:00, день – с 11:00 до 18:00, вечер – с 18:00 до 5:00"
           }
         }
       }
@@ -21139,13 +21139,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prices in other currencies are converted to your base currency at today's rate."
+            "value" : "Prices in other currencies are converted to your base currency at today's rate"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цены в других валютах пересчитаны в базовую валюту по текущему курсу."
+            "value" : "Цены в других валютах пересчитаны в базовую валюту по текущему курсу"
           }
         }
       }
@@ -21175,13 +21175,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spending in other currencies is converted to your base currency at today's rate."
+            "value" : "Spending in other currencies is converted to your base currency at today's rate"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Траты в других валютах пересчитаны в базовую валюту по текущему курсу."
+            "value" : "Траты в других валютах пересчитаны в базовую валюту по текущему курсу"
           }
         }
       }
@@ -21193,13 +21193,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only drinks you've rated at least three times take part."
+            "value" : "Only drinks you've rated at least three times take part"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Участвуют только напитки, которые вы оценили хотя бы трижды."
+            "value" : "Участвуют только напитки, которые вы оценили хотя бы трижды"
           }
         }
       }

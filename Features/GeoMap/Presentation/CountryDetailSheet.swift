@@ -349,7 +349,7 @@ struct CountryDetailSheet: View {
         if first == last {
             return first
         }
-        return "\(first) — \(last)"
+        return "\(first) – \(last)"
     }
 
     private var detents: Set<PresentationDetent> {

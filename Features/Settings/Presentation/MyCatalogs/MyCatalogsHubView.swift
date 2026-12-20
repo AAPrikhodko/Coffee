@@ -149,7 +149,7 @@ struct MyCatalogsHubView: View {
                 // alignment if multiple rows differ in count width.
                 // `Text(verbatim:)` so Xcode's auto-localization
                 // doesn't extract the em-dash as a localizable key.
-                Text(verbatim: isLoading ? "—" : "\(count)")
+                Text(verbatim: isLoading ? "–" : "\(count)")
                     .font(.app.subheadline.monospacedDigit())
                     .foregroundStyle(Color.app.textSecondary)
 

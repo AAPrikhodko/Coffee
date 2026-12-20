@@ -33,7 +33,7 @@ final class AddRecordMissingFieldsTests: XCTestCase {
             invalid: [.drinkType, .drinkSize, .priceAmount],
             locale: Locale(identifier: "en_US")
         ))
-        XCTAssertEqual(hint, "Step 1: add the drink, the size, and the price.")
+        XCTAssertEqual(hint, "Step 1: add the drink, the size, and the price")
     }
 
     func test_hint_singleField() throws {
@@ -41,6 +41,6 @@ final class AddRecordMissingFieldsTests: XCTestCase {
             invalid: [.priceAmount],
             locale: Locale(identifier: "en_US")
         ))
-        XCTAssertEqual(hint, "Step 1: add the price.")
+        XCTAssertEqual(hint, "Step 1: add the price")
     }
 }
