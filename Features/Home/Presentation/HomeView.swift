@@ -378,6 +378,7 @@ public struct HomeView: View {
                 AllAchievementsView(
                     progresses: viewModel.progresses,
                     celebratedIDs: viewModel.celebratedIDs,
+                    stats: earnedAchievementStats,
                     onTap: { selectedAchievementID = $0 }
                 )
             }
@@ -496,6 +497,25 @@ public struct HomeView: View {
                 onCreateAccount: { isPresentingAccount = true }
             )
         }
+    }
+
+    /// 2026-12-20: the stat line of every earned award, for the Awards
+    /// grid. Same lookup as the sheet, sticky-earned included.
+    private var earnedAchievementStats: [AchievementID: AchievementDetailStat] {
+        var stats: [AchievementID: AchievementDetailStat] = [:]
+        for progress in viewModel.progresses {
+            let id = progress.id
+            let wasCelebrated = viewModel.celebratedIDs.contains(id.rawValue)
+            guard let achievement = viewModel.achievements.first(where: { $0.id == id })
+                ?? (wasCelebrated ? Achievement(id: id, parameter: nil) : nil) else { continue }
+            stats[id] = AchievementDetailStats.stat(
+                for: achievement,
+                records: viewModel.records,
+                profile: profile,
+                fxSnapshot: viewModel.fxSnapshot
+            )
+        }
+        return stats
     }
 
     private func openPushedPost() async {

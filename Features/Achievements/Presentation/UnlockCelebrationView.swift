@@ -32,9 +32,9 @@ import UIKit
 ///   celebration is repeatable in screenshots / Previews.
 /// - **Haptics** — `.heavy` impact + `.success` notification at
 ///   appear, no detail-sheet equivalent.
-/// - **Auto-dismiss + CTA** — both call the same `onDismiss`. The
-///   CTA fast-forwards the 4s timer; either path advances the
-///   `HomeViewModel.celebrationQueue`.
+/// - **Stays until the CTA** (2026-12-20; was a 4 s auto-dismiss —
+///   people said it left before they could read it). The CTA calls
+///   `onDismiss`, which advances the `HomeViewModel.celebrationQueue`.
 ///
 /// Multi-unlock queue
 /// ------------------
@@ -60,12 +60,6 @@ struct UnlockCelebrationView: View {
     /// progress.
     @State private var startDate: Date = .distantPast
 
-    /// Auto-dismiss duration. Apple Fitness uses ~4 seconds for
-    /// award celebrations; we follow that. Long enough to read the
-    /// title + brand-voice line + reach for the CTA, short enough
-    /// not to block ongoing flows for a multi-unlock burst.
-    private static let autoDismissAfter: Duration = .seconds(4)
-
     var body: some View {
         ZStack {
             background
@@ -79,14 +73,6 @@ struct UnlockCelebrationView: View {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.6)) {
                 hasAppeared = true
             }
-        }
-        .task(id: achievement.id) {
-            // Auto-dismiss after `autoDismissAfter`. Cancellation
-            // happens automatically when the parent removes the view
-            // (queue advance / app backgrounded / sign-out).
-            try? await Task.sleep(for: Self.autoDismissAfter)
-            guard !Task.isCancelled else { return }
-            onDismiss()
         }
         .accessibilityAddTraits(.isModal)
     }
@@ -367,6 +353,8 @@ struct UnlockCelebrationView: View {
         case .newcomer:      return "achievement.newcomer.sheet.description"
         case .experimenter:  return "achievement.experimenter.sheet.description"
         case .morningPerson: return "achievement.morningPerson.sheet.description"
+        case .afternoonPerson: return "achievement.afternoonPerson.sheet.description"
+        case .eveningPerson: return "achievement.eveningPerson.sheet.description"
         case .drinkLover:    return "achievement.drinkLover.sheet.description"
         case .streakKeeper:  return "achievement.streakKeeper.sheet.description"
         case .bigSpender:    return "achievement.bigSpender.sheet.description"

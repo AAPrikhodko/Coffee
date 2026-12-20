@@ -84,9 +84,21 @@ public enum AchievementCatalog {
         ),
         .init(
             id: .morningPerson,
-            symbolName: "sun.horizon.fill",
+            symbolName: "sunrise.fill",
             titleKey: "achievements.morningPerson.title",
             descriptionKey: "achievements.morningPerson.description"
+        ),
+        .init(
+            id: .afternoonPerson,
+            symbolName: "sun.max.fill",
+            titleKey: "achievements.afternoonPerson.title",
+            descriptionKey: "achievements.afternoonPerson.description"
+        ),
+        .init(
+            id: .eveningPerson,
+            symbolName: "moon.stars.fill",
+            titleKey: "achievements.eveningPerson.title",
+            descriptionKey: "achievements.eveningPerson.description"
         ),
         .init(
             id: .drinkLover,

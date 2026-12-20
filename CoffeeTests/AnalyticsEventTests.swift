@@ -356,7 +356,7 @@ final class AnalyticsViewModelWiringTests: XCTestCase {
 
     func test_home_crossDeviceReplayLogsNoUnlocks() async {
         let analytics = AnalyticsServiceMock()
-        let records = ["americano", "espresso", "cappuccino", "latte", "mocha"].enumerated().map { idx, drink in
+        let records = ["americano", "espresso", "cappuccino", "latte", "mocha", "flatWhite", "cortado", "macchiato"].enumerated().map { idx, drink in
             Record.fixture(
                 userID: "u1",
                 drinkTypeID: drink,

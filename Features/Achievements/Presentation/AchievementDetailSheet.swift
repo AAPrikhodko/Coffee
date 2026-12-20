@@ -139,7 +139,7 @@ struct AchievementDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    private let heroHeight: CGFloat = 240
+    private let heroHeight: CGFloat = 264
     private let medalDiameter: CGFloat = 96
     private let progressRingWidth: CGFloat = 6
 
@@ -158,14 +158,15 @@ struct AchievementDetailSheet: View {
                     .clipped()
 
                 bodyZone
-                    .padding(.horizontal, AppSpacing.xl)
-                    .padding(.top, AppSpacing.xl)
+                    .padding(.horizontal, AppSpacing.lg)
+                    .padding(.top, AppSpacing.lg)
                     .padding(.bottom, AppSpacing.xl)
             }
         }
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity)
-        .presentationDetents([.medium])
+        // 2026-12-20: tall enough for both labelled cards under the hero.
+        .presentationDetents([.fraction(0.62), .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Color.app.sheetBackgroundSecondary)
     }
@@ -193,11 +194,18 @@ struct AchievementDetailSheet: View {
 
             VStack(spacing: AppSpacing.md) {
                 medalArtwork
-                Text(LocalizedStringKey(entry.titleKey))
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                    .foregroundStyle(Color.app.textOnBrand)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, AppSpacing.xl)
+                VStack(spacing: AppSpacing.xxs) {
+                    Text(LocalizedStringKey(entry.titleKey))
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                    // 2026-12-20: the award's motto lives with its
+                    // name, so it is never read as the condition.
+                    Text(LocalizedStringKey(brandVoiceKey))
+                        .font(.app.subheadline)
+                        .opacity(0.8)
+                }
+                .foregroundStyle(Color.app.textOnBrand)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, AppSpacing.xl)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -221,11 +229,16 @@ struct AchievementDetailSheet: View {
 
             VStack(spacing: AppSpacing.md) {
                 progressRingArtwork
-                Text(LocalizedStringKey(entry.titleKey))
-                    .font(.system(.title2, design: .rounded, weight: .bold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, AppSpacing.xl)
+                VStack(spacing: AppSpacing.xxs) {
+                    Text(LocalizedStringKey(entry.titleKey))
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .foregroundStyle(Color.app.textPrimary)
+                    Text(LocalizedStringKey(brandVoiceKey))
+                        .font(.app.subheadline)
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, AppSpacing.xl)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -390,27 +403,52 @@ struct AchievementDetailSheet: View {
 
     // MARK: - Body zone
 
+    /// 2026-12-20: one labelled card per thing — how to earn it, then
+    /// your result (earned) or your progress (not yet).
     @ViewBuilder
     private var bodyZone: some View {
-        VStack(spacing: AppSpacing.lg) {
-            VStack(spacing: AppSpacing.xs) {
+        VStack(spacing: AppSpacing.md) {
+            labelledCard("achievement.detail.section.condition") {
                 entry.conditionText(bigSpender: bigSpenderDisplay)
                     .font(.app.body.weight(.semibold))
                     .foregroundStyle(Color.app.textPrimary)
-                Text(LocalizedStringKey(brandVoiceKey))
-                    .font(.app.subheadline)
-                    .foregroundStyle(Color.app.textSecondary)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
 
             if isEarned {
                 if let stat {
-                    statCard(stat)
+                    labelledCard("achievement.detail.section.result") {
+                        statCard(stat)
+                    }
                 }
             } else {
-                progressCard
+                labelledCard("achievement.detail.section.progress") {
+                    progressCard
+                }
             }
+        }
+    }
+
+    private func labelledCard(
+        _ titleKey: LocalizedStringKey,
+        @ViewBuilder content: () -> some View
+    ) -> some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Text(titleKey)
+                .font(.app.footnote.weight(.semibold))
+                .foregroundStyle(Color.app.textSecondary)
+                .textCase(.uppercase)
+                .accessibilityAddTraits(.isHeader)
+            content()
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(AppSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.app.surfaceRaised)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.app.borderSubtle, lineWidth: 0.5)
         }
     }
 
@@ -426,6 +464,8 @@ struct AchievementDetailSheet: View {
         case .newcomer:      return "achievement.newcomer.sheet.description"
         case .experimenter:  return "achievement.experimenter.sheet.description"
         case .morningPerson: return "achievement.morningPerson.sheet.description"
+        case .afternoonPerson: return "achievement.afternoonPerson.sheet.description"
+        case .eveningPerson: return "achievement.eveningPerson.sheet.description"
         case .drinkLover:    return "achievement.drinkLover.sheet.description"
         case .streakKeeper:  return "achievement.streakKeeper.sheet.description"
         case .bigSpender:    return "achievement.bigSpender.sheet.description"
@@ -444,42 +484,21 @@ struct AchievementDetailSheet: View {
     private func statCard(_ stat: AchievementDetailStat) -> some View {
         HStack(spacing: AppSpacing.sm) {
             Image(systemName: "chart.line.uptrend.xyaxis")
-                .font(.app.subheadline.weight(.semibold))
+                .font(.app.body.weight(.semibold))
                 .foregroundStyle(Color.app.brandPrimary)
                 .accessibilityHidden(true)
             statText(stat)
-                .font(.app.subheadline.weight(.medium))
+                .font(.app.body.weight(.semibold))
                 .foregroundStyle(Color.app.textPrimary)
                 .multilineTextAlignment(.leading)
         }
-        .padding(.horizontal, AppSpacing.md)
-        .padding(.vertical, AppSpacing.sm)
-        .background(Color.app.brandPrimary.opacity(0.08), in: Capsule())
     }
 
     /// Per-stat `Text` builder — kept as `switch` (not a string-key
     /// table on the value type) so xcstrings auto-extraction sees
     /// each literal and emits the correct multi-arg key shape.
-    @ViewBuilder
-    private func statText(_ stat: AchievementDetailStat) -> some View {
-        switch stat {
-        case .daysSinceJoined(let days):
-            Text("achievement.detail.stat.newcomer \(days)")
-        case .distinctDrinkTypes(let count):
-            Text("achievement.detail.stat.experimenter \(count)")
-        case .morningPercent(let percent):
-            Text("achievement.detail.stat.morningPerson \(percent)")
-        case .drinkLoverShare(let count, let percent):
-            Text("achievement.detail.stat.drinkLover \(count) \(percent)")
-        case .longestStreak(let days):
-            Text("achievement.detail.stat.streakKeeper \(days)")
-        case .lifetimeSpend(let money):
-            Text("achievement.detail.stat.bigSpender \(money.formatted())")
-        case .distinctPlaces(let count):
-            Text("achievement.detail.stat.explorer \(count)")
-        case .distinctCountries(let count):
-            Text("achievement.detail.stat.traveller \(count)")
-        }
+    private func statText(_ stat: AchievementDetailStat) -> Text {
+        stat.text
     }
 
     // MARK: - Locked: progress card
@@ -511,14 +530,7 @@ struct AchievementDetailSheet: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.app.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.app.borderSubtle, lineWidth: 0.5)
-        }
     }
 
     /// Integer percentage for the locked card's progress label.
@@ -544,9 +556,13 @@ struct AchievementDetailSheet: View {
         case .experimenter:
             Text("achievement.hint.experimenter \(progress.remaining)")
         case .morningPerson:
-            Text("achievement.hint.morningPerson")
+            Text("achievement.hint.morningPerson \(progress.remaining)")
+        case .afternoonPerson:
+            Text("achievement.hint.afternoonPerson \(progress.remaining)")
+        case .eveningPerson:
+            Text("achievement.hint.eveningPerson \(progress.remaining)")
         case .drinkLover:
-            Text("achievement.hint.drinkLover")
+            Text("achievement.hint.drinkLover \(progress.remaining)")
         case .streakKeeper:
             Text("achievement.hint.streakKeeper \(progress.remaining)")
         case .bigSpender:
@@ -612,3 +628,36 @@ struct AchievementDetailSheet: View {
         }
 }
 #endif
+
+extension AchievementDetailStat {
+    /// The stat sentence — the sheet's capsule and (2026-12-20) the
+    /// bottom line of an earned tile on the Awards screen. A `switch`
+    /// so xcstrings extraction sees each literal.
+    var text: Text {
+        switch self {
+        case .daysSinceJoined(let days):
+            Text("achievement.detail.stat.newcomer \(days)")
+        case .distinctDrinkTypes(let count):
+            Text("achievement.detail.stat.experimenter \(count)")
+        case .timeOfDayCups(let id, let count):
+            switch id {
+            case .afternoonPerson: Text("achievement.detail.stat.afternoonPerson \(count)")
+            case .eveningPerson:   Text("achievement.detail.stat.eveningPerson \(count)")
+            default:               Text("achievement.detail.stat.morningPerson \(count)")
+            }
+        case .drinkLoverShare(let count, let percent):
+            // Two keys, so the cups can be pluralised on their own.
+            Text("achievement.detail.stat.drinkLover.cups \(count)")
+                + Text(verbatim: " · ")
+                + Text("achievement.detail.stat.drinkLover.share \(percent)")
+        case .longestStreak(let days):
+            Text("achievement.detail.stat.streakKeeper \(days)")
+        case .lifetimeSpend(let money):
+            Text("achievement.detail.stat.bigSpender \(money.formatted())")
+        case .distinctPlaces(let count):
+            Text("achievement.detail.stat.explorer \(count)")
+        case .distinctCountries(let count):
+            Text("achievement.detail.stat.traveller \(count)")
+        }
+    }
+}

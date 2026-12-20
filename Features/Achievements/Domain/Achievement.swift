@@ -22,19 +22,25 @@ public enum AchievementID: String, Hashable, Sendable, Codable, CaseIterable, Id
     /// forever-tag.
     case newcomer
 
-    /// "Любитель {drink}". One drink type dominated the user's first
-    /// 20 records (≥ 70%). `Achievement.parameter` carries the
-    /// `drinkTypeID` so UI can render "Cappuccino lover" / "Любитель
-    /// капучино" without re-querying the records.
+    /// "True to taste" (2026-12-20). One drink type logged at least
+    /// 50 times, at any point in the history. `Achievement.parameter`
+    /// carries that `drinkTypeID`. The raw value stays `drinkLover` so
+    /// stored celebrations keep matching.
     case drinkLover
 
     /// Tried ≥ 5 distinct drink types ever. Common starter for an
     /// adventurous user.
     case experimenter
 
-    /// ≥ 60 % of records logged before 11:00 wall-clock (calendar's
-    /// hour component), once the user has at least 20 records total.
+    /// "Early bird" (2026-12-20): 30 cups logged in the morning,
+    /// 05:00 to 10:59. The raw value stays `morningPerson`.
     case morningPerson
+
+    /// "Afternoon cup" (2026-12-20): 30 cups from 13:00 to 17:59.
+    case afternoonPerson
+
+    /// "Evening barista" (2026-12-20): 30 cups from 18:00 to 04:59.
+    case eveningPerson
 
     /// Logged at least one coffee on 10 consecutive calendar days.
     /// Doesn't require the streak to be currently active — once

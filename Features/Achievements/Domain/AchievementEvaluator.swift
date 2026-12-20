@@ -30,23 +30,47 @@ public enum AchievementEvaluator {
 
     // MARK: - Tunables (documented numbers, not magic literals)
 
-    /// Drink-lover needs at least this many records to qualify, of
-    /// which one drinkType must own ≥ `drinkLoverDominanceRatio`.
-    /// 20 / 70% picks one drink with high confidence — at 10 records
-    /// a single café week would lock the badge to a one-off choice;
-    /// at 50 the test becomes too restrictive for casual users.
-    public static let drinkLoverMinRecords: Int = 20
-    public static let drinkLoverDominanceRatio: Double = 0.70
+    /// True to taste (2026-12-20): one drink type logged this many
+    /// times. It used to be "14 of the first 20 cups", which could
+    /// never be earned once the first 20 were past.
+    public static let drinkLoverMinCups: Int = 50
 
-    /// Experimenter unlocks at this many distinct drink types ever.
-    public static let experimenterMinDistinctDrinks: Int = 5
+    /// Experimenter unlocks at this many distinct drink types ever —
+    /// all eight built-in drinks (2026-12-20; was 5).
+    public static let experimenterMinDistinctDrinks: Int = 8
 
-    /// Morning-person threshold. The user has ≥ `morningMinRecords`
-    /// records total AND ≥ `morningRatio` of them logged before
-    /// `morningHourCutoff:00` wall-clock.
-    public static let morningMinRecords: Int = 20
-    public static let morningRatio: Double = 0.60
-    public static let morningHourCutoff: Int = 11
+    /// Time-of-day awards (2026-12-20): a plain count of cups in each
+    /// part of the day, so an award is never lost again (the old
+    /// morning rule was a share of all records).
+    public static let timeOfDayMinCups: Int = 30
+    /// Morning: 05:00 to 10:59.
+    public static let morningHours: Range<Int> = 5..<11
+    /// After lunch: 13:00 to 17:59.
+    public static let afternoonHours: Range<Int> = 13..<18
+    /// Evening: from 18:00, late night included (before 05:00).
+    public static func isEveningHour(_ hour: Int) -> Bool {
+        hour >= 18 || hour < morningHours.lowerBound
+    }
+
+    /// The part of the day a time-of-day award counts.
+    public static func matchesTimeOfDay(_ id: AchievementID, hour: Int) -> Bool {
+        switch id {
+        case .morningPerson:   return morningHours.contains(hour)
+        case .afternoonPerson: return afternoonHours.contains(hour)
+        case .eveningPerson:   return isEveningHour(hour)
+        default:               return false
+        }
+    }
+
+    static func timeOfDayCount(
+        _ id: AchievementID,
+        records: [Record],
+        calendar: Calendar
+    ) -> Int {
+        records.filter {
+            matchesTimeOfDay(id, hour: calendar.component(.hour, from: $0.date))
+        }.count
+    }
 
     /// Streak Keeper: any 10-day run of consecutive calendar days
     /// with ≥ 1 record. Doesn't need to be currently active.
@@ -58,11 +82,12 @@ public enum AchievementEvaluator {
     public static let bigSpenderThreshold: Decimal = 1000
     public static let bigSpenderAnchorCurrency: String = "EUR"
 
-    /// Explorer: ≥ 10 distinct places (by `placeKey`).
-    public static let explorerMinDistinctPlaces: Int = 10
+    /// Explorer: ≥ 25 distinct places (by `placeKey`; 2026-12-20, was 10).
+    public static let explorerMinDistinctPlaces: Int = 25
 
-    /// Traveller: ≥ 3 distinct countries (by `place.countryCode`).
-    public static let travellerMinDistinctCountries: Int = 3
+    /// Traveller: ≥ 5 distinct countries (by `place.countryCode`;
+    /// 2026-12-20, was 3).
+    public static let travellerMinDistinctCountries: Int = 5
 
     // MARK: - Public API
 
@@ -107,8 +132,9 @@ public enum AchievementEvaluator {
         if let achievement = experimenter(sortedRecords: sortedByDate) {
             unlocked.append(achievement)
         }
-        if let achievement = morningPerson(sortedRecords: sortedByDate, calendar: calendar) {
-            unlocked.append(achievement)
+        for id in [AchievementID.morningPerson, .afternoonPerson, .eveningPerson]
+        where timeOfDayCount(id, records: sortedByDate, calendar: calendar) >= timeOfDayMinCups {
+            unlocked.append(Achievement(id: id))
         }
         if let achievement = streakKeeper(sortedRecords: sortedByDate, calendar: calendar) {
             unlocked.append(achievement)
@@ -177,18 +203,22 @@ public enum AchievementEvaluator {
     }
 
     static func drinkLover(sortedRecords: [Record]) -> Achievement? {
-        guard sortedRecords.count >= drinkLoverMinRecords else { return nil }
-        let firstWindow = sortedRecords.prefix(drinkLoverMinRecords)
+        guard let (drinkTypeID, count) = favouriteDrink(records: sortedRecords),
+              count >= drinkLoverMinCups else { return nil }
+        return Achievement(id: .drinkLover, parameter: drinkTypeID)
+    }
+
+    /// The most-logged drink type and its count. Ties go to the drink
+    /// that reached the count first, so the answer is stable.
+    static func favouriteDrink(records: [Record]) -> (String, Int)? {
         var counts: [String: Int] = [:]
-        for record in firstWindow {
-            counts[record.drinkTypeID, default: 0] += 1
+        var best: (String, Int)?
+        for record in records {
+            let count = counts[record.drinkTypeID, default: 0] + 1
+            counts[record.drinkTypeID] = count
+            if count > (best?.1 ?? 0) { best = (record.drinkTypeID, count) }
         }
-        let threshold = Int(ceil(Double(drinkLoverMinRecords) * drinkLoverDominanceRatio))
-        guard let (dominantID, dominantCount) = counts.max(by: { $0.value < $1.value }),
-              dominantCount >= threshold else {
-            return nil
-        }
-        return Achievement(id: .drinkLover, parameter: dominantID)
+        return best
     }
 
     static func experimenter(sortedRecords: [Record]) -> Achievement? {
@@ -200,30 +230,6 @@ public enum AchievementEvaluator {
             }
         }
         return nil
-    }
-
-    static func morningPerson(
-        sortedRecords: [Record],
-        calendar: Calendar
-    ) -> Achievement? {
-        guard sortedRecords.count >= morningMinRecords else { return nil }
-        var total = 0
-        var morningCount = 0
-        for record in sortedRecords {
-            total += 1
-            let hour = calendar.component(.hour, from: record.date)
-            if hour < morningHourCutoff {
-                morningCount += 1
-            }
-        }
-        // Check the FINAL ratio — the badge is "currently" earned,
-        // so only return it if the condition still holds at
-        // end-of-stream (later non-morning records can drag a
-        // previously-met ratio below threshold).
-        guard Double(morningCount) / Double(total) >= morningRatio else {
-            return nil
-        }
-        return Achievement(id: .morningPerson)
     }
 
     static func streakKeeper(

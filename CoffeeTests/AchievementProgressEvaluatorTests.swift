@@ -139,90 +139,62 @@ final class AchievementProgressEvaluatorTests: XCTestCase {
         ]
         let result = progress(for: .experimenter, records: records)
         XCTAssertEqual(result.current, 3)
-        XCTAssertEqual(result.target, 5)
-        XCTAssertEqual(result.remaining, 2)
+        XCTAssertEqual(result.target, 8)
+        XCTAssertEqual(result.remaining, 5)
         XCTAssertFalse(result.isUnlocked)
     }
 
     func test_experimenterProgress_atThreshold_unlocked() {
-        let drinks = ["a", "b", "c", "d", "e"]
+        let drinks = ["a", "b", "c", "d", "e", "f", "g", "h"]
         let records = drinks.enumerated().map { record(drink: $0.element, date: date(daysAgo: $0.offset)) }
         let result = progress(for: .experimenter, records: records)
-        XCTAssertEqual(result.current, 5)
+        XCTAssertEqual(result.current, 8)
         XCTAssertTrue(result.isUnlocked)
     }
 
     func test_experimenterProgress_aboveThreshold_capped() {
-        // 7 distinct drinks — current must cap at 5.
-        let drinks = ["a", "b", "c", "d", "e", "f", "g"]
+        // 10 distinct drinks — current must cap at 8.
+        let drinks = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
         let records = drinks.enumerated().map { record(drink: $0.element, date: date(daysAgo: $0.offset)) }
         let result = progress(for: .experimenter, records: records)
-        XCTAssertEqual(result.current, 5)
+        XCTAssertEqual(result.current, 8)
         XCTAssertEqual(result.fraction, 1.0)
     }
 
-    // MARK: - Morning Person — two-gate
+    // MARK: - Time of day (30 cups)
 
-    func test_morningPersonProgress_recordsGate_dominates() {
-        // 5 morning records, 0 afternoon. Total = 5 < 20 → records-gate.
-        let records = (0..<5).map { record(date: date(daysAgo: $0, hour: 9)) }
-        let result = progress(for: .morningPerson, records: records)
-        XCTAssertEqual(result.current, 5)
-        XCTAssertEqual(result.target, 20)
-        XCTAssertFalse(result.isUnlocked)
-    }
-
-    func test_morningPersonProgress_ratioGate_active() {
-        // 25 records, 12 morning. Total ≥ 20 → ratio gate.
-        // Ratio target = ceil(0.6 * 25) = 15.
-        var records: [Record] = []
-        for index in 0..<12 { records.append(record(date: date(daysAgo: index, hour: 9))) }
-        for index in 12..<25 { records.append(record(date: date(daysAgo: index, hour: 14))) }
+    func test_morningProgress_countsOnlyMorningCups() {
+        var records = (0..<12).map { record(date: date(daysAgo: $0, hour: 9)) }
+        records += (12..<40).map { record(date: date(daysAgo: $0, hour: 14)) }
         let result = progress(for: .morningPerson, records: records)
         XCTAssertEqual(result.current, 12)
-        XCTAssertEqual(result.target, 15)
-        XCTAssertFalse(result.isUnlocked)
+        XCTAssertEqual(result.target, 30)
+        XCTAssertEqual(progress(for: .afternoonPerson, records: records).current, 28)
+        XCTAssertEqual(progress(for: .eveningPerson, records: records).current, 0)
     }
 
-    func test_morningPersonProgress_ratioMet_unlocked() {
-        // 20 records, all morning. Ratio target = 12, current = 20.
-        let records = (0..<20).map { record(date: date(daysAgo: $0, hour: 9)) }
-        let result = progress(for: .morningPerson, records: records)
-        XCTAssertGreaterThanOrEqual(result.current, result.target)
+    func test_eveningProgress_atThreshold_unlocked_andCapped() {
+        let records = (0..<35).map { record(date: date(daysAgo: $0, hour: 20)) }
+        let result = progress(for: .eveningPerson, records: records)
+        XCTAssertEqual(result.current, 30)
         XCTAssertTrue(result.isUnlocked)
     }
 
-    // MARK: - Drink Lover — two-phase
+    // MARK: - Drink Lover (one drink, 50 times)
 
-    func test_drinkLoverProgress_phaseA_belowMinRecords() {
-        // 7 records, regardless of variety → Phase A.
-        let records = (0..<7).map { record(drink: "cappuccino", date: date(daysAgo: $0)) }
+    func test_drinkLoverProgress_tracksMostLoggedDrink() {
+        var records = (0..<12).map { record(drink: "cappuccino", date: date(daysAgo: $0)) }
+        records += (12..<20).map { record(drink: "latte", date: date(daysAgo: $0)) }
         let result = progress(for: .drinkLover, records: records)
-        XCTAssertEqual(result.current, 7)
-        XCTAssertEqual(result.target, 20)
+        XCTAssertEqual(result.current, 12)
+        XCTAssertEqual(result.target, 50)
+        XCTAssertEqual(result.remaining, 38)
         XCTAssertFalse(result.isUnlocked)
     }
 
-    func test_drinkLoverProgress_phaseB_unlocked() {
-        // 20 records, 14 cappuccino + 6 americano → unlock.
-        var records: [Record] = []
-        for index in 0..<14 { records.append(record(drink: "cappuccino", date: date(daysAgo: 60 - index))) }
-        for index in 0..<6 { records.append(record(drink: "americano", date: date(daysAgo: 46 - index))) }
-        let result = progress(for: .drinkLover, records: records)
-        XCTAssertEqual(result.target, 14)
-        XCTAssertEqual(result.current, 14)
-        XCTAssertTrue(result.isUnlocked)
-    }
-
-    func test_drinkLoverProgress_phaseB_locked_belowDominance() {
-        // 20 records, 13 cappuccino + 7 americano → 13 < 14 threshold.
-        var records: [Record] = []
-        for index in 0..<13 { records.append(record(drink: "cappuccino", date: date(daysAgo: 60 - index))) }
-        for index in 0..<7 { records.append(record(drink: "americano", date: date(daysAgo: 47 - index))) }
-        let result = progress(for: .drinkLover, records: records)
-        XCTAssertEqual(result.current, 13)
-        XCTAssertEqual(result.target, 14)
-        XCTAssertFalse(result.isUnlocked)
+    func test_drinkLoverProgress_fifty_unlocked() {
+        let records = (0..<50).map { record(drink: "cappuccino", date: date(daysAgo: $0)) }
+        XCTAssertTrue(progress(for: .drinkLover, records: records).isUnlocked)
     }
 
     // MARK: - Streak Keeper
@@ -301,11 +273,11 @@ final class AchievementProgressEvaluatorTests: XCTestCase {
         }
         let result = progress(for: .explorer, records: records)
         XCTAssertEqual(result.current, 6)
-        XCTAssertEqual(result.target, 10)
+        XCTAssertEqual(result.target, 25)
     }
 
     func test_explorerProgress_atThreshold_unlocked() {
-        let records = (0..<10).map { index in
+        let records = (0..<25).map { index in
             record(date: date(daysAgo: index), place: place(address: "Cafe #\(index)"))
         }
         let result = progress(for: .explorer, records: records)
@@ -321,14 +293,16 @@ final class AchievementProgressEvaluatorTests: XCTestCase {
         ]
         let result = progress(for: .traveller, records: records)
         XCTAssertEqual(result.current, 2)
-        XCTAssertEqual(result.target, 3)
+        XCTAssertEqual(result.target, 5)
     }
 
     func test_travellerProgress_atThreshold_unlocked() {
         let records = [
             record(date: date(daysAgo: 0), place: place(address: "a", country: "GB")),
             record(date: date(daysAgo: 1), place: place(address: "b", country: "FR")),
-            record(date: date(daysAgo: 2), place: place(address: "c", country: "IT"))
+            record(date: date(daysAgo: 2), place: place(address: "c", country: "IT")),
+            record(date: date(daysAgo: 3), place: place(address: "d", country: "ES")),
+            record(date: date(daysAgo: 4), place: place(address: "e", country: "PT"))
         ]
         let result = progress(for: .traveller, records: records)
         XCTAssertTrue(result.isUnlocked)

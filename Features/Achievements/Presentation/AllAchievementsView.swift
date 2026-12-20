@@ -31,15 +31,20 @@ struct AllAchievementsView: View {
     /// strip and detail sheet (C90.b). Default `[]` keeps preview
     /// fixtures on raw `progress.isUnlocked` rendering.
     let celebratedIDs: Set<String>
+    /// 2026-12-20: the stat line at the bottom of an earned tile
+    /// ("With us for 235 days") — the same sentence as in the sheet.
+    let stats: [AchievementID: AchievementDetailStat]
     let onTap: (AchievementID) -> Void
 
     init(
         progresses: [AchievementProgress],
         celebratedIDs: Set<String> = [],
+        stats: [AchievementID: AchievementDetailStat] = [:],
         onTap: @escaping (AchievementID) -> Void
     ) {
         self.progresses = progresses
         self.celebratedIDs = celebratedIDs
+        self.stats = stats
         self.onTap = onTap
     }
 
@@ -63,6 +68,7 @@ struct AllAchievementsView: View {
                             progress: progress,
                             entry: entry,
                             wasCelebrated: celebratedIDs.contains(progress.id.rawValue),
+                            stat: stats[progress.id],
                             onTap: { onTap(progress.id) }
                         )
                     }

@@ -642,9 +642,9 @@ final class HomeViewModelTests: XCTestCase {
         await waitUntil { vm.isLoading == false }
         let initialCount = vm.achievements.count
 
-        // Five distinct drink types → fires the Experimenter rule
-        // (≥ 5 distinct drinkTypeIDs).
-        let drinkTypes = ["americano", "espresso", "cappuccino", "latte", "mocha"]
+        // Eight distinct drink types → fires the Experimenter rule
+        // (≥ 8 distinct drinkTypeIDs).
+        let drinkTypes = ["americano", "espresso", "cappuccino", "latte", "mocha", "flatWhite", "cortado", "macchiato"]
         for (idx, drink) in drinkTypes.enumerated() {
             let r = Record.fixture(
                 userID: "u1",
@@ -682,7 +682,7 @@ final class HomeViewModelTests: XCTestCase {
             createdAt: Self.now,
             updatedAt: Self.now
         )
-        let drinkTypes = ["americano", "espresso", "cappuccino", "latte", "mocha"]
+        let drinkTypes = ["americano", "espresso", "cappuccino", "latte", "mocha", "flatWhite", "cortado", "macchiato"]
         let records: [Record] = drinkTypes.enumerated().map { idx, drink in
             Record.fixture(
                 userID: "u1",
@@ -854,7 +854,17 @@ final class HomeViewModelTests: XCTestCase {
                 date: Self.now.addingTimeInterval(-1 * 3600),
                 place: place(country: "GB", address: "addr-4")
             )
-        ]
+        ] + [("flatWhite", "DE"), ("cortado", "ES"), ("macchiato", "ES")].enumerated().map { idx, pair in
+            // 2026-12-20: experimenter needs 8 drinks and traveller 5
+            // countries, so the seed stays one short of both.
+            Record.fixture(
+                userID: "u1",
+                drinkTypeID: pair.0,
+                price: Money(amount: 1, currencyCode: "EUR"),
+                date: Self.now.addingTimeInterval(-Double(10 + idx) * 3600),
+                place: place(country: pair.1, address: "addr-x\(idx)")
+            )
+        }
         let store = InMemoryUnlockEventStore()
         let (vm, repo, _) = makeViewModelWithStore(
             records: seed,

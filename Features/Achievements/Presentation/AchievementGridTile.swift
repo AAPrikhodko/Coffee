@@ -93,17 +93,21 @@ struct AchievementGridTile: View {
     /// detail sheet was already sticky-earned, the tile and
     /// `AchievementStripView` are now too.
     let wasCelebrated: Bool
+    /// 2026-12-20: fills the earned tile's empty bottom.
+    let stat: AchievementDetailStat?
     let onTap: () -> Void
 
     init(
         progress: AchievementProgress,
         entry: AchievementCatalogEntry,
         wasCelebrated: Bool = false,
+        stat: AchievementDetailStat? = nil,
         onTap: @escaping () -> Void
     ) {
         self.progress = progress
         self.entry = entry
         self.wasCelebrated = wasCelebrated
+        self.stat = stat
         self.onTap = onTap
     }
 
@@ -156,6 +160,8 @@ struct AchievementGridTile: View {
             Spacer(minLength: 0)
             if !isEarned {
                 progressBlock
+            } else if let stat {
+                statLine(stat)
             }
         }
         .padding(AppSpacing.md)
@@ -183,7 +189,30 @@ struct AchievementGridTile: View {
         }
     }
 
+    @ViewBuilder
     private var iconChip: some View {
+        if isEarned {
+            // 2026-12-20: the sheet's gold medal in small — gold disc,
+            // light rim, the symbol in on-brand ink.
+            ZStack {
+                Circle()
+                    .fill(Color.app.brandAccent)
+                    .overlay {
+                        Circle().strokeBorder(Color.white.opacity(0.5), lineWidth: 1)
+                    }
+                    .frame(width: 40, height: 40)
+                Image(systemName: entry.symbolName)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Color.app.textOnBrand)
+                    .symbolRenderingMode(.monochrome)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            lockedChip
+        }
+    }
+
+    private var lockedChip: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(iconChipFill)
@@ -224,6 +253,23 @@ struct AchievementGridTile: View {
                 .symbolRenderingMode(.monochrome)
                 .accessibilityHidden(true)
         }
+    }
+
+    // MARK: - Stat (earned only)
+
+    /// The sheet's stat sentence, in the tile's on-brand ink.
+    private func statLine(_ stat: AchievementDetailStat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: AppSpacing.xs) {
+            Image(systemName: "chart.line.uptrend.xyaxis")
+                .font(.app.caption2.weight(.semibold))
+                .accessibilityHidden(true)
+            stat.text
+                .font(.app.caption1.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Color.app.textOnBrand)
     }
 
     // MARK: - Progress (locked only)

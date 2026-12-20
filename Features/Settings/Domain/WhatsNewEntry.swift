@@ -94,12 +94,16 @@ public enum WhatsNewCatalog {
             version: "1.0",
             releaseDate: DateComponents(year: 2026, month: 12, day: 1),
             titleKey: "settings.whatsNew.v1_0.title",
+            // 2026-12-20: the first App Store version — one entry for
+            // everything, the community included; no TestFlight history.
             bulletKeys: [
                 "settings.whatsNew.v1_0.bullet.tracking",
+                "settings.whatsNew.v1_0.bullet.feed",
+                "settings.whatsNew.v1_0.bullet.wantToTry",
+                "settings.whatsNew.v1_0.bullet.portrait",
+                "settings.whatsNew.v1_0.bullet.achievements",
                 "settings.whatsNew.v1_0.bullet.charts",
                 "settings.whatsNew.v1_0.bullet.calendar",
-                "settings.whatsNew.v1_0.bullet.geomap",
-                "settings.whatsNew.v1_0.bullet.achievements",
                 "settings.whatsNew.v1_0.bullet.catalogs"
             ]
         )

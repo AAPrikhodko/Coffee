@@ -58,8 +58,8 @@ public enum AchievementProgressEvaluator {
             return newcomer
         case .experimenter:
             return experimenter(records: sorted)
-        case .morningPerson:
-            return morningPerson(records: sorted, calendar: calendar)
+        case .morningPerson, .afternoonPerson, .eveningPerson:
+            return timeOfDay(id, records: sorted, calendar: calendar)
         case .drinkLover:
             return drinkLover(records: sorted)
         case .streakKeeper:
@@ -108,72 +108,20 @@ public enum AchievementProgressEvaluator {
     /// happens to render the same single sentence ("60% before 11
     /// am, with 20+ records") regardless of which gate is active,
     /// so the user sees consistent copy and the visual bar adjusts.
-    static func morningPerson(
+    static func timeOfDay(
+        _ id: AchievementID,
         records: [Record],
         calendar: Calendar
     ) -> AchievementProgress {
-        let total = records.count
-        let recordsGateTarget = AchievementEvaluator.morningMinRecords
-        if total < recordsGateTarget {
-            return AchievementProgress(
-                id: .morningPerson,
-                current: total,
-                target: recordsGateTarget
-            )
-        }
-        var morningCount = 0
-        for record in records {
-            let hour = calendar.component(.hour, from: record.date)
-            if hour < AchievementEvaluator.morningHourCutoff {
-                morningCount += 1
-            }
-        }
-        let ratioTarget = Int(ceil(AchievementEvaluator.morningRatio * Double(total)))
-        return AchievementProgress(
-            id: .morningPerson,
-            current: morningCount,
-            target: max(ratioTarget, 1)
-        )
+        let target = AchievementEvaluator.timeOfDayMinCups
+        let count = AchievementEvaluator.timeOfDayCount(id, records: records, calendar: calendar)
+        return AchievementProgress(id: id, current: min(count, target), target: target)
     }
 
-    /// First-20-records rule. Two phases:
-    /// - Phase A (records < 20): bar tracks "records logged toward
-    ///   the 20-record evaluation window". target = 20, current =
-    ///   total. The hint copy is generic ("your favourite reveals
-    ///   itself in your first 20 records") so it reads correctly in
-    ///   either phase.
-    /// - Phase B (records ≥ 20): bar tracks "max-count drink in your
-    ///   first 20 records vs the 14-of-20 dominance threshold".
-    ///   target = 14, current = maxCountInFirst20.
-    ///
-    /// Note: in Phase B the unlock state is determinate — first-20
-    /// is fixed once the user has 20+ records. The progress bar
-    /// becomes a mostly-static "you got 12 of 14" or
-    /// "you got the unlock". That's intentional: it's an honest
-    /// visualisation of why the badge is or isn't unlocked.
     static func drinkLover(records: [Record]) -> AchievementProgress {
-        let minRecords = AchievementEvaluator.drinkLoverMinRecords
-        if records.count < minRecords {
-            return AchievementProgress(
-                id: .drinkLover,
-                current: records.count,
-                target: minRecords
-            )
-        }
-        let firstWindow = records.prefix(minRecords)
-        var counts: [String: Int] = [:]
-        for record in firstWindow {
-            counts[record.drinkTypeID, default: 0] += 1
-        }
-        let maxCount = counts.values.max() ?? 0
-        let target = Int(ceil(
-            Double(minRecords) * AchievementEvaluator.drinkLoverDominanceRatio
-        ))
-        return AchievementProgress(
-            id: .drinkLover,
-            current: maxCount,
-            target: target
-        )
+        let target = AchievementEvaluator.drinkLoverMinCups
+        let best = AchievementEvaluator.favouriteDrink(records: records)?.1 ?? 0
+        return AchievementProgress(id: .drinkLover, current: min(best, target), target: target)
     }
 
     /// Longest run of consecutive day-starts seen in the records.

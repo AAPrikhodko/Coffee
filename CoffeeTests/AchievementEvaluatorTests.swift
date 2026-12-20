@@ -133,184 +133,87 @@ final class AchievementEvaluatorTests: XCTestCase {
         ))
     }
 
-    // MARK: - Drink lover
+    // MARK: - Drink lover (True to taste, 2026-12-20: one drink 50 times)
 
-    func test_drinkLover_dominantDrink_unlockedWithParameter() {
-        // 14 cappuccino + 6 americano = exactly the 70% threshold (14/20).
-        var records: [Record] = []
-        for index in 0..<14 {
-            records.append(record(drink: "cappuccino", date: date(daysAgo: 60 - index)))
-        }
-        for index in 0..<6 {
-            records.append(record(drink: "americano", date: date(daysAgo: 46 - index)))
-        }
-        let result = AchievementEvaluator.evaluate(
+    private func evaluate(_ records: [Record]) -> [Achievement] {
+        AchievementEvaluator.evaluate(
             records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
+            profile: profile(createdAt: date(daysAgo: 400)),
             now: Self.now,
             calendar: Self.calendar
         )
-        let lover = result.first { $0.id == .drinkLover }
-        XCTAssertNotNil(lover)
+    }
+
+    func test_drinkLover_fiftyOfOneDrink_unlockedWithParameter() {
+        var records = (0..<50).map { record(drink: "cappuccino", date: date(daysAgo: 100 - $0)) }
+        records += (0..<30).map { record(drink: "latte", date: date(daysAgo: 300 - $0)) }
+        let lover = evaluate(records).first { $0.id == .drinkLover }
         XCTAssertEqual(lover?.parameter, "cappuccino")
     }
 
-    func test_drinkLover_belowThreshold_notUnlocked() {
-        // 13 cappuccino + 7 others — fails 14-of-20 cutoff.
-        var records: [Record] = []
-        for index in 0..<13 {
-            records.append(record(drink: "cappuccino", date: date(daysAgo: 60 - index)))
-        }
-        for index in 0..<7 {
-            records.append(record(drink: "americano", date: date(daysAgo: 47 - index)))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertNil(result.first(where: { $0.id == .drinkLover }))
+    func test_drinkLover_fortyNine_notUnlocked() {
+        var records = (0..<49).map { record(drink: "cappuccino", date: date(daysAgo: 100 - $0)) }
+        records += (0..<49).map { record(drink: "latte", date: date(daysAgo: 300 - $0)) }
+        XCTAssertNil(evaluate(records).first(where: { $0.id == .drinkLover }))
     }
 
-    func test_drinkLover_under20Records_notUnlocked() {
-        // 19 cappuccino — meets ratio but not the count.
-        let records = (0..<19).map { index in
-            record(drink: "cappuccino", date: date(daysAgo: 50 - index))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertNil(result.first(where: { $0.id == .drinkLover }))
+    func test_drinkLover_lateFavourite_stillCounts() {
+        // The old rule looked only at the first 20 cups.
+        var records = (0..<20).map { record(drink: "drink-\($0)", date: date(daysAgo: 300 - $0)) }
+        records += (0..<50).map { record(drink: "latte", date: date(daysAgo: 100 - $0)) }
+        XCTAssertEqual(evaluate(records).first(where: { $0.id == .drinkLover })?.parameter, "latte")
     }
 
-    func test_drinkLover_onlyFirst20Count() {
-        // First 20 are 70% cappuccino → lover unlocked even though the
-        // recent 50 are all latte. Rule explicitly scopes to first 20.
-        var records: [Record] = []
-        for index in 0..<14 {
-            records.append(record(drink: "cappuccino", date: date(daysAgo: 200 - index)))
-        }
-        for index in 0..<6 {
-            records.append(record(drink: "americano", date: date(daysAgo: 186 - index)))
-        }
-        for index in 0..<50 {
-            records.append(record(drink: "latte", date: date(daysAgo: 50 - index)))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 250)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertEqual(
-            result.first(where: { $0.id == .drinkLover })?.parameter,
-            "cappuccino"
-        )
+    // MARK: - Experimenter (8 drinks)
+
+    func test_experimenter_eightDistinctDrinks_unlocked() {
+        let drinks = ["americano", "cappuccino", "latte", "espresso", "mocha", "cortado", "flatWhite", "macchiato"]
+        let records = drinks.enumerated().map { record(drink: $1, date: date(daysAgo: 10 - $0)) }
+        XCTAssertTrue(evaluate(records).contains(where: { $0.id == .experimenter }))
     }
 
-    // MARK: - Experimenter
-
-    func test_experimenter_fiveDistinctDrinks_unlocked() {
-        let drinks = ["americano", "cappuccino", "latte", "espresso", "mocha"]
-        let records = drinks.enumerated().map { index, drink in
-            record(drink: drink, date: date(daysAgo: 10 - index))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertTrue(result.contains(where: { $0.id == .experimenter }))
+    func test_experimenter_sevenDistinctDrinks_notUnlocked() {
+        let drinks = ["americano", "cappuccino", "latte", "espresso", "mocha", "cortado", "flatWhite"]
+        let records = drinks.enumerated().map { record(drink: $1, date: date(daysAgo: 10 - $0)) }
+        XCTAssertFalse(evaluate(records).contains(where: { $0.id == .experimenter }))
     }
 
-    func test_experimenter_fourDistinctDrinks_notUnlocked() {
-        let drinks = ["americano", "cappuccino", "latte", "espresso"]
-        let records = drinks.enumerated().map { index, drink in
-            record(drink: drink, date: date(daysAgo: 10 - index))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertFalse(result.contains(where: { $0.id == .experimenter }))
+    // MARK: - Time of day (30 cups each)
+
+    private func cups(_ count: Int, hour: Int) -> [Record] {
+        (0..<count).map { record(date: date(daysAgo: 200 - $0, hour: hour)) }
     }
 
-    // MARK: - Morning person
-
-    func test_morningPerson_majorityBefore11_unlocked() {
-        // 20 records, 13 in the morning (≥ 12 = 60% of 20) → unlocked.
-        var records: [Record] = []
-        for index in 0..<13 {
-            records.append(record(date: date(daysAgo: 30 - index, hour: 8)))
-        }
-        for index in 0..<7 {
-            records.append(record(date: date(daysAgo: 17 - index, hour: 15)))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertTrue(result.contains(where: { $0.id == .morningPerson }))
+    func test_morning_thirtyCups_unlocked_evenWithMoreOtherCups() {
+        let ids = Set(evaluate(cups(30, hour: 8) + cups(100, hour: 15)).map(\.id))
+        XCTAssertTrue(ids.contains(.morningPerson))
+        XCTAssertTrue(ids.contains(.afternoonPerson))
+        XCTAssertFalse(ids.contains(.eveningPerson))
     }
 
-    func test_morningPerson_under20Records_notUnlocked() {
-        let records = (0..<19).map { index in
-            record(date: date(daysAgo: 19 - index, hour: 8))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertFalse(result.contains(where: { $0.id == .morningPerson }))
+    func test_morning_twentyNine_notUnlocked() {
+        XCTAssertFalse(evaluate(cups(29, hour: 8)).contains(where: { $0.id == .morningPerson }))
     }
 
-    func test_morningPerson_ratioDragdownByEvening_notUnlocked() {
-        // 12 morning + 12 evening = 50% → below 60%.
-        var records: [Record] = []
-        for index in 0..<12 {
-            records.append(record(date: date(daysAgo: 60 - index, hour: 8)))
-        }
-        for index in 0..<12 {
-            records.append(record(date: date(daysAgo: 48 - index, hour: 15)))
-        }
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        XCTAssertFalse(result.contains(where: { $0.id == .morningPerson }))
+    func test_timeOfDay_boundaries() {
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.morningPerson, hour: 5))
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.morningPerson, hour: 10))
+        XCTAssertFalse(AchievementEvaluator.matchesTimeOfDay(.morningPerson, hour: 11))
+        XCTAssertFalse(AchievementEvaluator.matchesTimeOfDay(.morningPerson, hour: 4))
+        XCTAssertFalse(AchievementEvaluator.matchesTimeOfDay(.afternoonPerson, hour: 12))
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.afternoonPerson, hour: 13))
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.afternoonPerson, hour: 17))
+        XCTAssertFalse(AchievementEvaluator.matchesTimeOfDay(.afternoonPerson, hour: 18))
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.eveningPerson, hour: 18))
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.eveningPerson, hour: 23))
+        XCTAssertTrue(AchievementEvaluator.matchesTimeOfDay(.eveningPerson, hour: 2))
+        XCTAssertFalse(AchievementEvaluator.matchesTimeOfDay(.eveningPerson, hour: 5))
     }
 
-    func test_morningPerson_boundary11OClock_notMorning() {
-        // hour == 11 is NOT before 11. Use 19 morning (< 11) + 1 at 11.
-        // Total 20, ratio 19/20 = 95%, but the 11-o'clock one doesn't
-        // count as morning — still passes 60% though, just verifying
-        // the cutoff is exclusive.
-        var records: [Record] = []
-        for index in 0..<19 {
-            records.append(record(date: date(daysAgo: 30 - index, hour: 10)))
-        }
-        records.append(record(date: date(daysAgo: 11, hour: 11)))
-        let result = AchievementEvaluator.evaluate(
-            records: records,
-            profile: profile(createdAt: date(daysAgo: 90)),
-            now: Self.now,
-            calendar: Self.calendar
-        )
-        // 19 / 20 = 95% still ≥ 60% — unlocked.
-        XCTAssertTrue(result.contains(where: { $0.id == .morningPerson }))
+    func test_evening_lateNightCounts() {
+        let ids = Set(evaluate(cups(15, hour: 21) + cups(15, hour: 1)).map(\.id))
+        XCTAssertTrue(ids.contains(.eveningPerson))
+        XCTAssertFalse(ids.contains(.morningPerson))
     }
 
     // MARK: - Streak keeper
@@ -450,10 +353,10 @@ final class AchievementEvaluatorTests: XCTestCase {
 
     // MARK: - Explorer
 
-    func test_explorer_tenDistinctPlaces_unlocked() {
-        let records = (0..<10).map { index in
+    func test_explorer_twentyFiveDistinctPlaces_unlocked() {
+        let records = (0..<25).map { index in
             record(
-                date: date(daysAgo: 10 - index),
+                date: date(daysAgo: 30 - index),
                 place: place(address: "Cafe #\(index), London")
             )
         }
@@ -493,11 +396,11 @@ final class AchievementEvaluatorTests: XCTestCase {
 
     // MARK: - Traveller
 
-    func test_traveller_threeDistinctCountries_unlocked() {
-        let countries = ["GB", "IT", "FR"]
+    func test_traveller_fiveDistinctCountries_unlocked() {
+        let countries = ["GB", "IT", "FR", "ES", "PT"]
         let records = countries.enumerated().map { index, code in
             record(
-                date: date(daysAgo: 5 - index),
+                date: date(daysAgo: 10 - index),
                 place: place(address: "Cafe in \(code)", country: code)
             )
         }
@@ -510,11 +413,11 @@ final class AchievementEvaluatorTests: XCTestCase {
         XCTAssertTrue(result.contains(where: { $0.id == .traveller }))
     }
 
-    func test_traveller_twoDistinctCountries_notUnlocked() {
-        let countries = ["GB", "IT"]
+    func test_traveller_fourDistinctCountries_notUnlocked() {
+        let countries = ["GB", "IT", "FR", "ES"]
         let records = countries.enumerated().map { index, code in
             record(
-                date: date(daysAgo: 5 - index),
+                date: date(daysAgo: 10 - index),
                 place: place(address: "Cafe in \(code)", country: code)
             )
         }
@@ -569,32 +472,26 @@ final class AchievementEvaluatorTests: XCTestCase {
         // traveller). C81 dropped tier-desc ordering in favour of
         // catalog declaration order.
         var records: [Record] = []
-        // Drink lover: 14 cappuccino + 6 americano in the first 20.
-        for index in 0..<14 {
-            records.append(record(drink: "cappuccino", date: date(daysAgo: 100 - index)))
+        // True to taste: 50 cappuccino, in the morning.
+        for index in 0..<50 {
+            records.append(record(drink: "cappuccino", date: date(daysAgo: 200 - index, hour: 8)))
         }
-        for index in 0..<6 {
-            records.append(record(drink: "americano", date: date(daysAgo: 86 - index)))
-        }
-        // Explorer: 10 unique addresses, recent.
-        for index in 0..<10 {
+        // Explorer: 25 unique addresses, recent.
+        for index in 0..<25 {
             records.append(record(
                 drink: "latte",
-                date: date(daysAgo: 30 - index),
+                date: date(daysAgo: 60 - index),
                 place: place(address: "Unique cafe #\(index)", country: "GB")
             ))
         }
-        // Traveller: 3 distinct countries.
-        records.append(record(
-            drink: "espresso",
-            date: date(daysAgo: 20),
-            place: place(address: "Rome cafe", country: "IT")
-        ))
-        records.append(record(
-            drink: "espresso",
-            date: date(daysAgo: 19),
-            place: place(address: "Paris cafe", country: "FR")
-        ))
+        // Traveller: 5 distinct countries.
+        for (index, code) in ["IT", "FR", "ES", "PT"].enumerated() {
+            records.append(record(
+                drink: "espresso",
+                date: date(daysAgo: 20 - index),
+                place: place(address: "Cafe in \(code)", country: code)
+            ))
+        }
 
         let result = AchievementEvaluator.evaluate(
             records: records,

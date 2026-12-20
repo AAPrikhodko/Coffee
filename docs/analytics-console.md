@@ -6,7 +6,7 @@
 
 | Событие | Когда | Параметры |
 |---|---|---|
-| `screen_view` | открыт экран | `screen_name`: home, charts, calendar, map, settings, add_record, edit_record, record_detail, records, achievements, achievement_detail, account, my_catalogs, link_account, auth, welcome, permissions |
+| `screen_view` | открыт экран | `screen_name`: home, charts, calendar, map, settings, add_record, edit_record, record_detail, records, achievements, achievement_detail, account, my_catalogs, link_account, auth, welcome, permissions, community_sharing, community_feed, feed_post, my_cheers, public_profile |
 | `record_added` | сохранена новая запись | `drink`, `size`, `place_type` (id из каталога или `custom`), `currency`, `country`, `is_free` (0/1), `photo_count`, `rating`, `source` (home / calendar / map), `total_records` |
 | `record_edited` / `record_deleted` | правка / удаление записи | — |
 | `achievement_unlocked` | получено достижение (не при синхронизации с другого устройства) | `achievement_id` |
@@ -14,6 +14,10 @@
 | `sign_up` / `login` | регистрация / вход | `method`: email, apple, google, guest |
 | `guest_upgraded` | гость привязал аккаунт | `method` |
 | `account_deleted` | аккаунт удалён | — |
+| `community_joined` | создан публичный профиль (включено «Делиться в ленте» впервые; снятие паузы не считается) | — |
+| `post_shared` | новая запись уходит в ленту | `photo_count`, `country` |
+| `cheers_given` | нажато «Хочу попробовать» (отмена не считается) | — |
+| `post_reported` | отправлена жалоба | `target` (post / profile), `reason` (spam, offensive, sexual, violence, notCoffee, other) |
 
 Свойства пользователя: `login_method`, `is_guest`, `records_bucket` (0, 1-9, 10-49, 50-199, 200+), `base_currency`, `home_country`. User ID — Firebase UID.
 
@@ -32,7 +36,7 @@
 
 Firebase Console → Analytics → **Custom definitions** (или analytics.google.com → Admin → Custom definitions) → Create:
 
-**Измерения уровня события** (Scope: Event): `drink`, `size`, `place_type`, `currency`, `country`, `source`, `achievement_id`.
+**Измерения уровня события** (Scope: Event): `drink`, `size`, `place_type`, `currency`, `country`, `source`, `achievement_id`, `target`, `reason` (последние два — с C146).
 
 **Метрики уровня события** (Scope: Event, Unit: Standard): `photo_count`, `rating`, `total_records`, `record_count`, `is_free`.
 

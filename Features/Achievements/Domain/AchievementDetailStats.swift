@@ -22,7 +22,7 @@ public enum AchievementDetailStat: Equatable, Sendable {
     case distinctDrinkTypes(Int)
 
     /// `.morningPerson` → "N% of your coffees before 11 AM".
-    case morningPercent(Int)
+    case timeOfDayCups(AchievementID, Int)
 
     /// `.drinkLover` → "N cups · M% of your coffees".
     case drinkLoverShare(count: Int, percent: Int)
@@ -76,13 +76,12 @@ public enum AchievementDetailStats {
             guard count > 0 else { return nil }
             return .distinctDrinkTypes(count)
 
-        case .morningPerson:
-            guard !records.isEmpty else { return nil }
-            let morning = records.filter {
-                calendar.component(.hour, from: $0.date) < AchievementEvaluator.morningHourCutoff
-            }.count
-            let pct = percent(numerator: morning, denominator: records.count)
-            return .morningPercent(pct)
+        case .morningPerson, .afternoonPerson, .eveningPerson:
+            let count = AchievementEvaluator.timeOfDayCount(
+                achievement.id, records: records, calendar: calendar
+            )
+            guard count > 0 else { return nil }
+            return .timeOfDayCups(achievement.id, count)
 
         case .drinkLover:
             // `parameter` carries the dominant drinkTypeID at unlock time.

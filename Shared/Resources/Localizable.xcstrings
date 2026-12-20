@@ -815,13 +815,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "About %@ more on coffee."
+            "value": "About %@ more on coffee"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ещё около %@ на кофе."
+            "value": "Ещё около %@ на кофе"
           }
         }
       }
@@ -832,13 +832,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spend %@ on coffee in total."
+            "value": "Spend %@ on coffee in total"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Потрать на кофе в сумме от %@ за всё время."
+            "value": "Потрать на кофе в сумме от %@ за всё время"
           }
         }
       }
@@ -3841,19 +3841,19 @@
       }
     },
     "achievement.bigSpender.sheet.description": {
-      "comment": "Brand-voice 1-line sheet description for Big Spender (C84 polish v1). Distinct from the long rule copy at achievements.bigSpender.description used on the All Achievements grid tile.",
+      "comment": "Coffee investor motto, under the title in the award sheet. Light irony.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Small daily joys add up."
+            "value": "The baristas know your name"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Маленькие радости складываются."
+            "value": "Бариста тебя запомнили"
           }
         }
       }
@@ -3872,24 +3872,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Всего потрачено: %@"
-          }
-        }
-      }
-    },
-    "achievement.detail.stat.drinkLover %lld %lld": {
-      "comment": "Narrative stat row for the Drink devotee achievement. Arguments: count of cups of the dominant drink type, then its share of all coffees as a percent (0-100).",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld cups · %2$lld%% of your coffees"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld чашек · %2$lld%% от всех"
           }
         }
       }
@@ -3931,19 +3913,19 @@
       }
     },
     "achievement.detail.stat.morningPerson %lld": {
-      "comment": "Narrative stat row for the Morning person achievement. Argument: percent (0-100) of records logged before 11:00.",
+      "comment": "Early bird result. %lld = cups logged in the morning.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld%% of your coffees before 11 AM"
+            "value": "Morning cups: %lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld%% кофе — до 11:00"
+            "value": "Утренних чашек: %lld"
           }
         }
       }
@@ -4015,19 +3997,55 @@
       }
     },
     "achievement.detail.stat.streakKeeper %lld": {
-      "comment": "Narrative stat row for the Streak keeper achievement. Argument: longest run of consecutive coffee days in the user's history.",
+      "comment": "Coffee ritual result. %lld = longest run of days in a row.",
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Longest streak: %lld days"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Longest streak: %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Longest streak: %lld days"
+                }
+              }
+            }
           }
         },
         "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Самая длинная серия: %lld дней"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Самая длинная серия: %lld день"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Самая длинная серия: %lld дня"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Самая длинная серия: %lld дней"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Самая длинная серия: %lld дней"
+                }
+              }
+            }
           }
         }
       }
@@ -4093,13 +4111,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One sip, and you knew."
+            "value": "One sip, and you knew"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Один глоток — и всё ясно."
+            "value": "Один глоток – и всё ясно"
           }
         }
       }
@@ -4111,31 +4129,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Curiosity has a flavour."
+            "value": "Curiosity has a flavour"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "У любопытства есть вкус."
+            "value": "У любопытства есть вкус"
           }
         }
       }
     },
     "achievement.explorer.sheet.description": {
-      "comment": "Brand-voice 1-line sheet description for Explorer (C84 polish v1).",
+      "comment": "Explorer motto, under the title in the award sheet.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New place, new cup."
+            "value": "Every café, a new story"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Новое место, новая чашка."
+            "value": "Каждая кофейня – новая история"
           }
         }
       }
@@ -4158,24 +4176,6 @@
         }
       }
     },
-    "achievement.hint.drinkLover": {
-      "comment": "Locked-state hint copy for the Drink Lover achievement (C82). No count interpolation — copy works in both phases (records<20 and records≥20 without dominance).",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your favourite reveals itself in your first 20 records."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Любимый напиток откроется в первых 20 записях."
-          }
-        }
-      }
-    },
     "achievement.hint.experimenter %lld": {
       "comment": "Locked-state hint copy for the Experimenter achievement (C82). %lld = remaining distinct drink types.",
       "extractionState": "manual",
@@ -4186,13 +4186,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more drink type to discover."
+                  "value": "%lld more drink type to discover"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more drink types to discover."
+                  "value": "%lld more drink types to discover"
                 }
               }
             }
@@ -4204,25 +4204,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld вида напитков впереди."
+                  "value": "Ещё %lld вида напитков впереди"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld видов напитков впереди."
+                  "value": "Ещё %lld видов напитков впереди"
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld вид напитков впереди."
+                  "value": "Ещё %lld вид напитков впереди"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld видов напитков впереди."
+                  "value": "Ещё %lld видов напитков впереди"
                 }
               }
             }
@@ -4231,7 +4231,7 @@
       }
     },
     "achievement.hint.explorer %lld": {
-      "comment": "Locked-state hint copy for the Explorer achievement (C82). %lld = remaining distinct cafés.",
+      "comment": "Explorer progress hint. %lld = places still to go.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -4240,40 +4240,46 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more place to discover."
+                  "value": "%lld more place to discover"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more places to discover."
+                  "value": "%lld more places to discover"
                 }
               }
             }
           }
         },
         "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Осталось мест: %lld."
-          }
-        }
-      }
-    },
-    "achievement.hint.morningPerson": {
-      "comment": "Locked-state hint copy for the Morning Person achievement (C82). No count — single sentence covers both gates (records<20, ratio<60%).",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "60% of your coffee before 11 am, with 20+ records logged."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "60% кофе до 11:00 — и минимум 20 записей."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld место впереди"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld места впереди"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld мест впереди"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld мест впереди"
+                }
+              }
+            }
           }
         }
       }
@@ -4288,13 +4294,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more day in a row to keep going."
+                  "value": "%lld more day in a row to keep going"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more days in a row to keep going."
+                  "value": "%lld more days in a row to keep going"
                 }
               }
             }
@@ -4306,25 +4312,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld дня подряд — и готово."
+                  "value": "Ещё %lld дня подряд – и готово"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld дней подряд — и готово."
+                  "value": "Ещё %lld дней подряд – и готово"
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld день подряд — и готово."
+                  "value": "Ещё %lld день подряд – и готово"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld дней подряд — и готово."
+                  "value": "Ещё %lld дней подряд – и готово"
                 }
               }
             }
@@ -4342,13 +4348,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more country to taste."
+                  "value": "%lld more country to taste"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld more countries to taste."
+                  "value": "%lld more countries to taste"
                 }
               }
             }
@@ -4360,25 +4366,25 @@
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld страны впереди."
+                  "value": "Ещё %lld страны впереди"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld стран впереди."
+                  "value": "Ещё %lld стран впереди"
                 }
               },
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld страна впереди."
+                  "value": "Ещё %lld страна впереди"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Ещё %lld стран впереди."
+                  "value": "Ещё %lld стран впереди"
                 }
               }
             }
@@ -4387,19 +4393,19 @@
       }
     },
     "achievement.morningPerson.sheet.description": {
-      "comment": "Brand-voice 1-line sheet description for Morning Person (C84 polish v1).",
+      "comment": "Early bird motto, under the title in the award sheet.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mornings, brewed by you."
+            "value": "Mornings, brewed by you"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Утро, заваренное тобой."
+            "value": "Утро, заваренное тобой"
           }
         }
       }
@@ -4411,13 +4417,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to your coffee journey."
+            "value": "Welcome to your coffee journey"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добро пожаловать в свою кофейную историю."
+            "value": "Добро пожаловать в свою кофейную историю"
           }
         }
       }
@@ -4465,13 +4471,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten days, one ritual."
+            "value": "Ten days, one ritual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Десять дней, один ритуал."
+            "value": "Десять дней, один ритуал"
           }
         }
       }
@@ -4483,13 +4489,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Coffee speaks every language."
+            "value": "Coffee speaks every language"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кофе говорит на всех языках."
+            "value": "Кофе говорит на всех языках"
           }
         }
       }
@@ -4500,81 +4506,85 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spend €1,000 on coffee in total."
+            "value": "Spend €1,000 on coffee in total"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Потрать на кофе в сумме от 1000 € за всё время."
+            "value": "Потрать на кофе в сумме от 1000 € за всё время"
           }
         }
       }
     },
     "achievements.bigSpender.title": {
+      "comment": "Award title: lifetime spend.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Big spender"
+            "value": "Coffee investor"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Большие траты"
+            "value": "Кофейный инвестор"
           }
         }
       }
     },
     "achievements.drinkLover.description": {
+      "comment": "True to taste condition.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick one drink for 14 of your first 20 cups."
+            "value": "Have the same drink 50 times"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выбери один напиток в 14 из первых 20 чашек."
+            "value": "Выпей один и тот же напиток 50 раз"
           }
         }
       }
     },
     "achievements.drinkLover.title": {
+      "comment": "Award title: one drink 50 times.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drink devotee"
+            "value": "True to taste"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поклонник напитка"
+            "value": "Верность вкусу"
           }
         }
       }
     },
     "achievements.experimenter.description": {
+      "comment": "Experimenter condition.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Try 5 different drinks."
+            "value": "Try 8 different drinks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Попробуй 5 разных напитков."
+            "value": "Попробуй 8 разных напитков"
           }
         }
       }
@@ -4597,18 +4607,19 @@
       }
     },
     "achievements.explorer.description": {
+      "comment": "Explorer condition. A place is one café or map point.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Have coffee at 10 different places."
+            "value": "Have coffee at 25 different places"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выпей кофе в 10 разных местах."
+            "value": "Выпей кофе в 25 разных местах"
           }
         }
       }
@@ -4631,35 +4642,37 @@
       }
     },
     "achievements.morningPerson.description": {
+      "comment": "Early bird condition. Morning is 05:00 to 10:59.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Have 60% of your coffee before 11:00, with 20+ cups logged."
+            "value": "Have 30 cups of coffee in the morning, before 11:00"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выпивай 60% чашек до 11:00, минимум 20 записей."
+            "value": "Выпей 30 чашек кофе утром, до 11:00"
           }
         }
       }
     },
     "achievements.morningPerson.title": {
+      "comment": "Award title: 30 morning cups.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Morning person"
+            "value": "Early bird"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Утренний человек"
+            "value": "Ранняя пташка"
           }
         }
       }
@@ -4670,13 +4683,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start your coffee log."
+            "value": "Start your coffee log"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Начни кофейный дневник."
+            "value": "Начни кофейный дневник"
           }
         }
       }
@@ -4704,47 +4717,49 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Log coffee 10 days in a row."
+            "value": "Log coffee 10 days in a row"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Записывай кофе 10 дней подряд."
+            "value": "Записывай кофе 10 дней подряд"
           }
         }
       }
     },
     "achievements.streakKeeper.title": {
+      "comment": "Award title: 10 days in a row.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streak keeper"
+            "value": "Coffee ritual"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Хранитель серии"
+            "value": "Кофейный ритуал"
           }
         }
       }
     },
     "achievements.traveller.description": {
+      "comment": "Traveller condition.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Have coffee in 3 different countries."
+            "value": "Have coffee in 5 different countries"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выпей кофе в 3 разных странах."
+            "value": "Выпей кофе в 5 разных странах"
           }
         }
       }
@@ -18615,13 +18630,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Browse your coffee history by month and day in the Calendar tab."
+            "value": "Your history day by day in Calendar, and all your places and countries on the Map."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Листай историю по месяцам и дням во вкладке «Календарь»."
+            "value": "История по дням в «Календаре», а все твои места и страны – на «Карте»."
           }
         }
       }
@@ -18658,24 +18673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Смотри на свои привычки в графиках: расходы, напитки, места, время дня."
-          }
-        }
-      }
-    },
-    "settings.whatsNew.v1_0.bullet.geomap": {
-      "comment": "Seed v1.0 release-notes bullet.",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Every place you've had coffee, and every country, in the Map tab."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Все твои кофейные места и страны во вкладке «Карта»."
           }
         }
       }
@@ -19874,6 +19871,546 @@
           "stringUnit": {
             "state": "translated",
             "value": "хочет попробовать вашу чашку"
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.feed": {
+      "comment": "What's New — the community feed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See what others are drinking in the community feed – and share your own cups if you like."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотри, что пьют другие, в ленте сообщества – и делись своими чашками, если захочешь."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.wantToTry": {
+      "comment": "What's New — Want to try and its push.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the cups you want to try, and find out when someone wants to try yours."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраняй чашки, которые хочешь попробовать, и узнавай, когда кто-то хочет попробовать твою."
+          }
+        }
+      }
+    },
+    "settings.whatsNew.v1_0.bullet.portrait": {
+      "comment": "What's New — the coffee portrait on Home.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your coffee portrait on Home: favourite drink, main city, streak and more."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Твой кофейный портрет на Главной: любимый напиток, главный город, серия и не только."
+          }
+        }
+      }
+    },
+    "achievement.detail.section.condition": {
+      "comment": "Award sheet — card label above the condition.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How to earn"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как получить"
+          }
+        }
+      }
+    },
+    "achievement.detail.section.result": {
+      "comment": "Award sheet — card label above the earned award's stat.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your result"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш результат"
+          }
+        }
+      }
+    },
+    "achievement.detail.section.progress": {
+      "comment": "Award sheet — card label above the progress of an award not yet earned.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Progress"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прогресс"
+          }
+        }
+      }
+    },
+    "achievement.hint.morningPerson %lld": {
+      "comment": "Early bird progress hint. %lld = morning cups still to go.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more morning cup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more morning cups"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld утренняя чашка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld утренние чашки"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld утренних чашек"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld утренних чашек"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievements.afternoonPerson.title": {
+      "comment": "Award title: 30 cups after lunch.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afternoon cup"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кофе после обеда"
+          }
+        }
+      }
+    },
+    "achievements.afternoonPerson.description": {
+      "comment": "Afternoon cup condition. 13:00 to 17:59.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have 30 cups of coffee after lunch, 13:00 to 18:00"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выпей 30 чашек кофе после обеда, с 13:00 до 18:00"
+          }
+        }
+      }
+    },
+    "achievement.afternoonPerson.sheet.description": {
+      "comment": "Afternoon cup motto, under the title in the award sheet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The best break of the day"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лучшая пауза дня"
+          }
+        }
+      }
+    },
+    "achievement.hint.afternoonPerson %lld": {
+      "comment": "Afternoon cup progress hint. %lld = cups still to go.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more afternoon cup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more afternoon cups"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашка после обеда"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашки после обеда"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашек после обеда"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашек после обеда"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievement.detail.stat.afternoonPerson %lld": {
+      "comment": "Afternoon cup result. %lld = cups logged after lunch.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afternoon cups: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чашек после обеда: %lld"
+          }
+        }
+      }
+    },
+    "achievements.eveningPerson.title": {
+      "comment": "Award title: 30 evening cups.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evening barista"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вечерний бариста"
+          }
+        }
+      }
+    },
+    "achievements.eveningPerson.description": {
+      "comment": "Evening barista condition. From 18:00, late night included.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have 30 cups of coffee in the evening, after 18:00"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выпей 30 чашек кофе вечером, после 18:00"
+          }
+        }
+      }
+    },
+    "achievement.eveningPerson.sheet.description": {
+      "comment": "Evening barista motto, under the title in the award sheet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coffee knows no bedtime"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кофе не знает слова «поздно»"
+          }
+        }
+      }
+    },
+    "achievement.hint.eveningPerson %lld": {
+      "comment": "Evening barista progress hint. %lld = cups still to go.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more evening cup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more evening cups"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld вечерняя чашка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld вечерние чашки"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld вечерних чашек"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld вечерних чашек"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievement.detail.stat.eveningPerson %lld": {
+      "comment": "Evening barista result. %lld = cups logged in the evening.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Evening cups: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вечерних чашек: %lld"
+          }
+        }
+      }
+    },
+    "achievement.hint.drinkLover %lld": {
+      "comment": "True to taste progress hint. %lld = cups of the most-logged drink still to go.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more cup of your favourite"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more cups of your favourite"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашка любимого напитка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашки любимого напитка"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашек любимого напитка"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ещё %lld чашек любимого напитка"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievement.detail.stat.drinkLover.cups %lld": {
+      "comment": "True to taste result, first half. %lld = cups of the favourite drink.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cup"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cups"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld чашка"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld чашки"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld чашек"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld чашек"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "achievement.detail.stat.drinkLover.share %lld": {
+      "comment": "True to taste result, second half after ' · '. %lld = share of all coffees, percent.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%% of your coffees"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld%% от всех"
           }
         }
       }

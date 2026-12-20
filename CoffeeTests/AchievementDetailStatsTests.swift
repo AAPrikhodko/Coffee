@@ -146,8 +146,8 @@ final class AchievementDetailStatsTests: XCTestCase {
 
     // MARK: - Morning person
 
-    func test_morningPerson_returnsRoundedPercent() {
-        // 3 morning (9:00) + 1 afternoon (14:00) = 75%.
+    func test_morningPerson_returnsMorningCupCount() {
+        // 3 morning (9:00) + 1 afternoon (14:00).
         let records = [
             record(date: date(daysAgo: 0, hour: 9)),
             record(date: date(daysAgo: 1, hour: 9)),
@@ -162,7 +162,7 @@ final class AchievementDetailStatsTests: XCTestCase {
             now: Self.now,
             calendar: Self.calendar
         )
-        XCTAssertEqual(stat, .morningPercent(75))
+        XCTAssertEqual(stat, .timeOfDayCups(.morningPerson, 3))
     }
 
     // MARK: - Drink lover
