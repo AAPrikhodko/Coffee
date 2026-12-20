@@ -122,7 +122,8 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         let result = evaluate([
             record(date: date(daysAgo: 1), price: Money(amount: Decimal(string: "3.50")!, currencyCode: "USD"))
         ])
-        guard case let .lifetime(cups, total, unconverted, _) = result.first(where: { $0.kind == .lifetime }) else {
+        guard case let .lifetime(cups, _) = result.first(where: { $0.kind == .lifetime }),
+              case let .lifetimeSpend(total, unconverted, _) = result.first(where: { $0.kind == .lifetimeSpend }) else {
             return XCTFail("lifetime not produced")
         }
         XCTAssertEqual(cups, 1)
@@ -142,7 +143,8 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             ],
             fxSnapshot: snapshotEURBase()
         )
-        guard case let .lifetime(cups, total, unconverted, _) = result.first(where: { $0.kind == .lifetime }) else {
+        guard case let .lifetime(cups, _) = result.first(where: { $0.kind == .lifetime }),
+              case let .lifetimeSpend(total, unconverted, _) = result.first(where: { $0.kind == .lifetimeSpend }) else {
             return XCTFail("lifetime not produced")
         }
         XCTAssertEqual(cups, 2)
@@ -161,7 +163,8 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             ],
             fxSnapshot: nil
         )
-        guard case let .lifetime(cups, total, unconverted, _) = result.first(where: { $0.kind == .lifetime }) else {
+        guard case let .lifetime(cups, _) = result.first(where: { $0.kind == .lifetime }),
+              case let .lifetimeSpend(total, unconverted, _) = result.first(where: { $0.kind == .lifetimeSpend }) else {
             return XCTFail("lifetime not produced")
         }
         XCTAssertEqual(cups, 3)
@@ -169,100 +172,53 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(total.amount, Decimal(3))
     }
 
-    // MARK: - Lifetime sparkline window (C72 polish v1)
+    // MARK: - Lifetime bars (2026-12-20)
 
-    func test_lifetime_sparklineWindow_longHistory_isMonthlyWithPeakIndex() {
-        // History span > 90 days → monthly mode. 3 records this month
-        // + 1 record one month ago + 1 record five months ago. Peak =
-        // current month (3 cups, last index).
-        var records: [Record] = [
-            record(date: date(daysAgo: 0)),
-            record(date: date(daysAgo: 1)),
-            record(date: date(daysAgo: 2))
-        ]
-        let oneMonthAgo = Self.calendar.date(byAdding: .month, value: -1, to: Self.now)!
-        records.append(record(date: oneMonthAgo))
-        let fiveMonthsAgo = Self.calendar.date(byAdding: .month, value: -5, to: Self.now)!
-        records.append(record(date: fiveMonthsAgo))
-
-        let result = evaluate(records)
-        guard case let .lifetime(_, _, _, window) =
-                result.first(where: { $0.kind == .lifetime }) else {
-            return XCTFail("lifetime not produced")
-        }
-        guard case let .monthly(cupsByMonth, peakIndex, peakDate, avg) = window else {
-            return XCTFail("expected .monthly window for >90d history, got \(window)")
-        }
-        XCTAssertEqual(cupsByMonth.count, 12)
-        XCTAssertEqual(cupsByMonth.last, 3, "current month (last element) carries 3 records")
-        XCTAssertEqual(cupsByMonth[cupsByMonth.count - 2], 1, "one month ago carries 1 record")
-        XCTAssertEqual(cupsByMonth[cupsByMonth.count - 6], 1, "five months ago carries 1 record")
-        XCTAssertEqual(peakIndex, cupsByMonth.count - 1, "peak is current month (3 cups)")
-        // 3 active months (3, 1, 1) → avg = 5/3 ≈ 1.666…
-        XCTAssertEqual(avg, 5.0 / 3.0, accuracy: 0.0001)
-        // peakDate should be the start of the current calendar month.
-        let currentMonthStart = Self.calendar.dateInterval(of: .month, for: Self.now)!.start
-        XCTAssertEqual(peakDate, currentMonthStart)
+    private func bars(_ records: [Record]) -> HomeInsightBars? {
+        guard case let .lifetime(_, bars) = evaluate(records).first(where: { $0.kind == .lifetime }) else { return nil }
+        return bars
     }
 
-    func test_lifetime_sparklineWindow_recordsOlderThanWindow_excluded() {
-        // 1 record this month + 1 record 14 months ago (outside the
-        // 12-month window) → only the current month is counted, and
-        // the 14-month span pushes us into monthly mode.
-        let result = evaluate([
+    func test_lifetimeBars_shortHistory_isEightWeeks() {
+        let result = bars([
             record(date: date(daysAgo: 0)),
-            record(date: Self.calendar.date(byAdding: .month, value: -14, to: Self.now)!)
+            record(date: date(daysAgo: 0)),
+            record(date: date(daysAgo: 20))
         ])
-        guard case let .lifetime(_, _, _, window) =
-                result.first(where: { $0.kind == .lifetime }) else {
-            return XCTFail("lifetime not produced")
-        }
-        guard case let .monthly(cupsByMonth, _, _, _) = window else {
-            return XCTFail("expected .monthly window for >90d span, got \(window)")
-        }
-        XCTAssertEqual(cupsByMonth.count, 12)
-        XCTAssertEqual(cupsByMonth.reduce(0, +), 1, "only the current-month record falls in the window")
+        XCTAssertEqual(result?.period, .week)
+        XCTAssertEqual(result?.values.count, 8)
+        XCTAssertEqual(result?.current, 2)
+        XCTAssertEqual(result?.values.reduce(0, +), 3)
+        XCTAssertEqual(result?.bestIndex, 7, "the current week holds the most cups")
     }
 
-    func test_lifetime_sparklineWindow_shortHistory_isDailyWith30Elements() {
-        // All records inside the 90-day cutover → daily mode.
-        // 2 today + 1 yesterday + 1 ten days ago.
-        let records = [
-            record(date: date(daysAgo: 0)),
-            record(date: date(daysAgo: 0)),
-            record(date: date(daysAgo: 1)),
-            record(date: date(daysAgo: 10))
-        ]
-        let result = evaluate(records)
-        guard case let .lifetime(_, _, _, window) =
-                result.first(where: { $0.kind == .lifetime }) else {
-            return XCTFail("lifetime not produced")
-        }
-        guard case let .daily(cupsPerDay) = window else {
-            return XCTFail("expected .daily window for <90d history, got \(window)")
-        }
-        XCTAssertEqual(cupsPerDay.count, 30, "daily window length pinned at 30")
-        XCTAssertEqual(cupsPerDay.last, 2, "today (last element) carries 2 records")
-        XCTAssertEqual(cupsPerDay[cupsPerDay.count - 2], 1, "yesterday carries 1 record")
-        XCTAssertEqual(cupsPerDay[cupsPerDay.count - 11], 1, "10 days ago carries 1 record")
-    }
-
-    func test_lifetime_sparklineWindow_peakTiebreak_picksLatestMonth() {
-        // Two months with equal peak counts (1 cup each): 2 months ago
-        // and current month. Latest-month tiebreak → peakIndex points
-        // to the current month (last index).
-        let records = [
+    func test_lifetimeBars_longHistory_isTwelveMonths_andOldRecordsOffChart() {
+        let result = bars([
             record(date: date(daysAgo: 0)),
             record(date: Self.calendar.date(byAdding: .month, value: -2, to: Self.now)!),
-            // Force >90d span so we land in .monthly mode.
-            record(date: Self.calendar.date(byAdding: .month, value: -5, to: Self.now)!)
-        ]
-        let result = evaluate(records)
-        guard case let .lifetime(_, _, _, .monthly(cupsByMonth, peakIndex, _, _)) =
-                result.first(where: { $0.kind == .lifetime }) else {
-            return XCTFail("expected monthly lifetime payload")
-        }
-        XCTAssertEqual(peakIndex, cupsByMonth.count - 1, "tiebreak picks the latest month")
+            record(date: Self.calendar.date(byAdding: .month, value: -2, to: Self.now)!),
+            record(date: Self.calendar.date(byAdding: .month, value: -14, to: Self.now)!)
+        ])
+        XCTAssertEqual(result?.period, .month)
+        XCTAssertEqual(result?.values.count, 12)
+        XCTAssertEqual(result?.values.reduce(0, +), 3, "the 14-months-old cup is off the chart")
+        XCTAssertEqual(result?.bestIndex, 9, "two months ago holds 2 cups")
+        // 4 cups over 15 months (14 back + the current one).
+        XCTAssertEqual(result?.average ?? 0, 4.0 / 15.0, accuracy: 0.0001)
+    }
+
+    func test_lifetimeBars_tieGoesToLatest() {
+        let result = bars([
+            record(date: date(daysAgo: 0)),
+            record(date: Self.calendar.date(byAdding: .month, value: -3, to: Self.now)!)
+        ])
+        XCTAssertEqual(result?.bestIndex, 11)
+    }
+
+    func test_lifetimeSpend_notProducedWithoutConvertibleSpend() {
+        let result = evaluate([record(date: date(daysAgo: 1), price: Money(amount: 5, currencyCode: "JPY"))])
+        XCTAssertTrue(result.contains(where: { $0.kind == .lifetime }))
+        XCTAssertFalse(result.contains(where: { $0.kind == .lifetimeSpend }))
     }
 
     // MARK: - Favourite drink
@@ -277,7 +233,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "americano", date: date(daysAgo: 7 - index)))
         }
         let result = evaluate(records)
-        guard case let .favouriteDrink(id, count, totalCups, runnerUpID, runnerUpCount, _) =
+        guard case let .favouriteDrink(id, count, totalCups, runnerUpID, runnerUpCount, _, spent) =
                 result.first(where: { $0.kind == .favouriteDrink }) else {
             return XCTFail("favouriteDrink not produced")
         }
@@ -286,6 +242,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(totalCups, 5)
         XCTAssertEqual(runnerUpID, "americano")
         XCTAssertEqual(runnerUpCount, 2)
+        XCTAssertEqual(spent, Money(amount: 3, currencyCode: "USD"), "three cappuccinos at $1")
     }
 
     func test_favouriteDrink_underThreshold_skipped() {
@@ -305,7 +262,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "americano", date: date(daysAgo: 7 - index)))
         }
         let result = evaluate(records)
-        guard case let .favouriteDrink(id, _, _, runnerUpID, _, _) =
+        guard case let .favouriteDrink(id, _, _, runnerUpID, _, _, _) =
                 result.first(where: { $0.kind == .favouriteDrink }) else {
             return XCTFail("favouriteDrink not produced")
         }
@@ -325,7 +282,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), place: place(city: "London"))
         ]
         let result = evaluate(records)
-        guard case let .favouriteCity(cityName, _, count, total, _, _, _) =
+        guard case let .favouriteCity(cityName, _, count, total, _, _, _, _) =
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
@@ -353,7 +310,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 1), place: place(city: "Paris"))
         ]
         let result = evaluate(records)
-        guard case let .favouriteCity(cityName, _, count, _, _, _, _) =
+        guard case let .favouriteCity(cityName, _, count, _, _, _, _, _) =
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
@@ -361,23 +318,63 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(count, 2)
     }
 
-    // MARK: - Favourite place type
+    // MARK: - Favourite place (2026-12-20)
 
-    func test_favouritePlaceType_picksTopByCount() {
+    private func cafe(_ name: String?, address: String) -> Location.Place {
+        Location.Place(
+            name: name,
+            coordinates: Location.Coordinates(latitude: 0, longitude: 0),
+            address: address,
+            cityName: "London",
+            countryCode: "GB",
+            placeTypeID: "cafe"
+        )
+    }
+
+    func test_favouritePlace_picksTopPlaceWithNameAndFirstVisit() {
         let records: [Record] = [
-            record(date: date(daysAgo: 5), place: place(city: "London", placeType: "cafe")),
-            record(date: date(daysAgo: 4), place: place(city: "London", placeType: "cafe")),
-            record(date: date(daysAgo: 3), place: place(city: "London", placeType: "cafe")),
-            record(date: date(daysAgo: 2), place: place(city: "London", placeType: "home")),
-            record(date: date(daysAgo: 1), place: place(city: "London", placeType: "office"))
+            record(date: date(daysAgo: 9), place: cafe(nil, address: "1 High St")),
+            record(date: date(daysAgo: 5), place: cafe("Casa", address: "1 High St")),
+            record(date: date(daysAgo: 3), place: cafe("Casa", address: "1 high st")),
+            record(date: date(daysAgo: 2), place: cafe("Other", address: "2 Low St")),
+            record(date: date(daysAgo: 1), place: cafe(nil, address: ""))
         ]
-        let result = evaluate(records)
-        guard case let .favouritePlaceType(id, count, _, _, _, _) =
-                result.first(where: { $0.kind == .favouritePlaceType }) else {
-            return XCTFail("favouritePlaceType not produced")
+        guard case let .favouritePlace(name, address, city, count, total, firstVisit, runnerUp, runnerUpCount, other) =
+                evaluate(records).first(where: { $0.kind == .favouritePlace }) else {
+            return XCTFail("favouritePlace not produced")
         }
-        XCTAssertEqual(id, "cafe")
+        XCTAssertEqual(name, "Casa")
+        XCTAssertEqual(address, "1 high st")
+        XCTAssertEqual(city, "London")
         XCTAssertEqual(count, 3)
+        XCTAssertEqual(total, 5)
+        XCTAssertEqual(firstVisit, date(daysAgo: 9))
+        XCTAssertEqual(runnerUp, "Other")
+        XCTAssertEqual(runnerUpCount, 1)
+        XCTAssertEqual(other, 0, "a place with no name and no address is skipped")
+    }
+
+    func test_favouritePlace_withoutName_splitsTheAddress() {
+        let records: [Record] = [
+            record(date: date(daysAgo: 3), place: cafe(nil, address: "Avenue Victoria, 75004 Paris, France")),
+            record(date: date(daysAgo: 2), place: cafe(nil, address: "Avenue Victoria, 75004 Paris, France")),
+            record(date: date(daysAgo: 1), place: cafe(nil, address: "Avenue Victoria, 75001 Paris, France")),
+            record(date: date(daysAgo: 4), place: cafe(nil, address: "Elsewhere")),
+            record(date: date(daysAgo: 5), place: cafe(nil, address: "Elsewhere 2"))
+        ]
+        guard case let .favouritePlace(name, address, _, count, _, _, runnerUp, _, _) =
+                evaluate(records).first(where: { $0.kind == .favouritePlace }) else {
+            return XCTFail("favouritePlace not produced")
+        }
+        XCTAssertEqual(name, "Avenue Victoria")
+        XCTAssertEqual(address, "75004 Paris, France")
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(runnerUp, "Avenue Victoria, 75001 Paris, France", "same street, so the legend shows the full address")
+    }
+
+    func test_favouritePlace_everyPlaceOnce_notProduced() {
+        let records = (0..<5).map { record(date: date(daysAgo: $0), place: cafe(nil, address: "Street \($0)")) }
+        XCTAssertFalse(evaluate(records).contains(where: { $0.kind == .favouritePlace }))
     }
 
     // MARK: - Current streak
@@ -557,7 +554,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "espresso", date: date(daysAgo: 20 - index), rating: 5))
         }
         let result = evaluate(records)
-        guard case let .bestRatedDrink(id, avg, count, ratingCounts) =
+        guard case let .bestRatedDrink(id, avg, count, ratingCounts, othersAverage) =
                 result.first(where: { $0.kind == .bestRatedDrink }) else {
             return XCTFail("bestRatedDrink not produced")
         }
@@ -565,6 +562,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(avg, 5.0, accuracy: 0.001)
         XCTAssertEqual(count, 3)
         XCTAssertEqual(ratingCounts, [0, 0, 0, 0, 3])
+        XCTAssertEqual(othersAverage ?? 0, 4.0, accuracy: 0.001)
     }
 
     func test_bestRatedDrink_drinkUnderPerDrinkThreshold_skipped() {
@@ -578,7 +576,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(drink: "espresso", date: date(daysAgo: 20 - index), rating: 5))
         }
         let result = evaluate(records)
-        guard case let .bestRatedDrink(id, avg, _, ratingCounts) =
+        guard case let .bestRatedDrink(id, avg, _, ratingCounts, _) =
                 result.first(where: { $0.kind == .bestRatedDrink }) else {
             return XCTFail("bestRatedDrink not produced")
         }
@@ -596,7 +594,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             record(date: date(daysAgo: 5), place: place(city: "Berlin"))
         ]
         let result = evaluate(records)
-        guard case let .favouriteCity(city, _, count, total, runnerUp, runnerUpCount, otherDistinct) =
+        guard case let .favouriteCity(city, _, count, total, runnerUp, runnerUpCount, otherDistinct, places) =
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
@@ -606,6 +604,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(runnerUp, "Berlin")
         XCTAssertEqual(runnerUpCount, 2)
         XCTAssertEqual(otherDistinct, 0)
+        XCTAssertEqual(places, 3, "every test record has its own address")
     }
 
     func test_favouriteCity_otherDistinctCityCount() {
@@ -621,7 +620,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         records.append(record(date: date(daysAgo: 22), place: place(city: "London")))
 
         let result = evaluate(records)
-        guard case let .favouriteCity(_, _, _, _, _, _, otherDistinct) =
+        guard case let .favouriteCity(_, _, _, _, _, _, otherDistinct, _) =
                 result.first(where: { $0.kind == .favouriteCity }) else {
             return XCTFail("favouriteCity not produced")
         }
@@ -641,7 +640,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
             records.append(record(date: date(daysAgo: 22 - index, hour: 18)))
         }
         let result = evaluate(records)
-        guard case let .timeOfDayPattern(bucket, share, bucketCounts, total) =
+        guard case let .timeOfDayPattern(bucket, share, bucketCounts, total, favouriteHour) =
                 result.first(where: { $0.kind == .timeOfDayPattern }) else {
             return XCTFail("timeOfDayPattern not produced")
         }
@@ -649,6 +648,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(share, 0.8, accuracy: 0.001)
         XCTAssertEqual(bucketCounts[.morning], 8)
         XCTAssertEqual(total, 10)
+        XCTAssertEqual(favouriteHour, 8)
     }
 
     func test_timeOfDay_bucketCountsAlwaysCarryAllThreeBuckets() {
@@ -658,7 +658,7 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         // 11 morning records, 0 afternoon, 0 evening.
         let records = (0..<11).map { record(date: date(daysAgo: 30 - $0, hour: 8)) }
         let result = evaluate(records)
-        guard case let .timeOfDayPattern(_, _, bucketCounts, _) =
+        guard case let .timeOfDayPattern(_, _, bucketCounts, _, _) =
                 result.first(where: { $0.kind == .timeOfDayPattern }) else {
             return XCTFail("timeOfDayPattern not produced")
         }
@@ -668,33 +668,21 @@ final class HomeInsightEvaluatorTests: XCTestCase {
         XCTAssertEqual(Set(bucketCounts.keys), Set(TimeOfDayBucket.allCases))
     }
 
-    func test_timeOfDay_balanced_skipped() {
-        // 4 morning + 4 afternoon + 4 evening → max share 0.333 < 0.5.
+    func test_timeOfDay_withoutMajority_stillProduced() {
+        // 4 morning + 4 afternoon + 4 evening: no majority, tie goes to the morning.
         var records: [Record] = []
         for index in 0..<4 {
             records.append(record(date: date(daysAgo: 30 - index, hour: 8)))
-        }
-        for index in 0..<4 {
             records.append(record(date: date(daysAgo: 26 - index, hour: 14)))
-        }
-        for index in 0..<4 {
             records.append(record(date: date(daysAgo: 22 - index, hour: 19)))
         }
-        let result = evaluate(records)
-        XCTAssertFalse(result.contains(where: { $0.kind == .timeOfDayPattern }))
-    }
-
-    func test_timeOfDay_exactly50_skipped() {
-        // 5 morning + 5 afternoon — share is exactly 0.50, not > 0.50.
-        var records: [Record] = []
-        for index in 0..<5 {
-            records.append(record(date: date(daysAgo: 30 - index, hour: 8)))
+        guard case let .timeOfDayPattern(bucket, share, _, total, _) =
+                evaluate(records).first(where: { $0.kind == .timeOfDayPattern }) else {
+            return XCTFail("timeOfDayPattern not produced")
         }
-        for index in 0..<5 {
-            records.append(record(date: date(daysAgo: 25 - index, hour: 14)))
-        }
-        let result = evaluate(records)
-        XCTAssertFalse(result.contains(where: { $0.kind == .timeOfDayPattern }))
+        XCTAssertEqual(bucket, .morning)
+        XCTAssertEqual(share, 4.0 / 12.0, accuracy: 0.0001)
+        XCTAssertEqual(total, 12)
     }
 
     // MARK: - Ordering

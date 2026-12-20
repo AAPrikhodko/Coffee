@@ -180,7 +180,7 @@ final class HomeViewModelTests: XCTestCase {
         vm.updateBaseCurrency("USD")
 
         let lifetimeCurrency = vm.insights.compactMap { insight -> String? in
-            if case .lifetime(_, let spent, _, _) = insight { return spent.currencyCode }
+            if case .lifetimeSpend(let spent, _, _) = insight { return spent.currencyCode }
             return nil
         }.first
         XCTAssertEqual(lifetimeCurrency, "USD", "insights used to keep the profile's old currency")

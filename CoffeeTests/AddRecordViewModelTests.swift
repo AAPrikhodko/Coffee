@@ -404,6 +404,23 @@ final class AddRecordViewModelTests: XCTestCase {
         XCTAssertTrue(vm.draft.sharesToFeed, "a chosen answer is not overridden")
     }
 
+    /// 2026-12-20: coffee over a day old goes in as "Only me", like the server rule.
+    func test_backdatedForFeed_overADayBeforeSaving() {
+        let vm = AddRecordViewModel(
+            userID: "u1",
+            recordRepository: RecordRepositoryMock(),
+            appCatalogs: .preview,
+            defaultCurrencyCode: "USD",
+            clock: { Self.now },
+            showsFeedChoice: true
+        )
+        vm.draft.date = Self.now.addingTimeInterval(-23 * 3600)
+        XCTAssertFalse(vm.isBackdatedForFeed)
+        vm.draft.date = Self.now.addingTimeInterval(-25 * 3600)
+        XCTAssertTrue(vm.isBackdatedForFeed)
+        XCTAssertTrue(vm.draft.sharesToFeed, "the choice is kept for when the date comes back")
+    }
+
     /// 2026-12-16: a record taken out of the feed opens as "Only me".
     func test_editingAPrivateRecord_showsOnlyMe() {
         let record = Record.fixture().sharingToFeed(false)

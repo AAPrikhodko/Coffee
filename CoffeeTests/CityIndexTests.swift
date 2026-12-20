@@ -185,7 +185,7 @@ final class CityIndexTests: XCTestCase {
 
     func test_homeFavouriteCity_usesMergedCities() {
         let records = mixedLanguageRecords()
-        guard case let .favouriteCity(city, country, count, _, runnerUp, _, other) =
+        guard case let .favouriteCity(city, country, count, _, runnerUp, _, other, _) =
                 HomeInsightEvaluator.favouriteCity(records: records, now: Self.now, cityIndex: build(records)) else {
             return XCTFail("favouriteCity not produced")
         }

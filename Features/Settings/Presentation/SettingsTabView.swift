@@ -148,6 +148,7 @@ struct SettingsTabView: View {
     /// 2026-12-20: what the pushes are, in an alert rather than a
     /// standing subtitle — room for more kinds later.
     @State private var confirmsPush = false
+    @State private var confirmsAnalytics = false
     @State private var confirmsStopSharing = false
     @State private var confirmsClearPosts = false
     @State private var showsPostsCleared = false
@@ -427,27 +428,45 @@ struct SettingsTabView: View {
                 .frame(width: 24, alignment: .leading)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("settings.preferences.analytics.row")
-                    .font(.app.body)
-                    .foregroundStyle(Color.app.textPrimary)
-                Text("settings.preferences.analytics.subtitle")
-                    .font(.app.caption2)
-                    .foregroundStyle(Color.app.textTertiary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            // 2026-12-20: no subtitle; what is collected is said in the
+            // dialog when it is switched on.
+            Text("settings.preferences.analytics.row")
+                .font(.app.body)
+                .foregroundStyle(Color.app.textPrimary)
 
             Spacer(minLength: AppSpacing.sm)
 
-            Toggle("", isOn: $analyticsConsent.isCollectionEnabled)
+            Toggle("", isOn: analyticsBinding)
                 .labelsHidden()
+                .toggleStyle(.app)
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, AppSpacing.md)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .alert("settings.preferences.analytics.start.title", isPresented: $confirmsAnalytics) {
+            Button("settings.preferences.analytics.start.confirm") {
+                analyticsConsent.isCollectionEnabled = true
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.preferences.analytics.start.message")
+        }
+    }
+
+    /// Off at once; on only after the dialog.
+    private var analyticsBinding: Binding<Bool> {
+        Binding(
+            get: { analyticsConsent.isCollectionEnabled },
+            set: { wantsOn in
+                if wantsOn {
+                    confirmsAnalytics = true
+                } else {
+                    analyticsConsent.isCollectionEnabled = false
+                }
+            }
+        )
     }
 
     /// C138: same recipe as `analyticsToggleRow`. Turning it on is the
@@ -486,6 +505,7 @@ struct SettingsTabView: View {
             } else {
                 Toggle("", isOn: sharingBinding)
                     .labelsHidden()
+                    .toggleStyle(.app)
                     .disabled(!communitySharing.hasLoadedMembership)
             }
         }
@@ -543,6 +563,7 @@ struct SettingsTabView: View {
             } else {
                 Toggle("", isOn: pushBinding)
                     .labelsHidden()
+                    .toggleStyle(.app)
             }
         }
         .padding(.horizontal, AppSpacing.md)
@@ -867,6 +888,7 @@ struct SettingsTabView: View {
 
             Toggle("", isOn: $devForcePremium)
                 .labelsHidden()
+                .toggleStyle(.app)
                 .onChange(of: devForcePremium) { _, _ in
                     devShowRestartAlert = true
                 }

@@ -8,9 +8,63 @@ import SwiftUI
 struct AddRecordFeedChoice: View {
 
     let sharesToFeed: Bool
+    /// 2026-12-20: drunk over a day before saving, so the feed is not
+    /// an option: "Only me" with no menu, and ⓘ says why.
+    var isBackdated: Bool = false
     let onChange: (Bool) -> Void
 
+    @State private var showsBackdatedInfo = false
+
     var body: some View {
+        if isBackdated {
+            backdatedPill
+        } else {
+            menu
+        }
+    }
+
+    private var backdatedPill: some View {
+        HStack(spacing: AppSpacing.xs) {
+            HStack(spacing: AppSpacing.xs) {
+                Image(systemName: "lock.fill")
+                    .font(.app.caption1.weight(.semibold))
+                Text("addRecord.feed.private")
+                    .font(.app.footnote.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color.app.textSecondary)
+            .padding(.horizontal, AppSpacing.md)
+            .padding(.vertical, AppSpacing.xs + AppSpacing.xxs)
+            .background(Capsule().fill(Color.app.surfaceRaised))
+            .accessibilityElement(children: .combine)
+
+            Button {
+                showsBackdatedInfo = true
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.app.body)
+                    .foregroundStyle(Color.app.textTertiary)
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("addRecord.feed.backdated.info"))
+            .popover(isPresented: $showsBackdatedInfo) {
+                Text("addRecord.feed.backdated.info")
+                    .font(.app.footnote)
+                    .foregroundStyle(Color.app.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 260, alignment: .leading)
+                    .padding(AppSpacing.lg)
+                    .presentationCompactAdaptation(.popover)
+            }
+        }
+        // Keeps the pill centred under the title, ⓘ to its right.
+        .padding(.leading, 32 + AppSpacing.xs)
+        .accessibilityIdentifier("addRecord.feed.backdated")
+    }
+
+    private var menu: some View {
         Menu {
             Picker(selection: Binding(get: { sharesToFeed }, set: onChange)) {
                 Label("addRecord.feed.shared", systemImage: "person.2.fill").tag(true)

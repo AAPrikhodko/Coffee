@@ -277,6 +277,17 @@ public final class AddRecordViewModel {
 
     private var hasUserChosenSharing: Bool = false
 
+    /// 2026-12-20: coffee drunk more than a day before it is saved stays
+    /// out of the feed (the server's `isBackdated`), so the form shows
+    /// "Only me" with no choice. The stored choice is kept: moving the
+    /// date back to today brings it back.
+    public static let backdatedFeedLimit: TimeInterval = 24 * 60 * 60
+
+    public var isBackdatedForFeed: Bool {
+        let savedAt = editingRecord?.createdAt ?? clock()
+        return savedAt.timeIntervalSince(draft.date) > Self.backdatedFeedLimit
+    }
+
     public func setSharesToFeed(_ shares: Bool) {
         draft.sharesToFeed = shares
         draft.sharesToFeedSetAutomatically = false
@@ -1291,7 +1302,7 @@ public final class AddRecordViewModel {
                 ))
                 // C146: goes to the feed (the server may still hold it
                 // back: a suspension, a photo SafeSearch drops).
-                if showsFeedChoice, saved.sharesToFeed {
+                if showsFeedChoice, saved.sharesToFeed, !isBackdatedForFeed {
                     analytics.log(.postShared(photoCount: saved.photoURLs.count, countryCode: saved.place.countryCode))
                 }
             } else {

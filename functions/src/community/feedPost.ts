@@ -307,10 +307,22 @@ export function parsePost(id: string, data: Record<string, unknown>): ExistingPo
 
 // MARK: - Decisions
 
+/**
+ * 2026-12-20: coffee logged more than a day after it was drunk stays
+ * out of the feed: "Now drinking" would show it on top as fresh. Measured
+ * against when the record was saved, so posts never age out later.
+ */
+export const BACKDATED_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+export function isBackdated(record: FeedRecord): boolean {
+  return record.createdAt.getTime() - record.drankAt.getTime() > BACKDATED_LIMIT_MS;
+}
+
 /** Whether a record belongs in the feed for this author right now. */
 export function isPublishable(record: FeedRecord | null, profile: AuthorProfile | null): boolean {
   if (!record || !profile) return false;
   if (profile.postingSuspended || record.shareDisabled) return false;
+  if (isBackdated(record)) return false;
   if (record.createdAt.getTime() < profile.joinedAt.getTime()) return false;
   if (profile.postsClearedAt && record.createdAt.getTime() <= profile.postsClearedAt.getTime()) {
     return false;

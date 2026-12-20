@@ -391,6 +391,7 @@ public struct AddRecordView: View {
                 // the whole record, and never needs a scroll.
                 AddRecordFeedChoice(
                     sharesToFeed: viewModel.draft.sharesToFeed,
+                    isBackdated: viewModel.isBackdatedForFeed,
                     onChange: { viewModel.setSharesToFeed($0) }
                 )
                 .padding(.top, AppSpacing.xxs)

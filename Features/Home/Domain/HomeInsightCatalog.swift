@@ -79,6 +79,14 @@ public enum HomeInsightCatalog {
             minRecordsThreshold: 1
         ),
         .init(
+            kind: .lifetimeSpend,
+            symbolName: "creditcard.fill",
+            titleKey: "home.insights.lifetimeSpend.title",
+            summaryKey: "home.insights.lifetimeSpend.title",
+            detailDescriptionKey: "home.insights.lifetimeSpend.description",
+            minRecordsThreshold: 1
+        ),
+        .init(
             kind: .favouriteDrink,
             symbolName: "cup.and.saucer.fill",
             titleKey: "home.insights.favouriteDrink.title",
@@ -95,11 +103,11 @@ public enum HomeInsightCatalog {
             minRecordsThreshold: 5
         ),
         .init(
-            kind: .favouritePlaceType,
+            kind: .favouritePlace,
             symbolName: "mappin.circle.fill",
-            titleKey: "home.insights.favouritePlaceType.title",
-            summaryKey: "home.insights.favouritePlaceType.summary",
-            detailDescriptionKey: "home.insights.favouritePlaceType.description",
+            titleKey: "home.insights.favouritePlace.title",
+            summaryKey: "home.insights.favouritePlace.title",
+            detailDescriptionKey: "home.insights.favouritePlace.description",
             minRecordsThreshold: 5
         ),
         .init(
@@ -132,7 +140,9 @@ public enum HomeInsightCatalog {
             titleKey: "home.insights.timeOfDayPattern.title",
             summaryKey: "home.insights.timeOfDayPattern.summary",
             detailDescriptionKey: "home.insights.timeOfDayPattern.description",
-            minRecordsThreshold: 10
+            // 2026-12-20: from 5 cups, like the other "my …" tiles
+            // (it still needs one part of the day to hold over half).
+            minRecordsThreshold: 5
         ),
         .init(
             kind: .latestSip,

@@ -214,6 +214,14 @@ describe("isPublishable", () => {
     expect(isPublishable(record, profile({ postsClearedAt: new Date("2026-12-14T10:30:00Z") }))).toBe(true);
   });
 
+  test("coffee logged over a day late stays out; within a day goes in", () => {
+    const saved = new Date("2026-12-14T11:00:00Z");
+    const late = parseRecord(recordData({ createdAt: saved, date: new Date("2026-12-13T10:59:00Z") }), UID, RID);
+    expect(isPublishable(late, profile())).toBe(false);
+    const sameDay = parseRecord(recordData({ createdAt: saved, date: new Date("2026-12-13T11:00:00Z") }), UID, RID);
+    expect(isPublishable(sameDay, profile())).toBe(true);
+  });
+
   test("non-members, suspended authors and opted-out records are skipped", () => {
     expect(isPublishable(record, null)).toBe(false);
     expect(isPublishable(record, profile({ postingSuspended: true }))).toBe(false);

@@ -22,10 +22,12 @@ import Foundation
 /// per-insight body builder will fail compilation if a new case is
 /// added without UI support.
 public enum HomeInsightKind: String, Hashable, Sendable, Codable, CaseIterable {
-    /// Total cups + total spent (in baseCurrency) + unconverted count.
-    /// Always-on insight (minRecordsThreshold = 1) so a user with
-    /// even a single record sees their "shelf life so far".
+    /// Total cups ("Cups", 2026-12-20: split from the spend). Always on
+    /// (minRecordsThreshold = 1).
     case lifetime
+
+    /// Total spent in the base currency ("Spent", 2026-12-20).
+    case lifetimeSpend
 
     /// Dominant drink type by record count, with runner-up for
     /// comparison ("Cappuccino — 14 cups, beats Americano by 8").
@@ -36,10 +38,11 @@ public enum HomeInsightKind: String, Hashable, Sendable, Codable, CaseIterable {
     /// rarely travel.
     case favouriteCity
 
-    /// Dominant placeTypeID (cafe / home / office / park / …) —
-    /// reveals context ("you mostly drink at home" / "you're a
-    /// café person"). Light insight that anchors identity.
-    case favouritePlaceType
+    /// The one café or map point with the most cups ("My place",
+    /// 2026-12-20; it used to be the place *type*). Places are keyed
+    /// like the Explorer award (`AchievementEvaluator.placeKey`), and
+    /// only places with a name or an address count.
+    case favouritePlace
 
     /// Current active streak of consecutive logging days, ending
     /// today or yesterday. Produces nothing if the last record is
@@ -99,15 +102,16 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
 
     case lifetime(
         totalCups: Int,
+        /// Cups per week or month for the sheet's bar chart.
+        bars: HomeInsightBars
+    )
+
+    case lifetimeSpend(
         totalSpent: Money,
+        /// Records in a currency with no rate; left out of the total.
         unconvertedCount: Int,
-        /// Pre-computed payload for the detail-sheet sparkline.
-        /// Adaptive: short histories (< 90 days) render daily bars
-        /// so a brand-new user sees an actually-shaped chart; longer
-        /// histories switch to a 12-month sparkline with the peak
-        /// month marked. See `LifetimeSparklineWindow` for the
-        /// per-mode field documentation.
-        sparklineWindow: LifetimeSparklineWindow
+        /// Spend per week or month, in the base currency.
+        bars: HomeInsightBars
     )
 
     case favouriteDrink(
@@ -117,7 +121,10 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         runnerUpID: String?,
         runnerUpCount: Int?,
         /// How many drink types sit in the donut "Other" tail (rank 3+).
-        otherDistinctDrinkCount: Int
+        otherDistinctDrinkCount: Int,
+        /// Spent on this drink, in the base currency (nil when nothing
+        /// could be converted).
+        spent: Money?
     )
 
     case favouriteCity(
@@ -129,17 +136,23 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         runnerUpCityName: String?,
         runnerUpCount: Int?,
         /// How many cities sit in the donut "Other" tail (rank 3+).
-        otherDistinctCityCount: Int
+        otherDistinctCityCount: Int,
+        /// Distinct places (by `placeKey`) in this city.
+        distinctPlaces: Int
     )
 
-    case favouritePlaceType(
-        placeTypeID: String,
+    case favouritePlace(
+        /// The place's name, or its address when it has no name.
+        name: String,
+        /// The address under the name; nil when the name is the address.
+        address: String?,
+        cityName: String?,
         count: Int,
         totalCups: Int,
-        /// Second-place place type for the detail-sheet donut (C72 polish v3).
-        runnerUpPlaceTypeID: String?,
+        firstVisit: Date,
+        runnerUpName: String?,
         runnerUpCount: Int?,
-        /// How many place types sit in the donut "Other" tail (rank 3+).
+        /// How many places sit in the donut "Other" tail (rank 3+).
         otherDistinctPlaceCount: Int
     )
 
@@ -171,7 +184,9 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         ratedCount: Int,
         /// Star histogram for the winning drink: index 0 = 1-star count …
         /// index 4 = 5-star count. Always exactly five elements.
-        ratingCounts: [Int]
+        ratingCounts: [Int],
+        /// Average of every other drink's ratings, for comparison.
+        othersAverage: Double?
     )
 
     case timeOfDayPattern(
@@ -184,7 +199,9 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         /// without nil-handling per bar. The dominant bucket's
         /// share-count equals `bucketCounts[bucket]`.
         bucketCounts: [TimeOfDayBucket: Int],
-        totalCount: Int
+        totalCount: Int,
+        /// The hour (0–23) with the most cups inside `bucket`.
+        favouriteHour: Int
     )
 
     /// The user's single most-recent record. Carries the whole
@@ -199,9 +216,10 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
     public var kind: HomeInsightKind {
         switch self {
         case .lifetime: .lifetime
+        case .lifetimeSpend: .lifetimeSpend
         case .favouriteDrink: .favouriteDrink
         case .favouriteCity: .favouriteCity
-        case .favouritePlaceType: .favouritePlaceType
+        case .favouritePlace: .favouritePlace
         case .currentStreak: .currentStreak
         case .biggestSpend: .biggestSpend
         case .bestRatedDrink: .bestRatedDrink
@@ -227,29 +245,11 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Adaptive sparkline payload for `HomeInsight.lifetime` (C72 polish v1).
-///
-/// Brand-new users (< 90 days of history) get a daily-bar view so the
-/// chart actually looks like a chart instead of one or two lonely
-/// monthly bumps. Long-term users (≥ 90 days) get a 12-month
-/// sparkline with the peak month marked — Apple Health "long-term
-/// trend" idiom. The cutover is decided in the evaluator so both
-/// branches read the same window of records.
-///
-/// Why an enum (not two optional arrays)
-/// -------------------------------------
-///
-/// The two modes are mutually exclusive: a sparkline view that
-/// renders both daily and monthly bars would be a UX bug, not a
-/// feature. Carrying the choice in the type prevents the view from
-/// having to disambiguate `daily.isEmpty ? monthly : daily` at every
-/// recompute and makes the chart-view's exhaustive `switch` the
-/// single place where the rendering policy lives.
 /// What the donut "Other" slice counts besides cups (C72 polish v3.1).
 public enum HomeInsightDonutOtherKind: String, Sendable {
     case cities
     case drinkTypes
-    case placeTypes
+    case places
 }
 
 /// One row in the priciest-cups list (`HomeInsight.biggestSpend`, C72 polish v3).
@@ -275,48 +275,55 @@ public struct HomeInsightTopSpendEntry: Equatable, Sendable {
     }
 }
 
-public enum LifetimeSparklineWindow: Equatable, Sendable {
-    /// Daily cup counts for the last 30 days (oldest → newest).
-    /// Exactly 30 elements. Used when the user's earliest record is
-    /// less than `lifetimeDailySparklineCutoffDays` ago.
-    case daily(cupsPerDay: [Int])
+/// Per-week or per-month totals for the "Cups" and "Spent" sheets
+/// (2026-12-20; replaced the daily heatmap / monthly sparkline pair).
+/// Oldest first; the last bar is the current week or month.
+public struct HomeInsightBars: Equatable, Sendable {
+    public enum Period: String, Equatable, Sendable {
+        case week
+        case month
+    }
 
-    /// Monthly cup counts for the last 12 calendar months
-    /// (oldest → newest). Exactly 12 elements; months before the
-    /// user's first record are zero-padded. Used when the user's
-    /// earliest record is `lifetimeDailySparklineCutoffDays` or more
-    /// ago. Carries:
-    /// - `peakIndex`: index of the highest-count month (ties → latest
-    ///   one). View renders a `PointMark` there.
-    /// - `peakDate`: month-start anchor for the peak — view formats
-    ///   it as "May 2026" in the caption.
-    /// - `avgPerActiveMonth`: mean cups across months with ≥ 1
-    ///   record. Skips the zeros so a sparse user doesn't get a
-    ///   demoralising "0.4 cups/mo" average dominated by empty
-    ///   leading months.
-    case monthly(
-        cupsPerMonth: [Int],
-        peakIndex: Int,
-        peakDate: Date,
-        avgPerActiveMonth: Double
-    )
+    public let period: Period
+    /// Start of each bar's week or month.
+    public let starts: [Date]
+    public let values: [Double]
+    /// The highest bar (ties go to the latest); nil when every bar is 0.
+    public let bestIndex: Int?
+    /// Mean per period, from the first record's period to now.
+    public let average: Double
+
+    public init(period: Period, starts: [Date], values: [Double], bestIndex: Int?, average: Double) {
+        self.period = period
+        self.starts = starts
+        self.values = values
+        self.bestIndex = bestIndex
+        self.average = average
+    }
+
+    public var current: Double { values.last ?? 0 }
 }
 
 /// Time-of-day buckets used by `HomeInsight.timeOfDayPattern`.
-/// Three buckets cover the day with no overlap; boundaries match
-/// `AchievementEvaluator.morningHourCutoff` (11) so the morning
-/// segment reads identically across both surfaces.
+/// Three buckets cover the day with no overlap (2026-12-20: aligned
+/// with the time-of-day awards — morning starts at 05:00, evening at
+/// 18:00).
 public enum TimeOfDayBucket: String, Hashable, Sendable, Codable, CaseIterable {
-    case morning    // hour < 11
-    case afternoon  // 11 <= hour < 17
-    case evening    // hour >= 17
+    case morning    // 05:00–10:59
+    case afternoon  // 11:00–17:59
+    case evening    // 18:00–04:59
 
     /// Returns the bucket for the wall-clock hour component of
     /// `date` under `calendar`.
     public static func bucket(for date: Date, calendar: Calendar) -> TimeOfDayBucket {
-        let hour = calendar.component(.hour, from: date)
-        if hour < 11 { return .morning }
-        if hour < 17 { return .afternoon }
-        return .evening
+        bucket(forHour: calendar.component(.hour, from: date))
+    }
+
+    public static func bucket(forHour hour: Int) -> TimeOfDayBucket {
+        switch hour {
+        case 5..<11:  return .morning
+        case 11..<18: return .afternoon
+        default:      return .evening
+        }
     }
 }

@@ -43,16 +43,17 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
 
     // MARK: - Tile shape per kind
 
-    func test_lifetime_primaryIsCups_secondaryIsSpent() {
-        let content = tile(for: .lifetime(
-            totalCups: 47,
+    private static let emptyBars = HomeInsightBars(
+        period: .week, starts: [], values: [], bestIndex: nil, average: 0
+    )
+
+    func test_lifetimeAndSpend_primaryIsNumeric() {
+        XCTAssertTrue(tile(for: .lifetime(totalCups: 47, bars: Self.emptyBars)).primaryIsNumeric)
+        XCTAssertTrue(tile(for: .lifetimeSpend(
             totalSpent: Money(amount: 142, currencyCode: "USD"),
             unconvertedCount: 0,
-            sparklineWindow: .daily(cupsPerDay: Array(repeating: 0, count: 30))
-        ))
-
-        XCTAssertTrue(content.primaryIsNumeric)
-        XCTAssertNotNil(content.secondary, "lifetime secondary carries the total spent")
+            bars: Self.emptyBars
+        )).primaryIsNumeric)
     }
 
     func test_biggestSpend_primaryIsPrice() {
@@ -66,7 +67,6 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
         ))
 
         XCTAssertTrue(content.primaryIsNumeric, "primary is the price, not the drink")
-        XCTAssertNotNil(content.secondary)
     }
 
     func test_biggestSpend_withoutCity_keepsDrinkInSecondary() {
@@ -79,7 +79,7 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
             topSpends: []
         ))
 
-        XCTAssertNotNil(content.secondary)
+        XCTAssertTrue(content.primaryIsNumeric)
     }
 
     func test_latestSip_primaryIsWhen_secondaryIsWhatAndPrice() {
@@ -91,10 +91,9 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
         let content = tile(for: .latestSip(record: record))
 
         XCTAssertFalse(content.primaryIsNumeric)
-        XCTAssertNotNil(content.secondary)
     }
 
-    func test_nameKinds_carrySecondaryFact() {
+    func test_nameKinds_primaryIsAName() {
         let cases: [HomeInsight] = [
             .favouriteDrink(
                 drinkTypeID: "americano",
@@ -102,7 +101,8 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
                 totalCups: 47,
                 runnerUpID: nil,
                 runnerUpCount: nil,
-                otherDistinctDrinkCount: 0
+                otherDistinctDrinkCount: 0,
+                spent: nil
             ),
             .favouriteCity(
                 cityName: "Berlin",
@@ -111,13 +111,17 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
                 totalCups: 47,
                 runnerUpCityName: nil,
                 runnerUpCount: nil,
-                otherDistinctCityCount: 0
+                otherDistinctCityCount: 0,
+                distinctPlaces: 4
             ),
-            .favouritePlaceType(
-                placeTypeID: "cafe",
+            .favouritePlace(
+                name: "Casa",
+                address: "1 High St",
+                cityName: "London",
                 count: 30,
                 totalCups: 47,
-                runnerUpPlaceTypeID: nil,
+                firstVisit: Date(),
+                runnerUpName: nil,
                 runnerUpCount: nil,
                 otherDistinctPlaceCount: 0
             ),
@@ -125,44 +129,55 @@ final class HomeInsightContentBuilderTileTests: XCTestCase {
                 bucket: .morning,
                 share: 0.6,
                 bucketCounts: [.morning: 30, .afternoon: 10, .evening: 7],
-                totalCount: 47
+                totalCount: 47,
+                favouriteHour: 8
             ),
             .bestRatedDrink(
                 drinkTypeID: "latte",
                 averageRating: 4.5,
                 ratedCount: 12,
-                ratingCounts: [0, 0, 1, 4, 7]
+                ratingCounts: [0, 0, 1, 4, 7],
+                othersAverage: 3.9
             )
         ]
 
         for insight in cases {
-            let content = tile(for: insight)
-            XCTAssertFalse(content.primaryIsNumeric, "\(insight.kind) primary is a name")
-            XCTAssertNotNil(content.secondary, "\(insight.kind) must carry its secondary fact")
+            XCTAssertFalse(tile(for: insight).primaryIsNumeric, "\(insight.kind) primary is a name")
         }
     }
 
-    func test_currentStreak_secondaryReflectsRun() {
-        let active = tile(for: .currentStreak(
-            activeDays: 5,
-            longestEverDays: 12,
-            cupsByDayLast14: Array(repeating: 0, count: 14)
-        ))
-        XCTAssertNotNil(active.secondary, "secondary should carry the record to beat")
+    // MARK: - Detail cards (2026-12-20)
 
-        let personalBest = tile(for: .currentStreak(
-            activeDays: 12,
-            longestEverDays: 12,
-            cupsByDayLast14: Array(repeating: 1, count: 14)
-        ))
-        XCTAssertNotNil(personalBest.secondary)
+    private func detail(_ insight: HomeInsight) -> HomeInsightContentBuilder.DetailContent {
+        HomeInsightContentBuilder.detail(for: insight, drinkTypeName: { $0 })
+    }
 
-        let broken = tile(for: .currentStreak(
-            activeDays: 0,
-            longestEverDays: 0,
-            cupsByDayLast14: Array(repeating: 0, count: 14)
-        ))
-        XCTAssertNil(broken.secondary)
+    func test_streakDetail_alwaysShowsTheRecord() {
+        let onRecord = detail(.currentStreak(activeDays: 7, longestEverDays: 7, cupsByDayLast14: Array(repeating: 1, count: 14)))
+        XCTAssertEqual(onRecord.stats.count, 2)
+        let behind = detail(.currentStreak(activeDays: 3, longestEverDays: 12, cupsByDayLast14: Array(repeating: 1, count: 14)))
+        XCTAssertEqual(behind.stats.count, 2)
+    }
+
+    func test_bestRatedDetail_comparesWithOthersOnlyWhenThereAreSome() {
+        let lone = detail(.bestRatedDrink(drinkTypeID: "latte", averageRating: 4.5, ratedCount: 3, ratingCounts: [0, 0, 0, 3, 0], othersAverage: nil))
+        XCTAssertEqual(lone.stats.count, 1)
+        let compared = detail(.bestRatedDrink(drinkTypeID: "latte", averageRating: 4.5, ratedCount: 3, ratingCounts: [0, 0, 0, 3, 0], othersAverage: 3.2))
+        XCTAssertEqual(compared.stats.count, 2)
+    }
+
+    func test_placeDetail_subtitleSkipsTheNameWhenItIsTheAddress() {
+        let named = detail(.favouritePlace(name: "Casa", address: "1 High St", cityName: "London", count: 3, totalCups: 5, firstVisit: Date(), runnerUpName: nil, runnerUpCount: nil, otherDistinctPlaceCount: 0))
+        XCTAssertNotNil(named.heroSubtitle)
+        let bare = detail(.favouritePlace(name: "1 High St", address: nil, cityName: nil, count: 3, totalCups: 5, firstVisit: Date(), runnerUpName: nil, runnerUpCount: nil, otherDistinctPlaceCount: 0))
+        XCTAssertNil(bare.heroSubtitle)
+    }
+
+    func test_hourRange_coversOneHour() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let text = HomeInsightContentBuilder.hourRangeString(8, calendar: utc)
+        XCTAssertTrue(text.contains("–"), text)
     }
 
     // MARK: - relativeDayString

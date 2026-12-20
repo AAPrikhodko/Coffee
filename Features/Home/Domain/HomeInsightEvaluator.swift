@@ -42,18 +42,6 @@ public enum HomeInsightEvaluator {
     /// (C72 polish v3).
     public static let topSpendListLimit: Int = 3
 
-    /// Time-of-day cutoff for morning bucket. Matches
-    /// `AchievementEvaluator.morningHourCutoff` (11). Re-declared
-    /// here as a documented public constant so cross-module users
-    /// reading the insight catalog don't need to spelunk into
-    /// Achievements.
-    public static let morningHourCutoff: Int = 11
-
-    /// Cutoff between afternoon and evening buckets (17:00 / 5 PM).
-    /// Standard "after-work coffee" boundary; below this is still
-    /// daytime drinking.
-    public static let eveningHourCutoff: Int = 17
-
     /// Detail-sheet heatmap window length, in calendar days.
     /// Pinned at 14 days — matches the "fortnight glance" sweet spot
     /// from Apple Health (Activity → last 14 days summary). Keeping
@@ -61,27 +49,15 @@ public enum HomeInsightEvaluator {
     /// of truth and any future tweak ripples through automatically.
     public static let heatmapWindowDays: Int = 14
 
-    /// Detail-sheet sparkline window length, in calendar months.
-    /// 12 = a year of context, which is what Apple Health uses for
-    /// long-form trend lines. With fewer than 12 months of data the
-    /// leading entries are zero-padded so the chart width stays
-    /// constant (no jumpiness as records accumulate).
-    public static let sparklineWindowMonths: Int = 12
+    /// "Cups" / "Spent" bar chart (2026-12-20): 12 months of bars, or
+    /// 8 weeks while the history is younger than
+    /// `barsWeeklyCutoffDays` (a single month bar reads as broken).
+    public static let barsMonthCount: Int = 12
+    public static let barsWeekCount: Int = 8
+    public static let barsWeeklyCutoffDays: Int = 60
 
-    /// Daily sparkline window length, in days. Used when the user's
-    /// earliest record is younger than `lifetimeDailySparklineCutoffDays`
-    /// — the monthly view would just show one tall bar and 11 empty
-    /// ones, which reads as "broken chart". 30 days = the same
-    /// "rolling month" that powers other surfaces (Charts month tab,
-    /// HomeStats.rolling30).
-    public static let sparklineWindowDays: Int = 30
-
-    /// History-length cutover between the daily and monthly sparkline
-    /// modes (see `LifetimeSparklineWindow`). 90 days = one quarter,
-    /// which is enough multi-month spread for the monthly bars to
-    /// have visible variation. Below the cutover the chart switches
-    /// to the daily mode.
-    public static let lifetimeDailySparklineCutoffDays: Int = 90
+    /// "My place" needs its top place visited at least this often.
+    public static let favouritePlaceMinCups: Int = 2
 
     // MARK: - Public API
 
@@ -104,22 +80,25 @@ public enum HomeInsightEvaluator {
 
         var insights: [HomeInsight] = []
 
-        if let achievement = lifetime(
+        let index = cityIndex ?? CityIndex.build(records: records, now: now)
+        insights += lifetime(
             records: records,
             baseCurrency: profile.baseCurrencyCode,
             fxSnapshot: fxSnapshot,
             now: now,
             calendar: calendar
+        )
+        if let insight = favouriteDrink(
+            records: records,
+            baseCurrency: profile.baseCurrencyCode,
+            fxSnapshot: fxSnapshot
         ) {
-            insights.append(achievement)
-        }
-        if let insight = favouriteDrink(records: records) {
             insights.append(insight)
         }
-        if let insight = favouriteCity(records: records, now: now, cityIndex: cityIndex) {
+        if let insight = favouriteCity(records: records, now: now, cityIndex: index) {
             insights.append(insight)
         }
-        if let insight = favouritePlaceType(records: records) {
+        if let insight = favouritePlace(records: records) {
             insights.append(insight)
         }
         if let insight = currentStreak(records: records, now: now, calendar: calendar) {
@@ -158,6 +137,7 @@ public enum HomeInsightEvaluator {
         // Lifetime is the headline number and is always present, so it
         // opens the grid (C113 polish).
         case .lifetime: return 110
+        case .lifetimeSpend: return 105
         // Streaks are the most "alive" — motion + identity in one.
         case .currentStreak: return 100
         // Drink is identity-defining. Every coffee drinker has a "go-to".
@@ -172,8 +152,8 @@ public enum HomeInsightEvaluator {
         case .biggestSpend: return 75
         // Time pattern is fun but more colour-commentary than headline.
         case .timeOfDayPattern: return 65
-        // Place type is a context check — light, gridworthy.
-        case .favouritePlaceType: return 60
+        // The favourite café — light, gridworthy.
+        case .favouritePlace: return 60
         // latestSip always closes the grid.
         case .latestSip: return 0
         }
@@ -181,113 +161,103 @@ public enum HomeInsightEvaluator {
 
     // MARK: - Rules
 
+    /// "Cups" and "Spent" (2026-12-20: one insight split in two).
     static func lifetime(
         records: [Record],
         baseCurrency: String,
         fxSnapshot: FXSnapshot?,
         now: Date,
         calendar: Calendar
-    ) -> HomeInsight? {
-        let minThreshold = threshold(for: .lifetime)
-        guard records.count >= minThreshold else { return nil }
+    ) -> [HomeInsight] {
+        guard records.count >= threshold(for: .lifetime) else { return [] }
 
+        var converted: [(Record, Double)] = []
         var convertedSum: Decimal = 0
         var unconvertedCount = 0
         for record in records {
-            if let converted = convert(record.price, to: baseCurrency, fxSnapshot: fxSnapshot) {
-                convertedSum += converted.amount
+            if let money = convert(record.price, to: baseCurrency, fxSnapshot: fxSnapshot) {
+                convertedSum += money.amount
+                converted.append((record, NSDecimalNumber(decimal: money.amount).doubleValue))
             } else {
                 unconvertedCount += 1
             }
         }
 
-        return .lifetime(
-            totalCups: records.count,
-            totalSpent: Money(amount: convertedSum, currencyCode: baseCurrency),
-            unconvertedCount: unconvertedCount,
-            sparklineWindow: lifetimeSparklineWindow(
-                records: records,
-                now: now,
-                calendar: calendar
+        var out: [HomeInsight] = [
+            .lifetime(
+                totalCups: records.count,
+                bars: bars(dated: records.map { ($0.date, 1) }, now: now, calendar: calendar)
             )
-        )
-    }
-
-    /// Picks the daily or monthly `LifetimeSparklineWindow` based on
-    /// the user's history span. < 90 days → daily (rolling 30-day
-    /// view); ≥ 90 days → monthly (rolling 12-month view with peak
-    /// month marked and active-month average pre-computed).
-    ///
-    /// Pure-core so the chart-view dispatcher (C72 polish v1) speaks
-    /// in a typed enum and doesn't need to re-decide the window.
-    static func lifetimeSparklineWindow(
-        records: [Record],
-        now: Date,
-        calendar: Calendar
-    ) -> LifetimeSparklineWindow {
-        let today = calendar.startOfDay(for: now)
-        // Use the earliest record's day-start (not its raw timestamp)
-        // so a midnight-edge record doesn't flip the span across the
-        // cutover by one day depending on locale.
-        let earliestDay = records
-            .map { calendar.startOfDay(for: $0.date) }
-            .min() ?? today
-        let span = calendar.dateComponents([.day], from: earliestDay, to: today).day ?? 0
-
-        if span < lifetimeDailySparklineCutoffDays {
-            return .daily(
-                cupsPerDay: cupsByDay(
-                    records: records,
-                    window: sparklineWindowDays,
+        ]
+        if records.count >= threshold(for: .lifetimeSpend), convertedSum > 0 {
+            out.append(.lifetimeSpend(
+                totalSpent: Money(amount: convertedSum, currencyCode: baseCurrency),
+                unconvertedCount: unconvertedCount,
+                bars: bars(
+                    dated: converted.map { ($0.0.date, $0.1) },
+                    // The window follows the whole history, so both
+                    // sheets show the same weeks or months.
+                    firstDate: records.map(\.date).min(),
                     now: now,
                     calendar: calendar
                 )
-            )
+            ))
         }
+        return out
+    }
 
-        let monthly = cupsByMonth(
-            records: records,
-            window: sparklineWindowMonths,
-            now: now,
-            calendar: calendar
-        )
-        // Peak: highest count; tie-break to the LATEST month (so a
-        // recent peak isn't shadowed by an older equal one — feels
-        // more honest as "your peak").
-        let peakIndex = monthly.enumerated().reduce(into: 0) { acc, pair in
-            if pair.element >= monthly[acc] { acc = pair.offset }
+    /// Weekly bars while the history is younger than
+    /// `barsWeeklyCutoffDays`, monthly after.
+    static func bars(
+        dated: [(Date, Double)],
+        firstDate: Date? = nil,
+        now: Date,
+        calendar: Calendar
+    ) -> HomeInsightBars {
+        let today = calendar.startOfDay(for: now)
+        let first = calendar.startOfDay(for: firstDate ?? dated.map(\.0).min() ?? now)
+        let span = calendar.dateComponents([.day], from: first, to: today).day ?? 0
+        let period: HomeInsightBars.Period = span < barsWeeklyCutoffDays ? .week : .month
+        let component: Calendar.Component = period == .week ? .weekOfYear : .month
+        let count = period == .week ? barsWeekCount : barsMonthCount
+
+        func periodStart(_ date: Date) -> Date {
+            calendar.dateInterval(of: component, for: date)?.start ?? calendar.startOfDay(for: date)
         }
+        let current = periodStart(now)
+        let starts: [Date] = (0..<count).reversed().compactMap {
+            calendar.date(byAdding: component, value: -$0, to: current)
+        }
+        var sums: [Date: Double] = [:]
+        for (date, value) in dated {
+            sums[periodStart(date), default: 0] += value
+        }
+        let values = starts.map { sums[$0, default: 0] }
 
-        // peakDate = month-start anchor for the peak's index.
-        // Reconstruct via the same offset logic `cupsByMonth` uses
-        // so the date matches the bucket the count came from.
-        let currentMonth = calendar.dateInterval(of: .month, for: now)?.start ?? today
-        let offsetFromNewest = (monthly.count - 1) - peakIndex
-        let peakDate = calendar.date(
-            byAdding: .month,
-            value: -offsetFromNewest,
-            to: currentMonth
-        ) ?? currentMonth
-
-        // Active-month average: mean over months with ≥ 1 record.
-        // Avoids the "0.4 cups/mo" effect for users with sparse
-        // long-tail histories — the headline number reads as
-        // "what you do when you're drinking coffee", not "how much
-        // empty space your year had".
-        let activeMonths = monthly.filter { $0 > 0 }
-        let avgPerActiveMonth = activeMonths.isEmpty
-            ? 0.0
-            : Double(activeMonths.reduce(0, +)) / Double(activeMonths.count)
-
-        return .monthly(
-            cupsPerMonth: monthly,
-            peakIndex: peakIndex,
-            peakDate: peakDate,
-            avgPerActiveMonth: avgPerActiveMonth
+        var bestIndex: Int?
+        for (index, value) in values.enumerated() where value > 0 {
+            if bestIndex == nil || value >= values[bestIndex!] { bestIndex = index }
+        }
+        // Average over every period since the first record, the
+        // current one included (older periods may sit off the chart).
+        let firstPeriod = periodStart(first)
+        let periods = max(1, (calendar.dateComponents([component], from: firstPeriod, to: current)
+            .value(for: component) ?? 0) + 1)
+        let total = dated.reduce(0) { $0 + $1.1 }
+        return HomeInsightBars(
+            period: period,
+            starts: starts,
+            values: values,
+            bestIndex: bestIndex,
+            average: total / Double(periods)
         )
     }
 
-    static func favouriteDrink(records: [Record]) -> HomeInsight? {
+    static func favouriteDrink(
+        records: [Record],
+        baseCurrency: String = "EUR",
+        fxSnapshot: FXSnapshot? = nil
+    ) -> HomeInsight? {
         let minThreshold = threshold(for: .favouriteDrink)
         guard records.count >= minThreshold else { return nil }
 
@@ -313,13 +283,20 @@ public enum HomeInsightEvaluator {
         guard let top = ranking.first else { return nil }
         let runnerUp = ranking.dropFirst().first
         let tail = Array(ranking.dropFirst(2))
+        var spent: Decimal = 0
+        for record in records where record.drinkTypeID == top.key {
+            if let money = convert(record.price, to: baseCurrency, fxSnapshot: fxSnapshot) {
+                spent += money.amount
+            }
+        }
         return .favouriteDrink(
             drinkTypeID: top.key,
             count: top.value,
             totalCups: records.count,
             runnerUpID: runnerUp?.key,
             runnerUpCount: runnerUp?.value,
-            otherDistinctDrinkCount: tail.count
+            otherDistinctDrinkCount: tail.count,
+            spent: spent > 0 ? Money(amount: spent, currencyCode: baseCurrency) : nil
         )
     }
 
@@ -334,9 +311,13 @@ public enum HomeInsightEvaluator {
         guard records.count >= minThreshold else { return nil }
 
         // Index order: most cups first, ties by name.
-        let ranking = (cityIndex ?? CityIndex.build(records: records, now: now)).cities
+        let index = cityIndex ?? CityIndex.build(records: records, now: now)
+        let ranking = index.cities
         guard let top = ranking.first else { return nil }
         let runnerUp = ranking.dropFirst().first
+        let places = Set(records
+            .filter { index.cityID(forRecordID: $0.id) == top.id }
+            .map { AchievementEvaluator.placeKey($0.place) })
         return .favouriteCity(
             cityName: top.name,
             countryCode: top.countryCode.isEmpty ? nil : top.countryCode,
@@ -344,34 +325,66 @@ public enum HomeInsightEvaluator {
             totalCups: records.count,
             runnerUpCityName: runnerUp?.name,
             runnerUpCount: runnerUp?.cupsCount,
-            otherDistinctCityCount: max(0, ranking.count - 2)
+            otherDistinctCityCount: max(0, ranking.count - 2),
+            distinctPlaces: places.count
         )
     }
 
-    static func favouritePlaceType(records: [Record]) -> HomeInsight? {
-        let minThreshold = threshold(for: .favouritePlaceType)
-        guard records.count >= minThreshold else { return nil }
+    /// The café or map point with the most cups. Places without a name
+    /// or an address are skipped: there is nothing to call them.
+    static func favouritePlace(records: [Record]) -> HomeInsight? {
+        guard records.count >= threshold(for: .favouritePlace) else { return nil }
 
-        var counts: [String: Int] = [:]
-        for record in records {
-            let key = record.place.placeTypeID
-            guard !key.isEmpty else { continue }
-            counts[key, default: 0] += 1
+        func trimmed(_ value: String?) -> String? {
+            let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return text.isEmpty ? nil : text
         }
-        let ranking = counts.sorted { lhs, rhs in
-            if lhs.value != rhs.value { return lhs.value > rhs.value }
-            return lhs.key < rhs.key
+        var groups: [String: [Record]] = [:]
+        for record in records where trimmed(record.place.name) != nil || trimmed(record.place.address) != nil {
+            groups[AchievementEvaluator.placeKey(record.place), default: []].append(record)
         }
-        guard let top = ranking.first else { return nil }
+        let ranking = groups.values.sorted { lhs, rhs in
+            if lhs.count != rhs.count { return lhs.count > rhs.count }
+            let lhsLast = lhs.map(\.date).max() ?? .distantPast
+            let rhsLast = rhs.map(\.date).max() ?? .distantPast
+            return lhsLast > rhsLast
+        }
+        guard let top = ranking.first, top.count >= favouritePlaceMinCups else { return nil }
+
+        /// Name and address of the place's newest record that has them.
+        func label(_ group: [Record]) -> (name: String, address: String?, city: String?) {
+            let newestFirst = group.sorted { $0.date > $1.date }
+            let name = newestFirst.lazy.compactMap { trimmed($0.place.name) }.first
+            let address = newestFirst.lazy.compactMap { trimmed($0.place.address) }.first
+            let city = newestFirst.lazy.compactMap { trimmed($0.place.cityName) }.first
+            if let name {
+                return (name, address == name ? nil : address, city)
+            }
+            // No name: the street part is the name, the rest goes under
+            // it ("Avenue Victoria" over "75004 Paris, France").
+            let full = address ?? ""
+            guard let comma = full.range(of: ", ") else { return (full, nil, city) }
+            let rest = String(full[comma.upperBound...])
+            return (String(full[..<comma.lowerBound]), rest.isEmpty ? nil : rest, city)
+        }
+        let topLabel = label(top)
         let runnerUp = ranking.dropFirst().first
-        let tail = Array(ranking.dropFirst(2))
-        return .favouritePlaceType(
-            placeTypeID: top.key,
-            count: top.value,
+        // Two places on one street would read the same in the legend.
+        let runnerUpName: String? = runnerUp.map { group in
+            let short = label(group)
+            guard short.name == topLabel.name, let rest = short.address else { return short.name }
+            return "\(short.name), \(rest)"
+        }
+        return .favouritePlace(
+            name: topLabel.name,
+            address: topLabel.address,
+            cityName: topLabel.city,
+            count: top.count,
             totalCups: records.count,
-            runnerUpPlaceTypeID: runnerUp?.key,
-            runnerUpCount: runnerUp?.value,
-            otherDistinctPlaceCount: tail.count
+            firstVisit: top.map(\.date).min() ?? Date(),
+            runnerUpName: runnerUpName,
+            runnerUpCount: runnerUp?.count,
+            otherDistinctPlaceCount: max(0, ranking.count - 2)
         )
     }
 
@@ -514,11 +527,19 @@ public enum HomeInsightEvaluator {
             ratingCounts[rating - 1] += 1
         }
 
+        let otherRatings = records
+            .filter { $0.drinkTypeID != winner.id }
+            .compactMap(\.rating)
+        let othersAverage = otherRatings.isEmpty
+            ? nil
+            : Double(otherRatings.reduce(0, +)) / Double(otherRatings.count)
+
         return .bestRatedDrink(
             drinkTypeID: winner.id,
             averageRating: winner.average,
             ratedCount: winner.count,
-            ratingCounts: ratingCounts
+            ratingCounts: ratingCounts,
+            othersAverage: othersAverage
         )
     }
 
@@ -548,17 +569,33 @@ public enum HomeInsightEvaluator {
         // we make that intent explicit).
         let dominant = bucketCounts.max { lhs, rhs in
             if lhs.value != rhs.value { return lhs.value < rhs.value }
-            return lhs.key.rawValue > rhs.key.rawValue
+            // Ties go to the earlier part of the day.
+            let order = TimeOfDayBucket.allCases
+            return order.firstIndex(of: lhs.key)! > order.firstIndex(of: rhs.key)!
         }
         guard let dominant else { return nil }
+        // 2026-12-20: shown even without a majority; the split of three
+        // parts of the day is interesting on its own.
         let share = Double(dominant.value) / Double(total)
-        guard share > timeOfDayDominanceShare else { return nil }
+
+        var hours: [Int: Int] = [:]
+        for record in records {
+            let hour = calendar.component(.hour, from: record.date)
+            if TimeOfDayBucket.bucket(forHour: hour) == dominant.key {
+                hours[hour, default: 0] += 1
+            }
+        }
+        // Most cups; ties go to the earlier hour.
+        let favouriteHour = hours.max { lhs, rhs in
+            lhs.value != rhs.value ? lhs.value < rhs.value : lhs.key > rhs.key
+        }?.key ?? 0
 
         return .timeOfDayPattern(
             bucket: dominant.key,
             share: share,
             bucketCounts: bucketCounts,
-            totalCount: total
+            totalCount: total,
+            favouriteHour: favouriteHour
         )
     }
 

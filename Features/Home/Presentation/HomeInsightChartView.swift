@@ -82,19 +82,10 @@ public enum HomeInsightChart: Equatable, Sendable {
         eveningCount: Int
     )
 
-    /// 12-month cup-count sparkline for long-term `lifetime`
-    /// (≥ 90 days of history). Oldest first → newest last; expected
-    /// length is `HomeInsightEvaluator.sparklineWindowMonths` (12).
-    /// `peakIndex` marks the highest-count month (rendered as a
-    /// `PointMark`); `peakLabel` is the pre-formatted "May 2026"
-    /// string the caption shows; `avgPerActiveMonth` powers the
-    /// second caption line.
-    case sparklineMonthly(
-        monthlyCounts: [Int],
-        peakIndex: Int,
-        peakLabel: String,
-        avgPerActiveMonth: Double
-    )
+    /// Per-week or per-month bars for "Cups" and "Spent" (2026-12-20).
+    /// The current period is highlighted; one caption line says how
+    /// much it holds so far.
+    case bars(HomeInsightBars, unit: HomeInsightBarUnit)
 
     /// 5-bar histogram for `bestRatedDrink` — one bar per star
     /// rating (1…5) for the winning drink only (C72 polish v3).
@@ -106,6 +97,12 @@ public enum HomeInsightChart: Equatable, Sendable {
         fiveStar: Int
     )
 
+}
+
+/// What the bars of `HomeInsightChart.bars` count.
+public enum HomeInsightBarUnit: Equatable, Sendable {
+    case cups
+    case money(currencyCode: String)
 }
 
 // MARK: - Dispatcher view
@@ -155,13 +152,8 @@ public struct HomeInsightChartView: View {
                     eveningCount: evening
                 )
 
-            case let .sparklineMonthly(monthlyCounts, peakIndex, peakLabel, avg):
-                HomeInsightSparklineChart(
-                    monthlyCounts: monthlyCounts,
-                    peakIndex: peakIndex,
-                    peakLabel: peakLabel,
-                    avgPerActiveMonth: avg
-                )
+            case let .bars(bars, unit):
+                HomeInsightBarsChart(bars: bars, unit: unit)
 
             case let .ratingHistogram(one, two, three, four, five):
                 HomeInsightRatingHistogramChart(
@@ -278,8 +270,8 @@ private struct HomeInsightDonutChart: View {
                 return "home.insights.chart.other.cities %lld"
             case .drinkTypes:
                 return "home.insights.chart.other.drinkTypes %lld"
-            case .placeTypes:
-                return "home.insights.chart.other.placeTypes %lld"
+            case .places:
+                return "home.insights.chart.other.places %lld"
             }
         }()
         return String(
@@ -380,7 +372,7 @@ private struct HomeInsightHeatmapChart: View {
             }
             .frame(maxWidth: .infinity)
 
-            Text("home.insights.chart.lastNDays \(cupsPerDay.count)")
+            Text("home.insights.chart.lastTwoWeeks")
                 .font(.app.footnote)
                 .foregroundStyle(Color.app.textSecondary)
                 .monospacedDigit()
@@ -499,134 +491,81 @@ private struct HomeInsightHistogramChart: View {
     }
 }
 
-// MARK: - Sparkline
+// MARK: - Bars
 
-/// 12-month cup-count sparkline (Apple Health long-term trend idiom).
-/// Line + faint area fill, no axes, no grid — the shape is the signal.
-/// One `PointMark` highlights the peak month so the user can pin the
-/// "biggest month so far" without counting tick marks.
-///
-/// Two caption rows replace the old single "Last 12 months" line:
-///
-/// 1. Peak — "Peak: 14 cups in May 2026" (numbers monospaced)
-/// 2. Avg  — "Average 7.2 cups / month (active months)"
-///
-/// Both come pre-formatted from the builder so the chart-view stays
-/// locale-agnostic and re-renders are allocation-free.
-private struct HomeInsightSparklineChart: View {
-    let monthlyCounts: [Int]
-    let peakIndex: Int
-    let peakLabel: String
-    let avgPerActiveMonth: Double
+/// Cups or spend per week / month (2026-12-20). The current period is
+/// drawn in full brand colour, the rest softer; one caption line under
+/// the chart says what the current period holds so far.
+private struct HomeInsightBarsChart: View {
+    let bars: HomeInsightBars
+    let unit: HomeInsightBarUnit
 
-    private var points: [Point] {
-        monthlyCounts.enumerated().map { Point(index: $0.offset, count: $0.element) }
-    }
-
-    private var peakCount: Int {
-        guard monthlyCounts.indices.contains(peakIndex) else { return 0 }
-        return monthlyCounts[peakIndex]
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Chart {
-                ForEach(points) { point in
-                    LineMark(
-                        x: .value("month", point.index),
-                        y: .value("cups", point.count)
-                    )
-                    .interpolationMethod(.monotone)
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-
-                    AreaMark(
-                        x: .value("month", point.index),
-                        y: .value("cups", point.count)
-                    )
-                    .interpolationMethod(.monotone)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [
-                                Color.app.brandPrimary.opacity(0.25),
-                                Color.app.brandPrimary.opacity(0.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
-
-                if peakCount > 0 {
-                    PointMark(
-                        x: .value("month", peakIndex),
-                        y: .value("cups", peakCount)
-                    )
-                    .symbolSize(64)
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .annotation(position: .top, alignment: .center, spacing: 2) {
-                        Text("\(peakCount)")
-                            .font(.app.caption1.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Color.app.brandPrimary)
-                    }
-                }
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .chartPlotStyle { plot in
-                plot.background(Color.clear)
-            }
-            .frame(maxWidth: .infinity)
-
-            // Two-line caption: peak + average. Wrapping in a
-            // `VStack(alignment: .leading)` so both reads start at
-            // the same column even when the second line is missing
-            // (zero-history defensive case).
-            VStack(alignment: .leading, spacing: 1) {
-                Text("home.insights.chart.sparkline.peak \(peakCount) \(peakLabel)")
-                    .font(.app.caption1)
-                    .foregroundStyle(Color.app.textSecondary)
-                    .monospacedDigit()
-                Text("home.insights.chart.sparkline.avg \(avgString)")
-                    .font(.app.caption2)
-                    .foregroundStyle(Color.app.textTertiary)
-                    .monospacedDigit()
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(sparklineAccessibilityLabel)
-    }
-
-    /// "7.2" — single-decimal average, locale-aware separator.
-    /// Static formatter to avoid per-redraw allocation.
-    private var avgString: String {
-        Self.avgFormatter.string(from: avgPerActiveMonth as NSNumber)
-            ?? String(format: "%.1f", avgPerActiveMonth)
-    }
-
-    private static let avgFormatter: NumberFormatter = {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.minimumFractionDigits = 1
-        f.maximumFractionDigits = 1
+    private static let monthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("LLL")
         return f
     }()
 
-    private var sparklineAccessibilityLabel: String {
-        let total = monthlyCounts.reduce(0, +)
-        return String(
-            format: NSLocalizedString(
-                "home.insights.chart.sparkline.a11y %lld %lld %lld",
-                comment: "VO label for sparkline: window months, total cups, peak month cups"
-            ),
-            monthlyCounts.count, total, peakCount
-        )
+    private static let weekFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("dM")
+        return f
+    }()
+
+    private func label(_ index: Int) -> String {
+        let date = bars.starts[index]
+        switch bars.period {
+        case .month:
+            return Self.monthFormatter.string(from: date).replacingOccurrences(of: ".", with: "")
+        case .week:
+            return Self.weekFormatter.string(from: date)
+        }
     }
 
-    private struct Point: Identifiable {
-        let index: Int
-        let count: Int
-        var id: Int { index }
+    private func valueText(_ value: Double) -> Text {
+        switch unit {
+        case .cups:
+            return Text("home.insights.cups \(Int(value.rounded()))")
+        case .money(let currency):
+            return Text(verbatim: Money(amount: Decimal(value.rounded()), currencyCode: currency)
+                .formatted(fractionDigits: 0))
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Chart {
+                ForEach(Array(bars.values.enumerated()), id: \.offset) { index, value in
+                    BarMark(
+                        x: .value("period", label(index)),
+                        y: .value("value", value)
+                    )
+                    .cornerRadius(3)
+                    .foregroundStyle(
+                        Color.app.brandPrimary.opacity(index == bars.values.count - 1 ? 1.0 : 0.35)
+                    )
+                }
+            }
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks(values: .automatic) { _ in
+                    AxisValueLabel()
+                        .font(.app.caption2)
+                        .foregroundStyle(Color.app.textSecondary)
+                }
+            }
+
+            Group {
+                switch bars.period {
+                case .month: Text("home.insights.chart.bars.thisMonth") + Text(verbatim: " ") + valueText(bars.current)
+                case .week: Text("home.insights.chart.bars.thisWeek") + Text(verbatim: " ") + valueText(bars.current)
+                }
+            }
+            .font(.app.footnote)
+            .foregroundStyle(Color.app.textSecondary)
+            .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

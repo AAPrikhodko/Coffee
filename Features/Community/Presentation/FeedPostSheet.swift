@@ -1,10 +1,11 @@
 import MapKit
 import SwiftUI
 
-/// One post, opened from the feed (C141; laid out 2026-12-15 as
-/// cards, like Home): photos on top, then one card per thing — who,
-/// the cup (drink · size, price with the base-currency equivalent,
-/// stars), where (opens Apple Maps). Everything is leading-aligned.
+/// One post, opened from the feed (C141). 2026-12-20 layout: photos on
+/// top, then the cup as the headline (drink, then size · price with the
+/// base-currency equivalent, stars), then one list card like Settings —
+/// who, where (opens Apple Maps), "Want to try". A chevron only on rows
+/// that open something. Everything is leading-aligned.
 /// Someone else's post has the cheer button pinned at the bottom,
 /// like "Add coffee"; your own shows who cheered instead (C142).
 /// The author card gains a chevron once public profiles exist (C143);
@@ -34,13 +35,28 @@ struct FeedPostSheet: View {
     /// `nil` until the person drags: then their choice wins.
     @State private var chosenDetent: PresentationDetent?
 
+    /// Measured heights of the scrolling content and the pinned bar.
+    @State private var contentHeight: CGFloat = 0
+    @State private var barHeight: CGFloat = 0
+
     /// 2026-12-15: a post with photos opens at full height, so the cup
     /// and the place under the photo are in view, not hidden below it.
+    /// 2026-12-20: one without photos opens as tall as its content
+    /// (a fixed half sheet cut the list off).
     private var detent: Binding<PresentationDetent> {
         Binding(
-            get: { chosenDetent ?? (presentation.photoURLs.isEmpty ? .medium : .large) },
+            get: { chosenDetent ?? (presentation.photoURLs.isEmpty ? fittedDetent : .large) },
             set: { chosenDetent = $0 }
         )
+    }
+
+    /// Content, the pinned bar and the navigation bar on top.
+    private var fittedDetent: PresentationDetent {
+        contentHeight > 0 ? .height(contentHeight + barHeight + 64) : .medium
+    }
+
+    private var detents: Set<PresentationDetent> {
+        presentation.photoURLs.isEmpty ? [fittedDetent, .large] : [.medium, .large]
     }
 
     var body: some View {
@@ -48,25 +64,19 @@ struct FeedPostSheet: View {
             ScrollView {
                 VStack(spacing: AppSpacing.md) {
                     photoHero
-                    authorCard
-                    cupCard
-                    placeCard
-                    if let cheers {
-                        if cheers.isMine {
-                            FeedPostCheerersCard(model: cheers, profile: cheererProfile)
-                        } else if cheers.count > 0 {
-                            FeedPostWantCountCard(count: cheers.count)
-                        }
-                    }
+                    cupHeader
+                    infoList
                 }
                 .padding(.horizontal, AppSpacing.lg)
                 .padding(.top, AppSpacing.sm)
                 .padding(.bottom, AppSpacing.xl)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .background(Color.app.sheetBackgroundSecondary)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let cheers, !cheers.isMine {
                     FeedPostCheersBar(model: cheers, onOutcome: onCheersOutcome)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -117,56 +127,12 @@ struct FeedPostSheet: View {
                 Button("common.ok", role: .cancel) {}
             }
         }
-        .presentationDetents([.medium, .large], selection: detent)
+        .presentationDetents(detents, selection: detent)
         .presentationDragIndicator(.visible)
         .fullScreenCover(isPresented: $isViewerPresented) {
             RecordPhotoViewer(photoURLs: presentation.photoURLs, initialIndex: viewerIndex)
         }
         .analyticsScreen(.feedPost)
-    }
-
-    // MARK: - Author
-
-    @ViewBuilder
-    private var authorCard: some View {
-        if let authorProfile {
-            NavigationLink {
-                authorProfile()
-            } label: {
-                authorCardContent(showsChevron: true)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text("feed.post.author.a11yHint"))
-        } else {
-            authorCardContent(showsChevron: false)
-        }
-    }
-
-    private func authorCardContent(showsChevron: Bool) -> some View {
-        HStack(spacing: AppSpacing.md) {
-            ProfileAvatarView(url: presentation.avatarURL, initials: presentation.initials, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: presentation.authorTitle)
-                    .font(.app.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.app.textPrimary)
-                    .lineLimit(1)
-                Text(verbatim: presentation.timeText)
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textSecondary)
-            }
-            Spacer(minLength: 0)
-            if showsChevron {
-                Image(app: .chevronRight)
-                    .font(.app.footnote.weight(.semibold))
-                    .foregroundStyle(Color.app.textTertiary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(Rectangle())
-        .padding(AppSpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(padding: 0)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Photos
@@ -207,32 +173,50 @@ struct FeedPostSheet: View {
 
     // MARK: - Cup
 
-    private var cupCard: some View {
+    /// The cup is the headline: what it is, big; size, price and stars
+    /// under it.
+    private var cupHeader: some View {
         VStack(alignment: .leading, spacing: AppSpacing.xs) {
-            Text(verbatim: [presentation.drinkName, presentation.sizeName].compactMap { $0 }.joined(separator: " · "))
-                .font(.app.headline)
+            Text(verbatim: presentation.drinkName)
+                .font(.system(.title, design: .rounded, weight: .bold))
                 .foregroundStyle(Color.app.textPrimary)
                 .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
 
-            if let price = presentation.priceText {
+            if presentation.sizeName != nil || presentation.priceText != nil {
                 HStack(alignment: .firstTextBaseline, spacing: AppSpacing.sm) {
-                    Text(verbatim: price)
-                        .font(.system(.title2, design: .rounded, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.app.textPrimary)
-                    if let converted = presentation.convertedPriceText {
-                        Text(verbatim: converted)
-                            .font(.app.subheadline)
-                            .monospacedDigit()
+                    if let size = presentation.sizeName {
+                        Text(verbatim: size)
+                            .font(.app.body)
                             .foregroundStyle(Color.app.textSecondary)
+                    }
+                    if presentation.sizeName != nil, presentation.priceText != nil {
+                        Text(verbatim: "·")
+                            .font(.app.body)
+                            .foregroundStyle(Color.app.textTertiary)
+                            .accessibilityHidden(true)
+                    }
+                    if let price = presentation.priceText {
+                        Text(verbatim: price)
+                            .font(.app.headline)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.app.textPrimary)
+                        if let converted = presentation.convertedPriceText {
+                            Text(verbatim: converted)
+                                .font(.app.subheadline)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.app.textSecondary)
+                        }
                     }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .accessibilityElement(children: .combine)
             }
 
             if let rating = presentation.rating {
-                HStack(spacing: AppSpacing.xxs) {
+                HStack(spacing: 3) {
                     ForEach(Record.ratingRange, id: \.self) { star in
                         Image(app: star <= rating ? .star : .starOutline)
                             .font(.system(size: 14))
@@ -243,9 +227,158 @@ struct FeedPostSheet: View {
                 .accessibilityLabel(Text("addRecord.rating.value \(rating)"))
             }
         }
-        .padding(AppSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .appCard(padding: 0)
+    }
+
+    // MARK: - Info list
+
+    private var hasPlace: Bool {
+        presentation.placeTitle != nil || presentation.placeAddress != nil || presentation.placeSubtitle != nil
+    }
+
+    private var showsCheersRow: Bool {
+        guard let cheers else { return false }
+        return cheers.isMine || cheers.count > 0
+    }
+
+    /// Who, where, "Want to try" — one card, rows split by hairlines.
+    private var infoList: some View {
+        VStack(spacing: 0) {
+            authorRow
+            if hasPlace {
+                rowDivider
+                placeRow
+            }
+            if showsCheersRow, let cheers {
+                rowDivider
+                cheersRow(cheers)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppShape.lg.fill(Color.app.surfaceRaised))
+        .overlay(AppShape.lg.stroke(Color.app.borderSubtle, lineWidth: 0.5))
+        .compositingGroup()
+        .appShadow(.soft)
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color.app.borderSubtle)
+            .frame(height: 0.5)
+            .padding(.leading, AppSpacing.md + 32 + AppSpacing.md)
+    }
+
+    private func listRow<Leading: View>(
+        title: Text,
+        subtitle: Text?,
+        value: Text? = nil,
+        showsChevron: Bool,
+        @ViewBuilder leading: () -> Leading
+    ) -> some View {
+        HStack(spacing: AppSpacing.md) {
+            leading()
+                .frame(width: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                    .font(.app.body)
+                    .foregroundStyle(Color.app.textPrimary)
+                    .lineLimit(2)
+                if let subtitle {
+                    subtitle
+                        .font(.app.footnote)
+                        .foregroundStyle(Color.app.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: AppSpacing.sm)
+            if let value {
+                value
+                    .font(.app.body)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.app.textSecondary)
+                    .contentTransition(.numericText())
+            }
+            if showsChevron {
+                Image(app: .chevronRight)
+                    .font(.app.footnote.weight(.semibold))
+                    .foregroundStyle(Color.app.textTertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.vertical, AppSpacing.sm + AppSpacing.xxs)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func rowIcon(_ systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(Color.app.brandPrimary)
+            .accessibilityHidden(true)
+    }
+
+    // MARK: Author
+
+    private func authorRowContent(showsChevron: Bool) -> some View {
+        listRow(
+            title: Text(verbatim: presentation.authorTitle),
+            subtitle: Text(verbatim: presentation.timeText),
+            showsChevron: showsChevron
+        ) {
+            ProfileAvatarView(url: presentation.avatarURL, initials: presentation.initials, size: 32)
+        }
+    }
+
+    @ViewBuilder
+    private var authorRow: some View {
+        if let authorProfile {
+            NavigationLink {
+                authorProfile()
+            } label: {
+                authorRowContent(showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("feed.post.author.a11yHint"))
+        } else {
+            authorRowContent(showsChevron: false)
+        }
+    }
+
+    // MARK: "Want to try"
+
+    /// Your own post: the count and a chevron to everyone who wants to
+    /// try it (2026-12-20). Someone else's: the count only.
+    @ViewBuilder
+    private func cheersRow(_ cheers: PostCheersModel) -> some View {
+        let opens = cheers.isMine && cheers.count > 0
+        let row = listRow(
+            title: Text("feed.post.cheers.row"),
+            subtitle: nil,
+            value: Text(verbatim: "\(cheers.count)"),
+            showsChevron: opens
+        ) {
+            rowIcon("bookmark.fill")
+        }
+        .animation(.default, value: cheers.count)
+
+        Group {
+            if opens {
+                NavigationLink {
+                    FeedPostCheerersList(model: cheers, profile: cheererProfile)
+                } label: {
+                    row
+                }
+                .buttonStyle(.plain)
+            } else {
+                row
+            }
+        }
+        .task {
+            if cheers.isMine { await cheers.load() }
+        }
     }
 
     // MARK: - Place
@@ -264,53 +397,26 @@ struct FeedPostSheet: View {
         if let url = presentation.mapsURL { openURL(url) }
     }
 
-    @ViewBuilder
-    private var placeCard: some View {
-        if presentation.placeTitle != nil || presentation.placeAddress != nil || presentation.placeSubtitle != nil {
-            Button {
-                Task { await openInMaps() }
-            } label: {
-                HStack(spacing: AppSpacing.md) {
-                    Image(systemName: "mappin.circle.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(Color.app.brandPrimary)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let title = presentation.placeTitle ?? presentation.placeAddress {
-                            Text(verbatim: title)
-                                .font(.app.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.app.textPrimary)
-                        }
-                        // Café name above, its address under it. The
-                        // address already names city and country, so
-                        // it replaces the "City, Country" line.
-                        if presentation.placeTitle != nil, let address = presentation.placeAddress {
-                            Text(verbatim: address)
-                                .font(.app.footnote)
-                                .foregroundStyle(Color.app.textSecondary)
-                        } else if presentation.placeAddress == nil, let subtitle = presentation.placeSubtitle {
-                            Text(verbatim: subtitle)
-                                .font(.app.footnote)
-                                .foregroundStyle(Color.app.textSecondary)
-                        }
-                    }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    if canOpenMaps {
-                        Image(app: .chevronRight)
-                            .font(.app.footnote.weight(.semibold))
-                            .foregroundStyle(Color.app.textTertiary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .padding(AppSpacing.md)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+    /// The café over its address; the address already names city and
+    /// country, so it replaces the "City, Country" line.
+    private var placeRow: some View {
+        let title = presentation.placeTitle ?? presentation.placeAddress ?? presentation.placeSubtitle ?? ""
+        let subtitle: String? = presentation.placeTitle != nil
+            ? presentation.placeAddress ?? presentation.placeSubtitle
+            : nil
+        return Button {
+            Task { await openInMaps() }
+        } label: {
+            listRow(
+                title: Text(verbatim: title),
+                subtitle: subtitle.map { Text(verbatim: $0) },
+                showsChevron: canOpenMaps
+            ) {
+                rowIcon("mappin.circle.fill")
             }
-            .buttonStyle(.plain)
-            .disabled(!canOpenMaps)
-            .appCard(padding: 0)
-            .accessibilityHint(canOpenMaps ? Text("feed.post.place.mapsHint") : Text(verbatim: ""))
         }
+        .buttonStyle(.plain)
+        .disabled(!canOpenMaps)
+        .accessibilityHint(canOpenMaps ? Text("feed.post.place.mapsHint") : Text(verbatim: ""))
     }
 }
