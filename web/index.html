@@ -3,297 +3,915 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GeoLoCoffee – a diary of the coffee you drink</title>
-<meta name="description" content="GeoLoCoffee logs what you drink, what it cost and where you had it, and turns it into charts, a map of every café and a feed of what people are drinking now.">
+<title>GeoLoCoffee – your coffee, mapped</title>
+<meta name="description" content="GeoLoCoffee keeps every cup you drink on a map: the drink, the place, the price in any currency and the moment. See your coffee in numbers, see what people are drinking right now and collect your coffee map of the world.">
 <meta name="theme-color" content="#faf6f0" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1511" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="GeoLoCoffee – every cup, on the map">
-<meta property="og:description" content="A diary of the coffee you drink, for iPhone">
+<meta property="og:title" content="GeoLoCoffee – your coffee, mapped">
+<meta property="og:description" content="Every cup on the map. Coming soon to the App Store">
 <meta property="og:image" content="https://geolocoffee.com/img/icon.png">
 <link rel="icon" type="image/png" href="/img/favicon.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<link rel="stylesheet" href="/home.css">
+<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #faf6f0; --text: #2b1f17; --muted: #6b5a4e; --line: #eadfd3;
+  --brand: #8a5a35; --accent: #c98a4b; --cream: #3d2817; --on-cream: #faf6f0;
+  --latte: #ffffff; --latte-text: #2b1f17; --latte-muted: #7a6656; --latte-line: #eadfd3;
+  /* App brand colours, light appearance */
+  --bp: #3d2817; --bs: #6b4423; --ba: #c9a961; --on: #faf6ef;
+  --live: #d64545; --shadow: 0 22px 44px -20px rgba(61,40,23,.5);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1511; --text: #f5ede0; --muted: #c4b5a3; --line: #3a2e25;
+    --brand: #e0b88f; --accent: #d9a46f; --cream: #e8d9c1; --on-cream: #201914;
+    --latte: #efe3d0; --latte-text: #2b1f17; --latte-muted: #7a6656; --latte-line: #dccbb3;
+    --bp: #e8d9c1; --bs: #c9a075; --ba: #d4b669; --on: #1a1410;
+    --live: #ff6b6b; --shadow: 0 22px 44px -18px rgba(0,0,0,.85); }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { background: var(--bg); color: var(--text); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.serif { font-family: Fraunces, Georgia, serif; font-weight: 600; letter-spacing: -0.02em; }
+
+/* Handwritten highlight */
+.mark { font-family: Caveat, cursive; font-weight: 700; font-size: 1.42em; line-height: 1; color: var(--brand); position: relative; white-space: nowrap; padding: 0 .05em; }
+.mark svg { position: absolute; left: -3%; width: 106%; bottom: -.22em; height: .42em; overflow: visible; }
+.mark path { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .85; }
+.panel.on .mark path { stroke-dashoffset: 0; transition: stroke-dashoffset .7s ease .9s; }
+.panel.on .mark:nth-of-type(2) path { transition-delay: 1.4s; }
+
+/* Loader */
+.loader { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: grid; place-items: center;
+  transition: opacity .6s ease .1s, visibility 0s linear .7s; }
+.loader img { width: 72px; height: 72px; border-radius: 18px; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(.92); opacity: .7; } }
+body.ready .loader { opacity: 0; visibility: hidden; }
+
+/* Header */
+.top { position: fixed; top: 0; left: 0; right: 0; z-index: 30; height: 4.2rem; display: flex; align-items: center; gap: 2rem;
+  padding: 0 max(1.5rem, calc(50vw - 36rem));
+  background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  opacity: 0; transform: translateY(-100%); transition: opacity .4s, transform .5s; pointer-events: none; }
+.top.on { opacity: 1; transform: none; pointer-events: auto; }
+.logo { display: flex; align-items: center; gap: .6rem; font-size: 1.15rem; color: var(--text); text-decoration: none; cursor: pointer; }
+.logo img { width: 32px; height: 32px; border-radius: 8px; }
+.nav { display: flex; gap: 2.8rem; margin-left: auto; }
+.nav a { color: var(--muted); text-decoration: none; font-size: .95rem; padding: .3rem 0; border-bottom: 2px solid transparent; cursor: pointer; transition: color .3s, border-color .3s; display: inline-flex; align-items: center; gap: .45rem; }
+.nav a:hover { color: var(--text); }
+.nav a.on { color: var(--text); border-color: var(--accent); }
+.nav .live { font-size: .55rem; padding: .08rem .35rem; }
+.nav .live::before { width: .3rem; height: .3rem; }
+.top .cur { display: none; margin-left: auto; font-size: .9rem; color: var(--text); font-weight: 600; }
+.top .menu-btn { display: none; place-items: center; width: 2.4rem; height: 2.4rem; border: 0; border-radius: .8rem; background: color-mix(in srgb, var(--line) 70%, transparent); color: var(--text); cursor: pointer; padding: 0; }
+.top .menu-btn svg { width: 1.2rem; height: 1.2rem; stroke: currentColor; stroke-width: 2; stroke-linecap: round; fill: none; }
+.prog { display: none; position: absolute; left: 1.1rem; right: 1.1rem; bottom: -1px; gap: 4px; }
+.prog button { flex: 1; border: 0; background: none; padding: 6px 0 0; margin: 0; cursor: pointer; }
+.prog button i { display: block; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--muted) 30%, transparent); transition: background .4s; }
+.prog button.done i { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.prog button.on i { background: var(--accent); }
+.sheet { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, #000 45%, transparent); opacity: 0; pointer-events: none; transition: opacity .3s; }
+.sheet.open { opacity: 1; pointer-events: auto; }
+.sheet-in { position: absolute; left: .8rem; right: .8rem; top: .8rem; background: var(--bg); border-radius: 1.4rem; padding: .6rem; box-shadow: var(--shadow); transform: translateY(-1rem); transition: transform .35s cubic-bezier(.2,.9,.3,1.2); }
+.sheet.open .sheet-in { transform: none; }
+.sheet-in a { display: flex; align-items: center; gap: .6rem; padding: .95rem 1rem; border-radius: 1rem; font-size: 1.15rem; color: var(--text); text-decoration: none; cursor: pointer; }
+.sheet-in a.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sheet-in a small { margin-left: auto; color: var(--muted); font-size: .8rem; }
+
+.live { display: inline-flex; align-items: center; gap: .3rem; background: var(--live); color: #fff; font-size: .62rem; font-weight: 800;
+  letter-spacing: .08em; border-radius: 5px; padding: .12rem .4rem; line-height: 1.3; animation: livepulse 2s ease-in-out infinite; }
+.live::before { content: ""; width: .4rem; height: .4rem; border-radius: 50%; background: #fff; animation: blink 1.4s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+@keyframes livepulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 55%, transparent); } 60% { box-shadow: 0 0 0 6px transparent; } }
+
+/* Flight */
+.flight { position: relative; height: 100vh; height: 100dvh; overflow: hidden; }
+#map { position: absolute; inset: 0; }
+.veil { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 72%, transparent) 30%, transparent 56%); }
+
+.panel { position: absolute; z-index: 5; left: max(1.5rem, calc(50vw - 36rem)); top: 50%; width: min(30rem, 88vw);
+  transform: translateY(-46%); opacity: 0; transition: opacity .5s, transform .5s; pointer-events: none; }
+.panel.on { opacity: 1; transform: translateY(-50%); pointer-events: auto; transition-delay: .25s; }
+.level { font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--brand); margin-bottom: .8rem; display: flex; align-items: center; gap: .6rem; }
+.panel h2 { font-size: clamp(2.1rem, 3.6vw, 3.1rem); margin: 0 0 1.1rem; line-height: 1.08; text-wrap: balance; }
+.panel h2.nowrap { white-space: nowrap; font-size: clamp(1.9rem, 3.1vw, 2.8rem); }
+.panel p { color: var(--muted); margin: 0 0 1rem; font-size: 1.18rem; line-height: 1.75; }
+
+/* Hero */
+.hero { width: min(36rem, 90vw); }
+.hero h1 { font-size: clamp(3.4rem, 7.5vw, 6.4rem); line-height: .95; margin: 0 0 1rem; }
+.hero .tag { font-size: clamp(1.4rem, 2.6vw, 2rem); margin: 0 0 2rem; color: var(--text); font-family: Fraunces, Georgia, serif; font-weight: 500; }
+.hero .tag em { font-style: italic; color: var(--brand); display: inline-block; min-width: 6ch; transition: opacity .35s, transform .35s; }
+.hero .tag em.out { opacity: 0; transform: translateY(.4em); }
+.store { display: inline-flex; align-items: center; gap: .7rem; background: var(--cream); color: var(--on-cream); border-radius: 1rem; padding: .6rem 1.3rem .6rem 1rem; }
+.store svg { width: 28px; height: 28px; fill: currentColor; }
+.store small { display: block; font-size: .74rem; opacity: .8; line-height: 1.15; }
+.store b { display: block; font-size: 1.3rem; line-height: 1.1; letter-spacing: -.01em; }
+.hero .hint { margin-top: 2.2rem; display: flex; align-items: flex-start; gap: .1rem; font-family: Caveat, cursive; font-weight: 700; font-size: 1.55rem; line-height: 1; color: var(--brand); }
+.hero .hint svg { width: 3rem; height: 3.8rem; overflow: visible; margin-top: .55rem; animation: nudge 2.4s ease-in-out infinite; }
+.hero .hint path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 5s ease-in-out infinite; }
+@keyframes draw { 0% { stroke-dashoffset: 1; opacity: 1; } 22%, 92% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes nudge { 50% { transform: translateY(5px); } }
+
+/* Hero: cups popping up on the street */
+.pinwrap { width: 14px; height: 14px; }
+.ping { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); position: relative; animation: pop 3s ease-out forwards; }
+.ping::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; animation: ring 1.6s ease-out .2s 1; }
+.ping.live { background: var(--live); }
+.ping.live::after { border-color: var(--live); }
+@keyframes pop { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ring { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(3.2); } }
+.bubble { position: absolute; bottom: 24px; left: 50%; display: flex; align-items: center; gap: .45rem; background: var(--latte); color: var(--latte-text);
+  border-radius: .8rem; padding: .3rem .65rem .3rem .3rem; font-size: .8rem; white-space: nowrap; box-shadow: var(--shadow); animation: bub 3.2s ease forwards; }
+.bubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); background: var(--latte); }
+.bubble .mini { width: 1.9rem; height: 1.9rem; border-radius: .55rem; overflow: hidden; flex: none; }
+.bubble .mini svg { width: 100%; height: 100%; display: block; }
+.bubble small { color: var(--latte-muted); }
+@keyframes bub { 0% { opacity: 0; transform: translate(-50%, 8px) scale(.9); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+
+/* Latte cards anchored to the map */
+.anchor { position: absolute; z-index: 3; left: 0; top: 0; opacity: 0; pointer-events: none; transition: opacity .45s; will-change: transform; backface-visibility: hidden; }
+.anchor.on { opacity: 1; }
+.card { position: absolute; left: 0; bottom: 1.3rem; transform: translateX(var(--tx, -50%)); background: var(--latte); color: var(--latte-text);
+  border-radius: 1.1rem; box-shadow: var(--shadow); padding: .75rem; white-space: nowrap; }
+.card::after { content: ""; position: absolute; left: var(--tl, calc(var(--tx, -50%) * -1)); bottom: -6px; width: 12px; height: 12px; transform: translateX(-50%) rotate(45deg); background: var(--latte); }
+.card small { color: var(--latte-muted); font-size: .76rem; }
+
+.cupcard { width: 18.5rem; white-space: normal; }
+.cupcard .row { display: flex; gap: .75rem; }
+.cupcard .ph { width: 5.2rem; height: 5.2rem; flex: none; border-radius: .85rem; overflow: hidden; background: color-mix(in srgb, var(--latte-line) 60%, transparent);
+  transition: opacity .5s, transform .5s cubic-bezier(.2,.9,.3,1.3); }
+.cupcard .ph svg { width: 100%; height: 100%; display: block; opacity: 0; transform: scale(.85); transition: opacity .5s, transform .6s cubic-bezier(.2,.9,.3,1.2); }
+.cupcard .ph.show svg { opacity: 1; transform: none; }
+.cupcard .ph img { width: 100%; height: 100%; display: block; object-fit: cover; opacity: 0; transform: scale(.85); transition: opacity .5s, transform .6s cubic-bezier(.2,.9,.3,1.2); }
+.cupcard .ph.show img { opacity: 1; transform: none; }
+.cupcard .who { display: flex; align-items: center; gap: .45rem; margin-bottom: .6rem; font-size: .8rem; }
+.cupcard .who img { width: 1.75rem; height: 1.75rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--latte), 0 0 0 3px var(--latte-line); }
+.cupcard .who b { font-size: .9rem; }
+.cupcard .who span { color: var(--latte-muted); margin-left: auto; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; font-weight: 700; }
+.cupcard .when { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--latte-muted); font-weight: 700; }
+.cupcard .drink { font-size: 1.08rem; font-weight: 700; margin: .1rem 0; min-height: 1.4em; }
+.cupcard .price { font-size: .95rem; min-height: 1.45em; }
+.cupcard .price .base, .cupcard .price em { opacity: 0; transition: opacity .4s; display: inline-block; }
+.cupcard .price em { font-style: normal; color: var(--latte-muted); transform: translateX(-.4rem); transition: opacity .4s, transform .4s; }
+.cupcard .price .show { opacity: 1; transform: none; }
+.cupcard .stars { letter-spacing: .08em; font-size: .9rem; }
+.cupcard .stars span { color: #d8c8b3; display: inline-block; transition: color .2s, transform .3s cubic-bezier(.2,.9,.3,1.6); }
+.cupcard .stars span.lit { color: #b8743a; transform: scale(1.25); }
+.cupcard .stars span.lit.settle { transform: none; }
+.cupcard .note { margin: .6rem 0 .3rem; font-family: Fraunces, Georgia, serif; font-style: italic; font-size: .95rem; line-height: 1.35; min-height: 1.35em; }
+.cupcard .where { font-size: .78rem; color: var(--latte-muted); }
+.cupcard .drink, .cupcard .note { position: relative; }
+.cupcard .ghost { visibility: hidden; }
+.cupcard .typed { position: absolute; left: 0; top: 0; right: 0; }
+
+/* Handwritten callouts around the cup cards */
+.callout { position: absolute; display: flex; align-items: center; gap: .2rem; font-family: Caveat, cursive; font-weight: 700; font-size: 1.45rem; line-height: 1;
+  color: var(--brand); white-space: nowrap; opacity: 0; transition: opacity .4s; text-shadow: 0 1px 8px var(--bg), 0 0 2px var(--bg); }
+.callout svg { width: 2.6rem; height: 2rem; overflow: visible; flex: none; }
+.callout path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .5s ease .15s; }
+.callout.show { opacity: 1; }
+.callout.show path { stroke-dashoffset: 0; }
+.c-photo { top: 2.2rem; right: calc(100% + .2rem); left: auto; bottom: auto; flex-direction: row; transform: rotate(-4deg); }
+.c-photo svg { transform: rotate(18deg); }
+.c-currency { left: calc(100% + .3rem); top: 5.6rem; flex-direction: row-reverse; transform: rotate(3deg); }
+.c-currency svg { transform: scaleX(-1); }
+.c-rate { right: calc(100% + .3rem); top: 6.6rem; transform: rotate(-3deg); }
+.c-felt { right: calc(100% + .3rem); bottom: 2.1rem; transform: rotate(2deg); }
+
+/* Screen 2: scattered mosaic of numbers and awards */
+.mosaic { position: absolute; z-index: 3; right: max(2rem, calc(50vw - 37rem)); top: 50%; transform: translateY(-46%); width: min(38rem, 47vw);
+  display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 7.4rem; gap: .85rem; pointer-events: none; }
+.tl { grid-column: var(--c) / span 1; grid-row: var(--r); border-radius: 1.15rem; padding: .8rem .9rem; box-shadow: var(--shadow); position: relative;
+  opacity: 0; transform: translateY(1.6rem) scale(.9); rotate: var(--rot, 0deg);
+  transition: opacity .45s, transform .65s cubic-bezier(.2,.9,.3,1.25); transition-delay: calc(var(--k) * 85ms); }
+.tl.w2 { grid-column: var(--c) / span 2; }
+.mosaic.on .tl { opacity: 1; transform: none; animation: bob 6s ease-in-out infinite; animation-delay: calc(var(--k) * -.9s); }
+@keyframes bob { 50% { translate: 0 -7px; } }
+.stat { background: var(--latte); color: var(--latte-text); display: flex; flex-direction: column; justify-content: center; }
+.stat small { color: var(--latte-muted); font-size: .76rem; }
+.stat b { font-size: 1.3rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat span { font-size: .78rem; color: var(--latte-muted); line-height: 1.3; }
+.aw { background: linear-gradient(135deg, var(--bp), var(--bs)); color: var(--on); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.aw .chip { width: 2.5rem; height: 2.5rem; border-radius: .75rem; background: rgba(255,255,255,.18); display: grid; place-items: center; }
+.aw .chip svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.aw b { font-size: .9rem; line-height: 1.2; }
+.aw .pip { position: absolute; top: .55rem; right: .55rem; width: 1.3rem; height: 1.3rem; border-radius: 50%; background: var(--ba); border: 1px solid rgba(255,255,255,.5); display: grid; place-items: center; }
+.aw .pip svg { width: .7rem; height: .7rem; fill: var(--on); }
+.aw.locked { background: var(--latte); color: var(--latte-text); }
+.aw.locked .chip { background: color-mix(in srgb, #3d2817 9%, transparent); color: #7a6656; }
+.aw.locked .pip { background: color-mix(in srgb, #3d2817 12%, transparent); border: 0; }
+.aw.locked .pip svg { fill: #7a6656; }
+.aw .bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, #3d2817 12%, transparent); margin-top: .3rem; overflow: hidden; }
+.aw .bar u { display: block; height: 100%; width: 0; background: #3d2817; border-radius: 2px; transition: width 1.3s cubic-bezier(.3,.8,.3,1) 1.4s; }
+.mosaic.on .aw .bar u { width: 80%; }
+.aw em { font-style: normal; font-size: .68rem; color: var(--latte-muted); font-family: ui-monospace, Menlo, monospace; }
+.aw.shine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-120%); }
+.mosaic.on .aw.shine::after { animation: shine 1.3s ease 1.3s 2; }
+@keyframes shine { to { transform: translateX(120%); } }
+
+.counter { display: flex; gap: 2.6rem; margin-top: 2.4rem; }
+.counter b { display: block; font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: clamp(4.2rem, 8vw, 7.5rem); line-height: .9; color: var(--cream); }
+.counter small { color: var(--muted); font-size: .95rem; }
+
+.dots { position: absolute; z-index: 6; right: 1.5rem; top: 50%; transform: translateY(-50%); display: grid; gap: .7rem; }
+.dots button { width: .55rem; height: .55rem; border: 0; padding: 0; border-radius: 50%; background: var(--line); cursor: pointer; transition: background .3s, transform .3s; }
+.dots button.on { background: var(--accent); transform: scale(1.45); }
+
+.postcard { width: 17.5rem; display: flex; gap: .7rem; align-items: stretch; white-space: normal; transition: opacity .4s, transform .4s; }
+.postcard.out { opacity: 0; transform: translateX(var(--tx, -50%)) translateY(.6rem); }
+.slot.west { --tx: -24%; }
+.anchor.below .card { bottom: auto; top: 1.3rem; }
+.anchor.below .card::after { bottom: auto; top: -6px; }
+.slot.east { --tx: -80%; }
+.postcard .ph { width: 5.6rem; flex: none; border-radius: .75rem; overflow: hidden; }
+.postcard .ph img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.postcard .body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.postcard .au { display: flex; align-items: center; gap: .4rem; width: 100%; margin-bottom: .2rem; }
+.postcard .au img { width: 1.5rem; height: 1.5rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px var(--latte), 0 0 0 3px var(--latte-line); }
+.postcard .au b { font-size: .88rem; }
+.postcard .au .age { margin-left: auto; font-size: .7rem; color: var(--latte-muted); }
+.postcard .dr { font-weight: 700; font-size: 1rem; line-height: 1.2; }
+.postcard small { display: block; }
+.postcard .want { display: inline-block; margin-top: .4rem; font-size: .72rem; font-weight: 700; color: #8a5a35; border: 1px solid var(--latte-line); border-radius: 999px; padding: .1rem .5rem; transition: transform .3s cubic-bezier(.2,.9,.3,1.8), background .3s; }
+.postcard .want.bump { transform: scale(1.15); background: #f3dcc0; }
+
+.tip { position: absolute; z-index: 7; pointer-events: none; background: var(--latte); color: var(--latte-text); border-radius: .7rem; padding: .45rem .7rem; font-size: .82rem; opacity: 0; transition: opacity .15s; box-shadow: var(--shadow); }
+.tip b { display: block; }
+
+.foot { position: absolute; z-index: 6; left: max(1.5rem, calc(50vw - 36rem)); right: max(1.5rem, calc(50vw - 36rem)); bottom: 1.3rem;
+  display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; font-size: .85rem; color: var(--muted); opacity: 0; transition: opacity .5s; pointer-events: none; }
+.foot.on { opacity: 1; pointer-events: auto; transition-delay: .8s; }
+.foot .copy { margin-right: auto; }
+.foot a { color: var(--muted); text-decoration: none; }
+.foot a:hover { color: var(--text); text-decoration: underline; }
+
+.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-inner { display: none !important; }
+.maplibregl-ctrl-attrib.credit-open .maplibregl-ctrl-attrib-inner { display: block !important; }
+.maplibregl-ctrl-attrib.maplibregl-compact { background: transparent; opacity: .5; }
+body.globe .maplibregl-ctrl-bottom-right { display: none; }
+
+.only-sm { display: none; }
+
+@media (max-width: 600px) {
+  .nav { display: none; }
+  .veil { background: linear-gradient(180deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 46%, transparent 70%); }
+  .panel { top: 5.2rem; left: 1.1rem; right: 1.1rem; width: auto; transform: translateY(.6rem); }
+  .panel.on { transform: none; }
+  .panel h2 { font-size: 2rem; }
+  .panel p { font-size: 1.02rem; line-height: 1.65; }
+  .hero { top: 13vh; transform: translateY(.6rem); }
+  .hero.on { transform: none; }
+  .hero h1 { font-size: 3.5rem; }
+  .hero .hint { margin-top: 1.6rem; }
+  .anchor.lg { display: none; }
+  .only-sm { display: grid; }
+  .cupstack { gap: .6rem; margin-top: 1rem; }
+  .cupstack .card { position: static; transform: none; width: auto; padding: .6rem; }
+  .cupstack .card::after, .cupstack .callout { display: none; }
+  .cupstack .ph { width: 3.8rem; height: 3.8rem; }
+  .cupstack .note { font-size: .88rem; margin: .4rem 0 .2rem; }
+  .mosaic { top: auto; bottom: 1rem; left: 1rem; right: 1rem; width: auto; transform: none; grid-auto-rows: 5.3rem; gap: .5rem; }
+  .tl { padding: .55rem .6rem; border-radius: .9rem; }
+  .stat b { font-size: 1rem; }
+  .stat > span, .aw em { display: none; }
+  .aw .chip { width: 1.9rem; height: 1.9rem; border-radius: .55rem; }
+  .aw .chip svg { width: 1rem; height: 1rem; }
+  .aw b { font-size: .7rem; }
+  .aw .pip { width: 1rem; height: 1rem; top: .4rem; right: .4rem; }
+  .dots { display: none; }
+  .counter { gap: 1.8rem; margin-top: 1.4rem; }
+  .counter b { font-size: 3.4rem; }
+  .counter small { font-size: .85rem; }
+  .foot { left: 1rem; right: 1rem; bottom: calc(.7rem + env(safe-area-inset-bottom)); justify-content: center; gap: .35rem .9rem; font-size: .72rem; text-align: center; }
+  .foot .copy { order: 2; width: 100%; margin: 0; opacity: .8; }
+  .top { padding: 0 1.1rem; height: 3.7rem; gap: .8rem; }
+  .top .cur { display: block; }
+  .top .menu-btn { display: grid; }
+  .prog { display: flex; }
+  .anchor.slot { display: block; }
+  .anchor.slot:not(.feat) { opacity: 0 !important; }
+  .postcard { width: 16rem; }
+  .postcard .ph { width: 4.8rem; }
+}
+/* Tablet, portrait iPad and similar: text on top, map below, cards on the map */
+@media (min-width: 601px) and (max-width: 1023px) {
+  .nav { gap: 1.7rem; }
+  .veil { background: linear-gradient(180deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 80%, transparent) 34%, transparent 58%); }
+  .panel { top: 6.4rem; left: 2.5rem; right: 2.5rem; width: auto; max-width: 40rem; transform: translateY(.6rem); }
+  .panel.on { transform: none; }
+  .panel h2 { font-size: 2.6rem; }
+  .hero { top: 15vh; }
+  .mosaic { top: auto; bottom: 2.5rem; left: 2.5rem; right: 2.5rem; width: auto; transform: none; grid-auto-rows: 6.6rem; gap: .75rem; }
+  .dots { display: none; }
+  .counter b { font-size: 5.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition-duration: .01s !important; } }
+</style>
 </head>
 <body>
 
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/">
-      <picture>
-        <source srcset="/img/icon-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="/img/icon.png" alt="">
-      </picture>
-      GeoLoCoffee
-    </a>
-    <nav class="nav">
-      <a class="hide-sm" href="#features">Features</a>
-      <a class="hide-sm" href="#privacy">Privacy</a>
-      <a href="#support">Support</a>
-    </nav>
-  </div>
+<div class="loader"><picture><source srcset="/img/icon-dark.png" media="(prefers-color-scheme: dark)"><img src="/img/icon.png" alt=""></picture></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="apple" viewBox="0 0 24 24"><path d="M16.37 12.6c.02 2.34 2.05 3.12 2.08 3.13-.02.05-.33 1.11-1.08 2.2-.65.95-1.32 1.89-2.38 1.91-1.04.02-1.37-.62-2.56-.62-1.19 0-1.56.6-2.55.64-1.02.04-1.8-1.02-2.46-1.97-1.34-1.94-2.37-5.49-.99-7.88.68-1.19 1.91-1.94 3.24-1.96 1.01-.02 1.97.68 2.59.68.62 0 1.78-.84 3-.72.51.02 1.95.21 2.87 1.56-.07.05-1.72 1-1.7 2.98zM14.4 6.88c.55-.66.92-1.59.82-2.51-.79.03-1.75.53-2.31 1.19-.51.59-.95 1.53-.83 2.43.88.07 1.78-.45 2.32-1.11z"/></symbol>
+  <symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M12 2v6M4.9 10.9l1.4 1.4M2 18h2M20 18h2M17.7 12.3l1.4-1.4M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5.5-7 11-7 11s-7-5.5-7-11a7 7 0 0 1 14 0Z"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 21.5h9" opacity=".6"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M3 21 14 10M14 10l2-2M17 3v3M15.5 4.5h3M20 8v2M19 9h2M10 3v2M9 4h2"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></symbol>
+  <symbol id="i-medal" viewBox="0 0 24 24"><path d="M12 4.5l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.5-4.5 2.5 1-5L4.8 9.7l5-.6z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3h1.5v10h-13V11z"/></symbol>
+</svg>
+
+<header class="top" id="top">
+  <a class="logo serif" data-go="0"><picture><source srcset="/img/icon-dark.png" media="(prefers-color-scheme: dark)"><img src="/img/icon.png" alt=""></picture>GeoLoCoffee</a>
+  <nav class="nav">
+    <a data-go="1">Your cups</a><a data-go="2">Your map</a><a data-go="3">Community<span class="live">LIVE</span></a><a data-go="4">Your world</a>
+  </nav>
+  <span class="cur" id="cur"></span>
+  <button class="menu-btn" id="menuBtn" aria-label="All sections"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="prog" id="prog"></div>
 </header>
-
-<main>
-
-<section class="hero">
-  <div class="wrap">
-    <div class="copy">
-      <span class="eyebrow">A coffee diary for iPhone</span>
-      <h1>Every cup,<br><span>on the map</span></h1>
-      <p class="lede">Log what you drank, where and what it cost. GeoLoCoffee turns it into spending you can see, a map of every café you have been to and a few surprises about your habit.</p>
-      <div class="cta">
-        <span class="store" aria-label="Coming soon to the App Store">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c.02 2.34 2.05 3.12 2.08 3.13-.02.05-.33 1.11-1.08 2.2-.65.95-1.32 1.89-2.38 1.91-1.04.02-1.37-.62-2.56-.62-1.19 0-1.56.6-2.55.64-1.02.04-1.8-1.02-2.46-1.97-1.34-1.94-2.37-5.49-.99-7.88.68-1.19 1.91-1.94 3.24-1.96 1.01-.02 1.97.68 2.59.68.62 0 1.78-.84 3-.72.51.02 1.95.21 2.87 1.56-.07.05-1.72 1-1.7 2.98zM14.4 6.88c.55-.66.92-1.59.82-2.51-.79.03-1.75.53-2.31 1.19-.51.59-.95 1.53-.83 2.43.88.07 1.78-.45 2.32-1.11z"/></svg>
-          <span><small>Coming soon to the</small><strong>App Store</strong></span>
-        </span>
-        <a class="more" href="#features">See what it does ↓</a>
-      </div>
-    </div>
-
-    <div class="hero-phones" aria-hidden="true">
-      <div class="phone">
-        <div class="screen">
-          <div class="map">
-            <span class="pin" style="left:22%;top:38%"></span>
-            <span class="pin big" style="left:46%;top:30%"></span>
-            <span class="pin" style="left:66%;top:58%"></span>
-            <span class="pin" style="left:74%;top:18%"></span>
-            <span class="pin" style="left:32%;top:62%"></span>
-          </div>
-          <div class="seg"><span class="on">Places</span><span>Countries</span></div>
-          <div class="ui-card">
-            <div class="ui-row"><span class="dot">☕</span><span><b>Little Corner Café</b><br><span class="ui-dim">Paris · 6 cups</span></span></div>
-          </div>
-        </div>
-      </div>
-      <div class="phone">
-        <div class="screen">
-          <h4>My coffee in numbers</h4>
-          <div class="ui-card">
-            <span class="ui-dim">Drunk this year</span>
-            <div class="ui-big">214 cups</div>
-            <div class="bars"><span style="height:35%"></span><span style="height:52%"></span><span style="height:44%"></span><span style="height:70%"></span><span style="height:58%"></span><span class="on" style="height:92%"></span></div>
-          </div>
-          <div class="grid2">
-            <div class="ui-card"><span class="ui-dim">My drink</span><br><b>Flat white</b></div>
-            <div class="ui-card"><span class="ui-dim">My city</span><br><b>Lisbon</b></div>
-            <div class="ui-card"><span class="ui-dim">Coffee time</span><br><b>Morning</b></div>
-            <div class="ui-card"><span class="ui-dim">Best rated</span><br><b class="stars">★★★★★</b></div>
-          </div>
-        </div>
-      </div>
-    </div>
+<div class="sheet" id="sheet">
+  <div class="sheet-in">
+    <a data-go="0">GeoLoCoffee<small>Start</small></a>
+    <a data-go="1">Your cups<small>1</small></a>
+    <a data-go="2">Your map<small>2</small></a>
+    <a data-go="3">Community <span class="live">LIVE</span><small>3</small></a>
+    <a data-go="4">Your world<small>4</small></a>
   </div>
-</section>
-
-<div class="features" id="features">
-
-<section class="feature">
-  <div class="wrap">
-    <div class="copy">
-      <span class="eyebrow">Log a cup</span>
-      <h2>Ten seconds, then back to your coffee</h2>
-      <p>Pick the drink and size, type the price, and the café is already there: GeoLoCoffee suggests the places around you. Add a photo and a rating if you feel like it.</p>
-      <ul class="points">
-        <li>Any currency, converted to yours</li>
-        <li>Your own drinks, sizes and place types</li>
-        <li>Remembers what you usually order</li>
-      </ul>
-    </div>
-    <div class="shot" aria-hidden="true">
-      <div class="phone">
-        <div class="screen">
-          <h4>New coffee</h4>
-          <div class="ui-card">
-            <div class="ui-row"><span class="dot">☕</span><b>Cappuccino</b><span class="end">›</span></div>
-            <div class="ui-row"><span class="dot">⌀</span><b>300 ml</b><span class="end">›</span></div>
-            <div class="ui-row"><span class="dot">€</span><b>3.80 EUR</b><span class="end">≈ 4.10 $</span></div>
-          </div>
-          <div class="ui-card">
-            <div class="ui-row"><span class="dot">📍</span><span><b>Blue Door Roasters</b><br><span class="ui-dim">Rua das Flores, Lisbon</span></span></div>
-          </div>
-          <div class="ui-card">
-            <div class="ui-row"><span class="ui-dim">Rating</span><span class="end stars">★★★★☆</span></div>
-          </div>
-          <div class="ui-btn">Add coffee</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="feature">
-  <div class="wrap">
-    <div class="copy">
-      <span class="eyebrow">Map</span>
-      <h2>Every café you have been to</h2>
-      <p>Each cup leaves a pin. Zoom out and the pins become countries, a quiet record of the trips you took and the corners you keep coming back to.</p>
-      <ul class="points">
-        <li>Places and countries in one tap</li>
-        <li>Open any place in Apple Maps</li>
-        <li>Your location is used only while the app is open</li>
-      </ul>
-    </div>
-    <div class="shot" aria-hidden="true">
-      <div class="phone">
-        <div class="screen">
-          <div class="map" style="height:70%">
-            <span class="pin" style="left:18%;top:30%"></span>
-            <span class="pin" style="left:30%;top:46%"></span>
-            <span class="pin big" style="left:40%;top:36%"></span>
-            <span class="pin" style="left:62%;top:60%"></span>
-            <span class="pin" style="left:70%;top:22%"></span>
-            <span class="pin" style="left:78%;top:68%"></span>
-          </div>
-          <div class="seg"><span>Places</span><span class="on">Countries</span></div>
-          <div class="grid2">
-            <div class="ui-card"><span class="ui-big">12</span><br><span class="ui-dim">countries</span></div>
-            <div class="ui-card"><span class="ui-big">87</span><br><span class="ui-dim">places</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="feature">
-  <div class="wrap">
-    <div class="copy">
-      <span class="eyebrow">Spending</span>
-      <h2>See where the money goes</h2>
-      <p>Charts by week, month or year, grouped by drink, city or country. A calendar shows every cup on the day you had it. Export it all to CSV or a PDF report whenever you like.</p>
-      <ul class="points">
-        <li>Totals in your home currency</li>
-        <li>Any period, from this week to all time</li>
-        <li>Calendar of your coffee days</li>
-      </ul>
-    </div>
-    <div class="shot" aria-hidden="true">
-      <div class="phone">
-        <div class="screen">
-          <h4>Charts</h4>
-          <div class="seg"><span>Week</span><span class="on">Month</span><span>Year</span></div>
-          <div class="ui-card">
-            <span class="ui-dim">Spent in December</span>
-            <div class="ui-big">86.40 €</div>
-            <div class="bars" style="height:6rem"><span style="height:40%"></span><span style="height:62%"></span><span style="height:30%"></span><span style="height:75%"></span><span style="height:50%"></span><span style="height:66%"></span><span class="on" style="height:95%"></span></div>
-          </div>
-          <div class="ui-card">
-            <div class="ui-row"><span class="dot">☕</span><b>Flat white</b><span class="end">38.20 €</span></div>
-            <div class="ui-row"><span class="dot">☕</span><b>Espresso</b><span class="end">21.60 €</span></div>
-            <div class="ui-row"><span class="dot">☕</span><b>Cappuccino</b><span class="end">26.60 €</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="feature">
-  <div class="wrap">
-    <div class="copy">
-      <span class="eyebrow">Numbers and awards</span>
-      <h2>Your habit, in numbers</h2>
-      <p>Your drink, your city, your café, your coffee time. Ten awards to collect along the way, from the first cup to five countries.</p>
-      <ul class="points">
-        <li>Drunk and spent, month by month</li>
-        <li>Your favourite place, by name</li>
-        <li>Awards for drinks, places and countries</li>
-      </ul>
-    </div>
-    <div class="shot" aria-hidden="true">
-      <div class="phone">
-        <div class="screen">
-          <h4>Awards</h4>
-          <div class="grid2" style="grid-template-columns:repeat(3,1fr)">
-            <div class="badge got">☕</div>
-            <div class="badge got">🌍</div>
-            <div class="badge got">🌅</div>
-            <div class="badge got">📍</div>
-            <div class="badge locked">🌙</div>
-            <div class="badge locked">✈️</div>
-            <div class="badge locked">🏆</div>
-            <div class="badge got">🫘</div>
-            <div class="badge locked">⭐</div>
-          </div>
-          <div class="ui-card" style="margin-top:0.6rem">
-            <b>Globetrotter</b><br><span class="ui-dim">Coffee in 5 countries</span>
-            <div class="bars" style="height:0.5rem;margin-top:0.5rem"><span class="on" style="height:100%;flex:3"></span><span style="height:100%;flex:2"></span></div>
-            <span class="ui-dim">3 of 5</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="feature">
-  <div class="wrap">
-    <div class="copy">
-      <span class="eyebrow">Drinking now</span>
-      <h2>See what people are drinking</h2>
-      <p>A feed of real cups from people who chose to share them. Find a café to try, tap “Want to try” and come back to it later.</p>
-      <ul class="points">
-        <li>Only if you turn sharing on</li>
-        <li>Any cup can stay “Only me”</li>
-        <li>Coffee at home is never shared by default</li>
-      </ul>
-    </div>
-    <div class="shot" aria-hidden="true">
-      <div class="phone">
-        <div class="screen">
-          <h4>Drinking now</h4>
-          <div class="ui-card">
-            <div class="photo"></div>
-            <div class="ui-row"><span class="dot">K</span><span><b>Karina</b> · Flat white<br><span class="ui-dim">Melbourne · 5 min ago</span></span></div>
-          </div>
-          <div class="ui-card">
-            <div class="photo b"></div>
-            <div class="ui-row"><span class="dot">T</span><span><b>Tom</b> · Cortado<br><span class="ui-dim">Berlin · 20 min ago</span></span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
 </div>
 
-<section class="private" id="privacy">
-  <div class="wrap">
-    <h2>Your coffee, your data</h2>
-    <p>No ads, no tracking, nothing for sale. Records sync so you don't lose them when you change phones, and they leave with you whenever you want.</p>
-    <div class="tiles">
-      <div class="tile"><div class="ico">🔒</div><h3>Private by default</h3><p>Nothing is public unless you turn on sharing</p></div>
-      <div class="tile"><div class="ico">📤</div><h3>Export any time</h3><p>Every record as a CSV file, from Charts</p></div>
-      <div class="tile"><div class="ico">🗑️</div><h3>Delete for real</h3><p>Deleting your account erases profile, records and photos</p></div>
-      <div class="tile"><div class="ico">👤</div><h3>Try as a guest</h3><p>No sign-up needed to start logging</p></div>
+<section class="flight" id="flight">
+  <div id="map"></div>
+  <div class="veil"></div>
+
+  <!-- 0 Hero -->
+  <div class="panel hero" data-i="0">
+    <h1 class="serif">GeoLoCoffee</h1>
+    <p class="tag">Your coffee, <em id="word">mapped</em></p>
+    <span class="store"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#apple"/></svg><span><small>Coming soon to the</small><b>App Store</b></span></span>
+    <div class="hint">Scroll to start the journey<svg viewBox="0 0 30 40" aria-hidden="true"><path pathLength="1" d="M4 4C18 6 24 16 20 34M20 34l-6.5-5M20 34l4-7"/></svg></div>
+  </div>
+
+  <!-- 1 Your cups -->
+  <div class="panel" data-i="1">
+    <div class="level">Your cups</div>
+    <h2 class="serif">No two cups are the same</h2>
+    <p>Write down the drink, <span class="mark">the place</span> and <span class="mark">the moment</span>. Every cup tells its own story.</p>
+    <div class="only-sm cupstack" id="cupstack"></div>
+  </div>
+  <div class="anchor lg" data-i="1" data-at="-9.1421,38.7109">
+    <div class="card cupcard" data-drink="Flat white" data-note="“Oat milk, window seat, rain outside”">
+      <div class="who"><img src="/img/photos/ines.jpg" alt=""><b>Inês</b><span>Saturday · 8:12</span></div>
+      <div class="row">
+        <div class="ph"><img src="/img/photos/flat-white.jpg" alt="Flat white with latte art by a window"></div>
+        <div>
+          <div class="drink"></div>
+          <div class="price"><span class="base">3.80 €</span> <em>≈ 4.10 $</em></div>
+          <div class="stars" data-n="5"></div>
+        </div>
+      </div>
+      <div class="note"></div>
+      <div class="where">Blue Door Roasters · Chiado</div>
+      <span class="callout c-photo" data-on="ph"><span>your photo</span><svg viewBox="0 0 40 30"><path pathLength="1" d="M2 18C10 6 24 4 36 14M36 14l-8-.5M36 14l-3-7.5"/></svg></span>
+      <span class="callout c-currency" data-on="price"><span>any currency!</span><svg viewBox="0 0 40 30"><path pathLength="1" d="M2 18C10 6 24 4 36 14M36 14l-8-.5M36 14l-3-7.5"/></svg></span>
     </div>
   </div>
-</section>
-
-<section class="support" id="support">
-  <div class="wrap">
-    <h2>Support</h2>
-    <p>Something broken, something missing, or an idea worth stealing? Write to <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>. It goes to a person, and you will get an answer.</p>
-    <p>If you are writing about a bug, the app version at the bottom of <strong>Settings</strong> and a note of what you were doing will get it fixed a lot faster.</p>
-
-    <h3>Your data</h3>
-    <p>Your records are yours. You can export them as a CSV file from <strong>Charts</strong> at any time, and deleting your account in <strong>Settings → Account</strong> erases everything: profile, records and photos alike.</p>
-    <p>The details are in the <a href="/privacy">Privacy Policy</a> and the <a href="/terms">Terms of Service</a>.</p>
+  <div class="anchor lg" data-i="1" data-at="-9.1385,38.7093">
+    <div class="card cupcard" data-drink="Espresso" data-note="“Quick one by the river before the meeting”">
+      <div class="who"><img src="/img/photos/rui.jpg" alt=""><b>Rui</b><span>Tuesday · 16:40</span></div>
+      <div class="row">
+        <div class="ph"><img src="/img/photos/espresso.jpg" alt="Espresso and a glass of water on a mosaic table"></div>
+        <div>
+          <div class="drink"></div>
+          <div class="price"><span class="base">0.90 €</span> <em>≈ 0.97 $</em></div>
+          <div class="stars" data-n="3"></div>
+        </div>
+      </div>
+      <div class="note"></div>
+      <div class="where">Kiosk · Ribeira das Naus</div>
+      <span class="callout c-rate" data-on="stars"><span>rate it</span><svg viewBox="0 0 40 30"><path pathLength="1" d="M2 18C10 6 24 4 36 14M36 14l-8-.5M36 14l-3-7.5"/></svg></span>
+      <span class="callout c-felt" data-on="note"><span>how it felt</span><svg viewBox="0 0 40 30"><path pathLength="1" d="M2 10C12 22 26 22 36 14M36 14l-8 .5M36 14l-1.5 7.5"/></svg></span>
+    </div>
   </div>
-</section>
 
-</main>
+  <!-- 2 Your map -->
+  <div class="panel" data-i="2">
+    <div class="level">Your map</div>
+    <h2 class="serif nowrap">Your coffee in numbers</h2>
+    <p>Every cup becomes a pin, and together they start telling you <span class="mark">about yourself</span>. Plus <span class="mark">awards</span> to collect along the way.</p>
+  </div>
+  <div class="mosaic" id="mosaic">
+    <div class="tl stat" style="--c:1;--r:1;--rot:-1.5deg"><small>Cups</small><b data-to="120">120</b><span>since March</span></div>
+    <div class="tl stat w2" style="--c:3;--r:1;--rot:1deg"><small>My place</small><b>Blue Door Roasters</b><span>23 cups · where they know your order</span></div>
+    <div class="tl aw shine" style="--c:2;--r:2;--rot:2deg"><span class="pip"><svg><use href="#i-medal"/></svg></span><span class="chip"><svg><use href="#i-sunrise"/></svg></span><b>Early bird</b></div>
+    <div class="tl stat" style="--c:3;--r:2;--rot:-1deg"><small>My drink</small><b>Flat white</b><span><span data-to="41">41</span>% of your cups</span></div>
+    <div class="tl aw" style="--c:4;--r:2;--rot:-2deg"><span class="pip"><svg><use href="#i-medal"/></svg></span><span class="chip"><svg><use href="#i-flame"/></svg></span><b>Coffee ritual</b></div>
+    <div class="tl aw" style="--c:1;--r:3;--rot:1.5deg"><span class="pip"><svg><use href="#i-medal"/></svg></span><span class="chip"><svg><use href="#i-pin"/></svg></span><b>Explorer</b></div>
+    <div class="tl stat w2" style="--c:2;--r:3;--rot:-.5deg"><small>Spent</small><b><span data-to="412">412</span> €</b><span>most in March</span></div>
+    <div class="tl aw locked" style="--c:4;--r:3;--rot:1.5deg"><span class="pip"><svg><use href="#i-lock"/></svg></span><span class="chip"><svg><use href="#i-plane"/></svg></span><div><b>Traveller</b><div class="bar"><u></u></div><em>4 of 5</em></div></div>
+    <div class="tl stat" style="--c:1;--r:4;--rot:-1deg"><small>My city</small><b>Lisbon</b><span>61 cups</span></div>
+    <div class="tl aw" style="--c:3;--r:4;--rot:-1.5deg"><span class="pip"><svg><use href="#i-medal"/></svg></span><span class="chip"><svg><use href="#i-wand"/></svg></span><b>Experimenter</b></div>
+    <div class="tl stat" style="--c:4;--r:4;--rot:2deg"><small>Streak</small><b><span data-to="6">6</span> days</b></div>
+  </div>
 
-<footer>
-  <div class="wrap">
+  <!-- 3 Community -->
+  <div class="panel" data-i="3">
+    <div class="level">Community <span class="live">LIVE</span></div>
+    <h2 class="serif">See what people are drinking right now</h2>
+    <p>Real cups from real people, all over the map. Spot a café you have never heard of, tap <span class="mark">Want to try</span> and come back to it later.</p>
+  </div>
+  <div class="anchor lg slot west" data-i="3" data-at="-9.14,38.71" data-delay="300"><div class="card postcard"></div></div>
+  <div class="anchor lg slot" data-i="3" data-at="2.35,48.86" data-delay="900"><div class="card postcard"></div></div>
+  <div class="anchor lg slot east" data-i="3" data-at="12.47,41.89" data-delay="1500"><div class="card postcard"></div></div>
+
+  <!-- 4 Your world -->
+  <div class="panel" data-i="4">
+    <div class="level">Your world</div>
+    <h2 class="serif">Collect your coffee map of the world</h2>
+    <p>Every country you have had a cup in lights up. Trips, weekends, a layover espresso: it all adds up to a map <span class="mark">that is only yours</span>.</p>
+    <div class="counter">
+      <div><b data-to="12">0</b><small>countries</small></div>
+      <div><b data-to="27">0</b><small>cities</small></div>
+      <div><b data-to="120">0</b><small>cups</small></div>
+    </div>
+  </div>
+  <footer class="foot" id="foot">
     <span class="copy">© 2026 GeoLoCoffee</span>
-    <a href="/privacy">Privacy Policy</a>
-    <a href="/terms">Terms of Service</a>
-    <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>
-  </div>
-</footer>
+    <a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>
+  </footer>
 
+  <div class="dots" id="dots"></div>
+  <div class="tip" id="tip"></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+
+/* ---------- Drawn cup photos (top view) ---------- */
+const CUPS = {
+  flat: { table: ['#6b4a33', '#3e2a1d'], cup: 30, crema: ['#c98a56', '#8a5530'], art: 'rosetta' },
+  cappuccino: { table: ['#cfc6bb', '#9e958a'], cup: 31, crema: ['#b97a48', '#7a4a28'], art: 'heart' },
+  espresso: { table: ['#2f3b3f', '#1b2326'], cup: 21, crema: ['#a8682f', '#5a3214'], art: 'tiger' },
+  iced: { table: ['#9fb3a8', '#6f857a'], cup: 28, crema: ['#d9b48c', '#a87a52'], art: 'ice' },
+};
+function cupSVG(kind) {
+  const c = CUPS[kind], id = kind + Math.random().toString(36).slice(2, 7);
+  const art = c.art === 'rosetta'
+    ? `<path d="M50 24c-9 6-12 14-12 22s4 14 12 18c8-4 12-10 12-18s-3-16-12-22z" fill="#f4e6d2" opacity=".95"/>
+       <path d="M50 30v36M43 38c4 2 10 2 14 0M41 46c5 2 13 2 18 0M42 54c5 2 11 2 16 0" stroke="${c.crema[0]}" stroke-width="1.6" fill="none" opacity=".8"/>`
+    : c.art === 'heart'
+    ? `<path d="M50 62c-12-8-18-14-18-21 0-6 5-10 10-10 4 0 7 2 8 5 1-3 4-5 8-5 5 0 10 4 10 10 0 7-6 13-18 21z" fill="#f4e6d2"/>`
+    : c.art === 'ice'
+    ? `<rect x="38" y="38" width="12" height="12" rx="3" fill="#fff" opacity=".55" transform="rotate(15 44 44)"/><rect x="52" y="48" width="11" height="11" rx="3" fill="#fff" opacity=".5" transform="rotate(-10 57 53)"/>`
+    : `<circle cx="46" cy="46" r="3" fill="#d79a5c" opacity=".7"/><circle cx="55" cy="52" r="2" fill="#d79a5c" opacity=".6"/><circle cx="50" cy="40" r="1.6" fill="#e3ad73" opacity=".7"/>`;
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="t${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.table[0]}"/><stop offset="1" stop-color="${c.table[1]}"/></linearGradient>
+    <radialGradient id="c${id}" cx=".45" cy=".42" r=".6"><stop offset="0" stop-color="${c.crema[0]}"/><stop offset="1" stop-color="${c.crema[1]}"/></radialGradient></defs>
+    <rect width="100" height="100" fill="url(#t${id})"/>
+    <ellipse cx="54" cy="55" rx="${c.cup + 14}" ry="${c.cup + 13}" fill="#000" opacity=".25"/>
+    <circle cx="50" cy="50" r="${c.cup + 13}" fill="#f2efea"/>
+    <circle cx="50" cy="50" r="${c.cup + 11}" fill="#e6e1da"/>
+    <rect x="${50 + c.cup + 2}" y="44" width="16" height="12" rx="6" fill="#f2efea"/>
+    <circle cx="50" cy="50" r="${c.cup + 3}" fill="#faf8f5"/>
+    <circle cx="50" cy="50" r="${c.cup}" fill="url(#c${id})"/>
+    ${art}
+    <ellipse cx="40" cy="36" rx="10" ry="4" fill="#fff" opacity=".12" transform="rotate(-30 40 36)"/>
+  </svg>`;
+}
+document.querySelectorAll('svg[data-cup]').forEach(el => { el.outerHTML = cupSVG(el.dataset.cup); });
+document.querySelectorAll('.stars').forEach(s => { s.innerHTML = '<span>★</span>'.repeat(5); });
+document.querySelectorAll('.anchor[data-i="1"] .cupcard').forEach(c => $('cupstack').appendChild(c.cloneNode(true)));
+document.querySelectorAll('.mark').forEach(m => m.insertAdjacentHTML('beforeend',
+  '<svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M2 6C25 2 55 9 98 4"/></svg>'));
+document.querySelectorAll('.mosaic .tl').forEach((t, k) => t.style.setProperty('--k', k));
+
+/* ---------- Map ---------- */
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mode = () => innerWidth <= 600 ? 'phone' : innerWidth < 1024 ? 'tablet' : 'desk';
+const narrow = () => mode() === 'phone';
+const C = dark
+  ? { bg: '#1b1511', land: '#261d17', water: '#15232a', road: '#4a3b2f', building: '#4d3c2f', accent: '#e0b88f',
+      label: '#b8a690', other: '#d9a46f', globeLand: '#3b3027', ocean: '#101d23', visited: '#e8cfa8', border: '#1b1511' }
+  : { bg: '#f3ece2', land: '#f3ece2', water: '#cfdde3', road: '#ffffff', building: '#e3d7c7', accent: '#b8743a',
+      label: '#8a7a6c', other: '#b8743a', globeLand: '#e9e1d4', ocean: '#d6e3e8', visited: '#b8743a', border: '#faf6f0' };
+
+const STAGES = [
+  { center: [-9.1421, 38.7109], zoom: 16.6, pitch: 62, bearing: -20 },
+  { center: [-9.1403, 38.7114], zoom: 16.0, pitch: 48, bearing: -12 },
+  { center: [-9.1455, 38.7235], zoom: 13.4, pitch: 42, bearing: -4 },
+  { center: [3, 46.5], zoom: 4.2, pitch: 20, bearing: 0 },
+  { center: [10, 36], zoom: 1.75, pitch: 0, bearing: 0 },
+];
+const STAGE_OVR = {
+  phone: { 3: { zoom: 3.0, center: [1.6, 45.2] }, 4: { zoom: 0.85 } },
+  tablet: { 1: { center: [-9.1410, 38.7116], zoom: 16.05 }, 3: { zoom: 3.85, center: [-0.5, 46] }, 4: { zoom: 1.4 } },
+  desk: {},
+};
+const stageOf = i => ({ ...STAGES[i], ...(STAGE_OVR[mode()][i] || {}) });
+/* Gentle camera drift once a screen has settled: bearing swing, pan in degrees, period */
+const DRIFT = [
+  { b: 14, pan: 0, p: 26000 },
+  { b: 5, pan: 0, p: 20000 },
+  { b: 16, pan: 0.008, p: 26000 },
+  { b: 0, pan: 1.2, p: 30000 },
+  null,
+];
+
+const MINE = [
+  [[-9.1421, 38.7109], 23], [[-9.1433, 38.7118], 6], [[-9.1385, 38.7093], 4], [[-9.1460, 38.7128], 3],
+  [[-9.1475, 38.7385], 11], [[-9.1452, 38.7402], 7], [[-9.1500, 38.7370], 5], [[-9.1365, 38.7135], 2],
+  [[-9.1600, 38.7080], 3], [[-9.1300, 38.7180], 2], [[-9.1550, 38.7230], 4],
+];
+
+function rand(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+const r = rand(11);
+const CITIES = [[-9.14, 38.72], [-8.61, 41.15], [-3.70, 40.42], [2.17, 41.39], [2.35, 48.86], [-0.12, 51.51], [4.90, 52.37],
+  [13.40, 52.52], [12.50, 41.90], [9.19, 45.46], [16.37, 48.21], [14.42, 50.08], [21.01, 52.23], [18.07, 59.33],
+  [12.57, 55.68], [23.73, 37.98], [28.98, 41.01], [-6.26, 53.35], [8.54, 47.37], [11.58, 48.14], [-2.98, 43.26],
+  [5.37, 43.30], [4.35, 50.85], [10.75, 59.91], [24.94, 60.17], [19.04, 47.50], [26.10, 44.43], [30.52, 50.45]];
+const crowd = [];
+CITIES.forEach(([x, y], k) => {
+  const n = 8 + Math.floor(r() * (k < 9 ? 26 : 14));
+  for (let i = 0; i < n; i++) crowd.push([x + (r() - .5) * .9, y + (r() - .5) * .6]);
+});
+
+const VISITED = { Portugal: 64, Spain: 9, France: 6, Italy: 11, Netherlands: 3, Germany: 2, 'United Kingdom': 4,
+  Greece: 5, Turkey: 3, Morocco: 2, Japan: 7, 'United States of America': 4 };
+
+const map = new maplibregl.Map({
+  container: 'map', style: 'https://tiles.openfreemap.org/styles/positron',
+  ...STAGES[0], interactive: false, attributionControl: { compact: true },
+});
+
+let ready = false, baseLayers = [], globeMode = false;
+
+function padding(i = current) {
+  const m = mode(), H = innerHeight;
+  if (m === 'desk') return { left: Math.min(innerWidth * 0.4, 30 * 16), top: 0, right: 0, bottom: 0 };
+  if (i === 4) return m === 'phone' ? { top: H * .46, bottom: H * .1, left: 0, right: 0 } : { top: H * .45, bottom: H * .05, left: 0, right: 0 };
+  if (i === 2 && m === 'tablet') return { top: H * .3, bottom: H * .2, left: 0, right: 0 };
+  return { top: H * (m === 'phone' ? .42 : .38), left: 0, right: 0, bottom: 0 };
+}
+map.setPadding(padding(0));
+
+const fc = feats => ({ type: 'FeatureCollection', features: feats });
+const pt = (c, props = {}) => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: c } });
+
+map.on('style.load', async () => {
+  map.setProjection({ type: 'globe' });
+  const L = map.getStyle().layers;
+  baseLayers = L.filter(l => l.type !== 'background' && l.id !== 'building').map(l => l.id);
+  for (const l of L) {
+    if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', C.bg);
+    if (l.id === 'water') map.setPaintProperty(l.id, 'fill-color', C.water);
+    if (l.id.startsWith('landuse') || l.id.startsWith('landcover') || l.id === 'park') map.setPaintProperty(l.id, 'fill-color', C.land);
+    if (l.type === 'line' && !l.id.startsWith('boundary') && !l.id.startsWith('waterway')) map.setPaintProperty(l.id, 'line-color', C.road);
+    if (l.type === 'fill' && (l.id.startsWith('aeroway') || l.id.startsWith('road'))) map.setPaintProperty(l.id, 'fill-color', C.road);
+    if (l.type === 'symbol') { try { map.setPaintProperty(l.id, 'text-color', C.label); map.setPaintProperty(l.id, 'text-halo-color', C.bg); } catch (e) {} }
+    if (l.id === 'building') map.setLayoutProperty(l.id, 'visibility', 'none');
+  }
+  map.addLayer({ id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 14,
+    paint: { 'fill-extrusion-color': C.building, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
+      'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.92,
+      'fill-extrusion-vertical-gradient': true } }, 'label_other');
+  baseLayers.push('b3d');
+
+  map.addSource('crowd', { type: 'geojson', data: fc(crowd.map(c => pt(c))) });
+  map.addLayer({ id: 'crowd', type: 'circle', source: 'crowd', paint: {
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2.2, 6, 3.5], 'circle-color': C.other, 'circle-opacity': 0,
+    'circle-opacity-transition': { duration: 800 } } });
+
+  map.addSource('mine', { type: 'geojson', data: fc(MINE.map(([c, n]) => pt(c, { n }))) });
+  map.addLayer({ id: 'heat', type: 'heatmap', source: 'mine', paint: {
+    'heatmap-weight': ['/', ['get', 'n'], 23], 'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 11, 30, 15, 80],
+    'heatmap-intensity': 1.1, 'heatmap-opacity': 0, 'heatmap-opacity-transition': { duration: 900 },
+    'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.3, 'rgba(217,164,111,.22)', 0.7, 'rgba(217,164,111,.42)', 1, 'rgba(232,207,168,.6)'] } });
+
+  const topo = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then(r => r.json());
+  const countries = topojson.feature(topo, topo.objects.countries);
+  countries.features.forEach((f, i) => { f.id = i; f.properties.cups = VISITED[f.properties.name] ?? 0; });
+  map.addSource('countries', { type: 'geojson', data: countries });
+  map.addLayer({ id: 'world', type: 'fill', source: 'countries', layout: { visibility: 'none' }, paint: {
+    'fill-color': ['case', ['>', ['get', 'cups'], 0], C.visited, C.globeLand], 'fill-outline-color': C.border } });
+
+  ready = true;
+  applyStage(current, true);
+});
+
+function reveal() {
+  if (document.body.classList.contains('ready')) return;
+  document.body.classList.add('ready');
+  document.querySelectorAll('.maplibregl-ctrl-attrib-button').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation(); btn.parentElement.classList.toggle('credit-open'); }, true));
+}
+map.once('load', reveal);
+setTimeout(reveal, 4500);
+
+/* ---------- Stages ---------- */
+const panels = [...document.querySelectorAll('.panel')];
+const anchors = [...document.querySelectorAll('.anchor')].map(el => ({ el, i: +el.dataset.i, at: el.dataset.at.split(',').map(Number), delay: +(el.dataset.delay || 0) }));
+const navLinks = [...document.querySelectorAll('.nav a')];
+const dotsEl = $('dots');
+STAGES.forEach((_, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', 'Screen ' + (i + 1)); b.onclick = () => go(i); dotsEl.appendChild(b); });
+const dots = [...dotsEl.children];
+document.querySelectorAll('[data-go]').forEach(a => a.addEventListener('click', () => go(+a.dataset.go)));
+
+const HASH = { '#cups': 1, '#map': 2, '#community': 3, '#world': 4 };
+addEventListener('hashchange', () => { if (location.hash in HASH) go(HASH[location.hash]); });
+let current = HASH[location.hash] || 0, busy = false, timers = [], settled = false, settleT = 0, cycleId = null;
+const NAMES = ['GeoLoCoffee', 'Your cups', 'Your map', 'Community', 'Your world'];
+const progBtns = NAMES.map((n, k) => { const b = document.createElement('button'); b.setAttribute('aria-label', n); b.innerHTML = '<i></i>'; b.onclick = () => go(k); $('prog').appendChild(b); return b; });
+const sheetLinks = [...document.querySelectorAll('.sheet-in a')];
+$('menuBtn').addEventListener('click', e => { e.stopPropagation(); $('sheet').classList.add('open'); });
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').classList.remove('open'); });
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+function setGlobe(on) {
+  if (on === globeMode || !ready) return;
+  globeMode = on;
+  document.body.classList.toggle('globe', on);
+  [...baseLayers, 'crowd', 'heat'].forEach(id => map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible'));
+  map.setLayoutProperty('world', 'visibility', on ? 'visible' : 'none');
+  map.setPaintProperty('background', 'background-color', on ? C.ocean : C.bg);
+}
+
+function applyStage(i, instant) {
+  timers.forEach(clearTimeout); timers = [];
+  clearInterval(cycleId); cycleId = null;
+  settled = false;
+  panels.forEach(p => p.classList.toggle('on', +p.dataset.i === i));
+  anchors.forEach(a => { a.el.classList.remove('on'); a.below = undefined; });
+  navLinks.forEach(a => a.classList.toggle('on', +a.dataset.go === i));
+  dots.forEach((d, k) => d.classList.toggle('on', k === i));
+  $('top').classList.toggle('on', i > 0);
+  $('cur').textContent = NAMES[i];
+  progBtns.forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', k < i); });
+  sheetLinks.forEach(a => a.classList.toggle('on', +a.dataset.go === i));
+  $('sheet').classList.remove('open');
+  if (i === 3) slots.forEach((a, k) => a.el.classList.toggle('feat', k === 0));
+  $('mosaic').classList.toggle('on', i === 2);
+  $('foot').classList.toggle('on', i === 4);
+  resetCups();
+  resetCounts();
+
+  const dur = instant || reduce ? 0 : 2000;
+  if (i !== 4) setGlobe(false);
+  map.flyTo({ ...stageOf(i), duration: dur, essential: true, curve: 1.3, padding: padding(i) });
+  later(() => { settled = true; settleT = performance.now(); }, dur + 60);
+  if (i === 4) later(() => setGlobe(true), dur * 0.55);
+
+  if (ready) {
+    map.setPaintProperty('heat', 'heatmap-opacity', i === 2 ? 1 : 0);
+    map.setPaintProperty('crowd', 'circle-opacity', i === 3 ? 0.75 : 0);
+  }
+  anchors.filter(a => a.i === i).forEach(a => later(() => { a.el.classList.add('on'); place(); }, dur * 0.85 + a.delay));
+  if (i === 1) fillCups(dur * 0.85 + 250);
+  if (i === 2) later(() => countUp('#mosaic'), dur * 0.4 + 400);
+  if (i === 3) startPosts(dur * 0.85);
+  if (i === 4) later(() => countUp('.counter'), dur * 0.7);
+}
+
+function go(i) {
+  i = Math.max(0, Math.min(STAGES.length - 1, i));
+  $('sheet').classList.remove('open');
+  if (i === current) return;
+  current = i; busy = true;
+  applyStage(i);
+  setTimeout(() => busy = false, reduce ? 300 : 1400);
+}
+
+function place() {
+  anchors.forEach(a => {
+    if (!a.el.classList.contains('on')) return;
+    const p = map.project(a.at);
+    a.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0)`;
+    if (mode() !== 'desk') {
+      /* Keep the whole card on screen and clear of the text; the tail still points at the city */
+      const card = a.el.querySelector('.card'), w = card.offsetWidth, h = card.offsetHeight, m = 12, gap = 21;
+      const left = Math.min(Math.max(p.x - w / 2, m), innerWidth - m - w);
+      a.el.style.setProperty('--tx', ((left - p.x) / w * 100).toFixed(2) + '%');
+      a.el.style.setProperty('--tl', Math.min(Math.max(p.x - left, 20), w - 20).toFixed(1) + 'px');
+      const panel = panels.find(q => +q.dataset.i === a.i);
+      const textBottom = panel ? panel.getBoundingClientRect().bottom + 10 : 0;
+      /* Decide above or below once per post, so the slow camera drift cannot flip it back and forth */
+      if (a.below === undefined) a.below = p.y - gap - h < textBottom + 24;
+      a.el.classList.toggle('below', a.below);
+    } else { a.el.style.removeProperty('--tx'); a.el.style.removeProperty('--tl'); a.el.classList.remove('below'); }
+  });
+}
+map.on('move', place);
+let lastMode = mode();
+addEventListener('resize', () => {
+  if (mode() !== lastMode) { lastMode = mode(); applyStage(current, true); return; }
+  map.jumpTo({ ...stageOf(current), padding: padding() }); place();
+});
+
+/* Camera drift, and a slow spin on the globe */
+(function drift(now) {
+  const d = DRIFT[current];
+  if (ready && settled && !reduce) {
+    const s = stageOf(current);
+    if (d) {
+      const t = (now - settleT) / d.p * 2 * Math.PI;
+      map.jumpTo({ bearing: s.bearing + d.b * Math.sin(t), center: [s.center[0] + d.pan * Math.sin(t * 0.7), s.center[1] + d.pan * 0.4 * (1 - Math.cos(t * 0.5))] });
+    } else if (globeMode) {
+      const c = map.getCenter(); map.setCenter([c.lng + 0.04, c.lat]);
+    }
+  }
+  requestAnimationFrame(drift);
+})(performance.now());
+
+/* Wheel, touch and keys move one screen at a time */
+function step(dir) {
+  if (busy || $('sheet').classList.contains('open')) return false;
+  if (dir > 0 && current < STAGES.length - 1) { go(current + 1); return true; }
+  if (dir < 0 && current > 0) { go(current - 1); return true; }
+  return false;
+}
+let wheelLock = 0;
+addEventListener('wheel', e => {
+  e.preventDefault();
+  const now = performance.now();
+  if (now < wheelLock) { wheelLock = Math.max(wheelLock, now + 320); return; }  // swallow trackpad inertia
+  if (Math.abs(e.deltaY) < 4) return;
+  if (step(Math.sign(e.deltaY))) wheelLock = now + 1400;
+}, { passive: false });
+
+let touchY = null;
+addEventListener('touchstart', e => { touchY = e.touches[0].clientY; }, { passive: true });
+addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+addEventListener('touchend', e => {
+  if (touchY === null) return;
+  const dy = touchY - e.changedTouches[0].clientY; touchY = null;
+  if (Math.abs(dy) > 40) step(Math.sign(dy));
+});
+addEventListener('keydown', e => {
+  const down = ['ArrowDown', 'PageDown', ' '].includes(e.key), up = ['ArrowUp', 'PageUp'].includes(e.key);
+  if (down || up) { e.preventDefault(); step(down ? 1 : -1); }
+  if (e.key === 'Home') go(0);
+  if (e.key === 'End') go(STAGES.length - 1);
+});
+
+/* ---------- Screen 0: cups popping up on the street ---------- */
+const BUBBLES = [['Flat white', 'just now', 'flat'], ['Cappuccino', '1 min', 'cappuccino'], ['Espresso', 'just now', 'espresso'],
+  ['Iced latte', '2 min', 'iced'], ['Cortado', 'just now', 'espresso'], ['Oat flat white', '3 min', 'flat']];
+let bubbleN = 0, liveBubbles = 0;
+function heroSpot() {
+  const c = map.getCenter();
+  for (let k = 0; k < 8; k++) {
+    const ll = [c.lng + (Math.random() - .5) * .011, c.lat + (Math.random() - .5) * .006];
+    const p = map.project(ll);
+    const ok = mode() !== 'desk' ? p.y > innerHeight * .58 && p.y < innerHeight * .9 && p.x > 90 && p.x < innerWidth - 90
+                        : p.x > innerWidth * .52 && p.x < innerWidth - 90 && p.y > innerHeight * .22 && p.y < innerHeight * .9;
+    if (ok) return ll;
+  }
+  return null;
+}
+function ping(lngLat, live, bubble) {
+  const el = document.createElement('div'); el.className = 'pinwrap';
+  el.innerHTML = `<div class="ping${live ? ' live' : ''}"></div>` + (bubble
+    ? `<div class="bubble"><span class="mini">${cupSVG(bubble[2])}</span><span><b>${bubble[0]}</b> <small>· ${bubble[1]}</small></span></div>` : '');
+  const m = new maplibregl.Marker({ element: el, subpixelPositioning: true }).setLngLat(lngLat).addTo(map);
+  if (bubble) liveBubbles++;
+  setTimeout(() => { m.remove(); if (bubble) liveBubbles--; }, 3300);
+}
+setInterval(() => {
+  if (!ready || reduce || document.hidden || !settled) return;
+  if (current === 0) {
+    const ll = heroSpot(); if (!ll) return;
+    const withBubble = liveBubbles < 2 && Math.random() < .55;
+    ping(ll, false, withBubble ? BUBBLES[bubbleN++ % BUBBLES.length] : null);
+  } else if (current === 3) {
+    const [x, y] = crowd[Math.floor(Math.random() * crowd.length)];
+    ping([x, y], Math.random() < .35, null);
+  }
+}, 850);
+
+const WORDS = ['mapped', 'counted', 'shared'];
+let w = 0;
+setInterval(() => {
+  if (reduce || current !== 0) return;
+  const el = $('word'); el.classList.add('out');
+  setTimeout(() => { w = (w + 1) % WORDS.length; el.textContent = WORDS[w]; el.classList.remove('out'); }, 350);
+}, 2400);
+
+/* ---------- Screen 1: the cards fill in as if written now ---------- */
+function typeInto(el, text, start, speed) {
+  el.textContent = '';
+  [...text].forEach((ch, j) => later(() => { el.textContent += ch; }, start + j * speed));
+}
+function resetCups() {
+  document.querySelectorAll('.cupcard').forEach(card => {
+    card.querySelector('.ph').classList.remove('show');
+    card.querySelectorAll('.price .base, .price em').forEach(e => e.classList.remove('show'));
+    card.querySelectorAll('.stars span').forEach(s => s.classList.remove('lit', 'settle'));
+    card.querySelector('.drink').innerHTML = `<span class="ghost">${card.dataset.drink}</span><span class="typed"></span>`;
+    card.querySelector('.note').innerHTML = `<span class="ghost">${card.dataset.note}</span><span class="typed"></span>`;
+    card.querySelectorAll('.callout').forEach(c => c.classList.remove('show'));
+  });
+}
+function fillCard(card, t) {
+  const q = s => card.querySelector(s);
+  const call = key => card.querySelectorAll(`.callout[data-on="${key}"]`).forEach(c => c.classList.add('show'));
+  later(() => { q('.ph').classList.add('show'); call('ph'); }, t);
+  typeInto(q('.drink .typed'), card.dataset.drink, t + 300, 50);
+  later(() => q('.price .base').classList.add('show'), t + 850);
+  later(() => { q('.price em').classList.add('show'); call('price'); }, t + 1250);
+  const n = +q('.stars').dataset.n;
+  [...q('.stars').children].forEach((s, j) => { if (j < n) {
+    later(() => s.classList.add('lit'), t + 1550 + j * 120);
+    later(() => s.classList.add('settle'), t + 1700 + j * 120);
+  } });
+  later(() => call('stars'), t + 1600 + n * 120);
+  const note = card.dataset.note;
+  typeInto(q('.note .typed'), note, t + 2200, 28);
+  later(() => call('note'), t + 2200 + note.length * 28);
+}
+function fillCups(t0) {
+  if (reduce) { document.querySelectorAll('.cupcard').forEach(c => fillCard(c, 0)); return; }
+  document.querySelectorAll('.anchor[data-i="1"] .cupcard').forEach((c, k) => fillCard(c, t0 + k * 2600));
+  document.querySelectorAll('#cupstack .cupcard').forEach((c, k) => fillCard(c, t0 + k * 2600));
+}
+
+/* ---------- Screen 3: posts keep arriving ---------- */
+const POSTS = [
+  [{ who: 'Karina', drink: 'Flat white', where: 'Blue Door, Lisbon', at: [-9.14, 38.71], img: 'karina' },
+   { who: 'Diego', drink: 'Cortado', where: 'Malasaña, Madrid', at: [-3.70, 40.42], img: 'diego' }],
+  [{ who: 'Léa', drink: 'Cappuccino', where: 'Le Marais, Paris', at: [2.35, 48.86], img: 'lea', want: 12 },
+   { who: 'Sem', drink: 'Iced latte', where: 'Jordaan, Amsterdam', at: [4.88, 52.37], img: 'sem' }],
+  [{ who: 'Giulia', drink: 'Espresso', where: 'Trastevere, Rome', at: [12.47, 41.89], img: 'giulia' },
+   { who: 'Marco', drink: 'Cappuccino', where: 'Brera, Milan', at: [9.19, 45.47], img: 'marco', want: 5 }],
+];
+const slots = anchors.filter(a => a.el.classList.contains('slot'));
+const slotState = slots.map((_, k) => ({ idx: 0, age: [2, 6, 11][k] }));
+const ageText = a => a === 0 ? 'just now' : a + ' min';
+function renderSlot(k) {
+  const s = slotState[k], p = POSTS[k][s.idx], a = slots[k];
+  a.at = p.at; a.below = undefined;
+  a.el.querySelector('.postcard').innerHTML = `<div class="ph"><img src="/img/photos/post-${p.img}.jpg" alt="${p.drink}"></div>`
+    + `<div class="body"><div class="au"><img src="/img/photos/${p.img}.jpg" alt=""><b>${p.who}</b><span class="age">${ageText(s.age)}</span></div>`
+    + `<div class="dr">${p.drink}</div><small>${p.where}</small>`
+    + `<span class="want">${p.want ? '★ ' + p.want + ' want to try' : '☆ Want to try'}</span></div>`;
+}
+slots.forEach((_, k) => renderSlot(k));
+function startPosts(t0) {
+  let turn = 0;
+  later(() => {
+    cycleId = setInterval(() => {
+      if (document.hidden || reduce) return;
+      const k = turn++ % slots.length, card = slots[k].el.querySelector('.postcard');
+      slotState.forEach((s, j) => { if (j !== k) { s.age++; const a = slots[j].el.querySelector('.age'); if (a) a.textContent = ageText(s.age); } });
+      card.classList.add('out');
+      slots.forEach(a => a.el.classList.remove('feat'));
+      setTimeout(() => {
+        slotState[k].idx = 1 - slotState[k].idx; slotState[k].age = 0;
+        renderSlot(k); slots[k].el.classList.add('feat'); place(); card.classList.remove('out');
+      }, 450);
+      const wanted = slots.map((a, j) => [j, POSTS[j][slotState[j].idx]]).filter(([j, p]) => p.want && j !== k);
+      if (wanted.length && Math.random() < .6) {
+        const [j, p] = wanted[0]; p.want++;
+        const el = slots[j].el.querySelector('.want'); el.textContent = '★ ' + p.want + ' want to try';
+        el.classList.add('bump'); setTimeout(() => el.classList.remove('bump'), 500);
+      }
+    }, 3200);
+  }, t0 + 2500);
+}
+
+/* ---------- Counters ---------- */
+function resetCounts() { document.querySelectorAll('[data-to]').forEach(el => el.textContent = '0'); }
+function countUp(root) {
+  document.querySelectorAll(root + ' [data-to]').forEach(el => {
+    const to = +el.dataset.to, t0 = performance.now();
+    const f = now => { const k = Math.min(1, (now - t0) / 1300); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
+}
+
+/* Globe tooltip */
+const tip = $('tip');
+map.on('mousemove', 'world', e => {
+  const f = e.features[0]; if (!globeMode || !f) return;
+  const n = f.properties.cups;
+  tip.innerHTML = `<b>${f.properties.name}</b>${n ? n + (n === 1 ? ' cup' : ' cups') : 'Not yet'}`;
+  tip.style.left = e.point.x + 14 + 'px'; tip.style.top = e.point.y + 14 + 'px'; tip.style.opacity = 1;
+});
+map.on('mouseleave', 'world', () => tip.style.opacity = 0);
+
+applyStage(0, true);
+</script>
 </body>
 </html>
