@@ -175,6 +175,7 @@ struct AddRecordDrinkPicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.drinkType.\(type.id)")
@@ -198,6 +199,7 @@ struct AddRecordDrinkPicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.drinkType.custom.\(type.id.uuidString)")
@@ -357,6 +359,7 @@ struct AddRecordSizePicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.drinkSize.\(size.id)")
@@ -377,6 +380,7 @@ struct AddRecordSizePicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.drinkSize.custom.\(size.id.uuidString)")
@@ -532,6 +536,7 @@ struct AddRecordPlaceTypePicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.placeType.\(type.id)")
@@ -555,6 +560,7 @@ struct AddRecordPlaceTypePicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.placeType.custom.\(type.id.uuidString)")
@@ -664,6 +670,7 @@ struct AddRecordCurrencyPicker: View {
                         .foregroundStyle(Color.app.brandPrimary)
                 }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("addRecord.currency.\(currency.code)")

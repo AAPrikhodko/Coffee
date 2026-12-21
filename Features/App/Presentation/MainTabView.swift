@@ -104,6 +104,9 @@ struct MainTabView: View {
     /// `HomeView` so its in-tab AddRecord factory can wire `onSubmitted`
     /// the same way the Calendar / GeoMap factories already do upstream.
     let saveCelebrationCoordinator: SaveCelebrationCoordinator
+    /// 2026-12-20: asked on the first visit to the Map if it never was
+    /// (someone who passed the wizard before it had a single button).
+    let locationPermission: (any LocationPermissionService)?
 
     init(
         homeViewModel: HomeViewModel,
@@ -133,8 +136,10 @@ struct MainTabView: View {
         userDrinkTypeRepository: any UserDrinkTypeRepository,
         userDrinkSizeRepository: any UserDrinkSizeRepository,
         userPlaceTypeRepository: any UserPlaceTypeRepository,
-        saveCelebrationCoordinator: SaveCelebrationCoordinator
+        saveCelebrationCoordinator: SaveCelebrationCoordinator,
+        locationPermission: (any LocationPermissionService)? = nil
     ) {
+        self.locationPermission = locationPermission
         self.homeViewModel = homeViewModel
         self.chartsViewModel = chartsViewModel
         self.calendarViewModel = calendarViewModel
@@ -226,6 +231,11 @@ struct MainTabView: View {
                 makeEditRecord: makeEditRecord
             )
                 .analyticsScreen(.map)  // C103c
+                .task {
+                    guard let locationPermission,
+                          await locationPermission.currentStatus() == .notDetermined else { return }
+                    _ = await locationPermission.requestWhenInUse()
+                }
                 .tabItem {
                     Label("tab.geoMap.title", app: .tabGeoMap)
                 }

@@ -76,8 +76,12 @@ public struct PermissionsFlowView: View {
                     "permissions.location.bullet.map",
                     "permissions.location.bullet.travel"
                 ],
-                primaryTitleKey: primaryTitle,
-                secondaryTitleKey: "permissions.action.notNow",
+                // 2026-12-20: one "Continue" into the system prompt, so
+                // the question is always asked (the map needs it); the
+                // refusal is the system's "Don't Allow". "Not now" only
+                // when iOS already said no and the button opens Settings.
+                primaryTitleKey: viewModel.primaryAction == .request ? "common.continue" : primaryTitle,
+                secondaryTitleKey: viewModel.primaryAction == .request ? nil : "permissions.action.notNow",
                 isRequesting: viewModel.isRequesting,
                 statusMessageKey: statusMessage(for: viewModel.locationStatus),
                 onPrimary: { Task { await viewModel.primaryTapped() } },

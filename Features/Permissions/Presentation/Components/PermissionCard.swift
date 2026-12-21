@@ -17,7 +17,9 @@ struct PermissionCard: View {
     let bullets: [LocalizedStringKey]
 
     let primaryTitleKey: LocalizedStringKey
-    let secondaryTitleKey: LocalizedStringKey
+    /// `nil` hides the secondary button (2026-12-20: the location step
+    /// leads straight to the system prompt, as App Review expects).
+    let secondaryTitleKey: LocalizedStringKey?
     let isRequesting: Bool
     let statusMessageKey: LocalizedStringKey?
 
@@ -122,11 +124,13 @@ struct PermissionCard: View {
                 isLoading: isRequesting
             ) { onPrimary() }
 
-            AppButton(
-                secondaryTitleKey,
-                variant: .tertiary,
-                size: .medium
-            ) { onSecondary() }
+            if let secondaryTitleKey {
+                AppButton(
+                    secondaryTitleKey,
+                    variant: .tertiary,
+                    size: .medium
+                ) { onSecondary() }
+            }
         }
     }
 }

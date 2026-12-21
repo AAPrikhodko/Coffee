@@ -1301,19 +1301,19 @@
       }
     },
     "community.share.prompt.action.share" : {
-      "comment" : "C138 — sharing sheet primary button. The tap is the consent.",
+      "comment" : "Feed question, primary button: joins the feed; the system notifications prompt follows.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share"
+            "value" : "Share and get notifications"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Делиться"
+            "value" : "Делиться и получать уведомления"
           }
         }
       }
@@ -15236,18 +15236,19 @@
       }
     },
     "permissions.location.description" : {
+      "comment" : "Permissions wizard, location card description.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We use your location only when you add a record – never in the background"
+            "value" : "Used to tag where you had each cup and to show you on the map, only while the app is open – never in the background"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мы используем геолокацию только при добавлении записи – никогда в фоне"
+            "value" : "Нужна, чтобы отмечать, где вы пили кофе, и показывать вас на карте – только когда приложение открыто, никогда в фоне"
           }
         }
       }

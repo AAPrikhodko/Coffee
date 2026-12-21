@@ -272,6 +272,7 @@ private struct MainAuthenticatedShell: View {
 
     @State private var vms: MainTabViewModels
     @State private var sharingPromptHandled = false
+    @State private var membershipWaitExpired = false
 
     init(
         user: AuthUser,
@@ -295,43 +296,37 @@ private struct MainAuthenticatedShell: View {
         ))
     }
 
+    /// 2026-12-20: the one-time "Share in the feed?" question is a
+    /// step before Home, not a sheet over it: a sheet could not show
+    /// while another screen was up (and was never retried), and Home's
+    /// tips drew over it. Celebrations ("Newcomer") and tips wait until
+    /// it is answered, since Home is not built until then.
     var body: some View {
-        MainTabView(
-            homeViewModel: vms.homeVM,
-            chartsViewModel: vms.chartsVM,
-            calendarViewModel: vms.calendarVM,
-            geoMapViewModel: vms.geoMapVM,
-            user: user,
-            profile: profile,
-            addRecordServices: vms.addRecordServices,
-            entitlementsService: container.entitlementsService,
-            appCatalogs: container.appCatalogs,
-            countryGeometryRepository: container.countryGeometryRepository,
-            userProfileService: container.userProfileService,
-            avatarUploadService: container.avatarUploadService,
-            guestUpgradeServices: guestUpgradeServices,
-            analyticsConsent: container.analyticsConsent,
-            communitySharing: vms.communitySharing,
-            pushNotifications: vms.pushNotifications,
-            communityDetails: communityDetails,
-            liveFeed: vms.liveFeed,
-            feedService: container.feedService,
-            makeCalendarAddRecord: vms.makeCalendarAddRecord,
-            makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
-            makeEditRecord: vms.makeEditRecord,
-            // C146a: the device stops getting this account's pushes.
-            onSignOut: { [pushNotifications = vms.pushNotifications] in
-                Task {
-                    await pushNotifications.forgetDevice()
-                    onSignOut()
-                }
-            },
-            onDeleteAccount: onDeleteAccount,
-            userDrinkTypeRepository: container.userDrinkTypeRepository,
-            userDrinkSizeRepository: container.userDrinkSizeRepository,
-            userPlaceTypeRepository: container.userPlaceTypeRepository,
-            saveCelebrationCoordinator: vms.saveCelebrationCoordinator
-        )
+        Group {
+            switch entryPhase {
+            case .tabs:
+                tabs
+                    .transition(.opacity)
+            case .feedStep:
+                CommunitySharingPromptSheet(
+                    coordinator: vms.communitySharing,
+                    details: communityDetails,
+                    initials: profile.initials,
+                    previewSummary: CommunitySharingPreview.summary(
+                        latest: vms.homeVM.records.max(by: { $0.date < $1.date }),
+                        catalogs: container.appCatalogs,
+                        customDrinkTypes: vms.homeVM.customDrinkTypes
+                    ),
+                    onFinished: { sharingPromptHandled = true }
+                )
+                .transition(.opacity)
+            case .waiting:
+                Color.app.background
+                    .ignoresSafeArea()
+                    .overlay { ProgressView().tint(Color.app.brandPrimary) }
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: entryPhase)
         // C85: full-screen unlock celebration takeover. Driven by
         // `homeVM.celebrationQueue.first` so multi-unlocks queue
         // naturally (head element pops in, dismiss removes head,
@@ -371,7 +366,7 @@ private struct MainAuthenticatedShell: View {
             value: vms.saveCelebrationCoordinator.visibleEvent?.id
         )
         .overlay {
-            if let head = vms.homeVM.celebrationQueue.first {
+            if entryPhase == .tabs, let head = vms.homeVM.celebrationQueue.first {
                 UnlockCelebrationView(
                     achievement: head,
                     onDismiss: { vms.homeVM.dismissCurrentCelebration() }
@@ -399,24 +394,12 @@ private struct MainAuthenticatedShell: View {
                 .onAppear { vms.guestPromptCoordinator.markShown() }
             }
         }
-        // C138: the one-time "Share in the feed?" question. Same gating
-        // as the guest nudge (never over a celebration or another
-        // sheet), and after it, so a guest who just linked an account
-        // finishes that flow first.
-        .sheet(isPresented: isPresentingSharingPrompt) {
-            CommunitySharingPromptSheet(
-                coordinator: vms.communitySharing,
-                details: communityDetails,
-                initials: profile.initials,
-                previewSummary: CommunitySharingPreview.summary(
-                    latest: vms.homeVM.records.max(by: { $0.date < $1.date }),
-                    catalogs: container.appCatalogs,
-                    customDrinkTypes: vms.homeVM.customDrinkTypes
-                ),
-                onFinished: { sharingPromptHandled = true }
-            )
-        }
         .task { await vms.communitySharing.start() }
+        // Offline or slow: Home after 3 s rather than a spinner forever.
+        .task {
+            try? await Task.sleep(for: .seconds(3))
+            membershipWaitExpired = true
+        }
         .task { if user.isPersistent { await vms.pushNotifications.start() } }
         // C144: hidden authors, live, for the feed and Settings.
         .task { await vms.communitySharing.moderation.follow() }
@@ -440,30 +423,63 @@ private struct MainAuthenticatedShell: View {
         }
     }
 
-    private var communityDetails: CommunityPublicDetails {
-        CommunityPublicDetails(profile: profile, achievements: vms.homeVM.achievements)
+    private var tabs: some View {
+        MainTabView(
+            homeViewModel: vms.homeVM,
+            chartsViewModel: vms.chartsVM,
+            calendarViewModel: vms.calendarVM,
+            geoMapViewModel: vms.geoMapVM,
+            user: user,
+            profile: profile,
+            addRecordServices: vms.addRecordServices,
+            entitlementsService: container.entitlementsService,
+            appCatalogs: container.appCatalogs,
+            countryGeometryRepository: container.countryGeometryRepository,
+            userProfileService: container.userProfileService,
+            avatarUploadService: container.avatarUploadService,
+            guestUpgradeServices: guestUpgradeServices,
+            analyticsConsent: container.analyticsConsent,
+            communitySharing: vms.communitySharing,
+            pushNotifications: vms.pushNotifications,
+            communityDetails: communityDetails,
+            liveFeed: vms.liveFeed,
+            feedService: container.feedService,
+            makeCalendarAddRecord: vms.makeCalendarAddRecord,
+            makeGeoMapAddRecord: vms.makeGeoMapAddRecord,
+            makeEditRecord: vms.makeEditRecord,
+            // C146a: the device stops getting this account's pushes.
+            onSignOut: { [pushNotifications = vms.pushNotifications] in
+                Task {
+                    await pushNotifications.forgetDevice()
+                    onSignOut()
+                }
+            },
+            onDeleteAccount: onDeleteAccount,
+            userDrinkTypeRepository: container.userDrinkTypeRepository,
+            userDrinkSizeRepository: container.userDrinkSizeRepository,
+            userPlaceTypeRepository: container.userPlaceTypeRepository,
+            saveCelebrationCoordinator: vms.saveCelebrationCoordinator,
+            locationPermission: container.locationPermissionService
+        )
     }
 
-    /// C138: due once per account, and only on an otherwise quiet screen.
-    /// `sharingPromptHandled` closes the sheet at once on "Share" or "Not
-    /// now" instead of waiting for the coordinator's state to settle.
-    private var isPresentingSharingPrompt: Binding<Bool> {
-        Binding(
-            get: {
-                !sharingPromptHandled
-                    && vms.communitySharing.needsPrompt
-                    && vms.guestPromptCoordinator.pending == nil
-                    && vms.saveCelebrationCoordinator.visibleEvent == nil
-                    && vms.homeVM.celebrationQueue.isEmpty
-            },
-            set: { presented in
-                // Swiping the sheet away counts as "Not now".
-                if !presented, !sharingPromptHandled {
-                    vms.communitySharing.decline()
-                    sharingPromptHandled = true
-                }
-            }
-        )
+    private enum EntryPhase: Equatable { case waiting, feedStep, tabs }
+
+    /// A permanent account with no answer on this device waits briefly
+    /// for the server (is it already a member?) before Home, so a member
+    /// on a fresh install is never asked and a new one is asked first.
+    private var entryPhase: EntryPhase {
+        let sharing = vms.communitySharing
+        if !sharingPromptHandled, sharing.needsPrompt { return .feedStep }
+        if sharing.isPermanentAccount, !sharing.hasLoadedMembership,
+           sharing.decision == nil, !membershipWaitExpired {
+            return .waiting
+        }
+        return .tabs
+    }
+
+    private var communityDetails: CommunityPublicDetails {
+        CommunityPublicDetails(profile: profile, achievements: vms.homeVM.achievements)
     }
 
     /// Gated on an empty screen rather than presented the moment the prompt
@@ -478,7 +494,8 @@ private struct MainAuthenticatedShell: View {
     private var isPresentingGuestPrompt: Binding<Bool> {
         Binding(
             get: {
-                vms.guestPromptCoordinator.pending != nil
+                entryPhase == .tabs
+                    && vms.guestPromptCoordinator.pending != nil
                     && vms.saveCelebrationCoordinator.visibleEvent == nil
                     && vms.homeVM.celebrationQueue.isEmpty
             },
