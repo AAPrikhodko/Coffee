@@ -4,35 +4,295 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GeoLoCoffee – a diary of the coffee you drink</title>
-<meta name="description" content="GeoLoCoffee logs what you drink, what it cost and where you had it, and turns it into charts, a calendar and a map.">
-<link rel="stylesheet" href="style.css">
+<meta name="description" content="GeoLoCoffee logs what you drink, what it cost and where you had it, and turns it into charts, a map of every café and a feed of what people are drinking now.">
+<meta name="theme-color" content="#faf6f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1511" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="GeoLoCoffee – every cup, on the map">
+<meta property="og:description" content="A diary of the coffee you drink, for iPhone">
+<meta property="og:image" content="https://geolocoffee.com/img/icon.png">
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="stylesheet" href="/home.css">
 </head>
 <body>
 
-<header>
-  <a class="wordmark" href="/">GeoLoCoffee</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/">
+      <picture>
+        <source srcset="/img/icon-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="/img/icon.png" alt="">
+      </picture>
+      GeoLoCoffee
+    </a>
+    <nav class="nav">
+      <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#privacy">Privacy</a>
+      <a href="#support">Support</a>
+    </nav>
+  </div>
 </header>
 
 <main>
 
-<h1>A diary of the coffee you drink</h1>
+<section class="hero">
+  <div class="wrap">
+    <div class="copy">
+      <span class="eyebrow">A coffee diary for iPhone</span>
+      <h1>Every cup,<br><span>on the map</span></h1>
+      <p class="lede">Log what you drank, where and what it cost. GeoLoCoffee turns it into spending you can see, a map of every café you have been to and a few surprises about your habit.</p>
+      <div class="cta">
+        <span class="store" aria-label="Coming soon to the App Store">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c.02 2.34 2.05 3.12 2.08 3.13-.02.05-.33 1.11-1.08 2.2-.65.95-1.32 1.89-2.38 1.91-1.04.02-1.37-.62-2.56-.62-1.19 0-1.56.6-2.55.64-1.02.04-1.8-1.02-2.46-1.97-1.34-1.94-2.37-5.49-.99-7.88.68-1.19 1.91-1.94 3.24-1.96 1.01-.02 1.97.68 2.59.68.62 0 1.78-.84 3-.72.51.02 1.95.21 2.87 1.56-.07.05-1.72 1-1.7 2.98zM14.4 6.88c.55-.66.92-1.59.82-2.51-.79.03-1.75.53-2.31 1.19-.51.59-.95 1.53-.83 2.43.88.07 1.78-.45 2.32-1.11z"/></svg>
+          <span><small>Coming soon to the</small><strong>App Store</strong></span>
+        </span>
+        <a class="more" href="#features">See what it does ↓</a>
+      </div>
+    </div>
 
-<p class="lede">Log the cup: what it was, what it cost, where you had it. GeoLoCoffee turns that into spending you can actually see, a calendar of your habit, and a map of every place you have had one.</p>
+    <div class="hero-phones" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <div class="map">
+            <span class="pin" style="left:22%;top:38%"></span>
+            <span class="pin big" style="left:46%;top:30%"></span>
+            <span class="pin" style="left:66%;top:58%"></span>
+            <span class="pin" style="left:74%;top:18%"></span>
+            <span class="pin" style="left:32%;top:62%"></span>
+          </div>
+          <div class="seg"><span class="on">Places</span><span>Countries</span></div>
+          <div class="ui-card">
+            <div class="ui-row"><span class="dot">☕</span><span><b>Little Corner Café</b><br><span class="ui-dim">Paris · 6 cups</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="screen">
+          <h4>My coffee in numbers</h4>
+          <div class="ui-card">
+            <span class="ui-dim">Drunk this year</span>
+            <div class="ui-big">214 cups</div>
+            <div class="bars"><span style="height:35%"></span><span style="height:52%"></span><span style="height:44%"></span><span style="height:70%"></span><span style="height:58%"></span><span class="on" style="height:92%"></span></div>
+          </div>
+          <div class="grid2">
+            <div class="ui-card"><span class="ui-dim">My drink</span><br><b>Flat white</b></div>
+            <div class="ui-card"><span class="ui-dim">My city</span><br><b>Lisbon</b></div>
+            <div class="ui-card"><span class="ui-dim">Coffee time</span><br><b>Morning</b></div>
+            <div class="ui-card"><span class="ui-dim">Best rated</span><br><b class="stars">★★★★★</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 
-<h2>Support</h2>
-<p>Something broken, something missing, or an idea worth stealing – write to <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>. It goes to a person, and you will get an answer.</p>
-<p>If you are writing about a bug, the app version at the bottom of <strong>Settings</strong> and a note of what you were doing will get it fixed a lot faster.</p>
+<div class="features" id="features">
 
-<h2>Your data</h2>
-<p>Your records are yours. You can export them as a CSV file from <strong>Charts</strong> at any time, and deleting your account in <strong>Settings → Account</strong> erases everything – profile, records and photos alike.</p>
-<p>The details are in the <a href="/privacy">Privacy Policy</a> and the <a href="/terms">Terms of Service</a>.</p>
+<section class="feature">
+  <div class="wrap">
+    <div class="copy">
+      <span class="eyebrow">Log a cup</span>
+      <h2>Ten seconds, then back to your coffee</h2>
+      <p>Pick the drink and size, type the price, and the café is already there: GeoLoCoffee suggests the places around you. Add a photo and a rating if you feel like it.</p>
+      <ul class="points">
+        <li>Any currency, converted to yours</li>
+        <li>Your own drinks, sizes and place types</li>
+        <li>Remembers what you usually order</li>
+      </ul>
+    </div>
+    <div class="shot" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <h4>New coffee</h4>
+          <div class="ui-card">
+            <div class="ui-row"><span class="dot">☕</span><b>Cappuccino</b><span class="end">›</span></div>
+            <div class="ui-row"><span class="dot">⌀</span><b>300 ml</b><span class="end">›</span></div>
+            <div class="ui-row"><span class="dot">€</span><b>3.80 EUR</b><span class="end">≈ 4.10 $</span></div>
+          </div>
+          <div class="ui-card">
+            <div class="ui-row"><span class="dot">📍</span><span><b>Blue Door Roasters</b><br><span class="ui-dim">Rua das Flores, Lisbon</span></span></div>
+          </div>
+          <div class="ui-card">
+            <div class="ui-row"><span class="ui-dim">Rating</span><span class="end stars">★★★★☆</span></div>
+          </div>
+          <div class="ui-btn">Add coffee</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature">
+  <div class="wrap">
+    <div class="copy">
+      <span class="eyebrow">Map</span>
+      <h2>Every café you have been to</h2>
+      <p>Each cup leaves a pin. Zoom out and the pins become countries, a quiet record of the trips you took and the corners you keep coming back to.</p>
+      <ul class="points">
+        <li>Places and countries in one tap</li>
+        <li>Open any place in Apple Maps</li>
+        <li>Your location is used only while the app is open</li>
+      </ul>
+    </div>
+    <div class="shot" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <div class="map" style="height:70%">
+            <span class="pin" style="left:18%;top:30%"></span>
+            <span class="pin" style="left:30%;top:46%"></span>
+            <span class="pin big" style="left:40%;top:36%"></span>
+            <span class="pin" style="left:62%;top:60%"></span>
+            <span class="pin" style="left:70%;top:22%"></span>
+            <span class="pin" style="left:78%;top:68%"></span>
+          </div>
+          <div class="seg"><span>Places</span><span class="on">Countries</span></div>
+          <div class="grid2">
+            <div class="ui-card"><span class="ui-big">12</span><br><span class="ui-dim">countries</span></div>
+            <div class="ui-card"><span class="ui-big">87</span><br><span class="ui-dim">places</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature">
+  <div class="wrap">
+    <div class="copy">
+      <span class="eyebrow">Spending</span>
+      <h2>See where the money goes</h2>
+      <p>Charts by week, month or year, grouped by drink, city or country. A calendar shows every cup on the day you had it. Export it all to CSV or a PDF report whenever you like.</p>
+      <ul class="points">
+        <li>Totals in your home currency</li>
+        <li>Any period, from this week to all time</li>
+        <li>Calendar of your coffee days</li>
+      </ul>
+    </div>
+    <div class="shot" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <h4>Charts</h4>
+          <div class="seg"><span>Week</span><span class="on">Month</span><span>Year</span></div>
+          <div class="ui-card">
+            <span class="ui-dim">Spent in December</span>
+            <div class="ui-big">86.40 €</div>
+            <div class="bars" style="height:6rem"><span style="height:40%"></span><span style="height:62%"></span><span style="height:30%"></span><span style="height:75%"></span><span style="height:50%"></span><span style="height:66%"></span><span class="on" style="height:95%"></span></div>
+          </div>
+          <div class="ui-card">
+            <div class="ui-row"><span class="dot">☕</span><b>Flat white</b><span class="end">38.20 €</span></div>
+            <div class="ui-row"><span class="dot">☕</span><b>Espresso</b><span class="end">21.60 €</span></div>
+            <div class="ui-row"><span class="dot">☕</span><b>Cappuccino</b><span class="end">26.60 €</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature">
+  <div class="wrap">
+    <div class="copy">
+      <span class="eyebrow">Numbers and awards</span>
+      <h2>Your habit, in numbers</h2>
+      <p>Your drink, your city, your café, your coffee time. Ten awards to collect along the way, from the first cup to five countries.</p>
+      <ul class="points">
+        <li>Drunk and spent, month by month</li>
+        <li>Your favourite place, by name</li>
+        <li>Awards for drinks, places and countries</li>
+      </ul>
+    </div>
+    <div class="shot" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <h4>Awards</h4>
+          <div class="grid2" style="grid-template-columns:repeat(3,1fr)">
+            <div class="badge got">☕</div>
+            <div class="badge got">🌍</div>
+            <div class="badge got">🌅</div>
+            <div class="badge got">📍</div>
+            <div class="badge locked">🌙</div>
+            <div class="badge locked">✈️</div>
+            <div class="badge locked">🏆</div>
+            <div class="badge got">🫘</div>
+            <div class="badge locked">⭐</div>
+          </div>
+          <div class="ui-card" style="margin-top:0.6rem">
+            <b>Globetrotter</b><br><span class="ui-dim">Coffee in 5 countries</span>
+            <div class="bars" style="height:0.5rem;margin-top:0.5rem"><span class="on" style="height:100%;flex:3"></span><span style="height:100%;flex:2"></span></div>
+            <span class="ui-dim">3 of 5</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature">
+  <div class="wrap">
+    <div class="copy">
+      <span class="eyebrow">Drinking now</span>
+      <h2>See what people are drinking</h2>
+      <p>A feed of real cups from people who chose to share them. Find a café to try, tap “Want to try” and come back to it later.</p>
+      <ul class="points">
+        <li>Only if you turn sharing on</li>
+        <li>Any cup can stay “Only me”</li>
+        <li>Coffee at home is never shared by default</li>
+      </ul>
+    </div>
+    <div class="shot" aria-hidden="true">
+      <div class="phone">
+        <div class="screen">
+          <h4>Drinking now</h4>
+          <div class="ui-card">
+            <div class="photo"></div>
+            <div class="ui-row"><span class="dot">K</span><span><b>Karina</b> · Flat white<br><span class="ui-dim">Melbourne · 5 min ago</span></span></div>
+          </div>
+          <div class="ui-card">
+            <div class="photo b"></div>
+            <div class="ui-row"><span class="dot">T</span><span><b>Tom</b> · Cortado<br><span class="ui-dim">Berlin · 20 min ago</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<section class="private" id="privacy">
+  <div class="wrap">
+    <h2>Your coffee, your data</h2>
+    <p>No ads, no tracking, nothing for sale. Records sync so you don't lose them when you change phones, and they leave with you whenever you want.</p>
+    <div class="tiles">
+      <div class="tile"><div class="ico">🔒</div><h3>Private by default</h3><p>Nothing is public unless you turn on sharing</p></div>
+      <div class="tile"><div class="ico">📤</div><h3>Export any time</h3><p>Every record as a CSV file, from Charts</p></div>
+      <div class="tile"><div class="ico">🗑️</div><h3>Delete for real</h3><p>Deleting your account erases profile, records and photos</p></div>
+      <div class="tile"><div class="ico">👤</div><h3>Try as a guest</h3><p>No sign-up needed to start logging</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="support" id="support">
+  <div class="wrap">
+    <h2>Support</h2>
+    <p>Something broken, something missing, or an idea worth stealing? Write to <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>. It goes to a person, and you will get an answer.</p>
+    <p>If you are writing about a bug, the app version at the bottom of <strong>Settings</strong> and a note of what you were doing will get it fixed a lot faster.</p>
+
+    <h3>Your data</h3>
+    <p>Your records are yours. You can export them as a CSV file from <strong>Charts</strong> at any time, and deleting your account in <strong>Settings → Account</strong> erases everything: profile, records and photos alike.</p>
+    <p>The details are in the <a href="/privacy">Privacy Policy</a> and the <a href="/terms">Terms of Service</a>.</p>
+  </div>
+</section>
 
 </main>
 
 <footer>
-  <a href="/privacy">Privacy Policy</a>
-  <a href="/terms">Terms of Service</a>
-  <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>
+  <div class="wrap">
+    <span class="copy">© 2026 GeoLoCoffee</span>
+    <a href="/privacy">Privacy Policy</a>
+    <a href="/terms">Terms of Service</a>
+    <a href="mailto:support@geolocoffee.com">support@geolocoffee.com</a>
+  </div>
 </footer>
 
 </body>
