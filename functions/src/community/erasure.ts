@@ -10,6 +10,7 @@
  *   2026-12-15). `syncCheers` then recounts each post.
  * - `reports` filed by the person, and reports about them or their
  *   posts: both name them, and the content they point at is going away.
+ * - `hiddenPosts` marks of their hidden posts.
  * - `publicProfiles/{uid}`: deleting it makes `syncAuthorPosts` take
  *   every post and feed photo down.
  *
@@ -27,6 +28,7 @@ export interface CommunityErasureDeps {
   /** Report ids whose `field` equals `uid`. */
   readonly listReportIDs: (field: "reporterID" | "authorID", uid: string) => Promise<readonly string[]>;
   readonly deleteReport: (reportID: string) => Promise<void>;
+  readonly deleteHiddenMarks: (uid: string) => Promise<void>;
   readonly deleteProfile: (uid: string) => Promise<void>;
 }
 
@@ -45,6 +47,7 @@ export async function runEraseCommunity(uid: string, deps: CommunityErasureDeps)
   ]);
   for (const id of reportIDs) await deps.deleteReport(id);
 
+  await deps.deleteHiddenMarks(uid);
   await deps.deleteProfile(uid);
   return { cheers: saved.length, reports: reportIDs.size };
 }
@@ -65,6 +68,10 @@ export function liveCommunityErasureDeps(): CommunityErasureDeps {
     },
     deleteReport: async (reportID) => {
       await db.doc(`reports/${reportID}`).delete();
+    },
+    deleteHiddenMarks: async (uid) => {
+      const snap = await db.collection("hiddenPosts").where("authorID", "==", uid).select().get();
+      for (const doc of snap.docs) await doc.ref.delete();
     },
     deleteProfile: async (uid) => {
       // C146a: the push throttle goes with the profile.

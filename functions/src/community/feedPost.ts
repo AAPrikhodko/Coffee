@@ -15,6 +15,10 @@
  * post, "Remove my posts" deletes those published before the stamp,
  * and a new name, avatar or country is copied onto every post.
  *
+ * Moderation outlives the post (2026-12-22): taking a hidden post down
+ * leaves `/hiddenPosts/{postID}`, and publishing that record again
+ * brings it back hidden. Otherwise "Only me" and back would show it.
+ *
  * The logic is pure (`run…` with injected deps) so it is unit-tested
  * without emulators; the triggers at the bottom only wire Firestore,
  * Storage and Vision in.
@@ -23,6 +27,7 @@
 import { randomUUID } from "node:crypto";
 import { logger } from "firebase-functions";
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
+import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { getApp } from "firebase-admin/app";
@@ -78,6 +83,8 @@ export interface ExistingPost {
   readonly reportCount?: number;
   readonly recordCreatedAt: Date;
   readonly status: string;
+  /** Why it is hidden: `reports`, or `manual` from the console. */
+  readonly hiddenReason?: string | null;
   /** Record photo paths the copies were made from. */
   readonly photoSources: readonly string[];
   /** The copies in `feed/`. */
@@ -90,6 +97,13 @@ export interface ExistingPost {
   readonly rating?: number | null;
   readonly localHour?: number | null;
   readonly drankAt?: Date | null;
+}
+
+/** `/hiddenPosts/{postID}`: a hidden post that is currently taken down. */
+export interface HiddenMark {
+  readonly authorID: string;
+  readonly hiddenReason: string | null;
+  readonly reportCount: number;
 }
 
 export interface CustomDrink {
@@ -134,9 +148,16 @@ export interface FeedDeps {
   readonly loadProfile: (uid: string) => Promise<AuthorProfile | null>;
   readonly loadPost: (postID: string) => Promise<ExistingPost | null>;
   readonly loadCustomDrink: (uid: string, drinkTypeID: string) => Promise<CustomDrink | null>;
-  /** Creates (with `createdAt`, `cheersCount: 0`, `status: visible`) or updates. */
-  readonly writePost: (postID: string, fields: PostFields, isNew: boolean) => Promise<void>;
+  /**
+   * Creates (with `createdAt`, `cheersCount: 0`, `status: visible`) or
+   * updates. A new post with a `hidden` mark starts hidden, and the mark
+   * goes away: the post carries it again.
+   */
+  readonly writePost: (postID: string, fields: PostFields, isNew: boolean, hidden: HiddenMark | null) => Promise<void>;
   readonly deletePost: (postID: string) => Promise<void>;
+  readonly loadHiddenMark: (postID: string) => Promise<HiddenMark | null>;
+  /** Does nothing for a deleted account: nobody is left to publish. */
+  readonly saveHiddenMark: (postID: string, mark: HiddenMark) => Promise<void>;
   /** Copies a Storage object and returns a download URL for the copy. */
   readonly copyPhoto: (source: string, destination: string) => Promise<string>;
   /** `true` when SafeSearch finds nothing likely adult, violent or racy. */
@@ -293,6 +314,7 @@ export function parsePost(id: string, data: Record<string, unknown>): ExistingPo
     reportCount: typeof data["reportCount"] === "number" ? data["reportCount"] : 0,
     recordCreatedAt: date(data["recordCreatedAt"]) ?? date(data["createdAt"]) ?? new Date(0),
     status: str(data["status"]) ?? "visible",
+    hiddenReason: str(data["hiddenReason"]),
     photoSources: strings(data["photoSources"]),
     photoPaths: strings(data["photoPaths"]),
     place: parsePlace(data["place"]),
@@ -427,6 +449,14 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
 export type FeedPostOutcome = "published" | "updated" | "removed" | "skipped";
 
 async function deletePostAndPhotos(post: ExistingPost, deps: FeedDeps): Promise<void> {
+  // Before the delete: if it fails, the post stays up, still hidden.
+  if (post.status === "hidden") {
+    await deps.saveHiddenMark(post.id, {
+      authorID: post.authorID,
+      hiddenReason: post.hiddenReason ?? null,
+      reportCount: post.reportCount ?? 0,
+    });
+  }
   await deps.deletePost(post.id);
   for (const path of post.photoPaths) {
     try {
@@ -526,7 +556,8 @@ export async function runSyncFeedPost(
     localHour: record.localHour,
     recordCreatedAt: record.createdAt,
   };
-  await deps.writePost(id, fields, existing === null);
+  const hidden = existing ? null : await deps.loadHiddenMark(id);
+  await deps.writePost(id, fields, existing === null, hidden);
 
   for (const path of previous) {
     await deps.deleteFile(path).catch((error: unknown) =>
@@ -622,7 +653,7 @@ export function liveDeps(): FeedDeps {
       const name = str(snap.get("name"));
       return name ? { name, emoji: str(snap.get("emoji")) ?? "" } : null;
     },
-    writePost: async (id, fields, isNew) => {
+    writePost: async (id, fields, isNew, hidden) => {
       // Unchanged photos come back without URLs: rebuild them from the
       // stored copies so a token rotation never breaks old posts.
       let urls = [...fields.photoURLs];
@@ -638,18 +669,42 @@ export function liveDeps(): FeedDeps {
         updatedAt: FieldValue.serverTimestamp(),
       };
       if (isNew) {
-        await db.doc(`feed/${id}`).set({
+        const batch = db.batch();
+        batch.set(db.doc(`feed/${id}`), {
           ...data,
           createdAt: FieldValue.serverTimestamp(),
           cheersCount: 0,
-          status: "visible",
+          ...(hidden
+            ? { status: "hidden", hiddenReason: hidden.hiddenReason, reportCount: hidden.reportCount }
+            : { status: "visible" }),
         });
+        if (hidden) batch.delete(db.doc(`hiddenPosts/${id}`));
+        await batch.commit();
       } else {
         await db.doc(`feed/${id}`).update(data);
       }
     },
     deletePost: async (id) => {
       await db.recursiveDelete(db.doc(`feed/${id}`));
+    },
+    loadHiddenMark: async (id) => {
+      const snap = await db.doc(`hiddenPosts/${id}`).get();
+      if (!snap.exists) return null;
+      const reports: unknown = snap.get("reportCount");
+      return {
+        authorID: str(snap.get("authorID")) ?? "",
+        hiddenReason: str(snap.get("hiddenReason")),
+        reportCount: typeof reports === "number" ? reports : 0,
+      };
+    },
+    saveHiddenMark: async (id, mark) => {
+      try {
+        await getAuth().getUser(mark.authorID);
+      } catch (error) {
+        if ((error as { code?: string }).code === "auth/user-not-found") return;
+        throw error;
+      }
+      await db.doc(`hiddenPosts/${id}`).set({ ...mark, savedAt: FieldValue.serverTimestamp() });
     },
     copyPhoto: async (source, destination) => {
       const token = randomUUID();

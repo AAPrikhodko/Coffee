@@ -17,12 +17,13 @@ describe("runEraseCommunity", () => {
       listReportIDs: async (field, uid) =>
         [...reports.entries()].filter(([, r]) => r[field] === uid).map(([id]) => id),
       deleteReport: async (id) => { reports.delete(id); },
+      deleteHiddenMarks: async (uid) => { steps.push(`marks:${uid}`); },
       deleteProfile: async (uid) => { steps.push(`profile:${uid}`); },
     };
     const result = await runEraseCommunity("u1", deps);
     expect([...cheers]).toEqual(["p1/bob"]);
     expect([...reports.keys()]).toEqual(["post_p7_erin"]);
-    expect(steps).toEqual(["profile:u1"]);
+    expect(steps).toEqual(["marks:u1", "profile:u1"]);
     expect(result).toEqual({ cheers: 3, reports: 3 });
   });
 });

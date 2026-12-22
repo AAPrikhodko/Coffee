@@ -42,6 +42,9 @@
 ### `reports/{targetType}_{targetID}_{reporterID}`
 `{ reporterID, targetType: "post" | "profile", targetID, authorID, reason, createdAt }`, `reason` ∈ `spam`, `offensive`, `sexual`, `violence`, `notCoffee`, `other`. Только создание; читать нельзя никому, кроме консоли и функций. Автор сверяется с постом или профилем, на себя пожаловаться нельзя, один человек — одна жалоба на цель.
 
+### `hiddenPosts/{postID}`
+`{ authorID, hiddenReason, reportCount, savedAt }` — скрытый пост, который сейчас снят из ленты (C159). Пишет только функция при удалении поста со `status == "hidden"`; при новой публикации той же записи пост создаётся скрытым, отметка удаляется. Правилами закрыта для всех; удаляется вместе с аккаунтом автора.
+
 ### `users/{uid}/blocks/{blockedID}` → `{ createdAt }`
 «Скрыть автора». Видит только владелец, лента фильтрует на клиенте.
 

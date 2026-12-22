@@ -376,6 +376,15 @@ describe("reports", () => {
     await assertFails(getDoc(doc(member(BOB), `reports/post_p1_${BOB}`)));
   });
 
+  // Server-only: an author must not see or clear the mark.
+  test("hidden-post marks are closed to everyone", async () => {
+    await seed("hiddenPosts/p1", { authorID: ALICE });
+    const mark = doc(member(ALICE), "hiddenPosts/p1");
+    await assertFails(getDoc(mark));
+    await assertFails(deleteDoc(mark));
+    await assertFails(setDoc(mark, { authorID: ALICE }));
+  });
+
   test("the author must match the post", async () => {
     await seedPost("p1", ALICE);
     await assertFails(setDoc(doc(member(BOB), `reports/post_p1_${BOB}`), postReport(BOB, "carol")));

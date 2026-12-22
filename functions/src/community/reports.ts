@@ -46,6 +46,7 @@ export interface ReportDeps extends Pick<FeedDeps,
   readonly markReport: (reportID: string, counted: boolean) => Promise<void>;
   readonly countPostReports: (postID: string) => Promise<number>;
   readonly setReportCount: (postID: string, count: number, hide: boolean) => Promise<void>;
+  /** Including hidden posts the author has since taken down. */
   readonly countHiddenByReports: (authorID: string) => Promise<number>;
   readonly suspendPosting: (authorID: string) => Promise<void>;
 }
@@ -131,11 +132,12 @@ function liveReportDeps(): ReportDeps {
       });
     },
     countHiddenByReports: async (authorID) => {
-      const snap = await db.collection("feed")
-        .where("authorID", "==", authorID)
-        .where("hiddenReason", "==", "reports")
-        .count().get();
-      return snap.data().count;
+      const counts = await Promise.all(["feed", "hiddenPosts"].map((name) =>
+        db.collection(name)
+          .where("authorID", "==", authorID)
+          .where("hiddenReason", "==", "reports")
+          .count().get()));
+      return counts.reduce((sum, snap) => sum + snap.data().count, 0);
     },
     suspendPosting: async (authorID) => {
       await db.doc(`publicProfiles/${authorID}`).update({

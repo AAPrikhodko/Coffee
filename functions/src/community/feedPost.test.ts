@@ -11,6 +11,7 @@ import {
   memberStats,
   streetAddress,
   type FeedDeps,
+  type HiddenMark,
   type PostFields,
 } from "./feedPost.js";
 
@@ -63,9 +64,12 @@ function profile(overrides: Partial<AuthorProfile> = {}): AuthorProfile {
   };
 }
 
+type StoredPost = PostFields & { status: string; hiddenReason?: string | null; reportCount?: number };
+
 interface World {
   profiles: Map<string, AuthorProfile>;
-  posts: Map<string, PostFields & { status: string }>;
+  posts: Map<string, StoredPost>;
+  marks: Map<string, HiddenMark>;
   files: Set<string>;
   unsafe: Set<string>;
   visionDown: boolean;
@@ -78,6 +82,7 @@ function world(): World {
   return {
     profiles: new Map([[UID, profile()]]),
     posts: new Map(),
+    marks: new Map(),
     files: new Set([`users/${UID}/records/${RID}/photo_1.jpg`, `users/${UID}/records/${RID}/photo_2.jpg`]),
     unsafe: new Set(),
     visionDown: false,
@@ -87,13 +92,15 @@ function world(): World {
   };
 }
 
-function asExisting(id: string, post: PostFields & { status: string }): ExistingPost {
+function asExisting(id: string, post: StoredPost): ExistingPost {
   return {
     id,
     authorID: post.authorID,
     cheersCount: 0,
     recordCreatedAt: post.recordCreatedAt,
     status: post.status,
+    hiddenReason: post.hiddenReason ?? null,
+    reportCount: post.reportCount ?? 0,
     photoSources: post.photoSources,
     photoPaths: post.photoPaths,
     place: post.place,
@@ -109,10 +116,20 @@ function deps(w: World): FeedDeps {
     },
     loadCustomDrink: async (_uid, drinkTypeID) =>
       drinkTypeID === "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" ? { name: "Raf", emoji: "🥛" } : null,
-    writePost: async (id, fields, isNew) => {
-      const status = isNew ? "visible" : (w.posts.get(id)?.status ?? "visible");
-      w.posts.set(id, { ...fields, status });
+    writePost: async (id, fields, isNew, hidden) => {
+      if (isNew) {
+        w.posts.set(id, { ...fields, ...(hidden ? { status: "hidden", ...hidden } : { status: "visible" }) });
+        w.marks.delete(id);
+      } else {
+        const old = w.posts.get(id);
+        w.posts.set(id, {
+          ...fields, status: old?.status ?? "visible",
+          hiddenReason: old?.hiddenReason ?? null, reportCount: old?.reportCount ?? 0,
+        });
+      }
     },
+    loadHiddenMark: async (id) => w.marks.get(id) ?? null,
+    saveHiddenMark: async (id, mark) => { w.marks.set(id, mark); },
     deletePost: async (id) => {
       w.posts.delete(id);
     },
@@ -297,6 +314,46 @@ describe("runSyncFeedPost", () => {
     expect(w.posts.has(ID)).toBe(true);
   });
 
+  test("a hidden post taken down and shared again comes back hidden", async () => {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData(), deps(w));
+    w.posts.set(ID, { ...w.posts.get(ID)!, status: "hidden", hiddenReason: "reports", reportCount: 3 });
+
+    const onlyMe = recordData({ share: { enabled: false } });
+    expect(await runSyncFeedPost(UID, RID, onlyMe, deps(w))).toBe("removed");
+    expect(w.posts.has(ID)).toBe(false);
+    expect(w.marks.get(ID)).toEqual({ authorID: UID, hiddenReason: "reports", reportCount: 3 });
+
+    // As often as they like.
+    for (let round = 0; round < 2; round++) {
+      expect(await runSyncFeedPost(UID, RID, recordData(), deps(w))).toBe("published");
+      expect(w.posts.get(ID)).toMatchObject({ status: "hidden", hiddenReason: "reports", reportCount: 3 });
+      expect(w.marks.size).toBe(0);
+      await runSyncFeedPost(UID, RID, onlyMe, deps(w));
+    }
+  });
+
+  test("deleting the record of a hidden post keeps the mark; a visible one leaves none", async () => {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData(), deps(w));
+    await runSyncFeedPost(UID, RID, null, deps(w));
+    expect(w.marks.size).toBe(0);
+
+    await runSyncFeedPost(UID, RID, recordData(), deps(w));
+    w.posts.set(ID, { ...w.posts.get(ID)!, status: "hidden", hiddenReason: "manual" });
+    await runSyncFeedPost(UID, RID, null, deps(w));
+    expect(w.marks.get(ID)?.hiddenReason).toBe("manual");
+  });
+
+  test("a hidden post stays up when its mark cannot be saved", async () => {
+    const w = world();
+    await runSyncFeedPost(UID, RID, recordData(), deps(w));
+    w.posts.set(ID, { ...w.posts.get(ID)!, status: "hidden" });
+    const failing: FeedDeps = { ...deps(w), saveHiddenMark: async () => { throw new Error("offline"); } };
+    await expect(runSyncFeedPost(UID, RID, null, failing)).rejects.toThrow("offline");
+    expect(w.posts.get(ID)?.status).toBe("hidden");
+  });
+
   test("a new record marked not to share never goes out", async () => {
     const w = world();
     expect(await runSyncFeedPost(UID, RID, recordData({ share: { enabled: false } }), deps(w))).toBe("skipped");
@@ -391,6 +448,13 @@ describe("runSyncAuthorPosts", () => {
     expect(result.removed).toBe(2);
     expect(w.posts.size).toBe(0);
     expect([...w.files].some((path) => path.startsWith("feed/"))).toBe(false);
+  });
+
+  test("leaving marks the hidden posts it removes", async () => {
+    const w = await seeded();
+    w.posts.set(ID, { ...w.posts.get(ID)!, status: "hidden", hiddenReason: "reports", reportCount: 3 });
+    await runSyncAuthorPosts(UID, profile(), null, deps(w));
+    expect([...w.marks.keys()]).toEqual([ID]);
   });
 
   test("'Remove my posts' removes posts up to the stamp only", async () => {
