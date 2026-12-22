@@ -40,7 +40,7 @@ public enum HomeInsightKind: String, Hashable, Sendable, Codable, CaseIterable {
 
     /// The one café or map point with the most cups ("My place",
     /// 2026-12-20; it used to be the place *type*). Places are keyed
-    /// like the Explorer award (`AchievementEvaluator.placeKey`), and
+    /// like the Explorer award (`PlaceIndex`), and
     /// only places with a name or an address count.
     case favouritePlace
 
@@ -137,7 +137,7 @@ public enum HomeInsight: Identifiable, Equatable, Sendable {
         runnerUpCount: Int?,
         /// How many cities sit in the donut "Other" tail (rank 3+).
         otherDistinctCityCount: Int,
-        /// Distinct places (by `placeKey`) in this city.
+        /// Distinct places (by `PlaceIndex`) in this city.
         distinctPlaces: Int
     )
 

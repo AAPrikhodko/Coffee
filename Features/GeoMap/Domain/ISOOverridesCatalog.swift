@@ -48,8 +48,9 @@ public enum ISOOverridesCatalog {
     /// -------
     ///
     /// - **Kosovo (XK)** — ISO 3166-1 reserved-but-unassigned. UN
-    ///   resolution 1244 status. Used by EU institutions, and Apple
-    ///   Maps reverse-geocodes Pristina as country code "XK".
+    ///   resolution 1244 status. Used by EU institutions, while Apple
+    ///   Maps gives Pristina no code (checked 2026-12-22), so records
+    ///   get XK from the shapes, see `CountryFallback`.
     /// - **N. Cyprus (CY)** — Northern Cyprus is de-facto separate
     ///   but ISO only assigns CY for the whole island. Apple Maps
     ///   uses CY for both. Mapping to CY keeps records reachable.

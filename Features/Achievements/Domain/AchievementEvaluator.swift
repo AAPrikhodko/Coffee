@@ -82,7 +82,7 @@ public enum AchievementEvaluator {
     public static let bigSpenderThreshold: Decimal = 1000
     public static let bigSpenderAnchorCurrency: String = "EUR"
 
-    /// Explorer: ≥ 25 distinct places (by `placeKey`; 2026-12-20, was 10).
+    /// Explorer: ≥ 25 distinct places (by `PlaceIndex`; 2026-12-20, was 10).
     public static let explorerMinDistinctPlaces: Int = 25
 
     /// Traveller: ≥ 5 distinct countries (by `place.countryCode`;
@@ -158,26 +158,6 @@ public enum AchievementEvaluator {
             AchievementCatalog.renderIndex(lhs.id) <
                 AchievementCatalog.renderIndex(rhs.id)
         }
-    }
-
-    // MARK: - Place identity
-
-    /// Canonical key for "the same place". Trimmed-lowercase address
-    /// when non-empty, otherwise 4-decimal lat/lon (~11 m precision).
-    ///
-    /// Address is preferred because it's what humans naturally
-    /// identify as "the same café" — two records with slightly drifted
-    /// GPS coordinates but identical typed/geocoded addresses should
-    /// count as one place. Coordinates are the fallback for sparse
-    /// data (user picked a point on the map without geocoding).
-    static func placeKey(_ place: Location.Place) -> String {
-        let trimmed = place.address
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        if !trimmed.isEmpty { return trimmed }
-        let lat = String(format: "%.4f", place.coordinates.latitude)
-        let lon = String(format: "%.4f", place.coordinates.longitude)
-        return "\(lat),\(lon)"
     }
 
     // MARK: - Individual rules
@@ -282,14 +262,9 @@ public enum AchievementEvaluator {
     }
 
     static func explorer(sortedRecords: [Record]) -> Achievement? {
-        var seen: Set<String> = []
-        for record in sortedRecords {
-            seen.insert(placeKey(record.place))
-            if seen.count >= explorerMinDistinctPlaces {
-                return Achievement(id: .explorer)
-            }
-        }
-        return nil
+        PlaceIndex(records: sortedRecords).placeCount >= explorerMinDistinctPlaces
+            ? Achievement(id: .explorer)
+            : nil
     }
 
     static func traveller(sortedRecords: [Record]) -> Achievement? {

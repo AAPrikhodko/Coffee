@@ -184,14 +184,13 @@ public enum AchievementProgressEvaluator {
         )
     }
 
-    /// Distinct places by `placeKey`. Same key as the unlock rule.
+    /// Distinct places by `PlaceIndex`. Same key as the unlock rule.
     static func explorer(records: [Record]) -> AchievementProgress {
-        var seen: Set<String> = []
-        for record in records { seen.insert(AchievementEvaluator.placeKey(record.place)) }
+        let places = PlaceIndex(records: records).placeCount
         let target = AchievementEvaluator.explorerMinDistinctPlaces
         return AchievementProgress(
             id: .explorer,
-            current: min(seen.count, target),
+            current: min(places, target),
             target: target
         )
     }

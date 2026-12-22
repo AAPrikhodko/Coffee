@@ -232,11 +232,13 @@ public enum GeoMapCityAggregate {
 
 extension GeoMapCityAggregate {
 
-    /// Distinct places among `records` for the city sheet header: the
-    /// place name folded like city names, the address when there is no
-    /// name. Records with neither don't count.
+    /// Distinct places among `records` for the city sheet header, by
+    /// `PlaceIndex`. Records with neither a name nor an address don't
+    /// count.
     public static func distinctPlacesCount(in records: [Record]) -> Int {
-        Set(records.compactMap { normalizedName($0.place.name) ?? normalizedName($0.place.address) }).count
+        PlaceIndex(records: records.filter {
+            normalizedName($0.place.name) != nil || normalizedName($0.place.address) != nil
+        }).placeCount
     }
 }
 

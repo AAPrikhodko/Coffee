@@ -238,6 +238,25 @@ extension Record {
         )
     }
 
+    /// A copy with `place` swapped (C153: the country filled in on save).
+    public func replacingPlace(_ place: Location.Place) -> Record {
+        Record(
+            id: id,
+            userID: userID,
+            drinkTypeID: drinkTypeID,
+            drinkSizeID: drinkSizeID,
+            price: price,
+            date: date,
+            place: place,
+            rating: rating,
+            notes: notes,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            photoURLs: photoURLs,
+            sharesToFeed: sharesToFeed
+        )
+    }
+
     /// A copy that goes to the feed or stays out of it (2026-12-16).
     public func sharingToFeed(_ shares: Bool, now: Date = .now) -> Record {
         Record(

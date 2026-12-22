@@ -52,8 +52,8 @@ public enum AchievementDetailStat: Equatable, Sendable {
 /// `AchievementEvaluator` rules — the stat narrative is independent
 /// of the unlock rule (e.g. Newcomer's unlock window is 30 days, but
 /// the stat shows total days-since-join even after the badge expires
-/// from the strip). Reusing `AchievementEvaluator.placeKey` is the
-/// one cross-cut; that helper is the canonical "same place" comparator.
+/// from the strip). Reusing `PlaceIndex` is the
+/// one cross-cut; it is the canonical "same place" rule.
 public enum AchievementDetailStats {
 
     /// Returns the narrative stat for an unlocked achievement, or
@@ -107,12 +107,9 @@ public enum AchievementDetailStats {
             return .lifetimeSpend(total)
 
         case .explorer:
-            var seen: Set<String> = []
-            for record in records {
-                seen.insert(AchievementEvaluator.placeKey(record.place))
-            }
-            guard !seen.isEmpty else { return nil }
-            return .distinctPlaces(seen.count)
+            let places = PlaceIndex(records: records).placeCount
+            guard places > 0 else { return nil }
+            return .distinctPlaces(places)
 
         case .traveller:
             var seen: Set<String> = []

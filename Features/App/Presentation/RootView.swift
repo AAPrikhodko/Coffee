@@ -624,6 +624,7 @@ private struct MainTabViewModels {
         )
         let services = HomeAddRecordServices(
             geocodingService: container.geocodingService,
+            countryGeometryRepository: container.countryGeometryRepository,
             currentLocationProvider: container.currentLocationProvider,
             placeSearchService: container.placeSearchService,
             nearbyPOIService: container.nearbyPOIService,

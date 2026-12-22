@@ -46,6 +46,8 @@ public final class AddRecordViewModel {
     /// Firestore.
     private let photoUploadService: PhotoUploadService
     private let geocodingService: Location.GeocodingService
+    /// Country shapes for places Apple Maps gave no country (C153).
+    private let countryGeometryRepository: CountryGeometryRepository
     private let currentLocationProvider: Location.CurrentLocationProvider
     private let placeSearchService: Location.PlaceSearchService
     /// Nearby points-of-interest service (Phase 3.5 / C38). Wired
@@ -208,6 +210,7 @@ public final class AddRecordViewModel {
         entitlementsService: EntitlementsService = FreeEntitlementsService(),
         photoUploadService: PhotoUploadService = PhotoUploadServiceMock(),
         geocodingService: Location.GeocodingService = Location.GeocodingServiceMock(),
+        countryGeometryRepository: CountryGeometryRepository = InMemoryCountryGeometryRepository(),
         currentLocationProvider: Location.CurrentLocationProvider = Location.CurrentLocationProviderMock(),
         placeSearchService: Location.PlaceSearchService = Location.PlaceSearchServiceMock(),
         nearbyPOIService: Location.NearbyPOIService = Location.NearbyPOIServiceMock(),
@@ -237,6 +240,7 @@ public final class AddRecordViewModel {
         self.entitlementsService = entitlementsService
         self.photoUploadService = photoUploadService
         self.geocodingService = geocodingService
+        self.countryGeometryRepository = countryGeometryRepository
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
         self.nearbyPOIService = nearbyPOIService
@@ -480,20 +484,22 @@ public final class AddRecordViewModel {
         let resolvedName = snappedPOI?.name ?? address.pointOfInterestName
         let resolvedAddress = snappedPOI?.address ?? address.formattedAddress
 
-        // Defensive: the user may have picked a place manually while
-        // we were waiting on the radio — don't clobber their choice.
-        guard draft.place == nil else { return }
-
-        let resolvedCountryCode = snappedPOI?.countryCode ?? address.countryCode
-        draft.place = Location.Place(
+        let detectedPlace = await Location.Place(
             name: resolvedName,
             coordinates: coords,
             address: resolvedAddress,
             cityName: snappedPOI?.cityName ?? address.cityName,
-            countryCode: resolvedCountryCode,
+            countryCode: snappedPOI?.countryCode ?? address.countryCode,
             placeTypeID: derivedPlaceTypeID,
             mapItemID: snappedPOI?.mapItemID
-        )
+        ).fillingCountry(from: countryGeometryRepository)
+
+        // Defensive: the user may have picked a place manually while
+        // we were waiting on the radio — don't clobber their choice.
+        guard draft.place == nil else { return }
+
+        let resolvedCountryCode = detectedPlace.countryCode
+        draft.place = detectedPlace
         draft.placeTypeID = derivedPlaceTypeID
         // C100a.1: when auto-detect lands the user in a different
         // country than their profile (typical: traveller; common in
@@ -1287,7 +1293,8 @@ public final class AddRecordViewModel {
         // Always replace, never "replace if non-empty": on an edit the
         // user may have removed every photo, and the shortcut would
         // read that as "nothing to say about photos" and keep them.
-        let finalRecord = baseRecord.replacingPhotos(uploadedURLs)
+        let place = await baseRecord.place.fillingCountry(from: countryGeometryRepository)
+        let finalRecord = baseRecord.replacingPhotos(uploadedURLs).replacingPlace(place)
 
         do {
             let saved = editingRecord == nil

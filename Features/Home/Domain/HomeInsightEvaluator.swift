@@ -315,9 +315,7 @@ public enum HomeInsightEvaluator {
         let ranking = index.cities
         guard let top = ranking.first else { return nil }
         let runnerUp = ranking.dropFirst().first
-        let places = Set(records
-            .filter { index.cityID(forRecordID: $0.id) == top.id }
-            .map { AchievementEvaluator.placeKey($0.place) })
+        let places = PlaceIndex(records: records.filter { index.cityID(forRecordID: $0.id) == top.id })
         return .favouriteCity(
             cityName: top.name,
             countryCode: top.countryCode.isEmpty ? nil : top.countryCode,
@@ -326,7 +324,7 @@ public enum HomeInsightEvaluator {
             runnerUpCityName: runnerUp?.name,
             runnerUpCount: runnerUp?.cupsCount,
             otherDistinctCityCount: max(0, ranking.count - 2),
-            distinctPlaces: places.count
+            distinctPlaces: places.placeCount
         )
     }
 
@@ -339,9 +337,11 @@ public enum HomeInsightEvaluator {
             let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return text.isEmpty ? nil : text
         }
+        let places = PlaceIndex(records: records)
         var groups: [String: [Record]] = [:]
         for record in records where trimmed(record.place.name) != nil || trimmed(record.place.address) != nil {
-            groups[AchievementEvaluator.placeKey(record.place), default: []].append(record)
+            guard let placeID = places.placeID(forRecordID: record.id) else { continue }
+            groups[placeID, default: []].append(record)
         }
         let ranking = groups.values.sorted { lhs, rhs in
             if lhs.count != rhs.count { return lhs.count > rhs.count }

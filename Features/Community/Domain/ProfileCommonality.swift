@@ -17,10 +17,15 @@ public struct ViewerCoffee: Equatable, Sendable {
     public init(records: [Record], calendar: Calendar = .current) {
         var drinkCounts: [String: Int] = [:]
         var timeCounts: [TimeOfDayBucket: Int] = [:]
+        let placeIndex = PlaceIndex(records: records)
         for record in records {
             let place = record.place
             if let key = ProfileHighlights.placeKey(name: place.name, cityName: place.cityName, mapItemID: place.mapItemID),
                places[key] == nil {
+                places[key] = place.name ?? place.cityName ?? ""
+            }
+            // An older record of a café that a newer one identified.
+            if let key = placeIndex.mapItemID(forRecordID: record.id), places[key] == nil {
                 places[key] = place.name ?? place.cityName ?? ""
             }
             if let city = place.cityName?.trimmingCharacters(in: .whitespaces), !city.isEmpty {

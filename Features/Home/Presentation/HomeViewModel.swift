@@ -912,6 +912,7 @@ public final class HomeViewModel {
             entitlementsService: services.entitlementsService,
             photoUploadService: services.photoUploadService,
             geocodingService: services.geocodingService,
+            countryGeometryRepository: services.countryGeometryRepository,
             currentLocationProvider: services.currentLocationProvider,
             placeSearchService: services.placeSearchService,
             nearbyPOIService: services.nearbyPOIService,
@@ -974,6 +975,8 @@ public enum HomeError: Error, Equatable, Sendable {
 /// `ServiceContainer`.
 public struct HomeAddRecordServices: Sendable {
     public let geocodingService: Location.GeocodingService
+    /// Country shapes, for places Apple Maps gave no country (C153).
+    public let countryGeometryRepository: CountryGeometryRepository
     public let currentLocationProvider: Location.CurrentLocationProvider
     public let placeSearchService: Location.PlaceSearchService
     /// Nearby POI lookup (Phase 3.5 / C38). Drives the
@@ -998,6 +1001,7 @@ public struct HomeAddRecordServices: Sendable {
 
     public init(
         geocodingService: Location.GeocodingService,
+        countryGeometryRepository: CountryGeometryRepository = InMemoryCountryGeometryRepository(),
         currentLocationProvider: Location.CurrentLocationProvider,
         placeSearchService: Location.PlaceSearchService,
         nearbyPOIService: Location.NearbyPOIService,
@@ -1007,6 +1011,7 @@ public struct HomeAddRecordServices: Sendable {
         photoUploadService: PhotoUploadService
     ) {
         self.geocodingService = geocodingService
+        self.countryGeometryRepository = countryGeometryRepository
         self.currentLocationProvider = currentLocationProvider
         self.placeSearchService = placeSearchService
         self.nearbyPOIService = nearbyPOIService
