@@ -18,6 +18,7 @@ import FirebaseFirestore
 ///   privacyAcceptedAt: Timestamp
 ///   createdAt:         Timestamp
 ///   updatedAt:         Timestamp
+///   appVersion:        "1.0 (3)"           (optional, build 3 and later)
 /// }
 /// ```
 ///
@@ -49,9 +50,19 @@ import FirebaseFirestore
 ///   with `RecordFirestoreMapper`. We accept the (small) clock-skew
 ///   risk in exchange for being able to return the just-saved profile
 ///   to the caller without a roundtrip.
+///
+/// - **`appVersion` is not part of `UserProfile`**: the app only writes
+///   it, for the owner's statistics (who has not updated yet). Saving a
+///   profile replaces the whole document, so every save carries it too.
+///   With two devices it is the version of the one opened last.
 public struct UserProfileFirestoreMapper: Sendable {
 
-    public init() {}
+    private let appVersion: String?
+
+    /// - Parameter appVersion: Written to the document; `nil` writes nothing.
+    public init(appVersion: String? = AppVersion.current) {
+        self.appVersion = appVersion
+    }
 
     // MARK: - Field keys
 
@@ -65,6 +76,7 @@ public struct UserProfileFirestoreMapper: Sendable {
         public static let privacyAcceptedAt = "privacyAcceptedAt"
         public static let createdAt         = "createdAt"
         public static let updatedAt         = "updatedAt"
+        public static let appVersion        = "appVersion"
     }
 
     // MARK: - Encoding
@@ -88,7 +100,17 @@ public struct UserProfileFirestoreMapper: Sendable {
         if let avatarURL = profile.avatarURL {
             dict[FieldKey.avatarURL] = avatarURL.absoluteString
         }
+        if let appVersion {
+            dict[FieldKey.appVersion] = appVersion
+        }
         return dict
+    }
+
+    /// The change that brings a stored document to the installed version,
+    /// or `nil` when it already says so.
+    public func versionUpdate(for data: [String: Any]) -> [String: Any]? {
+        guard let appVersion, data[FieldKey.appVersion] as? String != appVersion else { return nil }
+        return [FieldKey.appVersion: appVersion]
     }
 
     // MARK: - Decoding

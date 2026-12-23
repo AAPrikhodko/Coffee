@@ -85,11 +85,17 @@ public final class FirestoreUserProfileService: UserProfileService, @unchecked S
             return nil
         }
 
+        let profile: UserProfile
         do {
-            return try mapper.decode(data, documentID: snapshot.documentID)
+            profile = try mapper.decode(data, documentID: snapshot.documentID)
         } catch {
             throw UserProfileError.unknown(Self.describe(decodingError: error))
         }
+
+        // The router loads the profile once per launch, so this is where a
+        // new version of the app gets noted.
+        noteVersion(in: docRef, storing: data)
+        return profile
     }
 
     @discardableResult
@@ -194,6 +200,17 @@ public final class FirestoreUserProfileService: UserProfileService, @unchecked S
                 listener.remove()
             }
         }
+    }
+
+    // MARK: - App version
+
+    /// Only for a profile that is already there, and with `updateData`,
+    /// which never creates a document: a version on its own would be an
+    /// unreadable profile. Not awaited and not reported, so it cannot
+    /// hold up the launch.
+    private func noteVersion(in document: DocumentReference, storing data: [String: Any]) {
+        guard let update = mapper.versionUpdate(for: data) else { return }
+        document.updateData(update, completion: nil)
     }
 
     // MARK: - Error mapping

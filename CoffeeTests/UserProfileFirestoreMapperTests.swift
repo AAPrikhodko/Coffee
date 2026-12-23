@@ -43,6 +43,35 @@ final class UserProfileFirestoreMapperEncodeTests: XCTestCase {
         XCTAssertNotNil(dict["updatedAt"] as? Timestamp)
     }
 
+    func test_encode_carriesTheAppVersion_soSavingAProfileKeepsIt() {
+        let dict = UserProfileFirestoreMapper(appVersion: "1.0 (3)").encode(profile())
+        XCTAssertEqual(dict["appVersion"] as? String, "1.0 (3)")
+    }
+
+    func test_encode_omitsAnUnknownAppVersion() {
+        XCTAssertNil(UserProfileFirestoreMapper(appVersion: nil).encode(profile())["appVersion"])
+    }
+
+    func test_versionUpdate_onlyWhenTheStoredVersionDiffers() {
+        let mapper = UserProfileFirestoreMapper(appVersion: "1.0 (3)")
+        XCTAssertEqual(mapper.versionUpdate(for: [:]) as? [String: String], ["appVersion": "1.0 (3)"])
+        XCTAssertEqual(mapper.versionUpdate(for: ["appVersion": "1.0 (2)"]) as? [String: String], ["appVersion": "1.0 (3)"])
+        XCTAssertNil(mapper.versionUpdate(for: ["appVersion": "1.0 (3)"]))
+        XCTAssertNil(UserProfileFirestoreMapper(appVersion: nil).versionUpdate(for: [:]))
+    }
+
+    func test_decode_ignoresTheAppVersion() throws {
+        let original = profile()
+        let data = UserProfileFirestoreMapper(appVersion: "1.0 (3)").encode(original)
+        XCTAssertEqual(try mapper.decode(data, documentID: "user-1"), original)
+    }
+
+    func test_appVersion_format() {
+        XCTAssertEqual(AppVersion.string(from: ["CFBundleShortVersionString": "1.0", "CFBundleVersion": "3"]), "1.0 (3)")
+        XCTAssertNil(AppVersion.string(from: ["CFBundleShortVersionString": "1.0"]))
+        XCTAssertNil(AppVersion.string(from: nil))
+    }
+
     func test_encode_includesLastNameWhenPresent() {
         let dict = mapper.encode(profile(lastName: "Volkov"))
         XCTAssertEqual(dict["lastName"] as? String, "Volkov")

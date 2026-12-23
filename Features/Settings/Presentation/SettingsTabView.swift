@@ -1090,12 +1090,7 @@ struct SettingsTabView: View {
     /// straight from `Info.plist`. Falls back gracefully when keys are
     /// missing (shouldn't happen in production, but the view still
     /// renders sanely in previews / mock targets).
-    private static let versionString: String = {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
-        let build = info?["CFBundleVersion"] as? String ?? "–"
-        return "\(short) (\(build))"
-    }()
+    private static let versionString: String = AppVersion.display
 
     // MARK: - Language autonym (C84 polish v2)
 

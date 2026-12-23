@@ -206,12 +206,7 @@ struct ContactUsView: View {
     /// `Info.plist`. Matches `SettingsTabView.versionString` so the
     /// support reader sees the same identifier the user reads in
     /// Settings → footer.
-    static let bundleVersionString: String = {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "–"
-        let build = info?["CFBundleVersion"] as? String ?? "–"
-        return "\(short) (\(build))"
-    }()
+    static let bundleVersionString: String = AppVersion.display
 }
 
 #if DEBUG
