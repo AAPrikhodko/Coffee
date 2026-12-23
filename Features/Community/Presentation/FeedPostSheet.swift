@@ -24,9 +24,12 @@ struct FeedPostSheet: View {
     /// 2026-12-16: "…" → Remove from feed on your own post. The record
     /// stays in the diary; `true` when the record was marked.
     var onRemoveFromFeed: (() async -> Bool)?
+    /// "…" → Share on your own post: the picture of that cup.
+    var shareSheet: (() -> ShareCupSheet)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var isConfirmingRemoval = false
+    @State private var isSharing = false
     @State private var removalFailed = false
     @Environment(\.openURL) private var openURL
     @State private var carouselIndex = 0
@@ -90,6 +93,13 @@ struct FeedPostSheet: View {
                 if presentation.isMine, onRemoveFromFeed != nil {
                     ToolbarItem(placement: .topBarLeading) {
                         Menu {
+                            if shareSheet != nil {
+                                Button {
+                                    isSharing = true
+                                } label: {
+                                    Label("share.card.cta", app: .share)
+                                }
+                            }
                             Button(role: .destructive) {
                                 isConfirmingRemoval = true
                             } label: {
@@ -129,6 +139,7 @@ struct FeedPostSheet: View {
         }
         .presentationDetents(detents, selection: detent)
         .presentationDragIndicator(.visible)
+        .sheet(isPresented: $isSharing) { shareSheet?() }
         .fullScreenCover(isPresented: $isViewerPresented) {
             RecordPhotoViewer(photoURLs: presentation.photoURLs, initialIndex: viewerIndex)
         }

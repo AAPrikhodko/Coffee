@@ -32,6 +32,8 @@ public enum AppIcon: String {
     case edit     = "pencil"
     case delete   = "trash"
     case share    = "square.and.arrow.up"
+    /// Saving data as a file (CSV, PDF), as opposed to sharing.
+    case export   = "arrow.down.doc"
     case search   = "magnifyingglass"
     case filter   = "line.3.horizontal.decrease.circle"
     case sort     = "arrow.up.arrow.down"

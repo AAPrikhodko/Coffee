@@ -53,13 +53,20 @@ import UIKit
 public struct ShareSheet: UIViewControllerRepresentable {
 
     public let items: [Any]
+    /// `true` when something was sent or saved, `false` when closed.
+    private let onFinish: ((Bool) -> Void)?
 
-    public init(items: [Any]) {
+    public init(items: [Any], onFinish: ((Bool) -> Void)? = nil) {
         self.items = items
+        self.onFinish = onFinish
     }
 
     public func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let onFinish {
+            controller.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
+        }
+        return controller
     }
 
     public func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {

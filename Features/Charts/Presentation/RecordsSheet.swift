@@ -390,9 +390,10 @@ struct RecordsSheet: View {
     /// toolbar implies two separate operations of equal weight; in
     /// practice "share" is one user intent ("get this data out of
     /// the app") and the format is a sub-decision. Folding both
-    /// formats under a single `square.and.arrow.up` glyph also
-    /// matches how Apple groups CSV / PDF / PNG exports in apps
-    /// like Numbers and Reminders.
+    /// formats under a single glyph also matches how Apple groups
+    /// CSV / PDF / PNG exports in apps like Numbers and Reminders.
+    /// The glyph is a file, not the share arrow: that one means
+    /// "send a picture of a cup or the map" everywhere else.
     ///
     /// **Why not `ShareLink + Transferable`?** The earlier C50
     /// implementation used `ShareLink` with a `Transferable`
@@ -445,7 +446,7 @@ struct RecordsSheet: View {
                 }
             }
         } label: {
-            Image(systemName: "square.and.arrow.up")
+            Image(app: .export)
                 .accessibilityLabel(Text("charts.records.export.label"))
         }
         .disabled(!isEnabled)

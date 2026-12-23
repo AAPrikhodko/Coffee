@@ -101,6 +101,7 @@ public struct HomeView: View {
     /// Renamed from `isPresentingEditProfile` (which drove a modal
     /// `EditProfileSheet`) to reflect the new destination.
     @State private var isPresentingAccount: Bool = false
+    @State private var isSharingPortrait = false
     /// C69 introduced; **C83 generalised** to carry `AchievementID`
     /// instead of a full `Achievement` — locked taps from the
     /// redesigned strip have no `Achievement` value (only an id),
@@ -272,8 +273,28 @@ public struct HomeView: View {
                     moderation: community?.sharing.moderation,
                     onRemoveFromFeed: post.author.userID == user.id
                         ? { await viewModel.stopSharing(postID: post.id) }
-                        : nil
+                        : nil,
+                    shareSheet: viewModel.ownRecord(postID: post.id).map { record in
+                        {
+                            ShareCupSheet(
+                                card: .make(
+                                    record: record,
+                                    drinkName: viewModel.drinkTypeName(forID: record.drinkTypeID)
+                                        ?? String(localized: "charts.records.row.unknownDrink"),
+                                    allRecords: viewModel.records,
+                                    cityIndex: viewModel.cityIndex
+                                ),
+                                photoURL: record.photoURLs.first.flatMap(URL.init(string:))
+                            )
+                        }
+                    }
                 )
+                .task {
+                    // Ready before "Share" is tapped: the post shows its
+                    // own copy of the photo, the card takes the original.
+                    guard let url = viewModel.ownRecord(postID: post.id)?.photoURLs.first.flatMap(URL.init(string:)) else { return }
+                    _ = try? await AvatarImageCache.recordPhotos.image(for: url)
+                }
             }
             .sheet(isPresented: $isPresentingJoin) {
                 if let community {
@@ -410,10 +431,14 @@ public struct HomeView: View {
                 feedCard
 
                 VStack(alignment: .leading, spacing: AppSpacing.md) {
-                    Text("home.portrait.title")
-                        .font(HomeCardTitle.font)
-                        .foregroundStyle(Color.app.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
+                    HStack {
+                        Text("home.portrait.title")
+                            .font(HomeCardTitle.font)
+                            .foregroundStyle(Color.app.textPrimary)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer(minLength: AppSpacing.sm)
+                        if !viewModel.insights.isEmpty { sharePortraitButton }
+                    }
 
                     insightGrid(viewModel.insights)
                 }
@@ -421,6 +446,36 @@ public struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appCard(padding: 0)
             }
+        }
+    }
+
+    /// The tiles below, as a picture.
+    private var sharePortraitButton: some View {
+        Button {
+            isSharingPortrait = true
+        } label: {
+            Image(app: .share)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.app.brandPrimary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // A full touch area without a taller header.
+        .padding(.vertical, -12)
+        .padding(.trailing, -12)
+        .accessibilityLabel(Text("share.card.a11y"))
+        .accessibilityIdentifier("home.portrait.share")
+        .sheet(isPresented: $isSharingPortrait) {
+            SharePortraitSheet(portrait: .make(
+                insights: viewModel.insights,
+                earned: awardsSummary.earnedIDs,
+                achievements: viewModel.achievements,
+                records: viewModel.records,
+                profile: profile,
+                fxSnapshot: viewModel.fxSnapshot,
+                drinkName: { viewModel.drinkTypeName(forID: $0) }
+            ))
         }
     }
 

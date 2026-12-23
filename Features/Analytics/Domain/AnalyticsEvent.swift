@@ -94,6 +94,8 @@ public enum AnalyticsEvent: Equatable, Sendable {
     case postShared(photoCount: Int, countryCode: String?)
     case cheersGiven
     case postReported(target: String, reason: String)
+    /// A share card was sent or saved, not merely opened.
+    case cardShared(AnalyticsShareCardKind)
 
     public var name: String {
         switch self {
@@ -110,6 +112,7 @@ public enum AnalyticsEvent: Equatable, Sendable {
         case .postShared: return "post_shared"
         case .cheersGiven: return "cheers_given"
         case .postReported: return "post_reported"
+        case .cardShared: return "card_shared"
         }
     }
 
@@ -141,10 +144,16 @@ public enum AnalyticsEvent: Equatable, Sendable {
             return params
         case let .postReported(target, reason):
             return ["target": .string(target), "reason": .string(reason)]
+        case .cardShared(let kind):
+            return ["card": .string(kind.rawValue)]
         case .recordEdited, .recordDeleted, .accountDeleted, .communityJoined, .cheersGiven:
             return [:]
         }
     }
+}
+
+public enum AnalyticsShareCardKind: String, Equatable, Sendable {
+    case cup, map, portrait, profile
 }
 
 /// Screens reported as GA4 `screen_view` (C103c). SwiftUI has no
@@ -174,6 +183,10 @@ public enum AnalyticsScreen: String, Equatable, Sendable, CaseIterable {
     case feedPost = "feed_post"  // C141
     case myCheers = "my_cheers"  // 2026-12-15
     case publicProfile = "public_profile"  // C143
+    case shareCup = "share_cup"
+    case shareMap = "share_map"
+    case sharePortrait = "share_portrait"
+    case shareProfile = "share_profile"
 }
 
 /// GA4 user properties (C103c). Values are coarse by design.

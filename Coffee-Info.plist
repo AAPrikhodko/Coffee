@@ -22,6 +22,8 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Snap your cup and attach the photo to the record.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves the pictures you make to share</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Pick a photo of your coffee to attach to the record.</string>
 	<key>CFBundleURLTypes</key>

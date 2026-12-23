@@ -461,6 +461,12 @@ private struct MainAuthenticatedShell: View {
             saveCelebrationCoordinator: vms.saveCelebrationCoordinator,
             locationPermission: container.locationPermissionService
         )
+        .environment(\.shareCardSource, ShareCardSource(
+            records: vms.homeVM.records,
+            cityIndex: vms.homeVM.cityIndex,
+            personName: profile.firstName.isEmpty ? nil : profile.firstName,
+            personPhotoURL: profile.avatarURL
+        ))
     }
 
     private enum EntryPhase: Equatable { case waiting, feedStep, tabs }

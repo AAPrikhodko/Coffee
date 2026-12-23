@@ -47,6 +47,9 @@ struct RecordDetailSheet: View {
     @State private var record: Record
 
     @State private var editViewModel: AddRecordViewModel?
+    @State private var isSharing = false
+
+    @Environment(\.shareCardSource) private var shareCardSource
 
     @Environment(\.dismiss) private var dismiss
 
@@ -110,11 +113,27 @@ struct RecordDetailSheet: View {
             .toolbar {
                 if let makeEditViewModel {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("record.detail.edit") {
+                        Button {
                             editViewModel = makeEditViewModel(record)
+                        } label: {
+                            Image(app: .edit)
                         }
+                        .accessibilityLabel(Text("record.detail.edit"))
                         .accessibilityIdentifier("record.detail.edit")
                     }
+                    // Without it iOS 26 draws both icons as one button.
+                    if #available(iOS 26, *) {
+                        ToolbarSpacer(.fixed, placement: .topBarLeading)
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        isSharing = true
+                    } label: {
+                        Image(app: .share)
+                    }
+                    .accessibilityLabel(Text("share.card.a11y"))
+                    .accessibilityIdentifier("record.detail.share")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -130,6 +149,21 @@ struct RecordDetailSheet: View {
         .presentationDragIndicator(.visible)
         .sheet(item: $editViewModel) { model in
             AddRecordView(viewModel: model)
+        }
+        .sheet(isPresented: $isSharing) {
+            let presentation = presentation
+            ShareCupSheet(
+                card: .make(
+                    record: record,
+                    drinkName: presentation.drinkName,
+                    allRecords: shareCardSource.records,
+                    cityIndex: shareCardSource.cityIndex,
+                    locale: locale
+                ),
+                photoURL: presentation.photoURLs.indices.contains(carouselIndex)
+                    ? presentation.photoURLs[carouselIndex]
+                    : presentation.photoURLs.first
+            )
         }
         .onChange(of: editViewModel?.savedRecord) { _, saved in
             // The form dismisses itself on save; picking the update up
@@ -158,7 +192,7 @@ struct RecordDetailSheet: View {
         if !urls.isEmpty {
             TabView(selection: $carouselIndex) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
-                    photoPage(url: url)
+                    RecordPhotoPage(url: url)
                         .tag(index)
                         .onTapGesture {
                             viewerIndex = index
@@ -173,43 +207,6 @@ struct RecordDetailSheet: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text("record.detail.photo.a11y \(carouselIndex + 1) \(urls.count)"))
             .accessibilityHint(Text("record.detail.photo.hint"))
-        }
-    }
-
-    private func photoPage(url: URL) -> some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image
-                    .resizable()
-                    .scaledToFill()
-            case .failure:
-                photoFallback
-            case .empty:
-                ZStack {
-                    Color.app.backgroundSecondary
-                    ProgressView()
-                        .tint(Color.app.brandPrimary)
-                }
-            @unknown default:
-                photoFallback
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-    }
-
-    private var photoFallback: some View {
-        ZStack {
-            Color.app.backgroundSecondary
-            VStack(spacing: AppSpacing.sm) {
-                Image(app: .photo)
-                    .font(.system(size: 28))
-                    .foregroundStyle(Color.app.textTertiary)
-                Text("record.detail.photo.failed")
-                    .font(.app.footnote)
-                    .foregroundStyle(Color.app.textTertiary)
-            }
         }
     }
 
@@ -429,3 +426,48 @@ struct RecordDetailSheet: View {
     )
 }
 #endif
+
+/// One photo of the carousel. Loads through the shared cache, which the
+/// share card reads as well.
+private struct RecordPhotoPage: View {
+
+    let url: URL
+    @State private var image: UIImage?
+    @State private var hasFailed = false
+
+    init(url: URL) {
+        self.url = url
+        _image = State(initialValue: AvatarImageCache.recordPhotos.cachedImage(for: url))
+    }
+
+    var body: some View {
+        ZStack {
+            Color.app.backgroundSecondary
+            if let image {
+                // An overlay keeps a wide photo from widening the page.
+                Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
+            } else if hasFailed {
+                VStack(spacing: AppSpacing.sm) {
+                    Image(app: .photo)
+                        .font(.system(size: 28))
+                    Text("record.detail.photo.failed")
+                        .font(.app.footnote)
+                }
+                .foregroundStyle(Color.app.textTertiary)
+            } else {
+                ProgressView()
+                    .tint(Color.app.brandPrimary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .contentShape(Rectangle())
+        .task(id: url) {
+            hasFailed = false
+            image = AvatarImageCache.recordPhotos.cachedImage(for: url)
+            guard image == nil else { return }
+            image = try? await AvatarImageCache.recordPhotos.image(for: url)
+            hasFailed = image == nil && !Task.isCancelled
+        }
+    }
+}

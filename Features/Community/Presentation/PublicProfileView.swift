@@ -8,6 +8,7 @@ struct PublicProfileView: View {
 
     // `@State` so a re-render of the sheet does not start over.
     @State private var model: PublicProfileModel
+    @State private var isSharing = false
     let present: (CommunityProfile) -> PublicProfilePresentation
     /// C144: "…" → Report / Hide author; `onHidden` closes the sheet.
     let moderation: CommunityModeration?
@@ -42,8 +43,28 @@ struct PublicProfileView: View {
             placement: .topBarTrailing,
             onHidden: onHidden
         )
+        .toolbar {
+            if model.isMine, let mine {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isSharing = true
+                    } label: {
+                        Image(app: .share)
+                    }
+                    .accessibilityLabel(Text("share.card.a11y"))
+                    .accessibilityIdentifier("profile.public.share")
+                    .sheet(isPresented: $isSharing) { ShareProfileSheet(profile: mine) }
+                }
+            }
+        }
         .task { await model.reload() }
         .analyticsScreen(.publicProfile)
+    }
+
+    /// The loaded page, once there is a cup to tell about.
+    private var mine: PublicProfilePresentation? {
+        guard case .loaded(let profile) = model.state, profile.stats.cups > 0 else { return nil }
+        return present(profile)
     }
 
     @ViewBuilder

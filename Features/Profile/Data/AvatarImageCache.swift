@@ -19,6 +19,13 @@ final class AvatarImageCache: @unchecked Sendable {
             .appendingPathComponent("feed-photos", isDirectory: true)
     )
 
+    /// Photos of the person's own records. The record screen fills it, so
+    /// the share card has the photo from its first frame.
+    static let recordPhotos = AvatarImageCache(
+        directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("record-photos", isDirectory: true)
+    )
+
     private let memory = NSCache<NSURL, UIImage>()
     private let directory: URL
     private let fileManager: FileManager

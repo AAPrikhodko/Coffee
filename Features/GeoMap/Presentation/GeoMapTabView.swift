@@ -213,6 +213,9 @@ public struct GeoMapTabView: View {
     /// tap time).
     @State private var addRecordViewModel: AddRecordViewModel?
 
+    @State private var isSharingMap = false
+    @Environment(\.shareCardSource) private var shareCardSource
+
     /// Local "is the Pins map view still mounting" flag (C64
     /// polish v3 — Q1).
     ///
@@ -482,6 +485,18 @@ public struct GeoMapTabView: View {
                 stats: viewModel.stats,
                 topLists: viewModel.topLists,
                 onClose: { viewModel.dismissStatsSheet() }
+            )
+        }
+        .sheet(isPresented: $isSharingMap) {
+            ShareMapSheet(
+                card: .make(
+                    aggregates: viewModel.countryAggregates,
+                    cities: viewModel.cityIndex.cities,
+                    stats: viewModel.stats
+                ),
+                geometryRepository: countryGeometryRepository,
+                personName: shareCardSource.personName,
+                personPhotoURL: shareCardSource.personPhotoURL
             )
         }
         // C65c — E3 long-press confirmation sheet. Half-detent
@@ -826,6 +841,7 @@ public struct GeoMapTabView: View {
     private var bottomActionBar: some View {
         HStack(spacing: AppSpacing.md) {
             mapStyleButton
+            shareMapButton
             Spacer()
             HStack(spacing: AppSpacing.sm) {
                 centerOnUserButton
@@ -945,9 +961,23 @@ public struct GeoMapTabView: View {
     /// on the right" rule.
     private var bottomActionBarCountries: some View {
         HStack(spacing: AppSpacing.md) {
+            shareMapButton
             Spacer()
             fitVisitedCountriesButton
         }
+    }
+
+    /// "My world in coffee" as a picture. Nothing to show on an empty map.
+    private var shareMapButton: some View {
+        roundButton(
+            symbolName: AppIcon.share.rawValue,
+            accessibilityKey: "share.card.a11y",
+            isEnabled: !viewModel.countryAggregates.isEmpty
+        ) {
+            isSharingMap = true
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        .accessibilityIdentifier("geoMap.share")
     }
 
     private var bottomActionBarMyCountry: some View {

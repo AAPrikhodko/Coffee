@@ -215,7 +215,7 @@ public final class HomeViewModel {
     public private(set) var insights: [HomeInsight] = []
 
     /// Merged cities of the latest snapshot (C132).
-    private var cityIndex: CityIndex = .empty
+    private(set) var cityIndex: CityIndex = .empty
     /// Device-language city names shared across tabs (C132).
     private let cityNames: CityNameDirectory?
 
@@ -530,16 +530,21 @@ public final class HomeViewModel {
     /// diary, marked not to share; `syncFeedPost` takes the post down.
     /// `postID` is `{uid}_{recordID}`.
     public func stopSharing(postID: String) async -> Bool {
-        let prefix = "\(userID)_"
-        guard postID.hasPrefix(prefix),
-              let recordID = UUID(uuidString: String(postID.dropFirst(prefix.count))),
-              let record = records.first(where: { $0.id == recordID }) else { return false }
+        guard let record = ownRecord(postID: postID) else { return false }
         do {
             _ = try await recordRepository.update(record.sharingToFeed(false, now: clock()))
             return true
         } catch {
             return false
         }
+    }
+
+    /// The diary record behind a post, `nil` for someone else's.
+    func ownRecord(postID: String) -> Record? {
+        let prefix = "\(userID)_"
+        guard postID.hasPrefix(prefix),
+              let recordID = UUID(uuidString: String(postID.dropFirst(prefix.count))) else { return nil }
+        return records.first { $0.id == recordID }
     }
 
     public func deleteRecord(id: UUID) async {
