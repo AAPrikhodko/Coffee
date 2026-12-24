@@ -431,11 +431,58 @@ final class HomeViewModelTests: XCTestCase {
 
     /// 2026-12-16: with sharing paused a new record is "Only me";
     /// an edit keeps what the record had.
-    func test_pausedFeed_savesNewRecordsAsOnlyMe() {
+    func test_pausedFeed_savesNewRecordsAsOnlyMe() async {
         let record = Record.fixture(userID: "u1")
         let (vm, _, _) = makeViewModel(records: [record])
-        vm.isFeedPaused = { true }
-        let services = HomeAddRecordServices(
+        let sharing = await CommunitySharingCoordinator.loaded(paused: true)
+        vm.sharing = sharing
+        let services = Self.addRecordServices()
+        XCTAssertFalse(vm.makeAddRecordViewModel(services: services).draft.sharesToFeed)
+        XCTAssertTrue(vm.makeAddRecordViewModel(services: services, editingRecord: record).draft.sharesToFeed)
+        _ = await sharing.resume()
+        XCTAssertTrue(vm.makeAddRecordViewModel(services: services).draft.sharesToFeed)
+    }
+
+    /// 2026-12-24: "Only me" is an answer about one cup. With sharing on,
+    /// the next new cup goes to the feed again.
+    func test_onlyMe_isNotCarriedToTheNextCup() async {
+        let last = Record.fixture(userID: "u1").sharingToFeed(false)
+        let (vm, _, _) = makeViewModel(records: [last])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        let next = vm.makeAddRecordViewModel(services: Self.addRecordServices())
+        XCTAssertEqual(next.draft.drinkTypeID, last.drinkTypeID, "the last cup was used for the form")
+        XCTAssertTrue(next.draft.sharesToFeed)
+    }
+
+    /// The place type is remembered, and "at home" is private by itself:
+    /// picking another type by hand does not share the cup by itself.
+    func test_afterACupAtHome_theFormStaysOnOnlyMe() async {
+        let home = Location.Place(
+            name: nil,
+            coordinates: Location.Coordinates(latitude: 41.7, longitude: 44.8),
+            address: "Main 1",
+            cityName: "Tbilisi",
+            countryCode: "GE",
+            placeTypeID: AddRecordDraft.homePlaceTypeID
+        )
+        let (vm, _, _) = makeViewModel(records: [Record.fixture(userID: "u1", place: home)])
+        let task = Task { await vm.start() }
+        defer { task.cancel() }
+        await waitUntil { vm.isLoading == false }
+
+        let next = vm.makeAddRecordViewModel(services: Self.addRecordServices())
+        XCTAssertEqual(next.draft.placeTypeID, AddRecordDraft.homePlaceTypeID)
+        XCTAssertFalse(next.draft.sharesToFeed)
+        next.setPlaceType(id: "cafe")
+        next.placeTypeDidChange()
+        XCTAssertFalse(next.draft.sharesToFeed)
+    }
+
+    private static func addRecordServices() -> HomeAddRecordServices {
+        HomeAddRecordServices(
             geocodingService: Location.GeocodingServiceMock(),
             currentLocationProvider: Location.CurrentLocationProviderMock(),
             placeSearchService: Location.PlaceSearchServiceMock(),
@@ -445,10 +492,6 @@ final class HomeViewModelTests: XCTestCase {
             entitlementsService: FreeEntitlementsService(),
             photoUploadService: PhotoUploadServiceMock()
         )
-        XCTAssertFalse(vm.makeAddRecordViewModel(services: services).draft.sharesToFeed)
-        XCTAssertTrue(vm.makeAddRecordViewModel(services: services, editingRecord: record).draft.sharesToFeed)
-        vm.isFeedPaused = { false }
-        XCTAssertTrue(vm.makeAddRecordViewModel(services: services).draft.sharesToFeed)
     }
 
     func test_deleteRecord_propagatesError() async {

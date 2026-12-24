@@ -166,6 +166,13 @@ public final class CommunitySharingCoordinator {
         }
     }
 
+    /// Lifts the pause. For a member only: joining shows what goes public
+    /// first and is `share(_:)`.
+    public func resume() async -> Bool {
+        guard membership != nil else { return false }
+        return await setPaused(false)
+    }
+
     /// "Not now": never asked again on this device. The LIVE card and
     /// Settings still offer sharing.
     public func decline() {

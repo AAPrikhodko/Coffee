@@ -102,6 +102,18 @@ struct CommunitySharingPromptSheet: View {
     }
 }
 
+/// How the person would look in the feed, for screens that offer to join
+/// and do not know the profile themselves (the record form).
+struct FeedIdentity {
+    var details: CommunityPublicDetails
+    var initials: String
+    var previewSummary: String
+}
+
+extension EnvironmentValues {
+    @Entry var feedIdentity: FeedIdentity?
+}
+
 /// Text for the preview row: the newest record as a post would read it.
 enum CommunitySharingPreview {
 

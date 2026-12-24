@@ -517,14 +517,9 @@ public final class HomeViewModel {
     /// Deletes a record by id. Surfaces failures through
     /// `topLevelError`; the records observer will reflect the delete
     /// automatically once the backend acknowledges it.
-    /// 2026-12-16: whether the person shares to the community feed;
-    /// set by `RootView` from the sharing coordinator. The add / edit
-    /// form shows "Who sees it" only then.
-    public var isSharingToFeed: @MainActor () -> Bool = { false }
-
-    /// 2026-12-16: a member with "Share in the feed" off. New records
-    /// are saved as "Only me" — the same as picking it on Step 3.
-    public var isFeedPaused: @MainActor () -> Bool = { false }
+    /// Set by `RootView`: the add / edit form asks it "who sees it".
+    /// A new cup of someone whose feed is off is saved as "Only me".
+    public var sharing: CommunitySharingCoordinator?
 
     /// "Remove from feed" on your own post: the record stays in the
     /// diary, marked not to share; `syncFeedPost` takes the post down.
@@ -902,7 +897,7 @@ public final class HomeViewModel {
                 fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
             )
             : initialDraft
-        if editingRecord == nil, isFeedPaused() {
+        if editingRecord == nil, sharing?.feedMembership.isOff == true {
             seededDraft.sharesToFeed = false
         }
         return AddRecordViewModel(
@@ -931,7 +926,7 @@ public final class HomeViewModel {
             analytics: analytics,
             analyticsSource: source,
             recordCountBeforeSave: hasObservedRecords ? records.count : nil,
-            showsFeedChoice: isSharingToFeed()
+            sharing: sharing
         )
     }
 }

@@ -336,11 +336,7 @@ private struct MainAuthenticatedShell: View {
                     coordinator: vms.communitySharing,
                     details: communityDetails,
                     initials: profile.initials,
-                    previewSummary: CommunitySharingPreview.summary(
-                        latest: vms.homeVM.records.max(by: { $0.date < $1.date }),
-                        catalogs: container.appCatalogs,
-                        customDrinkTypes: vms.homeVM.customDrinkTypes
-                    ),
+                    previewSummary: sharingPreviewSummary,
                     onFinished: { sharingPromptHandled = true }
                 )
                 .transition(.opacity)
@@ -499,6 +495,19 @@ private struct MainAuthenticatedShell: View {
             personName: profile.firstName.isEmpty ? nil : profile.firstName,
             personPhotoURL: profile.avatarURL
         ))
+        .environment(\.feedIdentity, FeedIdentity(
+            details: communityDetails,
+            initials: profile.initials,
+            previewSummary: sharingPreviewSummary
+        ))
+    }
+
+    private var sharingPreviewSummary: String {
+        CommunitySharingPreview.summary(
+            latest: vms.homeVM.records.max(by: { $0.date < $1.date }),
+            catalogs: container.appCatalogs,
+            customDrinkTypes: vms.homeVM.customDrinkTypes
+        )
     }
 
     private enum EntryPhase: Equatable { case waiting, feedStep, tabs }
@@ -842,10 +851,7 @@ private struct MainTabViewModels {
         communitySharing.onJoined = { [weak pushNotifications] in
             await pushNotifications?.offerAfterJoining()
         }
-        homeVM.isSharingToFeed = { [weak communitySharing] in communitySharing?.isSharing == true }
-        homeVM.isFeedPaused = { [weak communitySharing] in
-            communitySharing.map { $0.isMember && !$0.isSharing } ?? false
-        }
+        homeVM.sharing = communitySharing
         return MainTabViewModels(
             homeVM: homeVM,
             chartsVM: chartsVM,

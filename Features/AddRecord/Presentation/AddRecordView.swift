@@ -178,6 +178,7 @@ public struct AddRecordView: View {
             .sheet(isPresented: $isPriceSheetPresented) {
                 AddRecordPriceInputSheet(viewModel: viewModel)
             }
+            .addRecordFeedQuestions(viewModel)
             .sheet(isPresented: photoPaywallBinding) {
                 PaywallSheet(block: viewModel.paywallBlock) {
                     viewModel.dismissPaywall()
@@ -385,17 +386,6 @@ public struct AddRecordView: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-            if s == .make, viewModel.showsFeedChoice {
-                // 2026-12-16: who sees this record, in place of the
-                // "optional" line — at the top, so it reads as about
-                // the whole record, and never needs a scroll.
-                AddRecordFeedChoice(
-                    sharesToFeed: viewModel.draft.sharesToFeed,
-                    isBackdated: viewModel.isBackdatedForFeed,
-                    onChange: { viewModel.setSharesToFeed($0) }
-                )
-                .padding(.top, AppSpacing.xxs)
-            }
             // 2026-12-16: no subtitles on any step — the fields say
             // what they are, and the asterisks what is required.
         }
@@ -403,7 +393,7 @@ public struct AddRecordView: View {
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.sm)
         .padding(.bottom, AppSpacing.xs)
-        .accessibilityElement(children: s == .make && viewModel.showsFeedChoice ? .contain : .combine)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Step 1 — What's in your cup?
@@ -642,6 +632,7 @@ public struct AddRecordView: View {
                         isPhotosPickerPresented: $isPhotosPickerPresented
                     )
                         .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
+                    feedSection
                     ratingSection
                     placeTypeSection
                     notesSection
@@ -657,6 +648,17 @@ public struct AddRecordView: View {
             // The TabView's modifier doesn't reach the Form's own scroll
             // view, so the swipe-down dismissal has to be set here.
             .scrollDismissesKeyboard(.interactively)
+            // The wheel opens at the edge of the screen: bring all of it in.
+            // "Who sees it" stays in view, since "home" changes it.
+            .onChange(of: expandedInlinePicker) { _, picker in
+                guard picker == .placeType else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(250))
+                    withAnimation(.snappy(duration: 0.25)) {
+                        proxy.scrollTo(Self.placeTypeBottomID, anchor: .bottom)
+                    }
+                }
+            }
             .onChange(of: isNotesFocused) { _, isFocused in
                 guard isFocused else { return }
                 withAnimation(.snappy(duration: 0.22)) { expandedInlinePicker = nil }
@@ -673,7 +675,25 @@ public struct AddRecordView: View {
     }
 
     private static let notesBottomID = "addRecord.notes.row"
+    private static let placeTypeBottomID = "addRecord.placeType.bottom"
 
+
+    /// After the photo: seen without a scroll, and not the first thing.
+    @ViewBuilder
+    private var feedSection: some View {
+        if viewModel.sharing != nil {
+            Section {
+                AddRecordFeedRow(
+                    sharesToFeed: viewModel.sharesCup,
+                    isBackdated: viewModel.isBackdatedForFeed,
+                    warnsAboutHome: viewModel.sharesCup && viewModel.isAtHome && !viewModel.isBackdatedForFeed,
+                    onChange: { viewModel.chooseSharing($0) }
+                )
+                .listRowInsets(EdgeInsets(top: 0, leading: AppSpacing.lg, bottom: 0, trailing: AppSpacing.sm))
+                .simultaneousGesture(TapGesture().onEnded { isNotesFocused = false })
+            }
+        }
+    }
 
     private var ratingSection: some View {
         Section {
@@ -709,6 +729,7 @@ public struct AddRecordView: View {
                     destination: { AddRecordPlaceTypePicker(viewModel: viewModel) },
                     identifier: "addRecord.placeType.manage"
                 )
+                .id(Self.placeTypeBottomID)
             }
         } header: {
             sectionHeader("addRecord.section.placeType", systemImage: "tag.fill")

@@ -215,6 +215,16 @@ struct HomeProfileTip: CoffeeTip {
     var image: Image? { Image(systemName: "person.crop.circle") }
 }
 
+/// What the icon by "Now drinking" means. Last in the group: it has a
+/// place on screen only while the viewer's cups stay out of the feed.
+struct HomeFeedOffTip: CoffeeTip {
+    let baseID = "home.feedOff"
+    let generation: Int
+    var title: Text { Text("feed.off.title") }
+    var message: Text? { Text("tips.home.feedOff.message") }
+    var image: Image? { Image(app: .peopleOff) }
+}
+
 // MARK: - Charts
 
 struct ChartsPeriodTip: CoffeeTip {
@@ -275,6 +285,7 @@ extension TipGroup {
             HomeAchievementsTip(generation: generation)
             HomeInsightsTip(generation: generation)
             HomeProfileTip(generation: generation)
+            HomeFeedOffTip(generation: generation)
         }
     }
 

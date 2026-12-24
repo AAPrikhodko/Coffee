@@ -6,10 +6,19 @@ import SwiftUI
 struct FeedListView: View {
 
     @State var viewModel: FeedListViewModel
+    /// A closure, so this pushed screen follows the change by itself.
+    let membership: () -> FeedMembership
+    let onTurnOn: () -> Void
     let present: (FeedPost, Date) -> FeedPostPresentation
     let onOpenPost: (FeedPost) -> Void
 
     private let topID = "feed.top"
+
+    /// The "not sharing" row has left the screen: the header says it.
+    @State private var isOffRowGone = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isOff: Bool { membership().isOff }
 
     /// C144: posts of authors the viewer hid never show.
     @Environment(\.hiddenAuthorIDs) private var hiddenAuthorIDs
@@ -20,9 +29,29 @@ struct FeedListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 Color.clear.frame(height: 0).id(topID)
-                content
-                    .padding(.horizontal, AppSpacing.lg)
-                    .padding(.vertical, AppSpacing.lg)
+                VStack(spacing: AppSpacing.md) {
+                    if isOff {
+                        FeedOffRow(membership: membership(), onTurnOn: onTurnOn)
+                            // Melts towards the header as it slides under it.
+                            .visualEffect { [reduceMotion] content, proxy in
+                                let left = proxy.frame(in: .scrollView(axis: .vertical)).maxY / max(proxy.size.height, 1)
+                                let shown = min(max(left, 0), 1)
+                                return content
+                                    .opacity(shown)
+                                    .scaleEffect(reduceMotion ? 1 : 0.9 + 0.1 * shown, anchor: .top)
+                            }
+                            .transition(.opacity)
+                    }
+                    content
+                }
+                .padding(.horizontal, AppSpacing.lg)
+                .padding(.vertical, AppSpacing.lg)
+                .animation(.easeInOut(duration: 0.25), value: isOff)
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 56
+            } action: { _, gone in
+                withAnimation(.snappy(duration: 0.25)) { isOffRowGone = gone }
             }
             .background(Color.app.backgroundSecondary)
             .refreshable { await viewModel.loadFirstPage() }
@@ -39,6 +68,11 @@ struct FeedListView: View {
                 }
             }
             .animation(.spring(duration: 0.35), value: viewModel.newPostsCount > 0)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    title { withAnimation { proxy.scrollTo(topID, anchor: .top) } }
+                }
+            }
         }
         // Same name as Home's card (2026-12-15); LIVE at the trailing
         // edge, as on Home.
@@ -58,6 +92,29 @@ struct FeedListView: View {
         }
         .task { await viewModel.observeNewPosts() }
         .analyticsScreen(.communityFeed)
+    }
+
+    /// Room for the icon on both sides keeps the title centred, so it
+    /// does not move when the icon comes.
+    private func title(scrollToTop: @escaping () -> Void) -> some View {
+        let showsIcon = isOff && isOffRowGone
+        return HStack(spacing: 0) {
+            Color.clear.frame(width: 44, height: 1)
+            Text("home.feed.title")
+                .font(.app.bodyEmphasized)
+                .foregroundStyle(Color.app.textPrimary)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            Button(action: scrollToTop) { FeedOffIcon() }
+                .buttonStyle(.plain)
+                .opacity(showsIcon ? 1 : 0)
+                .scaleEffect(showsIcon || reduceMotion ? 1 : 0.6)
+                .offset(y: showsIcon || reduceMotion ? 0 : 10)
+                .disabled(!showsIcon)
+                .accessibilityHidden(!showsIcon)
+                .accessibilityLabel(Text("feed.off.title"))
+                .accessibilityIdentifier("feed.list.off")
+        }
     }
 
     @ViewBuilder

@@ -73,7 +73,13 @@ public struct AddRecordDraft: Equatable, Sendable {
         return min(combined, now)
     }
 
-    public var placeTypeID: String?
+    public var placeTypeID: String? {
+        // In the same step as the type itself: a frame of "home" shared
+        // with everyone would flash the address warning.
+        didSet {
+            if placeTypeID != oldValue { applyShareDefault() }
+        }
+    }
 
     /// Pin / address selected on the map. C26 always leaves this `nil`
     /// because the map flow lands in C27 — submit is gated on it
@@ -93,8 +99,8 @@ public struct AddRecordDraft: Equatable, Sendable {
     /// shares). Off by default at "home", see `applyShareDefault`.
     public var sharesToFeed: Bool
 
-    /// `true` when `sharesToFeed` was switched off by the "home"
-    /// default, so leaving "home" can undo it.
+    /// `true` when `sharesToFeed` was switched off by "home" and not by
+    /// the person: finding the place on opening the form may undo it.
     public var sharesToFeedSetAutomatically: Bool
 
     public init(
@@ -431,20 +437,13 @@ extension AddRecordDraft {
 
 extension AddRecordDraft {
 
-    /// Coffee at home stays out of the feed unless asked: picking
-    /// "home" switches sharing off, leaving "home" switches it back
-    /// on — only while the user hasn't chosen themselves (or is
-    /// editing a saved record).
-    public mutating func applyShareDefault(userChoseSharing: Bool) {
-        guard !userChoseSharing else { return }
-        if placeTypeID == Self.homePlaceTypeID {
-            guard sharesToFeed else { return }
-            sharesToFeed = false
-            sharesToFeedSetAutomatically = true
-        } else if !sharesToFeed, sharesToFeedSetAutomatically {
-            sharesToFeed = true
-            sharesToFeedSetAutomatically = false
-        }
+    /// "Home" always switches sharing off, also after a chosen
+    /// "Everyone": that answer was about another place (2026-12-24).
+    /// The only automatic switch: leaving "home" keeps "Only me".
+    public mutating func applyShareDefault() {
+        guard placeTypeID == Self.homePlaceTypeID, sharesToFeed else { return }
+        sharesToFeed = false
+        sharesToFeedSetAutomatically = true
     }
 }
 

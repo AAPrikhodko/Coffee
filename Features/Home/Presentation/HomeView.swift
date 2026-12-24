@@ -97,6 +97,9 @@ public struct HomeView: View {
     @State private var isPresentingFeed = false
     /// C141: "Share your coffee — join" from the card.
     @State private var isPresentingJoin = false
+    /// Sharing is paused: the same question Settings asks.
+    @State private var confirmsResume = false
+    @State private var resumeFailed = false
     /// **C92**: navigation push state for the merged `AccountView`.
     /// Renamed from `isPresentingEditProfile` (which drove a modal
     /// `EditProfileSheet`) to reflect the new destination.
@@ -244,6 +247,8 @@ public struct HomeView: View {
                 if let feedList {
                     FeedListView(
                         viewModel: feedList,
+                        membership: { community.map(feedMembership) ?? .sharing },
+                        onTurnOn: turnOnSharing,
                         present: { presentPost($0, now: $1) },
                         onOpenPost: { openPost($0) }
                     )
@@ -404,6 +409,20 @@ public struct HomeView: View {
                 )
             }
         }
+        // On the stack, not on Home: the full feed asks this too, and an
+        // alert of a covered screen never comes up.
+        .alert("settings.privacy.sharing.start.title", isPresented: $confirmsResume) {
+            Button("settings.privacy.sharing.start.confirm") {
+                guard let community else { return }
+                Task { resumeFailed = await !community.sharing.resume() }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("feed.off.confirm.message")
+        }
+        .alert("community.share.error.other", isPresented: $resumeFailed) {
+            Button("common.ok", role: .cancel) {}
+        }
         .environment(\.bigSpenderDisplay, viewModel.bigSpenderDisplay)
         .environment(\.savedPostIDs, savedPostIDs)
         .environment(\.hiddenAuthorIDs, community?.sharing.moderation.hiddenAuthorIDs ?? [])
@@ -542,14 +561,14 @@ public struct HomeView: View {
             CommunityFeedCard(
                 feed: community.liveFeed,
                 membership: feedMembership(community),
+                offTip: currentTip as? HomeFeedOffTip,
                 present: { presentPost($0, now: $1) },
                 onOpenPost: { openPost($0) },
                 onOpenAll: {
                     feedList = FeedListViewModel(service: community.feedService)
                     isPresentingFeed = true
                 },
-                onJoin: { isPresentingJoin = true },
-                onCreateAccount: { isPresentingAccount = true }
+                onTurnOn: turnOnSharing
             )
         }
     }
@@ -616,10 +635,18 @@ public struct HomeView: View {
         }
     }
 
-    private func feedMembership(_ community: HomeCommunity) -> CommunityFeedCard.Membership {
-        guard user.isPersistent else { return .guest }
-        if community.sharing.isMember || !community.sharing.hasLoadedMembership { return .member }
-        return .notMember
+    private func feedMembership(_ community: HomeCommunity) -> FeedMembership {
+        community.sharing.feedMembership
+    }
+
+    private func turnOnSharing() {
+        guard let community else { return }
+        switch feedMembership(community) {
+        case .sharing: break
+        case .paused: confirmsResume = true
+        case .notMember: isPresentingJoin = true
+        case .guest: isPresentingAccount = true
+        }
     }
 
     /// C143: the post author's public profile, inside the post sheet.

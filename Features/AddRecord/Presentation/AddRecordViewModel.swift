@@ -224,9 +224,9 @@ public final class AddRecordViewModel {
         analytics: AnalyticsService = NoopAnalyticsService(),
         analyticsSource: AnalyticsRecordSource = .home,
         recordCountBeforeSave: Int? = nil,
-        showsFeedChoice: Bool = false
+        sharing: CommunitySharingCoordinator? = nil
     ) {
-        self.showsFeedChoice = showsFeedChoice
+        self.sharing = sharing
         self.analytics = analytics
         self.analyticsSource = analyticsSource
         self.recordCountBeforeSave = recordCountBeforeSave
@@ -271,15 +271,84 @@ public final class AddRecordViewModel {
             .map { DraftPhoto(source: .remote(url: $0)) }
         self.hasUserChosenPrice = editingRecord != nil || !self.draft.priceAmountText.isEmpty
         draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
-        self.hasUserChosenSharing = editingRecord != nil
-        draft.applyShareDefault(userChoseSharing: hasUserChosenSharing)
+        // A saved record keeps its answer.
+        if editingRecord == nil { draft.applyShareDefault() }
     }
 
-    /// 2026-12-16: Step 3 shows "Who sees it" — only for someone who
-    /// shares to the feed; for anyone else the choice means nothing.
-    public let showsFeedChoice: Bool
+    // MARK: - Who sees it
 
-    private var hasUserChosenSharing: Bool = false
+    /// 2026-12-24: Step 3 shows "Who sees it" to everyone, also when the
+    /// feed is off. `nil` (previews, tests) leaves the row out.
+    public let sharing: CommunitySharingCoordinator?
+
+    /// What has to be asked before "Everyone" may take effect.
+    public enum SharingQuestion: Equatable, Sendable {
+        /// Everyone will see the home address.
+        case homeAddress
+        /// Sharing is paused: turn it on, or only this cup.
+        case feedOff
+        /// A guest: sharing needs an account.
+        case account
+    }
+
+    public var sharingQuestion: SharingQuestion?
+    public var isJoiningFeed = false
+    public var feedTurnOnFailed = false
+    /// "Only this cup", with the feed itself still off.
+    private var sharesOnlyThisCup = false
+
+    public var isAtHome: Bool { draft.placeTypeID == AddRecordDraft.homePlaceTypeID }
+
+    /// What the row shows and what is saved: the answer on the form, as
+    /// far as the person's feed lets it through.
+    public var sharesCup: Bool {
+        switch sharing?.feedMembership {
+        case nil, .sharing: draft.sharesToFeed
+        case .paused: draft.sharesToFeed && (isEditing || sharesOnlyThisCup)
+        case .notMember, .guest: false
+        }
+    }
+
+    /// A tap on "Everyone" or "Only me".
+    public func chooseSharing(_ shares: Bool) {
+        guard shares else {
+            setSharesToFeed(false)
+            return
+        }
+        switch sharing?.feedMembership {
+        case .paused where !sharesOnlyThisCup: sharingQuestion = .feedOff
+        case .notMember: isJoiningFeed = true
+        case .guest: sharingQuestion = .account
+        case nil, .sharing, .paused: shareAskingAboutHome()
+        }
+    }
+
+    public func shareOnlyThisCup() {
+        sharesOnlyThisCup = true
+        setSharesToFeed(true)
+    }
+
+    public func turnFeedOn() async {
+        guard await sharing?.resume() == true else {
+            feedTurnOnFailed = true
+            return
+        }
+        setSharesToFeed(true)
+    }
+
+    /// The invitation has closed, with or without joining.
+    public func joiningEnded() {
+        guard sharing?.isSharing == true else { return }
+        shareAskingAboutHome()
+    }
+
+    private func shareAskingAboutHome() {
+        if isAtHome {
+            sharingQuestion = .homeAddress
+        } else {
+            setSharesToFeed(true)
+        }
+    }
 
     /// 2026-12-20: coffee drunk more than a day before it is saved stays
     /// out of the feed (the server's `isBackdated`), so the form shows
@@ -295,7 +364,6 @@ public final class AddRecordViewModel {
     public func setSharesToFeed(_ shares: Bool) {
         draft.sharesToFeed = shares
         draft.sharesToFeedSetAutomatically = false
-        hasUserChosenSharing = true
     }
 
     /// Captured prefill (C100a). The VM uses two signals from it:
@@ -405,7 +473,7 @@ public final class AddRecordViewModel {
     ///    of the pin, its name + category override the geocoded
     ///    title and we set `placeTypeID` from the category. No POI
     ///    nearby → keep the geocoded address, fall back to
-    ///    `placeTypeID = "other"`.
+    ///    the default, `"cafe"`.
     ///
     /// Runs in parallel with `start()` from the View's `.task` so
     /// the user can already start filling drink/size/price while
@@ -501,6 +569,9 @@ public final class AddRecordViewModel {
         let resolvedCountryCode = detectedPlace.countryCode
         draft.place = detectedPlace
         draft.placeTypeID = derivedPlaceTypeID
+        // The form opened on "home" remembered from the last cup, and the
+        // person is elsewhere: a new cup starts on "Everyone" again.
+        if draft.sharesToFeedSetAutomatically, !isAtHome { setSharesToFeed(true) }
         // C100a.1: when auto-detect lands the user in a different
         // country than their profile (typical: traveller; common in
         // simulators where the default GPS sits in Cupertino / Paris),
@@ -850,7 +921,6 @@ public final class AddRecordViewModel {
     /// the view calls this on every change instead of each writer.
     public func placeTypeDidChange() {
         draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
-        draft.applyShareDefault(userChoseSharing: hasUserChosenSharing)
     }
 
     public func setDrinkType(id: String) {
@@ -1258,6 +1328,7 @@ public final class AddRecordViewModel {
             topLevelError = .invalidDraft
             return
         }
+        draft.sharesToFeed = sharesCup
         let built = editingRecord.map {
             draft.build(updating: $0, now: now, registeredAt: registeredAt)
         } ?? draft.build(userID: userID, now: now, registeredAt: registeredAt)
@@ -1309,7 +1380,7 @@ public final class AddRecordViewModel {
                 ))
                 // C146: goes to the feed (the server may still hold it
                 // back: a suspension, a photo SafeSearch drops).
-                if showsFeedChoice, saved.sharesToFeed, !isBackdatedForFeed {
+                if sharing?.isMember == true, saved.sharesToFeed, !isBackdatedForFeed {
                     analytics.log(.postShared(photoCount: saved.photoURLs.count, countryCode: saved.place.countryCode))
                 }
             } else {

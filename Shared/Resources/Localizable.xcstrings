@@ -866,26 +866,8 @@
         }
       }
     },
-    "addRecord.feed.menu.title" : {
-      "comment" : "Step 3 pill menu title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Who sees this record"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кто увидит запись"
-          }
-        }
-      }
-    },
     "addRecord.feed.private" : {
-      "comment" : "Step 3 pill: the record stays private",
+      "comment" : "Step 3, \"Who sees it\". The cup stays private",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -897,25 +879,25 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Только для меня"
+            "value" : "Только я"
           }
         }
       }
     },
     "addRecord.feed.shared" : {
-      "comment" : "Step 3 pill: the record goes to the community feed",
+      "comment" : "Step 3, \"Who sees it\". The cup goes to the community feed",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In the community feed"
+            "value" : "Everyone"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В ленте сообщества"
+            "value" : "Все"
           }
         }
       }
@@ -2599,42 +2581,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пока тихо"
-          }
-        }
-      }
-    },
-    "home.feed.invite.account" : {
-      "comment" : "C141 — feed card row for a guest; opens the account screen.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create an account to share your coffee"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Создайте аккаунт, чтобы публиковать"
-          }
-        }
-      }
-    },
-    "home.feed.invite.join" : {
-      "comment" : "C141 — feed card row for an account that does not share yet; opens the sharing question.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share your coffee in the feed"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поделитесь своим кофе в ленте"
           }
         }
       }
@@ -22480,6 +22426,342 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Эта версия больше не работает, но все ваши записи на месте"
+          }
+        }
+      }
+    },
+    "addRecord.feed.account.message" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The cup will be saved, and only you will see it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чашка сохранится, её увидите только вы"
+          }
+        }
+      }
+    },
+    "addRecord.feed.account.title" : {
+      "comment" : "Step 3, \"Who sees it\". A guest picked \"Everyone\"",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing needs an account"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы делиться, нужен аккаунт"
+          }
+        }
+      }
+    },
+    "addRecord.feed.home.confirm" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать"
+          }
+        }
+      }
+    },
+    "addRecord.feed.home.message" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The place type is Home. Everyone will see your home address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип места – «Дом». Все увидят ваш домашний адрес"
+          }
+        }
+      }
+    },
+    "addRecord.feed.home.title" : {
+      "comment" : "Step 3, \"Who sees it\". \"Everyone\" picked with place type Home",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show to everyone?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать всем?"
+          }
+        }
+      }
+    },
+    "addRecord.feed.home.warning" : {
+      "comment" : "Step 3, \"Who sees it\". Behind the warning icon",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everyone will see your home address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все увидят ваш домашний адрес"
+          }
+        }
+      }
+    },
+    "addRecord.feed.off.message" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your feed sharing is off. You can show only this cup, or turn sharing on for this one and all new cups"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лента у вас выключена. Можно показать только эту чашку или включить ленту для этой и всех новых"
+          }
+        }
+      }
+    },
+    "addRecord.feed.off.message.home" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your feed sharing is off. You can show only this cup, or turn sharing on for this one and all new cups. The place type is Home: everyone will see your home address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лента у вас выключена. Можно показать только эту чашку или включить ленту для этой и всех новых. Тип места – «Дом»: все увидят ваш домашний адрес"
+          }
+        }
+      }
+    },
+    "addRecord.feed.off.onlyThis" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this cup"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только эту чашку"
+          }
+        }
+      }
+    },
+    "addRecord.feed.off.title" : {
+      "comment" : "Step 3, \"Who sees it\". \"Everyone\" picked while sharing is off",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share this cup?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться этой чашкой?"
+          }
+        }
+      }
+    },
+    "addRecord.feed.off.turnOn" : {
+      "comment" : "Step 3, \"Who sees it\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always share"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делиться всегда"
+          }
+        }
+      }
+    },
+    "addRecord.feed.title" : {
+      "comment" : "Step 3, \"Who sees it\". Row label",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Who sees it"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кто увидит"
+          }
+        }
+      }
+    },
+    "feed.off.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить"
+          }
+        }
+      }
+    },
+    "feed.off.action.guest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an account"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать аккаунт"
+          }
+        }
+      }
+    },
+    "feed.off.confirm.message" : {
+      "comment" : "The Settings question, asked from Home and the feed: the switch itself is in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your new records will appear in the community feed under your name, with the place and its address, and your profile will show your overall stats: cups, countries, cities and favourite drinks. You can turn this off in Settings at any time."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши новые записи будут попадать в ленту под вашим именем – с местом и его адресом, а в профиле все увидят вашу общую статистику: чашки, страны, города и любимые напитки. Выключить можно в Настройках в любой момент."
+          }
+        }
+      }
+    },
+    "feed.off.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only you see your new cups"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые чашки видите только вы"
+          }
+        }
+      }
+    },
+    "feed.off.message.guest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing needs an account"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы делиться, нужен аккаунт"
+          }
+        }
+      }
+    },
+    "feed.off.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are not sharing"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы не делитесь"
+          }
+        }
+      }
+    },
+    "tips.home.feedOff.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This icon means your cups are not in the feed. Tap it to share them"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот значок значит, что ваших чашек нет в ленте. Нажмите, чтобы делиться"
           }
         }
       }

@@ -34,11 +34,9 @@ final class AddRecordPOIPlaceTypeMapperTests: XCTestCase {
         )
     }
 
-    func test_fallbackPlaceTypeID_isOther() {
-        // Pinning the contract — production callsites read this
-        // constant instead of inlining `"other"`, so a future
-        // catalog rename only needs to touch the one place.
-        XCTAssertEqual(AddRecordPOIPlaceTypeMapper.fallbackPlaceTypeID, "other")
+    /// 2026-12-24: nothing recognised nearby still means a cafe.
+    func test_fallbackPlaceTypeID_isCafe() {
+        XCTAssertEqual(AddRecordPOIPlaceTypeMapper.fallbackPlaceTypeID, "cafe")
     }
 
     // MARK: - snappedPOI(from:pin:)

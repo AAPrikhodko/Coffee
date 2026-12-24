@@ -69,6 +69,8 @@ public enum AppIcon: String {
     case error   = "xmark.octagon.fill"
     case info    = "info.circle.fill"
     case loading = "arrow.triangle.2.circlepath"
+    /// `people` crossed out: my cups do not go to the feed.
+    case peopleOff = "person.2.slash"
     /// A newer version of the app can be installed.
     case update  = "arrow.down.app"
 

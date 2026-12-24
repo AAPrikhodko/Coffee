@@ -91,15 +91,15 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
         XCTAssertFalse(vm.isAutoDetectingPlace)
     }
 
-    func test_autoDetect_fallsBackToOther_whenNoPOINearby() async {
+    func test_autoDetect_staysCafe_whenNoPOINearby() async {
         // POI list is empty — reverse-geocoded address remains, but
-        // category falls back to "other" because nothing snapped.
+        // the category stays "cafe" though nothing snapped.
         let vm = makeVM(nearbyPOIs: [])
         await vm.autoDetectInitialPlaceIfNeeded()
 
         XCTAssertNotNil(vm.draft.place)
-        XCTAssertEqual(vm.draft.place?.placeTypeID, "other")
-        XCTAssertEqual(vm.draft.placeTypeID, "other")
+        XCTAssertEqual(vm.draft.place?.placeTypeID, "cafe")
+        XCTAssertEqual(vm.draft.placeTypeID, "cafe")
         // No POI → no overriding name; geocoded address has no POI
         // name either, so the place's `name` is nil.
         XCTAssertNil(vm.draft.place?.name)
@@ -113,7 +113,7 @@ final class AddRecordViewModelAutoDetectTests: XCTestCase {
         await vm.autoDetectInitialPlaceIfNeeded()
 
         XCTAssertNotNil(vm.draft.place)
-        XCTAssertEqual(vm.draft.place?.placeTypeID, "other")
+        XCTAssertEqual(vm.draft.place?.placeTypeID, "cafe")
         XCTAssertEqual(vm.draft.place?.address, Self.cafeAddress.formattedAddress)
     }
 

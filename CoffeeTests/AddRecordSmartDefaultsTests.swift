@@ -48,7 +48,7 @@ final class AddRecordSmartDefaultsTests: XCTestCase {
         let seeded = AddRecordSmartDefaults.seeded(
             base: AddRecordDraft(),
             lastRecord: last,
-            fallbackPlaceTypeID: "other"
+            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
         )
         XCTAssertEqual(seeded.drinkTypeID, "latte")
         XCTAssertEqual(seeded.drinkSizeID, "ml300")
@@ -69,7 +69,7 @@ final class AddRecordSmartDefaultsTests: XCTestCase {
         let seeded = AddRecordSmartDefaults.seeded(
             base: base,
             lastRecord: last,
-            fallbackPlaceTypeID: "other"
+            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
         )
         XCTAssertEqual(seeded.drinkTypeID, "espresso", "base wins over last-record")
         XCTAssertEqual(seeded.drinkSizeID, "ml50")
@@ -87,7 +87,7 @@ final class AddRecordSmartDefaultsTests: XCTestCase {
         let seeded = AddRecordSmartDefaults.seeded(
             base: base,
             lastRecord: last,
-            fallbackPlaceTypeID: "other"
+            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
         )
         XCTAssertEqual(seeded.priceAmountText, "5.50")
         XCTAssertEqual(seeded.currencyCode, "EUR")
@@ -103,11 +103,11 @@ final class AddRecordSmartDefaultsTests: XCTestCase {
         let seeded = AddRecordSmartDefaults.seeded(
             base: AddRecordDraft(),
             lastRecord: nil,
-            fallbackPlaceTypeID: "other"
+            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
         )
         XCTAssertNil(seeded.drinkTypeID, "no last record, no draft override")
         XCTAssertNil(seeded.drinkSizeID)
-        XCTAssertEqual(seeded.placeTypeID, "other")
+        XCTAssertEqual(seeded.placeTypeID, "cafe")
     }
 
     func test_seeded_emptyStringDraftFields_treatedAsUnset() {
@@ -116,7 +116,7 @@ final class AddRecordSmartDefaultsTests: XCTestCase {
         let seeded = AddRecordSmartDefaults.seeded(
             base: base,
             lastRecord: last,
-            fallbackPlaceTypeID: "other"
+            fallbackPlaceTypeID: AddRecordSmartDefaults.defaultPlaceTypeID
         )
         XCTAssertEqual(seeded.drinkTypeID, "mocha")
         XCTAssertEqual(seeded.drinkSizeID, "ml150")

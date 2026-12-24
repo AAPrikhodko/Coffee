@@ -7,8 +7,7 @@ import Foundation
 /// 1. **C96 auto-detect** — when AddRecord opens, the form pulls a
 ///    one-shot coordinate, reverse-geocodes it, then snaps to the
 ///    nearest POI inside `Self.snapRadiusMeters`. The snapped POI's
-///    `category` decides whether the saved record reads as `"cafe"`
-///    or the catch-all `"other"`.
+///    `category` decides the type; without one it stays `"cafe"`.
 /// 2. **C96 manual pick** — when the user opens the detail map and
 ///    taps a POI marker (or pans within snap distance of one),
 ///    `LocationDetailMapViewModel.select()` re-uses the same mapper
@@ -34,11 +33,8 @@ public enum AddRecordPOIPlaceTypeMapper {
     /// or not — confusing).
     public static let snapRadiusMeters: Double = 30
 
-    /// Bundled catalog id used when no POI matches. Mirrors
-    /// `AddRecordSmartDefaults.defaultPlaceTypeID` — keeping both
-    /// constants in sync is a one-search-and-replace if we ever
-    /// rename the catch-all id.
-    public static let fallbackPlaceTypeID: String = "other"
+    /// Used when no POI matches: the same default as a first cup.
+    public static let fallbackPlaceTypeID: String = AddRecordSmartDefaults.defaultPlaceTypeID
 
     /// Maps a snapped `Location.NearbyPOI.Category` onto a
     /// `CatalogPlaceType.id`.
@@ -46,7 +42,7 @@ public enum AddRecordPOIPlaceTypeMapper {
     /// Bakery folds onto `"cafe"` because the bundled catalog has
     /// no separate bakery entry; both surface as a coffee-adjacent
     /// venue in the user's mental model. Anything else falls
-    /// through to `"other"` — defensive, the live POI service only
+    /// through to the default — defensive, the live POI service only
     /// emits `cafe`/`bakery` today (filter set in
     /// `LiveNearbyPOIService.search`).
     public static func placeTypeID(for category: Location.NearbyPOI.Category) -> String {

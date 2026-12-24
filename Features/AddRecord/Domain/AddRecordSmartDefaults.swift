@@ -15,12 +15,9 @@ import Foundation
 /// last-record memory.
 public enum AddRecordSmartDefaults {
 
-    /// Catch-all bundled `placeTypeID` used when neither the caller-
-    /// provided draft nor the user's last record carries a category.
-    /// Mirrors the `"other"` entry in `place_types.json` — kept here
-    /// as a constant so production callsites don't sprinkle string
-    /// literals through the codebase.
-    public static let defaultPlaceTypeID: String = "other"
+    /// Bundled `placeTypeID` when nothing better is known: no last cup,
+    /// or no venue recognised nearby. "cafe", not "other" (2026-12-24).
+    public static let defaultPlaceTypeID: String = "cafe"
 
     /// - Parameters:
     ///   - base: Pre-built draft from the call site. Any field already
@@ -28,11 +25,8 @@ public enum AddRecordSmartDefaults {
     ///     `lastRecord` or the fallback values.
     ///   - lastRecord: User's most-recent record. `nil` on a fresh
     ///     account or when the records stream hasn't emitted yet.
-    ///   - fallbackPlaceTypeID: Bundled catalog id used when neither
-    ///     `base.placeTypeID` nor `lastRecord` carry a value. Production
-    ///     callers pass the well-known `"other"` id (see
-    ///     `place_types.json` — it's the catch-all entry that already
-    ///     exists for backwards compatibility).
+    ///   - fallbackPlaceTypeID: Used when neither `base.placeTypeID` nor
+    ///     `lastRecord` carry a value.
     public static func seeded(
         base: AddRecordDraft,
         lastRecord: Record?,
@@ -46,9 +40,7 @@ public enum AddRecordSmartDefaults {
             draft.drinkSizeID = lastRecord?.drinkSizeID
         }
         if (draft.placeTypeID ?? "").isEmpty {
-            // C96 will override this auto-derived value when reverse-
-            // geocoding succeeds and exposes a useful POI category.
-            // Until then we fall back on memory → catch-all.
+            // Detecting the place overrides this when it succeeds (C96).
             draft.placeTypeID = lastRecord?.place.placeTypeID ?? fallbackPlaceTypeID
         }
         return draft

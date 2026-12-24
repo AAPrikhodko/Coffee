@@ -389,21 +389,6 @@ final class AddRecordViewModelTests: XCTestCase {
         XCTAssertFalse(vm.draft.isFree, "a typed price is a choice the default must not override")
     }
 
-    /// 2026-12-16: "Only me" picked by hand survives a place change.
-    func test_feedChoice_homeDefaultsToPrivate_untilChosen() {
-        let (vm, _) = makeContainer()
-        vm.setPlaceType(id: AddRecordDraft.homePlaceTypeID)
-        vm.placeTypeDidChange()
-        XCTAssertFalse(vm.draft.sharesToFeed)
-
-        vm.setSharesToFeed(true)
-        vm.setPlaceType(id: "cafe")
-        vm.placeTypeDidChange()
-        vm.setPlaceType(id: AddRecordDraft.homePlaceTypeID)
-        vm.placeTypeDidChange()
-        XCTAssertTrue(vm.draft.sharesToFeed, "a chosen answer is not overridden")
-    }
-
     /// 2026-12-20: coffee over a day old goes in as "Only me", like the server rule.
     func test_backdatedForFeed_overADayBeforeSaving() {
         let vm = AddRecordViewModel(
@@ -411,8 +396,7 @@ final class AddRecordViewModelTests: XCTestCase {
             recordRepository: RecordRepositoryMock(),
             appCatalogs: .preview,
             defaultCurrencyCode: "USD",
-            clock: { Self.now },
-            showsFeedChoice: true
+            clock: { Self.now }
         )
         vm.draft.date = Self.now.addingTimeInterval(-23 * 3600)
         XCTAssertFalse(vm.isBackdatedForFeed)
@@ -429,8 +413,7 @@ final class AddRecordViewModelTests: XCTestCase {
             recordRepository: RecordRepositoryMock(seed: [record]),
             appCatalogs: .preview,
             defaultCurrencyCode: "USD",
-            editingRecord: record,
-            showsFeedChoice: true
+            editingRecord: record
         )
         XCTAssertFalse(vm.draft.sharesToFeed)
         vm.placeTypeDidChange()

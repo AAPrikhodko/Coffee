@@ -5,26 +5,18 @@ import SwiftUI
 /// Section title (`title3` semibold) with an honest LIVE badge: the
 /// dot pulses only while the newest post is under 15 minutes old;
 /// otherwise the title stands alone. Below, a card with the three
-/// newest posts (`FeedPostRow`), a line that invites non-members to
-/// share, and "All posts ›". Post ages re-render every 30 s, so
+/// newest posts (`FeedPostRow`) and "All posts ›". Someone whose cups do
+/// not reach the feed sees a small icon beside the title. Post ages re-render every 30 s, so
 /// "5 min ago" never freezes.
 struct CommunityFeedCard: View {
 
-    enum Membership: Equatable {
-        case member
-        /// An account that has not joined: invite to share.
-        case notMember
-        /// A guest: publishing needs an account.
-        case guest
-    }
-
     let feed: LiveFeedViewModel
-    let membership: Membership
+    let membership: FeedMembership
+    var offTip: HomeFeedOffTip?
     let present: (FeedPost, Date) -> FeedPostPresentation
     let onOpenPost: (FeedPost) -> Void
     let onOpenAll: () -> Void
-    let onJoin: () -> Void
-    let onCreateAccount: () -> Void
+    let onTurnOn: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// C144: posts of authors the viewer hid never show.
@@ -42,7 +34,6 @@ struct CommunityFeedCard: View {
                     .padding(.top, AppSpacing.md)
                     .padding(.bottom, AppSpacing.xs)
                 content(now: context.date)
-                invite
                 rowDivider
                 allPostsRow
             }
@@ -60,6 +51,15 @@ struct CommunityFeedCard: View {
                 .font(HomeCardTitle.font)
                 .foregroundStyle(Color.app.textPrimary)
                 .accessibilityAddTraits(.isHeader)
+
+            // By the title, not by LIVE, which comes and goes.
+            if membership.isOff {
+                FeedOffButton(membership: membership, tip: offTip, onTurnOn: onTurnOn)
+                    // A full touch area without a taller header.
+                    .padding(.vertical, -12)
+                    .padding(.leading, -12)
+                    .transition(.opacity)
+            }
 
             Spacer(minLength: AppSpacing.sm)
 
@@ -124,42 +124,7 @@ struct CommunityFeedCard: View {
         }
     }
 
-    // MARK: - Invite and footer
-
-    @ViewBuilder
-    private var invite: some View {
-        switch membership {
-        case .member:
-            EmptyView()
-        case .notMember:
-            rowDivider
-            inviteRow(titleKey: "home.feed.invite.join", action: onJoin)
-        case .guest:
-            rowDivider
-            inviteRow(titleKey: "home.feed.invite.account", action: onCreateAccount)
-        }
-    }
-
-    private func inviteRow(titleKey: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: AppSpacing.md) {
-                Image(app: .people)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: 24, alignment: .leading)
-                    .accessibilityHidden(true)
-                Text(titleKey)
-                    .font(.app.subheadline.weight(.medium))
-                    .foregroundStyle(Color.app.brandPrimary)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: AppSpacing.sm)
-            }
-            .padding(AppSpacing.md)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    // MARK: - Footer
 
     private var allPostsRow: some View {
         Button(action: onOpenAll) {
