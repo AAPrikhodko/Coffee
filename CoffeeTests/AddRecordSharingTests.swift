@@ -59,19 +59,19 @@ final class AddRecordSharingTests: XCTestCase {
         form.placeTypeDidChange()
     }
 
-    func test_home_alwaysSwitchesToOnlyMe_andNeverBack() async {
+    /// 2026-12-24: "home" changes nothing and asks nothing, the row only
+    /// shows its warning icon.
+    func test_home_leavesTheChoiceAlone() async {
         let form = makeForm(await .loaded())
-        XCTAssertTrue(form.sharesCup)
         pick(home, in: form)
-        XCTAssertFalse(form.sharesCup)
-        XCTAssertNil(form.sharingQuestion, "no window for the switch to the private side")
-        pick("office", in: form)
-        XCTAssertFalse(form.sharesCup)
+        XCTAssertTrue(form.sharesCup)
+        XCTAssertTrue(form.isAtHome)
+        XCTAssertNil(form.sharingQuestion)
 
+        form.chooseSharing(false)
         form.chooseSharing(true)
+        XCTAssertNil(form.sharingQuestion)
         XCTAssertTrue(form.sharesCup)
-        pick(home, in: form)
-        XCTAssertFalse(form.sharesCup, "a chosen Everyone was about another place")
     }
 
     func test_onlyMeByHand_survivesAPlaceChange() async {
@@ -80,16 +80,6 @@ final class AddRecordSharingTests: XCTestCase {
         pick(home, in: form)
         pick("cafe", in: form)
         XCTAssertFalse(form.sharesCup)
-    }
-
-    func test_everyoneAtHome_asksFirst() async {
-        let form = makeForm(await .loaded())
-        pick(home, in: form)
-        form.chooseSharing(true)
-        XCTAssertEqual(form.sharingQuestion, .homeAddress)
-        XCTAssertFalse(form.sharesCup, "still private until confirmed")
-        form.setSharesToFeed(true)
-        XCTAssertTrue(form.sharesCup)
     }
 
     func test_feedOff_onlyThisCup_leavesTheFeedOff() async {
@@ -139,6 +129,24 @@ final class AddRecordSharingTests: XCTestCase {
         XCTAssertEqual(form.sharingQuestion, .account)
         await form.submit()
         XCTAssertEqual(form.savedRecord?.sharesToFeed, false)
+    }
+
+    /// One "Cancel" per window, red, and nothing added by the system.
+    func test_questions_haveExactlyTheirButtons() {
+        func buttons(_ question: AddRecordViewModel.SharingQuestion) -> [UIAlertAction] {
+            AddRecordFeedAlertPresenter.makeAlert(for: question) { _ in }.actions
+        }
+        let cancel = String(localized: "common.cancel")
+
+        let off = buttons(.feedOff)
+        XCTAssertEqual(off.map(\.title), [
+            String(localized: "addRecord.feed.off.onlyThis"),
+            String(localized: "addRecord.feed.off.turnOn"),
+            cancel
+        ])
+        XCTAssertEqual(off.map(\.style), [.default, .default, .destructive])
+
+        XCTAssertEqual(buttons(.account).count, 1)
     }
 
     /// Turning the feed off leaves old posts: editing one must not hide it.

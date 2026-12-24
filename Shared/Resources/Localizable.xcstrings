@@ -22466,60 +22466,6 @@
         }
       }
     },
-    "addRecord.feed.home.confirm" : {
-      "comment" : "Step 3, \"Who sees it\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать"
-          }
-        }
-      }
-    },
-    "addRecord.feed.home.message" : {
-      "comment" : "Step 3, \"Who sees it\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The place type is Home. Everyone will see your home address"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тип места – «Дом». Все увидят ваш домашний адрес"
-          }
-        }
-      }
-    },
-    "addRecord.feed.home.title" : {
-      "comment" : "Step 3, \"Who sees it\". \"Everyone\" picked with place type Home",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show to everyone?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать всем?"
-          }
-        }
-      }
-    },
     "addRecord.feed.home.warning" : {
       "comment" : "Step 3, \"Who sees it\". Behind the warning icon",
       "extractionState" : "manual",
@@ -22556,24 +22502,6 @@
         }
       }
     },
-    "addRecord.feed.off.message.home" : {
-      "comment" : "Step 3, \"Who sees it\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your feed sharing is off. You can show only this cup, or turn sharing on for this one and all new cups. The place type is Home: everyone will see your home address"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лента у вас выключена. Можно показать только эту чашку или включить ленту для этой и всех новых. Тип места – «Дом»: все увидят ваш домашний адрес"
-          }
-        }
-      }
-    },
     "addRecord.feed.off.onlyThis" : {
       "comment" : "Step 3, \"Who sees it\".",
       "extractionState" : "manual",
@@ -22587,7 +22515,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Только эту чашку"
+            "value" : "Только этой чашкой"
           }
         }
       }

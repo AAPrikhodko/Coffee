@@ -336,16 +336,6 @@ final class AddRecordDraftTests: XCTestCase {
         XCTAssertFalse(draft.isFree)
     }
 
-    /// 2026-12-16: coffee at home stays out of the feed by default.
-    func test_shareDefault_homeSwitchesToOnlyMe_andItStays() {
-        var draft = validDraft()
-        draft.placeTypeID = AddRecordDraft.homePlaceTypeID
-        XCTAssertFalse(draft.sharesToFeed, "in the same step, with no moment in between")
-
-        draft.placeTypeID = "cafe"
-        XCTAssertFalse(draft.sharesToFeed, "never back to Everyone by itself")
-    }
-
     func test_shareChoice_isBuiltIntoTheRecord_andSeededOnEdit() throws {
         var draft = validDraft()
         draft.sharesToFeed = false

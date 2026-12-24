@@ -271,8 +271,6 @@ public final class AddRecordViewModel {
             .map { DraftPhoto(source: .remote(url: $0)) }
         self.hasUserChosenPrice = editingRecord != nil || !self.draft.priceAmountText.isEmpty
         draft.applyFreeDefault(userChosePrice: hasUserChosenPrice)
-        // A saved record keeps its answer.
-        if editingRecord == nil { draft.applyShareDefault() }
     }
 
     // MARK: - Who sees it
@@ -283,8 +281,6 @@ public final class AddRecordViewModel {
 
     /// What has to be asked before "Everyone" may take effect.
     public enum SharingQuestion: Equatable, Sendable {
-        /// Everyone will see the home address.
-        case homeAddress
         /// Sharing is paused: turn it on, or only this cup.
         case feedOff
         /// A guest: sharing needs an account.
@@ -319,7 +315,7 @@ public final class AddRecordViewModel {
         case .paused where !sharesOnlyThisCup: sharingQuestion = .feedOff
         case .notMember: isJoiningFeed = true
         case .guest: sharingQuestion = .account
-        case nil, .sharing, .paused: shareAskingAboutHome()
+        case nil, .sharing, .paused: setSharesToFeed(true)
         }
     }
 
@@ -339,15 +335,7 @@ public final class AddRecordViewModel {
     /// The invitation has closed, with or without joining.
     public func joiningEnded() {
         guard sharing?.isSharing == true else { return }
-        shareAskingAboutHome()
-    }
-
-    private func shareAskingAboutHome() {
-        if isAtHome {
-            sharingQuestion = .homeAddress
-        } else {
-            setSharesToFeed(true)
-        }
+        setSharesToFeed(true)
     }
 
     /// 2026-12-20: coffee drunk more than a day before it is saved stays
@@ -363,7 +351,6 @@ public final class AddRecordViewModel {
 
     public func setSharesToFeed(_ shares: Bool) {
         draft.sharesToFeed = shares
-        draft.sharesToFeedSetAutomatically = false
     }
 
     /// Captured prefill (C100a). The VM uses two signals from it:
@@ -569,9 +556,6 @@ public final class AddRecordViewModel {
         let resolvedCountryCode = detectedPlace.countryCode
         draft.place = detectedPlace
         draft.placeTypeID = derivedPlaceTypeID
-        // The form opened on "home" remembered from the last cup, and the
-        // person is elsewhere: a new cup starts on "Everyone" again.
-        if draft.sharesToFeedSetAutomatically, !isAtHome { setSharesToFeed(true) }
         // C100a.1: when auto-detect lands the user in a different
         // country than their profile (typical: traveller; common in
         // simulators where the default GPS sits in Cupertino / Paris),

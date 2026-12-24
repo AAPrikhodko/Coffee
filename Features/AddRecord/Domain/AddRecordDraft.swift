@@ -73,13 +73,7 @@ public struct AddRecordDraft: Equatable, Sendable {
         return min(combined, now)
     }
 
-    public var placeTypeID: String? {
-        // In the same step as the type itself: a frame of "home" shared
-        // with everyone would flash the address warning.
-        didSet {
-            if placeTypeID != oldValue { applyShareDefault() }
-        }
-    }
+    public var placeTypeID: String?
 
     /// Pin / address selected on the map. C26 always leaves this `nil`
     /// because the map flow lands in C27 — submit is gated on it
@@ -96,12 +90,9 @@ public struct AddRecordDraft: Equatable, Sendable {
     public var notes: String
 
     /// 2026-12-16: this record goes to the feed (for someone who
-    /// shares). Off by default at "home", see `applyShareDefault`.
+    /// shares). No place type changes it: "home" only shows a warning
+    /// icon next to the choice (2026-12-24).
     public var sharesToFeed: Bool
-
-    /// `true` when `sharesToFeed` was switched off by "home" and not by
-    /// the person: finding the place on opening the form may undo it.
-    public var sharesToFeedSetAutomatically: Bool
 
     public init(
         drinkTypeID: String? = nil,
@@ -128,7 +119,6 @@ public struct AddRecordDraft: Equatable, Sendable {
         self.rating = rating
         self.notes = notes
         self.sharesToFeed = sharesToFeed
-        self.sharesToFeedSetAutomatically = false
     }
 }
 
@@ -430,20 +420,6 @@ extension AddRecordDraft {
             isFree = false
             isFreeSetAutomatically = false
         }
-    }
-}
-
-// MARK: - Feed default (2026-12-16)
-
-extension AddRecordDraft {
-
-    /// "Home" always switches sharing off, also after a chosen
-    /// "Everyone": that answer was about another place (2026-12-24).
-    /// The only automatic switch: leaving "home" keeps "Only me".
-    public mutating func applyShareDefault() {
-        guard placeTypeID == Self.homePlaceTypeID, sharesToFeed else { return }
-        sharesToFeed = false
-        sharesToFeedSetAutomatically = true
     }
 }
 

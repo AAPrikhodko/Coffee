@@ -457,9 +457,8 @@ final class HomeViewModelTests: XCTestCase {
         XCTAssertTrue(next.draft.sharesToFeed)
     }
 
-    /// The place type is remembered, and "at home" is private by itself:
-    /// picking another type by hand does not share the cup by itself.
-    func test_afterACupAtHome_theFormStaysOnOnlyMe() async {
+    /// The place type is remembered, and "home" does not switch sharing off.
+    func test_afterACupAtHome_theNextOneIsSharedToo() async {
         let home = Location.Place(
             name: nil,
             coordinates: Location.Coordinates(latitude: 41.7, longitude: 44.8),
@@ -475,10 +474,7 @@ final class HomeViewModelTests: XCTestCase {
 
         let next = vm.makeAddRecordViewModel(services: Self.addRecordServices())
         XCTAssertEqual(next.draft.placeTypeID, AddRecordDraft.homePlaceTypeID)
-        XCTAssertFalse(next.draft.sharesToFeed)
-        next.setPlaceType(id: "cafe")
-        next.placeTypeDidChange()
-        XCTAssertFalse(next.draft.sharesToFeed)
+        XCTAssertTrue(next.draft.sharesToFeed)
     }
 
     private static func addRecordServices() -> HomeAddRecordServices {

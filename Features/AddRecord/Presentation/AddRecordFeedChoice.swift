@@ -160,35 +160,11 @@ private struct AddRecordFeedQuestions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert(
-                title,
-                isPresented: Binding(
-                    get: { viewModel.sharingQuestion != nil },
-                    set: { if !$0 { viewModel.sharingQuestion = nil } }
-                ),
-                presenting: viewModel.sharingQuestion
-            ) { question in
-                // No `.defaultAction`: its gold button gets cream text in
-                // the dark theme, which cannot be read. "Cancel" is
-                // `.destructive` only for its red text, to set it apart.
-                switch question {
-                case .homeAddress:
-                    Button("common.cancel", role: .destructive) {}
-                    Button("addRecord.feed.home.confirm") { viewModel.setSharesToFeed(true) }
-                case .feedOff:
-                    Button("addRecord.feed.off.onlyThis") { viewModel.shareOnlyThisCup() }
-                    Button("addRecord.feed.off.turnOn") { Task { await viewModel.turnFeedOn() } }
-                    Button("common.cancel", role: .destructive) {}
-                case .account:
-                    Button("common.ok", role: .cancel) {}
-                }
-            } message: { question in
-                switch question {
-                case .homeAddress: Text("addRecord.feed.home.message")
-                case .feedOff:
-                    Text(viewModel.isAtHome ? "addRecord.feed.off.message.home" : "addRecord.feed.off.message")
-                case .account: Text("addRecord.feed.account.message")
-                }
+            .background {
+                AddRecordFeedAlertPresenter(
+                    question: viewModel.sharingQuestion,
+                    onAnswer: answer
+                )
             }
             .alert("community.share.error.other", isPresented: $viewModel.feedTurnOnFailed) {
                 Button("common.ok", role: .cancel) {}
@@ -206,11 +182,82 @@ private struct AddRecordFeedQuestions: ViewModifier {
             }
     }
 
-    private var title: LocalizedStringKey {
-        switch viewModel.sharingQuestion {
-        case .feedOff: "addRecord.feed.off.title"
-        case .account: "addRecord.feed.account.title"
-        case .homeAddress, nil: "addRecord.feed.home.title"
+    private func answer(_ answer: AddRecordFeedAnswer) {
+        viewModel.sharingQuestion = nil
+        switch answer {
+        case .onlyThisCup: viewModel.shareOnlyThisCup()
+        case .always: Task { await viewModel.turnFeedOn() }
+        case .cancel: break
         }
+    }
+}
+
+enum AddRecordFeedAnswer {
+    case onlyThisCup, always, cancel
+}
+
+/// The system alert, put together by hand for a red "Cancel". SwiftUI's
+/// `.alert` has red only for a destructive button, and next to one it adds
+/// a "Cancel" of its own: two of them in one window (2026-12-24).
+struct AddRecordFeedAlertPresenter: UIViewControllerRepresentable {
+
+    let question: AddRecordViewModel.SharingQuestion?
+    let onAnswer: (AddRecordFeedAnswer) -> Void
+
+    final class Coordinator {
+        weak var alert: UIAlertController?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        controller.view.backgroundColor = .clear
+        controller.view.isUserInteractionEnabled = false
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        guard let question, context.coordinator.alert == nil else { return }
+        let alert = Self.makeAlert(for: question, onAnswer: onAnswer)
+        context.coordinator.alert = alert
+        // Not from inside a SwiftUI update.
+        Task { @MainActor in
+            controller.present(alert, animated: true)
+        }
+    }
+
+    static func makeAlert(
+        for question: AddRecordViewModel.SharingQuestion,
+        onAnswer: @escaping (AddRecordFeedAnswer) -> Void
+    ) -> UIAlertController {
+        let title: String
+        let message: String
+        let buttons: [(title: String, style: UIAlertAction.Style, answer: AddRecordFeedAnswer)]
+        let cancel = String(localized: "common.cancel")
+
+        switch question {
+        case .feedOff:
+            title = String(localized: "addRecord.feed.off.title")
+            message = String(localized: "addRecord.feed.off.message")
+            buttons = [
+                (String(localized: "addRecord.feed.off.onlyThis"), .default, .onlyThisCup),
+                (String(localized: "addRecord.feed.off.turnOn"), .default, .always),
+                (cancel, .destructive, .cancel)
+            ]
+        case .account:
+            title = String(localized: "addRecord.feed.account.title")
+            message = String(localized: "addRecord.feed.account.message")
+            buttons = [(String(localized: "common.ok"), .cancel, .cancel)]
+        }
+
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        alert.view.tintColor = UIColor(Color.app.brandPrimary)
+        for button in buttons {
+            alert.addAction(UIAlertAction(title: button.title, style: button.style) { _ in
+                onAnswer(button.answer)
+            })
+        }
+        return alert
     }
 }
