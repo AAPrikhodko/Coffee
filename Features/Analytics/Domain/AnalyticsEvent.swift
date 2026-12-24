@@ -187,6 +187,7 @@ public enum AnalyticsScreen: String, Equatable, Sendable, CaseIterable {
     case shareMap = "share_map"
     case sharePortrait = "share_portrait"
     case shareProfile = "share_profile"
+    case appUpdate = "app_update"
 }
 
 /// GA4 user properties (C103c). Values are coarse by design.

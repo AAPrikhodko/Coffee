@@ -6,7 +6,7 @@
 
 | Событие | Когда | Параметры |
 |---|---|---|
-| `screen_view` | открыт экран | `screen_name`: home, charts, calendar, map, settings, add_record, edit_record, record_detail, records, achievements, achievement_detail, account, my_catalogs, link_account, auth, welcome, permissions, community_sharing, community_feed, feed_post, my_cheers, public_profile, share_cup, share_map, share_portrait, share_profile |
+| `screen_view` | открыт экран | `screen_name`: home, charts, calendar, map, settings, add_record, edit_record, record_detail, records, achievements, achievement_detail, account, my_catalogs, link_account, auth, welcome, permissions, community_sharing, community_feed, feed_post, my_cheers, public_profile, share_cup, share_map, share_portrait, share_profile, app_update |
 | `record_added` | сохранена новая запись | `drink`, `size`, `place_type` (id из каталога или `custom`), `currency`, `country`, `is_free` (0/1), `photo_count`, `rating`, `source` (home / calendar / map), `total_records` |
 | `record_edited` / `record_deleted` | правка / удаление записи | — |
 | `achievement_unlocked` | получено достижение (не при синхронизации с другого устройства) | `achievement_id` |

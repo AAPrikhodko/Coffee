@@ -69,6 +69,8 @@ public enum AppIcon: String {
     case error   = "xmark.octagon.fill"
     case info    = "info.circle.fill"
     case loading = "arrow.triangle.2.circlepath"
+    /// A newer version of the app can be installed.
+    case update  = "arrow.down.app"
 
     // MARK: Content / data
 

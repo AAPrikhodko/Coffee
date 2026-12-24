@@ -20,6 +20,9 @@ public struct RootView: View {
     @AppStorage(AppTheme.storageKey) private var appThemeRaw: String = AppTheme.system.rawValue
     private var appTheme: AppTheme { AppTheme.resolve(rawValue: appThemeRaw) }
 
+    @State private var appUpdate: AppUpdateCoordinator
+    @Environment(\.scenePhase) private var scenePhase
+
     public init(
         container: ServiceContainer,
         router: AppRouter,
@@ -28,6 +31,10 @@ public struct RootView: View {
     ) {
         self.container = container
         self._router = State(initialValue: router)
+        self._appUpdate = State(initialValue: AppUpdateCoordinator(
+            service: container.appUpdateService,
+            store: container.appUpdateHistoryStore
+        ))
         self.appleCoordinator = appleCoordinator
         self.googleCoordinator = googleCoordinator
     }
@@ -36,6 +43,18 @@ public struct RootView: View {
         content
             .task { await router.start() }
             .animation(.easeInOut(duration: 0.25), value: router.destination)
+            // Over any destination, under open sheets: a half-typed cup
+            // can still be saved before the app asks to be updated.
+            .overlay {
+                if let offer = appUpdate.requiredOffer {
+                    AppUpdateRequiredView(offer: offer, channel: appUpdate.channel)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.25), value: appUpdate.requiredOffer)
+            .task(id: scenePhase) {
+                if scenePhase == .active { await appUpdate.check() }
+            }
             // C75 — apply the user's theme choice to every destination
             // (auth flow, onboarding, main tabs, sheets). `.system`
             // returns nil → SwiftUI falls back to the device-level
@@ -124,6 +143,7 @@ public struct RootView: View {
                 profile: profile,
                 container: container,
                 guestUpgradeServices: guestUpgradeServices,
+                appUpdate: appUpdate,
                 onSignOut: { Task { await router.signOut() } },
                 onDeleteAccount: { [appleCoordinator] in
                     try await router.deleteAccount(obtainAppleRevocation: {
@@ -267,9 +287,11 @@ private struct MainAuthenticatedShell: View {
     let profile: UserProfile
     let container: ServiceContainer
     let guestUpgradeServices: GuestUpgradeServices
+    let appUpdate: AppUpdateCoordinator
     let onSignOut: () -> Void
     let onDeleteAccount: () async throws -> Void
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var vms: MainTabViewModels
     @State private var sharingPromptHandled = false
     @State private var membershipWaitExpired = false
@@ -279,6 +301,7 @@ private struct MainAuthenticatedShell: View {
         profile: UserProfile,
         container: ServiceContainer,
         guestUpgradeServices: GuestUpgradeServices,
+        appUpdate: AppUpdateCoordinator,
         onSignOut: @escaping () -> Void,
         onDeleteAccount: @escaping () async throws -> Void
     ) {
@@ -286,6 +309,7 @@ private struct MainAuthenticatedShell: View {
         self.profile = profile
         self.container = container
         self.guestUpgradeServices = guestUpgradeServices
+        self.appUpdate = appUpdate
         self.onSignOut = onSignOut
         self.onDeleteAccount = onDeleteAccount
         self._vms = State(initialValue: MainTabViewModels.make(
@@ -394,6 +418,14 @@ private struct MainAuthenticatedShell: View {
                 .onAppear { vms.guestPromptCoordinator.markShown() }
             }
         }
+        .sheet(isPresented: isPresentingAppUpdate) {
+            if let offer = appUpdate.offer {
+                AppUpdateSheet(offer: offer, channel: appUpdate.channel, onDismiss: { appUpdate.dismiss() })
+            }
+        }
+        .task(id: AppUpdateMoment(offer: appUpdate.offer, isActive: scenePhase == .active)) {
+            await presentAppUpdateWhenFree()
+        }
         .task { await vms.communitySharing.start() }
         // Offline or slow: Home after 3 s rather than a spinner forever.
         .task {
@@ -501,6 +533,7 @@ private struct MainAuthenticatedShell: View {
         Binding(
             get: {
                 entryPhase == .tabs
+                    && !appUpdate.isPresenting
                     && vms.guestPromptCoordinator.pending != nil
                     && vms.saveCelebrationCoordinator.visibleEvent == nil
                     && vms.homeVM.celebrationQueue.isEmpty
@@ -509,6 +542,37 @@ private struct MainAuthenticatedShell: View {
                 if !presented { vms.guestPromptCoordinator.dismiss() }
             }
         )
+    }
+
+    private struct AppUpdateMoment: Equatable {
+        let offer: AppUpdateOffer?
+        let isActive: Bool
+    }
+
+    private var isPresentingAppUpdate: Binding<Bool> {
+        Binding(
+            get: { appUpdate.isPresenting },
+            set: { if !$0 { appUpdate.dismiss() } }
+        )
+    }
+
+    /// Waits half a minute for Home to be free of sheets, tips and
+    /// celebrations; after that the next return to the app tries again,
+    /// rather than interrupting someone well into using it.
+    private func presentAppUpdateWhenFree() async {
+        guard appUpdate.offer != nil, scenePhase == .active else { return }
+        for _ in 0..<30 {
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return }
+            if entryPhase == .tabs,
+               vms.guestPromptCoordinator.pending == nil,
+               vms.saveCelebrationCoordinator.visibleEvent == nil,
+               vms.homeVM.celebrationQueue.isEmpty,
+               !ScreenOccupancy.isSomethingPresented {
+                appUpdate.present()
+                return
+            }
+        }
     }
 }
 

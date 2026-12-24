@@ -124,6 +124,9 @@ public final class ServiceContainer {
     /// C146a: "Want to try" pushes.
     public let pushDevices: any PushDeviceService
     public let pushPreferences: any PushPreferenceStore
+    /// "A new version is out": the announcement and what was shown.
+    public let appUpdateService: any AppUpdateService
+    public let appUpdateHistoryStore: any AppUpdateHistoryStore
 
     // MARK: - Init
 
@@ -159,7 +162,9 @@ public final class ServiceContainer {
         feedService: any FeedService = FeedServiceMock(),
         communitySharingStore: any CommunitySharingDecisionStore = InMemoryCommunitySharingDecisionStore(),
         pushDevices: any PushDeviceService = PushDeviceServiceMock(),
-        pushPreferences: any PushPreferenceStore = InMemoryPushPreferenceStore()
+        pushPreferences: any PushPreferenceStore = InMemoryPushPreferenceStore(),
+        appUpdateService: any AppUpdateService = AppUpdateServiceMock(),
+        appUpdateHistoryStore: any AppUpdateHistoryStore = UserDefaultsAppUpdateHistoryStore()
     ) {
         self.authService = authService
         self.userProfileService = userProfileService
@@ -194,6 +199,8 @@ public final class ServiceContainer {
         self.communitySharingStore = communitySharingStore
         self.pushDevices = pushDevices
         self.pushPreferences = pushPreferences
+        self.appUpdateService = appUpdateService
+        self.appUpdateHistoryStore = appUpdateHistoryStore
     }
 
     // MARK: - Factories
@@ -267,7 +274,8 @@ public final class ServiceContainer {
             feedService: FirestoreFeedService(),
             communitySharingStore: UserDefaultsCommunitySharingDecisionStore(),
             pushDevices: FirebasePushDeviceService(),
-            pushPreferences: UserDefaultsPushPreferenceStore()
+            pushPreferences: UserDefaultsPushPreferenceStore(),
+            appUpdateService: RemoteConfigAppUpdateService()
         )
     }
 

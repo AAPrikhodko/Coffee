@@ -82,4 +82,12 @@ public enum AppLinks {
     /// after that).
     public static let appStoreWriteReviewURL: URL =
         URL(string: "https://apps.apple.com/app/id6834105874?action=write-review")!
+
+    /// The app's page in TestFlight, for testers only.
+    public static let testFlightAppURL: URL =
+        URL(string: "itms-beta://beta.itunes.apple.com/v1/app/6834105874")!
+
+    /// When the TestFlight app is not installed.
+    public static let testFlightWebURL: URL =
+        URL(string: "https://testflight.apple.com")!
 }

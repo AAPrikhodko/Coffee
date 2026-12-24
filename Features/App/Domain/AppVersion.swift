@@ -7,6 +7,9 @@ public enum AppVersion {
     /// `nil` when the bundle has no version (some preview and test hosts).
     public static let current: String? = string(from: Bundle.main.infoDictionary)
 
+    /// The build number alone: 3 in "1.0 (3)".
+    public static let build: Int? = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap(Int.init)
+
     /// For the screens that show the version.
     public static let display: String = current ?? "–"
 
