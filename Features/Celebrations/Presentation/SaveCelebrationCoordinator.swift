@@ -204,6 +204,11 @@ public struct SaveCelebrationEvent: Equatable, Identifiable, Sendable {
     public let nonce: UUID
 
     public var id: UUID { nonce }
+
+    /// "50 cups" and the like, not a toast or a dear cup.
+    var isRoundCupNumber: Bool {
+        if case .milestone(.cupTotal) = kind { true } else { false }
+    }
 }
 
 /// The data a `SaveToastView` needs to render: which copy variant

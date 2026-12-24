@@ -39,10 +39,9 @@ import SwiftUI
 ///   pre-categorized mailto entries (bug / feature / hi) instead of
 ///   an unceremonious mailto-on-tap. Better support inbox triage; a
 ///   warm coffee-themed welcome screen.
-/// - **Rate on App Store removed.** Apple's HIG explicitly discourages
-///   prominent rate-this-app rows — `requestReview()` should fire at
-///   moments of delight, not on demand. Tracked under
-///   `app-review-prompt-contextual-trigger` debt for Phase 9/10.
+/// - **Rate on App Store** was removed here and came back 2026-12-24 as a
+///   quiet row next to Share, for those who want to help. The request
+///   itself comes after a celebration, see `ReviewRequestPolicy`.
 /// - **Export records as CSV removed.** Charts → records sheet still
 ///   exports per-slice (the actionable scenario); a global "all
 ///   records" export was an unclear scope. Frees us from threading
@@ -700,6 +699,11 @@ struct SettingsTabView: View {
 
             rowDivider
 
+            if ReviewRequestPolicy.isAvailable(channel: .current) {
+                rateAppRow
+                rowDivider
+            }
+
             // C80 polish v1: Version stays in About (user feedback —
             // version is too useful as a trailing-value row to demote
             // into a tertiary footer pill). Footer keeps the legal
@@ -719,6 +723,24 @@ struct SettingsTabView: View {
     }
 
     // MARK: - About helper rows
+
+    /// Opens the App Store, not Apple's window: a tap must always lead
+    /// somewhere, and the window may silently stay away.
+    private var rateAppRow: some View {
+        Button {
+            openURL(AppLinks.appStoreWriteReviewURL)
+        } label: {
+            cardRow(
+                titleKey: "settings.about.rate.row",
+                systemImage: AppIcon.starOutline.rawValue,
+                value: nil,
+                trailingGlyph: "arrow.up.right"
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("settings.about.externalLink.a11yHint"))
+        .accessibilityIdentifier("settings.about.rate")
+    }
 
     /// Share app row — uses native SwiftUI `ShareLink` directly
     /// in the row's leading button slot. Wrapped in our `cardRow`

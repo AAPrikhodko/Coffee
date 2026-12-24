@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 
 /// Top-level view that switches UI based on the router's `RootDestination`.
@@ -293,6 +294,10 @@ private struct MainAuthenticatedShell: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var vms: MainTabViewModels
+    @Environment(\.requestReview) private var requestReview
+    /// Counts the joyful moments that have ended: each may bring up the
+    /// request to rate the app.
+    @State private var joyfulMoments = 0
     @State private var sharingPromptHandled = false
     @State private var membershipWaitExpired = false
 
@@ -376,6 +381,7 @@ private struct MainAuthenticatedShell: View {
                     event: event,
                     onDismiss: {
                         vms.saveCelebrationCoordinator.dismissCurrent()
+                        if event.isRoundCupNumber { joyfulMoments += 1 }
                     }
                 )
                 .id(event.id)
@@ -389,7 +395,10 @@ private struct MainAuthenticatedShell: View {
             if entryPhase == .tabs, let head = vms.homeVM.celebrationQueue.first {
                 UnlockCelebrationView(
                     achievement: head,
-                    onDismiss: { vms.homeVM.dismissCurrentCelebration() }
+                    onDismiss: {
+                        vms.homeVM.dismissCurrentCelebration()
+                        joyfulMoments += 1
+                    }
                 )
                 .environment(\.bigSpenderDisplay, vms.homeVM.bigSpenderDisplay)
                 .id(head.id)
@@ -422,6 +431,7 @@ private struct MainAuthenticatedShell: View {
         .task(id: AppUpdateMoment(offer: appUpdate.offer, isActive: scenePhase == .active)) {
             await presentAppUpdateWhenFree()
         }
+        .task(id: joyfulMoments) { await askForReviewWhenFree() }
         .task { await vms.communitySharing.start() }
         // Offline or slow: Home after 3 s rather than a spinner forever.
         .task {
@@ -565,6 +575,39 @@ private struct MainAuthenticatedShell: View {
         )
     }
 
+    /// A second after the celebration, while the joy is fresh. Waits a few
+    /// more for the next award or toast to go, then lets the moment pass.
+    private func askForReviewWhenFree() async {
+        guard joyfulMoments > 0, ReviewRequestPolicy.isAvailable(channel: appUpdate.channel) else { return }
+        for _ in 0..<5 {
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled { return }
+            guard isScreenFree, appUpdate.offer == nil, scenePhase == .active else { continue }
+
+            let records = vms.homeVM.records
+            let store = ReviewRequestStore()
+            guard let version = AppVersion.current, ReviewRequestPolicy.shouldAsk(
+                cups: records.count,
+                firstSavedAt: records.map(\.createdAt).min(),
+                version: version,
+                last: store.load(),
+                now: .now
+            ) else { return }
+            store.save(ReviewRequestHistory(version: version, askedAt: .now))
+            requestReview()
+            return
+        }
+    }
+
+    /// No sheet, tip, celebration or question waiting for its turn.
+    private var isScreenFree: Bool {
+        entryPhase == .tabs
+            && vms.guestPromptCoordinator.pending == nil
+            && vms.saveCelebrationCoordinator.visibleEvent == nil
+            && vms.homeVM.celebrationQueue.isEmpty
+            && !ScreenOccupancy.isSomethingPresented
+    }
+
     /// Waits half a minute for Home to be free of sheets, tips and
     /// celebrations; after that the next return to the app tries again,
     /// rather than interrupting someone well into using it.
@@ -573,11 +616,7 @@ private struct MainAuthenticatedShell: View {
         for _ in 0..<30 {
             try? await Task.sleep(for: .seconds(1))
             if Task.isCancelled { return }
-            if entryPhase == .tabs,
-               vms.guestPromptCoordinator.pending == nil,
-               vms.saveCelebrationCoordinator.visibleEvent == nil,
-               vms.homeVM.celebrationQueue.isEmpty,
-               !ScreenOccupancy.isSomethingPresented {
+            if isScreenFree {
                 appUpdate.present()
                 return
             }
